@@ -215,6 +215,7 @@ impl Quick for Store {
             record: record.into(),
             name: name.into(),
             image,
+            relief: None,
             position: 0,
             visibility: Visibility::Private,
             home: Home::World,

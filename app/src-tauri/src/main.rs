@@ -163,15 +163,32 @@ fn install_update(app: State<App>, handle: AppHandle, again: bool) -> Answer<()>
         app.updates.forget_failure();
     }
     let token = app.google.update_token().ok_or("there is no token")?;
-    let told = AtomicU8::new(0);
-    app.updates.install(&token, |percent| {
-        if told.swap(percent, Ordering::SeqCst) != percent {
-            let _ = handle.emit("update-progress", percent);
-        }
-    })?;
+    app.updates.install(&token, tell_progress(&handle))?;
     app.background.finish(LONGEST_FAREWELL);
     handle.exit(0);
     Ok(())
+}
+
+/// Opens the installer of the newest version, for when the application cannot
+/// replace itself, and ends it, because a running one cannot be replaced.
+#[tauri::command(async)]
+fn open_installer(app: State<App>, handle: AppHandle) -> Answer<()> {
+    let token = app.google.update_token().ok_or("there is no token")?;
+    let installer = app.updates.installer(&token, tell_progress(&handle))?;
+    open::that_detached(installer).map_err(|e| e.to_string())?;
+    app.updates.forget_failure();
+    app.background.finish(LONGEST_FAREWELL);
+    handle.exit(0);
+    Ok(())
+}
+
+fn tell_progress(handle: &AppHandle) -> impl Fn(u8) {
+    let told = AtomicU8::new(0);
+    move |percent| {
+        if told.swap(percent, Ordering::SeqCst) != percent {
+            let _ = handle.emit("update-progress", percent);
+        }
+    }
 }
 
 /// Opens the page on GitHub where the token is made.
@@ -1233,6 +1250,7 @@ fn add_map(app: State<App>, request: Request) -> Answer<Id> {
                 record,
                 name: name.trim().into(),
                 image,
+                relief: None,
                 position: 0,
                 visibility: Visibility::Private,
                 home: Home::World,
@@ -1240,6 +1258,44 @@ fn add_map(app: State<App>, request: Request) -> Answer<Id> {
             s.create(s.scope_of(&place)?, map, false)
         })
     })
+}
+
+/// How a file with the heights of a map begins. The window writes and reads the
+/// rest (`app/src/heights.ts`).
+const RELIEF: &[u8] = b"WBR1";
+/// Far more than the heights of the finest relief need.
+const LARGEST_RELIEF: usize = 8 << 20;
+
+/// Keeps the heights that the user corrected. They are the body of the request.
+/// The answer is the name of their file.
+#[tauri::command(async)]
+fn save_relief(app: State<App>, request: Request) -> Answer<Option<String>> {
+    let heights = match request.body() {
+        InvokeBody::Raw(h) if h.starts_with(RELIEF) && h.len() <= LARGEST_RELIEF => h,
+        _ => return Err("the heights did not arrive".into()),
+    };
+    let (place, map) = (sent_name(&request, "place")?, sent_name(&request, "map")?);
+    write(&app, |s| {
+        s.set_relief(s.scope_of(&place)?, &map, Some(heights))
+    })
+}
+
+/// Back to the heights estimated from the picture.
+#[tauri::command(async)]
+fn forget_relief(app: State<App>, place: Id, map: Id) -> Answer<Option<String>> {
+    write(&app, |s| s.set_relief(s.scope_of(&place)?, &map, None))
+}
+
+#[tauri::command(async)]
+fn relief(app: State<App>, name: String) -> Answer<tauri::ipc::Response> {
+    let bytes = read(&app, |s| {
+        // Only a name, never a path.
+        match name.len() == 64 && name.bytes().all(|b| b.is_ascii_alphanumeric()) {
+            true => s.image(&name),
+            false => Err(Error::NotFound(name.clone())),
+        }
+    })?;
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 fn image_type(bytes: &[u8]) -> Option<&'static str> {
@@ -1534,6 +1590,8 @@ fn image_answer(bytes: Option<Vec<u8>>) -> tauri::http::Result<Response<Vec<u8>>
     match bytes {
         Some(bytes) => Response::builder()
             .header("Content-Type", image_type(&bytes).unwrap_or("image/jpeg"))
+            // The window reads the points of a map to estimate its heights.
+            .header("Access-Control-Allow-Origin", "*")
             .body(bytes),
         None => Response::builder()
             .status(StatusCode::NOT_FOUND)
@@ -1631,6 +1689,7 @@ fn main() {
             start,
             check_for_update,
             install_update,
+            open_installer,
             open_token_page,
             save_update_token,
             create_world,
@@ -1706,6 +1765,9 @@ fn main() {
             trash,
             search,
             add_map,
+            save_relief,
+            forget_relief,
+            relief,
             add_pin,
             open_pin,
             connect_pin,

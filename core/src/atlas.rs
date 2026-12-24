@@ -327,4 +327,24 @@ impl Store {
         }
         self.edit(scope, map, &seen, &new)
     }
+
+    /// Keeps the heights of a map, or goes back to those estimated from its
+    /// image. They too are relative to the image, so another one can replace it.
+    /// Gives back the name of their file.
+    pub fn set_relief(
+        &mut self,
+        scope: Scope,
+        map: &str,
+        heights: Option<&[u8]>,
+    ) -> Result<Option<String>> {
+        let file = heights.map(|h| self.save_image(h)).transpose()?;
+        let seen = self.view(scope, Viewer::Owner)?.need(map)?.body;
+        let mut new = seen.clone();
+        match &mut new {
+            Body::Map { relief, .. } => *relief = file.clone(),
+            _ => return Err(Error::NotFound(format!("map {map}"))),
+        }
+        self.edit(scope, map, &seen, &new)?;
+        Ok(file)
+    }
 }

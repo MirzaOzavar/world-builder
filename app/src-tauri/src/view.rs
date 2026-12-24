@@ -153,6 +153,8 @@ pub struct MapView {
     pub record: Id,
     pub name: String,
     pub image: String,
+    /// The file with its heights, if the user corrected them.
+    pub relief: Option<String>,
     pub open: bool,
     pub pins: Vec<PinView>,
 }
@@ -534,6 +536,10 @@ fn records_and_maps(view: &View, store: &Store) -> Result<(Vec<RecordRow>, Vec<M
                 open: marks(&map).open,
                 name: name_of(&map.body),
                 image: map.body.image().unwrap_or_default().into(),
+                relief: match &map.body {
+                    Body::Map { relief, .. } => relief.clone(),
+                    _ => None,
+                },
                 pins: page.pins.into_iter().filter_map(pin_view).collect(),
                 record: record.id.clone(),
                 id: map.id,

@@ -22,8 +22,9 @@ import { $, ask, askName, button, make, menu, nameForm, withIcon } from "./dom";
 import { showDrive } from "./drive";
 import type { SectionEditor } from "./editor";
 import { categoriesAndTemplate, fields, otherLinks, recordChoices, type FieldsOptions } from "./fields";
+import { toFile } from "./heights";
 import { lookOf, paint, readLooks, topic, type Sign } from "./look";
-import { WorldMap } from "./map";
+import type { MapScreen } from "./map";
 import { plainText, showBackups, showHistory } from "./history";
 import { eye, marks, markState } from "./marks";
 import { Navigation } from "./nav";
@@ -37,6 +38,8 @@ import { sections } from "./sections";
 import { askOther, similarPage } from "./similar";
 import { tabOf, tabs } from "./tabs";
 import { templatesPage } from "./templates";
+import { asRelief, isIn3d, load3d, setIn3d, showScreen } from "./screens";
+import { endShaping, showShaping } from "./shape";
 import { texts } from "./texts";
 import { eventLine, timelinePage } from "./timeline";
 import { updateFirst } from "./updates";
@@ -68,7 +71,7 @@ let openLater: number | undefined;
 /** Counts openings, so that a slow one does not replace a later one. */
 let opening = 0;
 
-let map: WorldMap | undefined;
+let map: MapScreen | undefined;
 let chosenMap: string | undefined;
 let shownMap: string | undefined;
 let shownPins: string | undefined;
@@ -764,29 +767,90 @@ let clickedPin: string | undefined;
 /** Everything that the pins on the map are drawn from. */
 const drawnFrom = (view: MapView | undefined) => JSON.stringify(view?.pins.map((p) => [p, lookOf(p.record)]));
 
+/** Makes the map that is shown, in 3D if this computer can. */
+function drawMap(view: MapView, in3d: boolean) {
+  shownPins = drawnFrom(view);
+  const flat = () => {
+    setIn3d(view.id, false);
+    run(showMap().then(() => showMapFoot(make("span", texts.no3d))));
+  };
+  try {
+    const now = showScreen($("map"), view, in3d, {
+      openPin: (pin) => run(openPin(pin)),
+      movePin: (pin, x, y) => run(backend.movePin(pin, x, y).then(() => refresh())),
+      addPin: (x, y) => askPinName(view, x, y),
+      failed: flat,
+      onError: showError,
+      saveHeights: (heights) => (heights ? toFile(heights).then((f) => backend.saveRelief(view.id, f)) : backend.forgetRelief(view.id)),
+    });
+    map = now;
+    if (!in3d) return;
+    showMapFoot(make("span", texts.building3d));
+    run(
+      now.ready.then(() => {
+        if (now !== map) return;
+        showMapTools(shownView());
+        showMapFoot();
+      }),
+    );
+  } catch (error) {
+    if (!in3d) throw error;
+    flat();
+  }
+}
+
+/** The switch between 2D and 3D, and what corrects the heights. */
+function showMapTools(view: MapView | undefined) {
+  const in3d = !!view && isIn3d(view.id);
+  const other = $("map-3d");
+  other.hidden = !view;
+  other.textContent = in3d ? texts.show2d : texts.show3d;
+  other.title = in3d ? texts.show2dHelp : texts.show3dHelp;
+  other.onclick = () => {
+    if (!view) return;
+    setIn3d(view.id, !in3d);
+    run((map?.save?.() ?? Promise.resolve()).then(refresh));
+  };
+  const relief = asRelief(map);
+  const shape = $("shape");
+  shape.hidden = !in3d || !relief;
+  shape.textContent = texts.shape;
+  shape.title = texts.shapeHelp;
+  shape.onclick = () => {
+    if (!relief) return;
+    const end = () => {
+      endShaping($("shaping"), relief);
+      run(relief.save().then(refresh));
+    };
+    if ($("shaping").hidden) showShaping($("shaping"), relief, run, end);
+    else end();
+  };
+}
+
 /** Keeps the zoom and position unless another map is shown. */
 async function showMap() {
   const maps = overview.maps;
-  const view = shownView();
+  let view = shownView();
   document.body.toggleAttribute("data-map", !!view);
   const select = $<HTMLSelectElement>("maps");
   select.hidden = !maps.length;
   select.replaceChildren(...maps.map((m) => new Option(m.name, m.id, false, m.id === view?.id)));
   $("map-mark").replaceChildren(...(view ? [eye(view.name, view.open, (open) => openMap(view, open))] : []));
-  const key = view && view.id + view.image;
+  const in3d = !!view && isIn3d(view.id);
+  const key = view && view.id + view.image + (in3d ? " 3D" : "");
   if (key !== shownMap) {
     shownMap = key;
-    shownPins = drawnFrom(view);
+    endShaping($("shaping"), asRelief(map));
     map?.close();
     map = undefined;
     showMapFoot();
-    if (view) {
-      map = new WorldMap($("map"), view, {
-        openPin: (pin) => run(openPin(pin)),
-        movePin: (pin, x, y) => run(backend.movePin(pin, x, y).then(() => refresh())),
-        addPin: (x, y) => askPinName(view, x, y),
-      });
-    }
+    showMapTools(view);
+    if (in3d) await load3d();
+    // Meanwhile another map may be shown, or this one again with other pins.
+    const latest = shownView();
+    if (shownMap !== key || !latest) return showMap();
+    view = latest;
+    if (!map) drawMap(view, in3d);
   }
   const filter = $<HTMLSelectElement>("pin-filter");
   const offered = filterOptions(view?.pins ?? [], overview.templates);
@@ -797,6 +861,8 @@ async function showMap() {
   await map?.ready;
   map?.cover(covered());
   map?.filter((pin) => passes(pin, filter.value));
+  const relief = asRelief(map);
+  if (relief && view) await relief.follow(view);
   const pins = drawnFrom(view);
   if (pins !== shownPins) {
     shownPins = pins;
@@ -826,7 +892,8 @@ function openMap(map: MapView, open: boolean) {
 function showMapFoot(...content: HTMLElement[]) {
   if (!content.length) map?.mark(undefined);
   const { maps, records } = overview;
-  const help = make("span", maps.length ? texts.mapHelp : records.length ? texts.noMap : texts.firstRecord);
+  const mapHelp = asRelief(map) ? texts.map3dHelp : texts.mapHelp;
+  const help = make("span", maps.length ? mapHelp : records.length ? texts.noMap : texts.firstRecord);
   $("map-foot").replaceChildren(...(content.length ? content : [help]));
 }
 
@@ -1075,7 +1142,7 @@ function setUp() {
   document.addEventListener("input", () => (lastInput = Date.now()), true);
 }
 
-const saveAll = async () => void (await Promise.all([...editors.map((editor) => editor.save()), ...kept]));
+const saveAll = async () => void (await Promise.all([...editors.map((editor) => editor.save()), ...kept, map?.save?.()]));
 
 async function start() {
   const now = await backend.start();

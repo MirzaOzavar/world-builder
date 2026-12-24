@@ -271,7 +271,13 @@ Pin positions are stored relative to the map image, so pins stay in place when a
 
 **Political maps over one geographic map (later release).** The borders of the land are set once. Several political maps can then be painted over the same drawing from a color palette. Only land is painted, never the sea, pins or labels. The user switches between them, and all of them share the same pins.
 
-**3D view of a map (later release).** A map can be shown as a landscape with the same pins. A trial was made; the view must stay fluid on ordinary computers.
+**3D view of a map.** Every map has a switch between 2D and 3D. In 3D the picture lies over a landscape and the same pins stand on it: they open records, can be dragged and added, and follow the same filter. 2D stays the first view, and each computer remembers which maps it shows in 3D. The player view has the same switch.
+
+The heights are estimated on the user's computer from the picture: which parts are land or water, and where mountains are drawn. No service on the internet is asked. A picture cannot tell everything, so a brush raises, lowers or smooths the land, each stroke can be undone, and the user can go back to the estimate. Only corrected heights are kept, as one more file beside the pictures (about 150 KB), so they are synchronized, backed up and exported with them. A campaign can have its own heights without changing those of its world.
+
+The view must stay fluid on ordinary computers. It draws only when something moves, is loaded only when it is used, and shows less detail by itself on a slow computer. Without 3D graphics the map stays flat and says so.
+
+Later: raised cities and castles, moving water, and forests made of a few models that are drawn many times.
 
 ## 6.3 Semantic Relationship Graph
 

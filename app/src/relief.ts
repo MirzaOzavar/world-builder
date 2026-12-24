@@ -1,0 +1,828 @@
+// A map in 3D: its picture laid over the heights, with the same pins as in 2D.
+// Nothing is drawn while nothing moves, and a slow computer gets less detail.
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { backend, imageUrl, type MapView, type Pin } from "./backend";
+import { make } from "./dom";
+import { estimate, fromFile, HIGHEST, LOWEST, type Relief } from "./heights";
+import { lookOf } from "./look";
+import { PARTS, type MapScreen, type Options } from "./map";
+import { dress, pinInside } from "./pins";
+
+/** The longer side of every map, in the units of the scene. */
+const LONG = 16;
+/** No larger picture goes to the graphics card. With its smaller copies this one
+ * takes about 90 MB. */
+const LARGEST_PICTURE = 4096;
+/** The angle of view, from top to bottom. */
+const VIEW = 38;
+/** How far above the ground a pin is, in pixels. */
+const LIFT = 20;
+const EDGE = 48;
+/** Slower than this for a while, and the picture gets coarser. */
+const SLOW_FRAME = 28;
+
+export type Brush = "raise" | "lower" | "smooth";
+type Shown = { pin: Pin; element: HTMLElement; ground: THREE.Vector3; width: number };
+type Stroke = { x: number; y: number; width: number; heights: Float32Array } | { all: Relief; own: boolean };
+
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** What this computer can do. Every map after the first one starts from it. */
+let quality = 0;
+/** Pixels per point of the screen at most, which points of the grid are used, and
+ * whether there are shadows. The last one is for computers without a graphics card. */
+const DETAIL = [
+  { pixels: 2, step: 1, shadows: true },
+  { pixels: 1, step: 2, shadows: true },
+  { pixels: 0.75, step: 2, shadows: false },
+  { pixels: 0.5, step: 4, shadows: false },
+];
+
+/** Estimates of this session, because each takes a second or so. */
+const estimates = new Map<string, Relief>();
+const copy = (relief: Relief): Relief => ({ ...relief, heights: relief.heights.slice() });
+
+const load = (image: string) =>
+  new Promise<HTMLImageElement>((resolve, reject) => {
+    const picture = new Image();
+    // Otherwise its points may not be read.
+    picture.crossOrigin = "anonymous";
+    picture.onload = () => resolve(picture);
+    picture.onerror = () => reject(new Error("the map image could not be shown"));
+    picture.src = imageUrl(image);
+  });
+
+export class ReliefMap implements MapScreen {
+  readonly markers = new Map<string, Shown>();
+  readonly ready: Promise<void>;
+  /** The file with the heights that are shown. */
+  saved: string | null;
+  /** Called when there is something to undo, or no more. */
+  onChange = () => {};
+  /** How many pictures were drawn. */
+  drawings = 0;
+  brush: Brush | undefined;
+  /** As a part of the longer side of the map. */
+  brushSize = 0.04;
+
+  private readonly box = make("div", "", "relief");
+  private readonly labels = make("div");
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly scene = new THREE.Scene();
+  private readonly camera = new THREE.PerspectiveCamera(VIEW, 1, 0.1, 200);
+  private readonly controls: OrbitControls;
+  private readonly sun = new THREE.DirectionalLight(0xfff0d8, 2.1);
+  private readonly ground = new THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>(
+    new THREE.BufferGeometry(),
+    new THREE.MeshLambertMaterial(),
+  );
+  private readonly base = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0x1b2540 }));
+  private readonly circle = new THREE.LineLoop(
+    new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array(64 * 3), 3)),
+    new THREE.LineBasicMaterial({ color: 0xffffff, depthTest: false }),
+  );
+  private readonly resized: ResizeObserver;
+  /** The triangles for each step between the points of the grid. */
+  private meshes = new Map<number, THREE.BufferAttribute>();
+
+  private relief: Relief = { width: 2, height: 2, strength: 60, heights: new Float32Array(4) };
+  /** The size of the map in the scene. */
+  private wide = LONG;
+  private deep = LONG;
+  /** Whether the user changed what was estimated. */
+  private own = false;
+  private strokes: Stroke[] = [];
+  /** Counts the changes, to know whether one came while others were being saved. */
+  private changes = 0;
+  private kept = 0;
+  private saving: Promise<void> = Promise.resolve();
+  private timer: number | undefined;
+
+  private passes = (_: Pin) => true;
+  private marked: string | undefined;
+  private covered = 0;
+  private closed = false;
+  private loaded = false;
+  private frame = 0;
+  private last = 0;
+  /** When the picture before was done, and when the next one was asked for. */
+  private done = 0;
+  private asked = 0;
+  private slow: number[] = [];
+  private flight: { at: number; from: THREE.Vector3[]; to: THREE.Vector3[]; ms: number } | undefined;
+
+  constructor(
+    private readonly element: HTMLElement,
+    private view: MapView,
+    private readonly options: Options & {
+      /** It cannot be shown in 3D, or no longer. */
+      failed: () => void;
+      /** Without it the heights are only looked at. Nothing means the estimate.
+       * Gives back the name of their file. */
+      onError?: (error: unknown) => void;
+      saveHeights?: (relief: Relief | undefined) => Promise<string | null>;
+    },
+  ) {
+    // Throws when the computer has no 3D graphics.
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+    this.saved = view.relief;
+    const { renderer, box, scene, camera, sun, ground, circle } = this;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.domElement.addEventListener("webglcontextlost", () => {
+      if (!this.closed) options.failed();
+    });
+    box.append(renderer.domElement, this.labels);
+    element.append(box);
+    this.controls = new OrbitControls(camera, box);
+    Object.assign(this.controls, { enableDamping: !calm(), dampingFactor: 0.14, zoomToCursor: true, maxPolarAngle: 1.45, minDistance: 1 });
+    this.controls.addEventListener("change", () => this.wake());
+    this.controls.addEventListener("start", () => (this.flight = undefined));
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8070, 1.75), sun, ground, this.base, circle);
+    sun.position.set(-9, 8, -3);
+    sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 32 });
+    sun.shadow.normalBias = 0.02;
+    ground.castShadow = ground.receiveShadow = true;
+    ground.frustumCulled = circle.frustumCulled = false;
+    circle.visible = false;
+    this.listen();
+    this.resized = new ResizeObserver(() => this.resize());
+    this.ready = this.start().catch((error) => {
+      if (this.closed) return;
+      console.error(error);
+      options.failed();
+    });
+  }
+
+  private async start() {
+    const picture = await load(this.view.image);
+    const relief = await this.heights(picture);
+    if (this.closed) return;
+    const longer = Math.max(picture.naturalWidth, picture.naturalHeight);
+    this.wide = (LONG * picture.naturalWidth) / longer;
+    this.deep = (LONG * picture.naturalHeight) / longer;
+    this.ground.material.map = this.texture(picture, longer);
+    this.use(relief);
+    this.loaded = true;
+    this.resized.observe(this.element);
+    this.resize();
+    this.setQuality(quality);
+    const [at, target] = this.home();
+    this.controls.target.copy(target);
+    this.camera.position.copy(at);
+    if (!calm()) {
+      this.camera.position.set(target.x, at.length() * 1.15, target.z + 0.01);
+      this.fly(at, target, 900);
+    }
+    this.controls.update();
+    this.show(this.view.pins);
+  }
+
+  /** The heights of the user, or else an estimate. */
+  private async heights(picture?: HTMLImageElement): Promise<Relief> {
+    this.own = !!this.saved;
+    if (this.saved) return fromFile(await backend.relief(this.saved));
+    const known = estimates.get(this.view.image);
+    if (known) return copy(known);
+    const image = picture ?? (await load(this.view.image));
+    const natural = ["mountain", "forest", "cave"];
+    // A town drawn on the map looks like a small mountain to the estimate.
+    const towns = this.view.pins.filter((p) => !natural.includes(p.icon || lookOf(p.record).sign));
+    const places = towns.map((p) => ({ x: p.x / PARTS, y: p.y / PARTS }));
+    const made = await estimate(image, { width: image.naturalWidth, height: image.naturalHeight }, places);
+    estimates.set(this.view.image, copy(made));
+    return made;
+  }
+
+  private texture(picture: HTMLImageElement, longer: number) {
+    const { renderer } = this;
+    const scale = Math.min(1, Math.min(LARGEST_PICTURE, renderer.capabilities.maxTextureSize) / longer);
+    const canvas = make("canvas");
+    canvas.width = Math.round(picture.naturalWidth * scale);
+    canvas.height = Math.round(picture.naturalHeight * scale);
+    canvas.getContext("2d")!.drawImage(picture, 0, 0, canvas.width, canvas.height);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    renderer.initTexture(texture);
+    // The graphics card has it now.
+    canvas.width = canvas.height = 0;
+    return texture;
+  }
+
+  // ---- the ground ----------------------------------------------------------------------
+
+  private use(relief: Relief) {
+    const { width, height } = relief;
+    const same = width === this.relief.width && height === this.relief.height && this.meshes.size;
+    this.relief = relief;
+    if (!same) {
+      const { geometry } = this.ground;
+      const count = width * height;
+      const [at, uv] = [new Float32Array(count * 3), new Float32Array(count * 2)];
+      for (let y = 0, i = 0; y < height; y++) {
+        for (let x = 0; x < width; x++, i++) {
+          at[i * 3] = (x / (width - 1) - 0.5) * this.wide;
+          at[i * 3 + 2] = (y / (height - 1) - 0.5) * this.deep;
+          uv[i * 2] = x / (width - 1);
+          uv[i * 2 + 1] = 1 - y / (height - 1);
+        }
+      }
+      geometry.setAttribute("position", new THREE.BufferAttribute(at, 3));
+      geometry.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+      geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+      this.meshes = new Map([1, 2, 4].map((step) => [step, triangles(width, height, step)]));
+      geometry.setIndex(this.meshes.get(DETAIL[quality].step)!);
+      this.base.scale.set(this.wide + 0.12, 0.3, this.deep + 0.12);
+    }
+    this.fill(0, 0, width, height);
+    this.setStrength(relief.strength);
+  }
+
+  /** Brings a part of the heights into the scene. */
+  private fill(x0: number, y0: number, x1: number, y1: number) {
+    const { width, height, heights } = this.relief;
+    const { position, normal } = this.ground.geometry.attributes as Record<string, THREE.BufferAttribute>;
+    const [at, up] = [position.array, normal.array];
+    const [across, down] = [this.wide / (width - 1), this.deep / (height - 1)];
+    // The slope of a point depends on its neighbors.
+    [x0, y0] = [Math.max(0, x0 - 1), Math.max(0, y0 - 1)];
+    [x1, y1] = [Math.min(width, x1 + 1), Math.min(height, y1 + 1)];
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0, i = y * width + x0; x < x1; x++, i++) {
+        const [left, right] = [x ? 1 : 0, x < width - 1 ? 1 : 0];
+        const [above, below] = [y ? 1 : 0, y < height - 1 ? 1 : 0];
+        const a = (heights[i - left] - heights[i + right]) / ((left + right) * across);
+        const b = (heights[i - above * width] - heights[i + below * width]) / ((above + below) * down);
+        const length = Math.hypot(a, 1, b);
+        at[i * 3 + 1] = heights[i];
+        up[i * 3] = a / length;
+        up[i * 3 + 1] = 1 / length;
+        up[i * 3 + 2] = b / length;
+      }
+    }
+    for (const attribute of [position, normal]) {
+      attribute.clearUpdateRanges();
+      // Only the rows that changed go to the graphics card.
+      attribute.addUpdateRange(y0 * width * 3, (y1 - y0) * width * 3);
+      attribute.needsUpdate = true;
+    }
+    this.settle();
+  }
+
+  /** After the ground changed: pins stand on it, and shadows fall elsewhere. */
+  private settle() {
+    for (const shown of this.markers.values()) this.put(shown);
+    this.renderer.shadowMap.needsUpdate = true;
+    this.wake();
+  }
+
+  private get high() {
+    return this.relief.strength / 100;
+  }
+
+  private setStrength(percent: number) {
+    this.relief.strength = percent;
+    this.ground.scale.y = Math.max(this.high, 0.001);
+    this.base.position.y = LOWEST * this.high * 0.6 - 0.16;
+    this.settle();
+  }
+
+  /** The height at a point of the map, from 0 to 1 each way. */
+  heightAt(u: number, v: number) {
+    const { width, height, heights } = this.relief;
+    const x = Math.min(Math.max(u * (width - 1), 0), width - 1.001);
+    const y = Math.min(Math.max(v * (height - 1), 0), height - 1.001);
+    const i = Math.floor(y) * width + Math.floor(x);
+    const [a, b] = [x % 1, y % 1];
+    const above = heights[i] * (1 - a) + heights[i + 1] * a;
+    return (above * (1 - b) + (heights[i + width] * (1 - a) + heights[i + width + 1] * a) * b) * this.high;
+  }
+
+  private point(u: number, v: number, to = new THREE.Vector3()) {
+    return to.set((u - 0.5) * this.wide, this.heightAt(u, v), (v - 0.5) * this.deep);
+  }
+
+  /** Where on the map something in the window is. */
+  private under(at: { clientX: number; clientY: number }): { u: number; v: number } | undefined {
+    const box = this.box.getBoundingClientRect();
+    const spot = new THREE.Vector2(((at.clientX - box.left) / box.width) * 2 - 1, 1 - ((at.clientY - box.top) / box.height) * 2);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(spot, this.camera);
+    const { origin, direction } = ray.ray;
+    if (direction.y > -1e-4) return;
+    const end = (LOWEST * this.high - 0.01 - origin.y) / direction.y;
+    for (let t = Math.max(0, (HIGHEST * this.high - origin.y) / direction.y); t <= end; t += 0.01) {
+      const [u, v] = [(origin.x + direction.x * t) / this.wide + 0.5, (origin.z + direction.z * t) / this.deep + 0.5];
+      if (u >= 0 && u <= 1 && v >= 0 && v <= 1 && origin.y + direction.y * t <= this.heightAt(u, v)) return { u, v };
+    }
+    return;
+  }
+
+  // ---- looking -------------------------------------------------------------------------
+
+  private listen() {
+    const { box, options } = this;
+    let painting = false;
+    let before: Float32Array | undefined;
+    let touched: [number, number, number, number] | undefined;
+    let at: { clientX: number; clientY: number } | undefined;
+    let since = 0;
+    const paint = () => {
+      if (!painting || !this.brush || this.closed) return;
+      const spot = at && this.under(at);
+      // As fast on every screen, however often it draws.
+      const now = performance.now();
+      const area = spot && this.stroke(spot, this.brush, Math.min(0.1, (now - since) / 1000));
+      since = now;
+      if (area) {
+        touched ??= area;
+        touched = [Math.min(touched[0], area[0]), Math.min(touched[1], area[1]), Math.max(touched[2], area[2]), Math.max(touched[3], area[3])];
+      }
+      requestAnimationFrame(paint);
+    };
+    const end = () => {
+      if (!painting) return;
+      painting = false;
+      if (before && touched) this.remember(before, touched);
+      before = touched = undefined;
+    };
+    box.addEventListener("pointerdown", (e) => {
+      if (!this.brush || e.button !== 0) return;
+      box.setPointerCapture(e.pointerId);
+      painting = true;
+      before = this.relief.heights.slice();
+      at = e;
+      since = performance.now() - 16;
+      paint();
+    });
+    box.addEventListener("pointermove", (e) => {
+      at = e;
+      if (this.brush) this.drawCircle(this.under(e));
+    });
+    box.addEventListener("pointerup", end);
+    box.addEventListener("pointercancel", end);
+    box.addEventListener("pointerleave", () => this.drawCircle(undefined));
+    box.addEventListener("dblclick", (e) => {
+      const spot = !this.brush && this.under(e);
+      if (spot) options.addPin?.(Math.round(spot.u * PARTS), Math.round(spot.v * PARTS));
+    });
+  }
+
+  private drawCircle(spot: { u: number; v: number } | undefined) {
+    this.circle.visible = !!spot;
+    if (spot) {
+      const points = this.circle.geometry.getAttribute("position") as THREE.BufferAttribute;
+      const radius = this.brushSize * LONG;
+      for (let i = 0; i < points.count; i++) {
+        const angle = (i / points.count) * 2 * Math.PI;
+        const [u, v] = [spot.u + (Math.cos(angle) * radius) / this.wide, spot.v + (Math.sin(angle) * radius) / this.deep];
+        const { x, y, z } = this.point(u, v);
+        points.setXYZ(i, x, y + 0.02, z);
+      }
+      points.needsUpdate = true;
+    }
+    this.wake();
+  }
+
+  /** Where the whole map is seen, from the south and above. */
+  private home(): [THREE.Vector3, THREE.Vector3] {
+    const { width, height } = this.size();
+    const free = (width - this.hiddenPart(width)) / height;
+    const away = 14.2 * Math.max(this.wide / LONG, this.deep / 12) * Math.max(1, 1.4 / free);
+    const target = new THREE.Vector3(0, 0, this.deep * 0.1);
+    return [new THREE.Vector3(0, 0.63, 0.777).multiplyScalar(away).add(target), target];
+  }
+
+  private size() {
+    return { width: Math.max(1, this.element.clientWidth), height: Math.max(1, this.element.clientHeight) };
+  }
+
+  /** Behind a wide page there is nothing to see. */
+  private hiddenPart(width: number) {
+    return width - this.covered > 4 * EDGE ? this.covered : 0;
+  }
+
+  private resize() {
+    if (!this.loaded || this.closed) return;
+    const { width, height } = this.size();
+    const { camera, renderer } = this;
+    renderer.setPixelRatio(Math.min(devicePixelRatio, DETAIL[quality].pixels));
+    renderer.setSize(width, height);
+    camera.aspect = width / height;
+    // The middle of the picture is the middle of what the page leaves free.
+    camera.setViewOffset(width, height, -this.hiddenPart(width) / 2, 0, width, height);
+    const [at, target] = this.home();
+    this.controls.maxDistance = at.distanceTo(target) * 1.6;
+    this.wake();
+  }
+
+  /** How coarse the picture is now. 0 is the finest. */
+  get detail() {
+    return quality;
+  }
+
+  private setQuality(to: number) {
+    quality = to;
+    const { renderer, ground } = this;
+    const { step, shadows } = DETAIL[to];
+    ground.geometry.setIndex(this.meshes.get(step)!);
+    renderer.shadowMap.enabled = this.sun.castShadow = shadows;
+    renderer.shadowMap.needsUpdate = true;
+    ground.material.needsUpdate = true;
+    this.slow = [];
+    this.resize();
+  }
+
+  private fly(at: THREE.Vector3, target: THREE.Vector3, ms: number) {
+    if (calm()) {
+      this.camera.position.copy(at);
+      this.controls.target.copy(target);
+    } else {
+      this.flight = { at: performance.now(), from: [this.camera.position.clone(), this.controls.target.clone()], to: [at, target], ms };
+    }
+    this.wake();
+  }
+
+  /** Draws once, soon. */
+  private wake() {
+    if (this.closed || !this.loaded || this.frame) return;
+    this.asked = performance.now();
+    this.frame = requestAnimationFrame((now) => this.draw(now));
+  }
+
+  private draw(now: number) {
+    this.frame = 0;
+    this.drawings++;
+    const { camera, controls, flight } = this;
+    if (flight) {
+      const part = Math.min(1, Math.max(0, (now - flight.at) / flight.ms));
+      const eased = part * part * (3 - 2 * part);
+      camera.position.lerpVectors(flight.from[0], flight.to[0], eased);
+      controls.target.lerpVectors(flight.from[1], flight.to[1], eased);
+      if (part === 1) this.flight = undefined;
+    }
+    // The map cannot be pushed out of the window.
+    const { target } = controls;
+    const [x, z] = [target.x, target.z];
+    target.x = Math.min(this.wide / 2, Math.max(-this.wide / 2, x));
+    target.z = Math.min(this.deep / 2, Math.max(-this.deep / 2, z));
+    camera.position.x += target.x - x;
+    camera.position.z += target.z - z;
+    controls.update();
+    camera.updateMatrixWorld();
+    this.layPins();
+    this.renderer.render(this.scene, camera);
+    this.measure(now);
+    if (this.flight) this.wake();
+  }
+
+  /** Pictures that follow each other show how fast the computer is. */
+  private measure(now: number) {
+    const took = now - this.last;
+    this.last = now;
+    // Nothing moved for a while before this one.
+    const paused = this.asked - this.done > 60;
+    this.done = performance.now();
+    if (paused) return;
+    this.slow.push(took);
+    // Very slow computers are not kept waiting for many of them.
+    const enough = this.slow.length >= 24 || (this.slow.length >= 6 && this.slow.reduce((a, b) => a + b) > 1200);
+    if (!enough) return;
+    const usual = this.slow.sort((a, b) => a - b)[this.slow.length >> 1];
+    this.slow = [];
+    if (usual <= SLOW_FRAME) return;
+    const to = Math.min(DETAIL.length - 1, quality + (usual > 4 * SLOW_FRAME ? 2 : 1));
+    if (to > quality) this.setQuality(to);
+  }
+
+  /** The page covers this many pixels on the left. */
+  cover(left: number) {
+    if (left === this.covered) return;
+    this.covered = left;
+    this.resize();
+  }
+
+  reveal(id: string, always: boolean) {
+    const shown = this.markers.get(id);
+    if (!shown || !this.loaded) return;
+    const { camera, controls } = this;
+    const { width, height } = this.size();
+    const spot = shown.ground.clone().project(camera);
+    const [x, y] = [((spot.x + 1) / 2) * width, ((1 - spot.y) / 2) * height];
+    const seen = spot.z < 1 && x > this.hiddenPart(width) + EDGE && x < width - EDGE && y > EDGE && y < height - EDGE;
+    const now = camera.position.distanceTo(controls.target);
+    const [at, middle] = this.home();
+    const whole = at.distanceTo(middle);
+    const needed = shown.pin.from_zoom > 100 ? (whole * 100) / shown.pin.from_zoom : Infinity;
+    if (seen && !always && now <= needed) return;
+    const away = Math.min(now, needed, always ? whole * 0.62 : Infinity);
+    const direction = this.flight ? at.sub(middle) : camera.position.clone().sub(controls.target);
+    const target = shown.ground.clone();
+    this.fly(direction.setLength(away).add(target), target, 600);
+  }
+
+  // ---- pins ----------------------------------------------------------------------------
+
+  show(pins: Pin[]) {
+    this.labels.replaceChildren();
+    this.markers.clear();
+    if (!this.loaded) return;
+    for (const pin of pins) {
+      const element = make("div", "", "pin");
+      element.append(pinInside(pin));
+      element.classList.toggle("with-sign", !!element.querySelector(".icon"));
+      element.title = [pin.label, pin.note].filter(Boolean).join("\n");
+      element.tabIndex = 0;
+      element.setAttribute("role", "button");
+      dress(element, pin, pin.id === this.marked);
+      const shown: Shown = { pin, element, ground: new THREE.Vector3(), width: 0 };
+      this.put(shown);
+      this.hold(shown);
+      this.markers.set(pin.id, shown);
+      this.labels.append(element);
+    }
+    for (const shown of this.markers.values()) shown.width = shown.element.querySelector("span")!.offsetWidth;
+    this.wake();
+  }
+
+  private put({ pin, ground }: Shown) {
+    this.point(pin.x / PARTS, pin.y / PARTS, ground);
+  }
+
+  /** A pin is clicked, or dragged to another place. */
+  private hold(shown: Shown) {
+    const { element, pin } = shown;
+    let from: PointerEvent | undefined;
+    let moved: { u: number; v: number } | undefined;
+    element.addEventListener("pointerdown", (e) => {
+      if (this.brush || e.button !== 0) return;
+      e.stopPropagation();
+      from = e;
+      moved = undefined;
+      if (this.options.movePin) element.setPointerCapture(e.pointerId);
+    });
+    element.addEventListener("pointermove", (e) => {
+      if (!from || !this.options.movePin) return;
+      if (!moved && Math.hypot(e.clientX - from.clientX, e.clientY - from.clientY) < 4) return;
+      // The pointer holds the pin, which is above its place.
+      const spot = this.under({ clientX: e.clientX, clientY: e.clientY + LIFT });
+      if (!spot) return;
+      moved = spot;
+      this.point(spot.u, spot.v, shown.ground);
+      this.wake();
+    });
+    const end = () => {
+      if (moved) this.options.movePin?.(pin.id, Math.round(moved.u * PARTS), Math.round(moved.v * PARTS));
+      from = undefined;
+    };
+    element.addEventListener("pointerup", end);
+    element.addEventListener("pointercancel", () => {
+      from = moved = undefined;
+      this.put(shown);
+      this.wake();
+    });
+    element.addEventListener("click", () => {
+      if (!moved) this.options.openPin(pin.id);
+      moved = undefined;
+    });
+    element.addEventListener("dblclick", (e) => e.stopPropagation());
+    element.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") this.options.openPin(pin.id);
+    });
+  }
+
+  filter(passes: (pin: Pin) => boolean) {
+    this.passes = passes;
+    this.wake();
+  }
+
+  mark(pin: string | undefined) {
+    this.marked = pin;
+    for (const [id, shown] of this.markers) shown.element.classList.toggle("marked", id === pin);
+    this.wake();
+  }
+
+  /** Whether a mountain stands between the eye and a point. */
+  private isBehind(ground: THREE.Vector3) {
+    const direction = this.camera.position.clone().sub(ground);
+    const far = direction.length();
+    direction.divideScalar(far);
+    for (let t = 0.15; t < Math.min(far, 6); t += 0.06) {
+      const y = ground.y + 0.06 + direction.y * t;
+      if (y > HIGHEST * this.high) return false;
+      const [u, v] = [(ground.x + direction.x * t) / this.wide + 0.5, (ground.z + direction.z * t) / this.deep + 0.5];
+      if (u < 0 || u > 1 || v < 0 || v > 1) return false;
+      if (y < this.heightAt(u, v)) return true;
+    }
+    return false;
+  }
+
+  /** Puts the pins where they are seen now. Names that would lie over each other
+   * wait until the map is closer. */
+  private layPins() {
+    const { camera } = this;
+    const { width, height } = this.size();
+    const [at, target] = this.home();
+    const percent = (100 * at.distanceTo(target)) / camera.position.distanceTo(this.controls.target);
+    const spot = new THREE.Vector3();
+    const near = [...this.markers.values()].map((shown) => ({ shown, away: shown.ground.distanceToSquared(camera.position) }));
+    const first = (id: string) => (id === this.marked ? 1 : 0);
+    near.sort((a, b) => first(b.shown.pin.id) - first(a.shown.pin.id) || a.away - b.away);
+    /** The pins that are seen, and then also names: left, top, right, bottom. */
+    const taken: number[][] = [];
+    const seen: { shown: Shown; x: number; y: number }[] = [];
+    near.forEach(({ shown }, i) => {
+      const { pin, element, ground } = shown;
+      spot.copy(ground).project(camera);
+      const [x, y] = [((spot.x + 1) / 2) * width, ((1 - spot.y) / 2) * height - LIFT];
+      const inside = spot.z < 1 && x > -200 && x < width + 40 && y > -40 && y < height + 40;
+      element.hidden = !inside || !this.passes(pin) || percent * 1.05 < pin.from_zoom;
+      if (element.hidden) return;
+      element.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
+      element.style.zIndex = String(near.length - i);
+      seen.push({ shown, x, y });
+      taken.push([x - 12, y - 11, x + 12, y + 11]);
+    });
+    for (const { shown, x, y } of seen) {
+      const { pin, element, ground, width: long } = shown;
+      const marked = pin.id === this.marked;
+      const behind = !marked && this.isBehind(ground);
+      element.classList.toggle("behind", behind);
+      const name = [x + 13, y - 11, x + 20 + long, y + 11];
+      const free = marked || (!behind && !taken.some((t) => t[0] < name[2] && t[2] > name[0] && t[1] < name[3] && t[3] > name[1]));
+      element.classList.toggle("unnamed", !free);
+      if (free) taken.push(name);
+    }
+  }
+
+  // ---- shaping -------------------------------------------------------------------------
+
+  setBrush(brush: Brush | undefined) {
+    this.brush = brush;
+    this.box.classList.toggle("shaping", !!brush);
+    // The button that turns the map now paints.
+    this.controls.mouseButtons.LEFT = brush ? null : THREE.MOUSE.ROTATE;
+    this.controls.mouseButtons.RIGHT = brush ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN;
+    if (!brush) this.drawCircle(undefined);
+  }
+
+  /** One moment of a stroke, in seconds. Gives back the part that it changed. */
+  private stroke({ u, v }: { u: number; v: number }, brush: Brush, seconds: number): [number, number, number, number] | undefined {
+    const { width, height, heights } = this.relief;
+    const radius = this.brushSize * (Math.max(width, height) - 1);
+    const [cx, cy] = [u * (width - 1), v * (height - 1)];
+    const [x0, y0] = [Math.max(0, Math.floor(cx - radius)), Math.max(0, Math.floor(cy - radius))];
+    const [x1, y1] = [Math.min(width, Math.ceil(cx + radius) + 1), Math.min(height, Math.ceil(cy + radius) + 1)];
+    let [sum, count] = [0, 0];
+    const each = (work: (i: number, weight: number) => void) => {
+      for (let y = y0; y < y1; y++) {
+        for (let x = x0; x < x1; x++) {
+          const away = Math.hypot(x - cx, y - cy) / radius;
+          if (away < 1) work(y * width + x, (1 - away * away) ** 2);
+        }
+      }
+    };
+    each((i, weight) => {
+      sum += heights[i] * weight;
+      count += weight;
+    });
+    if (!count) return;
+    const mean = sum / count;
+    each((i, weight) => {
+      const change = brush === "smooth" ? (mean - heights[i]) * 6 : brush === "raise" ? 0.7 : -0.7;
+      const to = heights[i] + change * seconds * weight;
+      heights[i] = Math.min(HIGHEST - 0.1, Math.max(LOWEST + 0.05, to));
+    });
+    this.fill(x0, y0, x1, y1);
+    return [x0, y0, x1, y1];
+  }
+
+  /** Keeps what was there before a stroke. */
+  private remember(before: Float32Array, [x0, y0, x1, y1]: [number, number, number, number]) {
+    const part = new Float32Array((x1 - x0) * (y1 - y0));
+    for (let y = y0; y < y1; y++) part.set(before.subarray(y * this.relief.width + x0, y * this.relief.width + x1), (y - y0) * (x1 - x0));
+    this.strokes.push({ x: x0, y: y0, width: x1 - x0, heights: part });
+    this.own = true;
+    this.changed();
+  }
+
+  get canUndo() {
+    return this.strokes.length > 0;
+  }
+
+  undo() {
+    const last = this.strokes.pop();
+    if (!last) return;
+    if ("all" in last) {
+      this.own = last.own;
+      this.use(last.all);
+    } else {
+      const { width, heights } = this.relief;
+      const rows = last.heights.length / last.width;
+      for (let y = 0; y < rows; y++) {
+        heights.set(last.heights.subarray(y * last.width, (y + 1) * last.width), (last.y + y) * width + last.x);
+      }
+      this.fill(last.x, last.y, last.x + last.width, last.y + rows);
+    }
+    this.changed();
+  }
+
+  /** Back to what is estimated from the picture. */
+  async estimateAgain() {
+    this.strokes.push({ all: copy(this.relief), own: this.own });
+    const before = this.saved;
+    this.saved = null;
+    try {
+      this.use(await this.heights());
+    } finally {
+      this.saved = before;
+    }
+    this.changed();
+  }
+
+  get strength() {
+    return this.relief.strength;
+  }
+
+  /** How high the mountains are shown, in percent. */
+  set strength(percent: number) {
+    this.setStrength(percent);
+    this.own = true;
+    this.changed();
+  }
+
+  private changed() {
+    if (this.strokes.length > 30) this.strokes.shift();
+    this.changes++;
+    this.onChange();
+    clearTimeout(this.timer);
+    // Each saved state is a file, so not after every stroke.
+    this.timer = window.setTimeout(() => this.keep(), 15_000);
+  }
+
+  /** Saves when nobody waits for it. */
+  private keep() {
+    this.save().catch((error) => this.options.onError?.(error));
+  }
+
+  /** Keeps the heights, if they were changed. */
+  save(): Promise<void> {
+    clearTimeout(this.timer);
+    const { saveHeights } = this.options;
+    // One that failed is tried again with the next.
+    this.saving = this.saving.catch(() => {}).then(async () => {
+      if (!saveHeights || this.kept === this.changes) return;
+      const now = this.changes;
+      this.saved = await saveHeights(this.own ? copy(this.relief) : undefined);
+      this.kept = now;
+    });
+    return this.saving;
+  }
+
+  /** Another computer or an older state brought other heights. */
+  async follow(view: MapView) {
+    this.view = view;
+    // What is being changed here now is newer.
+    if (view.relief === this.saved || this.kept !== this.changes) return;
+    this.saved = view.relief;
+    const relief = await this.heights();
+    if (this.closed || this.saved !== view.relief) return;
+    this.strokes = [];
+    this.use(relief);
+    this.onChange();
+  }
+
+  close() {
+    if (this.closed) return;
+    this.keep();
+    this.closed = true;
+    cancelAnimationFrame(this.frame);
+    this.resized.disconnect();
+    this.controls.dispose();
+    for (const thing of [this.ground, this.base, this.circle]) {
+      thing.geometry.dispose();
+      thing.material.dispose();
+    }
+    this.ground.material.map?.dispose();
+    this.sun.dispose();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+    this.box.remove();
+  }
+}
+
+/** The triangles between the points of a grid, or between each second one. */
+function triangles(width: number, height: number, step: number) {
+  const index: number[] = [];
+  const next = (n: number, end: number) => Math.min(n + step, end - 1);
+  for (let y = 0; y < height - 1; y += step) {
+    for (let x = 0; x < width - 1; x += step) {
+      const [a, b] = [y * width + x, y * width + next(x, width)];
+      const [c, d] = [next(y, height) * width + x, next(y, height) * width + next(x, width)];
+      index.push(a, c, b, b, c, d);
+    }
+  }
+  return new THREE.BufferAttribute(new Uint32Array(index), 1);
+}

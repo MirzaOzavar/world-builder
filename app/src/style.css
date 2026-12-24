@@ -328,6 +328,30 @@ article:not(:hover, :focus-within) > .aside > button { opacity: 0; }
 .pin.marked { background: var(--topic); box-shadow: 0 0 0 4px color-mix(in srgb, var(--topic) 40%, transparent), 0 2px 8px rgb(0 0 0 / 60%); }
 .pin.marked:not(.own-color) .icon { color: var(--on-accent); }
 .pin.own-color.marked { box-shadow: 0 0 0 1.5px #fff, 0 0 0 6px color-mix(in srgb, var(--topic) 55%, transparent), 0 2px 8px rgb(0 0 0 / 60%); }
+/* The same pins stand over a map in 3D. A line leads down to their place. */
+.relief { position: absolute; inset: 0; overflow: hidden; touch-action: none; cursor: grab; }
+.relief:active { cursor: grabbing; }
+.relief.shaping { cursor: crosshair; }
+.relief canvas { display: block; }
+.relief .pin { position: absolute; top: 0; left: 0; display: grid; place-content: center; width: 14px; height: 14px; border-radius: 50%; background: var(--back); color: var(--topic); box-shadow: 0 0 0 1.5px var(--topic), 0 2px 6px rgb(0 0 0 / 55%); cursor: pointer; user-select: none; }
+.relief .pin.with-sign { width: 24px; height: 24px; }
+.relief .pin::after { content: ""; position: absolute; top: 100%; left: calc(50% - 0.75px); width: 1.5px; height: 8px; background: var(--topic); }
+.relief .pin[hidden] { display: none; }
+.relief .pin.own-color { background: var(--topic); color: #fff; box-shadow: 0 0 0 1.5px #fff, 0 2px 6px rgb(0 0 0 / 55%); }
+.relief .pin.marked { background: var(--topic); box-shadow: 0 0 0 4px color-mix(in srgb, var(--topic) 40%, transparent), 0 2px 8px rgb(0 0 0 / 60%); }
+.relief .pin.behind { opacity: 0.3; }
+.relief .pin.unnamed:not(:hover, :focus-visible) span { visibility: hidden; }
+.relief.shaping .pin { pointer-events: none; opacity: 0.6; }
+#shaping { position: absolute; z-index: 1000; top: calc(var(--gap) + 46px); right: var(--gap); width: 250px; display: grid; gap: 12px; padding: 14px; border-radius: 10px; background: var(--paper); box-shadow: 0 4px 16px rgb(0 0 0 / 45%); font-size: 14px; }
+#shaping[hidden] { display: none; }
+#shaping label { display: grid; gap: 4px; color: var(--soft); }
+#shaping input { width: 100%; padding: 0; accent-color: var(--accent); }
+#shaping small { color: var(--soft); }
+#shaping .brushes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+#shaping .brushes button { padding: 5px 0; }
+#shaping .brushes [aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+#shaping .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+#shaping .actions .main { margin-left: auto; }
 .pin-note { color: var(--text); white-space: pre-line; }
 #welcome {
   position: fixed;
@@ -432,7 +456,7 @@ dialog label { display: grid; gap: 4px; color: var(--soft); }
 #players > ul .icon { color: var(--topic); }
 #players .area { position: relative; overflow: hidden; border-radius: 12px 0 0 0; background: var(--water); }
 #players .drawing { position: absolute !important; inset: 0; background: var(--water); }
-#players .area > select { position: absolute; z-index: 1000; top: var(--gap); right: var(--gap); height: 36px; border-color: transparent; background: var(--paper); box-shadow: 0 2px 8px rgb(0 0 0 / 35%); }
+#players .tools { position: absolute; z-index: 1000; top: var(--gap); right: var(--gap); height: 36px; border-color: transparent; background: var(--paper); box-shadow: 0 2px 8px rgb(0 0 0 / 35%); }
 #players .no-map .panel { inset: 0; width: auto; border-radius: 0; box-shadow: none; }
 #players .scroll { container-type: inline-size; height: 100%; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 #players .page { --edge: 34px; max-width: calc(780px + 2 * var(--edge)); margin: 0 auto; padding: 24px var(--edge) 32px; font-size: 17px; }

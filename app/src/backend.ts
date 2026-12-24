@@ -66,7 +66,8 @@ export type Pin = {
   from_zoom: number;
 };
 export type PinLook = { title: string | null; note: string; icon: string; color: string; from_zoom: number };
-export type MapView = Named & { record: string; image: string; open: boolean; pins: Pin[] };
+/** `relief` is the file with its heights, if the user corrected them. */
+export type MapView = Named & { record: string; image: string; relief: string | null; open: boolean; pins: Pin[] };
 /** `own` ones are of the open campaign. `records` are those directly in it. `key`
  * tells which category of a new world it was, whatever it is called now.
  * Categories come in the order of the tree. */
@@ -183,7 +184,7 @@ export type Check =
   | "no_access"
   | "access_refused"
   | { found: string }
-  | { failed: string }
+  | { failed: { version: string; why: string } }
   | { offline: string };
 export type Opens = { record: string } | { choose: Named[] } | "nothing";
 export type Choice = "this" | "other" | "merge";
@@ -201,6 +202,7 @@ export const backend = {
   start: () => invoke<Start>("start"),
   checkForUpdate: () => invoke<Check>("check_for_update"),
   installUpdate: (again: boolean) => invoke<void>("install_update", { again }),
+  openInstaller: () => invoke<void>("open_installer"),
   onUpdateProgress: (tell: (percent: number) => void) =>
     listen<number>("update-progress", (event) => tell(event.payload)),
   openTokenPage: () => invoke<void>("open_token_page"),
@@ -297,6 +299,9 @@ export const backend = {
 
   addMap: (name: string, image: ArrayBuffer) =>
     invoke<string>("add_map", image, { headers: { place, name: encodeURIComponent(name) } }),
+  saveRelief: (map: string, heights: ArrayBuffer) => invoke<string>("save_relief", heights, { headers: { place, map } }),
+  forgetRelief: (map: string) => call<null>("forget_relief", { map }),
+  relief: (name: string) => invoke<ArrayBuffer>("relief", { name }),
   addPin: (map: string, title: string, x: number, y: number) =>
     call<{ pin: string; opens: Opens }>("add_pin", { map, title, x, y }),
   openPin: (pin: string) => call<Opens>("open_pin", { pin }),

@@ -1,10 +1,28 @@
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { imageUrl, type MapView, type Pin } from "./backend";
-import { lookOf, topic } from "./look";
-import { pinColor, pinSign } from "./pins";
+import { dress, pinInside } from "./pins";
 
-type Options = {
+/** What the rest of the window does with a map, in 2D and in 3D. */
+export interface MapScreen {
+  readonly ready: Promise<void>;
+  /** Shows these pins, without changing the zoom or the position. */
+  show(pins: Pin[]): void;
+  /** Shows only the pins that pass. */
+  filter(passes: (pin: Pin) => boolean): void;
+  /** Shows which pin the user clicked last. */
+  mark(pin: string | undefined): void;
+  /** The page covers this many pixels on the left. */
+  cover(left: number): void;
+  /** Moves the map so that a pin can be seen. One that can be seen well already
+   * stays, unless `always`. */
+  reveal(id: string, always: boolean): void;
+  /** Keeps what was changed on it, if that is not done at once. */
+  save?(): Promise<void>;
+  close(): void;
+}
+
+export type Options = {
   openPin: (id: string) => void;
   /** Without these two the map is only looked at. */
   movePin?: (id: string, x: number, y: number) => void;
@@ -13,14 +31,14 @@ type Options = {
 
 /** Pins are stored as parts of the image, 0 to 1000000, so that they stay in
  * place when a larger or smaller drawing replaces it. */
-const PARTS = 1_000_000;
+export const PARTS = 1_000_000;
 
 /** In steps of zoom, each of which doubles the size. */
 const MOST_CUT_OFF = 0.5;
 /** A pin closer to an edge than this is brought to the middle. */
 const EDGE = 48;
 
-export class WorldMap {
+export class WorldMap implements MapScreen {
   readonly map: L.Map;
   readonly markers = new Map<string, L.Marker>();
   readonly ready: Promise<void>;
@@ -84,11 +102,8 @@ export class WorldMap {
     this.markers.clear();
     this.pins = pins;
     for (const pin of pins) {
-      const inside = document.createElement("div");
-      const label = document.createElement("span");
-      label.textContent = pin.label;
-      const sign = pinSign(pin);
-      inside.append(...(sign ? [sign] : []), label);
+      const inside = pinInside(pin);
+      const sign = inside.querySelector(".icon");
       const size = sign ? 24 : 14;
       const icon = L.divIcon({ className: sign ? "pin with-sign" : "pin", html: inside, iconSize: [size, size] });
       const marker = L.marker(this.place(pin.x, pin.y), {
@@ -98,10 +113,7 @@ export class WorldMap {
       });
       // Its element is made anew each time it is put on the map.
       marker.on("add", () => {
-        const color = pinColor(pin.color);
-        marker.getElement()!.style.setProperty("--topic", color ?? topic(lookOf(pin.record)));
-        marker.getElement()!.classList.toggle("own-color", !!color);
-        marker.getElement()!.classList.toggle("marked", pin.id === this.marked);
+        dress(marker.getElement()!, pin, pin.id === this.marked);
       });
       marker.on("dragend", () => {
         const { x, y } = this.parts(marker.getLatLng());

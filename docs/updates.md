@@ -33,7 +33,12 @@ signature. If the application is ever given to others, it needs one, and certifi
   Settings, Privacy & Security, App Management. After an update it asks again whether World Builder may read its entry in
   the Keychain, because the application is not signed with a certificate from Apple.
 
-A version that could not be installed is not tried again by itself, so the application always opens.
+A version that could not be installed is not tried again by itself, so the application always opens. Choosing the
+version at the bottom left then tells why, and **Open the installer** downloads and opens the usual installer. On a Mac
+only dragging World Builder onto Applications is left, which macOS always allows.
+
+On a Mac, World Builder must be opened from the Applications folder. Opened from the window of the installer, or from
+the Downloads folder, it runs from a place that nobody can change, and cannot update itself.
 
 Sources: [tokens](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens),
 [releases](https://docs.github.com/en/rest/releases/releases).

@@ -308,6 +308,9 @@ pub enum Body {
         name: String,
         /// SHA-256 of the image file.
         image: String,
+        /// The heights the user corrected, in a file that is kept like an image.
+        /// Without one the window estimates them from the image.
+        relief: Option<String>,
         position: i64,
         visibility: Visibility,
         home: Home,
@@ -529,7 +532,7 @@ impl Body {
         }
     }
 
-    /// Images this body needs, also inside a campaign's version.
+    /// Files this body needs: images and the relief of a map, also inside a campaign's version.
     pub fn images(&self) -> Vec<&str> {
         match self {
             Body::Difference {
@@ -542,6 +545,10 @@ impl Body {
                     images.extend(body.images());
                 }
                 images
+            }
+            Body::Map { image, relief, .. } => {
+                let relief = relief.iter().map(String::as_str);
+                relief.chain([image.as_str()]).collect()
             }
             _ => self.image().into_iter().collect(),
         }

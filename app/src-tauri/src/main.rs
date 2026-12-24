@@ -4,6 +4,7 @@
 
 mod background;
 mod campaigns;
+mod data;
 mod details;
 mod google;
 mod sample;
@@ -12,12 +13,13 @@ mod update;
 mod view;
 
 use background::{Background, Connect, Pace, State as SyncState};
+use data::Data;
 use details::Details;
 use google::{Account, Addresses, Google, Link, Vault};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::http::{Response, StatusCode};
 use tauri::ipc::{InvokeBody, Request};
@@ -35,7 +37,7 @@ type Answer<T> = Result<T, String>;
 const LONGEST_FAREWELL: Duration = Duration::from_secs(8);
 
 struct App {
-    store: Mutex<Store>,
+    data: Data,
     background: Background,
     google: Arc<Google>,
     updates: Updates,
@@ -98,7 +100,7 @@ impl App {
         }
         Ok(App {
             updates,
-            store: Mutex::new(store),
+            data: Data::new(store, open()?)?,
             background,
             google,
             closing: AtomicBool::new(false),
@@ -132,15 +134,12 @@ fn device_name() -> String {
 }
 
 fn read<T>(app: &App, work: impl FnOnce(&Store) -> Result<T, Error>) -> Answer<T> {
-    let store = app.store.lock().map_err(|e| e.to_string())?;
-    work(&store).map_err(|e| e.to_string())
+    app.data.read(work).map_err(|e| e.to_string())
 }
 
 /// Changes something, and lets the synchronization know.
 fn write<T>(app: &App, work: impl FnOnce(&mut Store) -> Result<T, Error>) -> Answer<T> {
-    let mut store = app.store.lock().map_err(|e| e.to_string())?;
-    let result = work(&mut store).map_err(|e| e.to_string())?;
-    drop(store);
+    let result = app.data.write(work).map_err(|e| e.to_string())?;
     app.background.changed();
     Ok(result)
 }
@@ -1482,7 +1481,7 @@ fn image(handle: &AppHandle, name: &str) -> Option<Vec<u8>> {
         return None;
     }
     let app = handle.state::<App>();
-    app.store.lock().ok()?.image(name).ok()
+    app.data.read(|s| s.image(name)).ok()
 }
 
 fn image_answer(bytes: Option<Vec<u8>>) -> tauri::http::Result<Response<Vec<u8>>> {

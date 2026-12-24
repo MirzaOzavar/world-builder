@@ -15,7 +15,9 @@ async function until<T>(what: string, find: () => T | undefined | null | false):
     if (found) return found;
     await wait(50);
   }
-  throw new Error(`waited in vain for ${what}`);
+  const { sync } = state();
+  const about = [heading(), document.getElementById("status")!.textContent, sync.phase, sync.detail];
+  throw new Error(`waited in vain for ${what} (${about.filter(Boolean).join("; ")})`);
 }
 
 function equal(actual: unknown, expected: unknown, what: string) {

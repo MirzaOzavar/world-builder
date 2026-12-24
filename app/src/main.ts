@@ -38,6 +38,8 @@ import { updateFirst } from "./updates";
 
 /** The choice screen does not open over somebody who is writing. */
 const STILL_WRITING = 5000;
+/** How long a search waits for the last words to be saved. */
+const SAVED_BY_THEN = 500;
 
 const byName = new Intl.Collator("tr");
 /** Capitals do not make another name. */
@@ -151,7 +153,10 @@ async function showReceived() {
   if (!isThere(place)) return findWorlds();
   await refresh();
   if (!openPage || $<HTMLInputElement>("search").value) return;
+  const before = saves;
   const page = await backend.page(openPage).catch(() => undefined);
+  // It may be from before the user's own last words, which it must not undo.
+  if (saves !== before) return showReceived();
   if (!page || !shownPage || parts(page) !== parts(shownPage)) {
     // Opening it anew takes the cursor away, so it waits for a pause.
     const pause = STILL_WRITING - (Date.now() - lastInput);
@@ -413,6 +418,10 @@ async function closeEditors() {
   await Promise.all([...closing.map((editor) => editor.close()), ...kept]);
 }
 
+/** Grows with everything saved on the open page. Reading does not wait for
+ * writing, so what was read meanwhile can be older than what was saved. */
+let saves = 0;
+
 /** What is being saved from fields other than texts. */
 const kept = new Set<Promise<void>>();
 
@@ -425,13 +434,14 @@ function keep(saving: Promise<unknown>, saved: () => void) {
 export async function open(record: string) {
   const turn = ++opening;
   await saveAll();
+  const before = saves;
   const read = () => backend.page(record).catch(() => undefined);
   let [page] = await Promise.all([read(), readOverview()]);
   if (turn !== opening) return;
   // The page before it stays until this one is here, so that nothing flickers.
-  const written = kept.size > 0 || editors.some((e) => e.waiting);
+  const waiting = kept.size > 0 || editors.some((e) => e.waiting);
   await closeEditors();
-  if (written) page = await read();
+  if (waiting || saves !== before) page = await read();
   if (turn !== opening) return;
   openPage = page?.id;
   shownPage = page;
@@ -446,7 +456,11 @@ export async function open(record: string) {
     records: () => overview.records,
     openRecord: (id) => run(open(id)),
     recordAdded: () => run(refresh()),
-    onState: (state) => (state === "saved" ? run(saved(page.id, options)) : showStatus(state)),
+    onState: (state) => {
+      if (state === "saving") return showStatus(state);
+      saves++;
+      run(saved(page.id, options));
+    },
     onError: showError,
     keep: (saving) => keep(saving, () => options.onState("saved")),
     change: (work) => run(changePage(page.id, work)),
@@ -623,7 +637,9 @@ const showProposals = (): Promise<void> =>
 async function search(query: string) {
   if (!query.trim()) return openPage ? open(openPage) : undefined;
   const turn = ++opening;
-  await closeEditors();
+  // What was just written should be found too, but saving it may have to wait
+  // for a large synchronization, and then the search goes first.
+  await Promise.race([closeEditors(), new Promise((done) => setTimeout(done, SAVED_BY_THEN))]);
   const found = await backend.search(query);
   if (turn !== opening) return;
   const list = make("ul", "", "results");

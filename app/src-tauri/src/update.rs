@@ -329,7 +329,7 @@ fn replace_app(app: &Path, file: &[u8]) -> Result<(), String> {
     use std::process::Command;
     let refused = |e: std::io::Error| match e.kind() {
         std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::ReadOnlyFilesystem => {
-            "macOS did not let World Builder replace itself.".to_string()
+            format!("macOS did not let World Builder replace itself ({e}).")
         }
         _ => e.to_string(),
     };

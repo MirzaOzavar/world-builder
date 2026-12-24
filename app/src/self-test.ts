@@ -599,7 +599,8 @@ export async function run() {
       const box = document.querySelector<HTMLElement>(".relief")!;
       const took: number[] = [];
       let last = performance.now();
-      for (let i = 0; i < 90; i++) {
+      const from = last;
+      for (let i = 0; i < 90 && last - from < 8000; i++) {
         box.dispatchEvent(new WheelEvent("wheel", { deltaY: i % 30 < 15 ? -60 : 60, clientX: 700, clientY: 400, bubbles: true, cancelable: true }));
         await new Promise(requestAnimationFrame);
         const now = performance.now();
@@ -607,7 +608,7 @@ export async function run() {
         last = now;
       }
       took.sort((a, b) => a - b);
-      times.push(`   3D: usual picture ${Math.round(took[45])} ms, slow ones ${Math.round(took[85])} ms, detail ${relief()!.detail}`);
+      times.push(`   3D: usual picture ${Math.round(took[took.length >> 1])} ms, slow ones ${Math.round(took[Math.floor(took.length * 0.95)])} ms, detail ${relief()!.detail}`);
       await wait(1500);
       const before = relief()!.drawings;
       await wait(500);

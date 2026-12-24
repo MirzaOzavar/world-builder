@@ -29,7 +29,14 @@ type Stroke = { x: number; y: number; width: number; heights: Float32Array } | {
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** What this computer can do. Every map after the first one starts from it. */
 let quality = 0;
-const COARSEST = 2;
+/** Pixels per point of the screen at most, which points of the grid are used, and
+ * whether there are shadows. The last one is for computers without a graphics card. */
+const DETAIL = [
+  { pixels: 2, step: 1, shadows: true },
+  { pixels: 1, step: 2, shadows: true },
+  { pixels: 0.75, step: 2, shadows: false },
+  { pixels: 0.5, step: 4, shadows: false },
+];
 
 /** Estimates of this session, because each takes a second or so. */
 const estimates = new Map<string, Relief>();
@@ -65,19 +72,18 @@ export class ReliefMap implements MapScreen {
   private readonly camera = new THREE.PerspectiveCamera(VIEW, 1, 0.1, 200);
   private readonly controls: OrbitControls;
   private readonly sun = new THREE.DirectionalLight(0xfff0d8, 2.1);
-  private readonly ground = new THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>(
+  private readonly ground = new THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>(
     new THREE.BufferGeometry(),
-    new THREE.MeshStandardMaterial({ roughness: 1 }),
+    new THREE.MeshLambertMaterial(),
   );
-  private readonly base = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x1b2540 }));
+  private readonly base = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0x1b2540 }));
   private readonly circle = new THREE.LineLoop(
     new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array(64 * 3), 3)),
     new THREE.LineBasicMaterial({ color: 0xffffff, depthTest: false }),
   );
   private readonly resized: ResizeObserver;
-  /** All triangles, and a quarter of them for slow computers. */
-  private fine: THREE.BufferAttribute | undefined;
-  private coarse: THREE.BufferAttribute | undefined;
+  /** The triangles for each step between the points of the grid. */
+  private meshes = new Map<number, THREE.BufferAttribute>();
 
   private relief: Relief = { width: 2, height: 2, strength: 60, heights: new Float32Array(4) };
   /** The size of the map in the scene. */
@@ -99,6 +105,9 @@ export class ReliefMap implements MapScreen {
   private loaded = false;
   private frame = 0;
   private last = 0;
+  /** When the picture before was done, and when the next one was asked for. */
+  private done = 0;
+  private asked = 0;
   private slow: number[] = [];
   private flight: { at: number; from: THREE.Vector3[]; to: THREE.Vector3[]; ms: number } | undefined;
 
@@ -206,7 +215,7 @@ export class ReliefMap implements MapScreen {
 
   private use(relief: Relief) {
     const { width, height } = relief;
-    const same = width === this.relief.width && height === this.relief.height && this.fine;
+    const same = width === this.relief.width && height === this.relief.height && this.meshes.size;
     this.relief = relief;
     if (!same) {
       const { geometry } = this.ground;
@@ -223,9 +232,8 @@ export class ReliefMap implements MapScreen {
       geometry.setAttribute("position", new THREE.BufferAttribute(at, 3));
       geometry.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(count * 3), 3));
       geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-      this.fine = triangles(width, height, 1);
-      this.coarse = triangles(width, height, 2);
-      geometry.setIndex(quality ? this.coarse : this.fine);
+      this.meshes = new Map([1, 2, 4].map((step) => [step, triangles(width, height, step)]));
+      geometry.setIndex(this.meshes.get(DETAIL[quality].step)!);
       this.base.scale.set(this.wide + 0.12, 0.3, this.deep + 0.12);
     }
     this.fill(0, 0, width, height);
@@ -400,7 +408,7 @@ export class ReliefMap implements MapScreen {
     if (!this.loaded || this.closed) return;
     const { width, height } = this.size();
     const { camera, renderer } = this;
-    renderer.setPixelRatio([Math.min(devicePixelRatio, 2), Math.min(devicePixelRatio, 1), 0.75][quality]);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, DETAIL[quality].pixels));
     renderer.setSize(width, height);
     camera.aspect = width / height;
     // The middle of the picture is the middle of what the page leaves free.
@@ -418,8 +426,9 @@ export class ReliefMap implements MapScreen {
   private setQuality(to: number) {
     quality = to;
     const { renderer, ground } = this;
-    if (this.fine && this.coarse) ground.geometry.setIndex(to ? this.coarse : this.fine);
-    renderer.shadowMap.enabled = this.sun.castShadow = to < COARSEST;
+    const { step, shadows } = DETAIL[to];
+    ground.geometry.setIndex(this.meshes.get(step)!);
+    renderer.shadowMap.enabled = this.sun.castShadow = shadows;
     renderer.shadowMap.needsUpdate = true;
     ground.material.needsUpdate = true;
     this.slow = [];
@@ -439,6 +448,7 @@ export class ReliefMap implements MapScreen {
   /** Draws once, soon. */
   private wake() {
     if (this.closed || !this.loaded || this.frame) return;
+    this.asked = performance.now();
     this.frame = requestAnimationFrame((now) => this.draw(now));
   }
 
@@ -472,12 +482,19 @@ export class ReliefMap implements MapScreen {
   private measure(now: number) {
     const took = now - this.last;
     this.last = now;
-    // A longer one is a pause between two movements.
-    if (took < 400) this.slow.push(took);
-    if (this.slow.length < 24) return;
-    const usual = this.slow.sort((a, b) => a - b)[12];
+    // Nothing moved for a while before this one.
+    const paused = this.asked - this.done > 60;
+    this.done = performance.now();
+    if (paused) return;
+    this.slow.push(took);
+    // Very slow computers are not kept waiting for many of them.
+    const enough = this.slow.length >= 24 || (this.slow.length >= 6 && this.slow.reduce((a, b) => a + b) > 1200);
+    if (!enough) return;
+    const usual = this.slow.sort((a, b) => a - b)[this.slow.length >> 1];
     this.slow = [];
-    if (usual > SLOW_FRAME && quality < COARSEST) this.setQuality(quality + 1);
+    if (usual <= SLOW_FRAME) return;
+    const to = Math.min(DETAIL.length - 1, quality + (usual > 4 * SLOW_FRAME ? 2 : 1));
+    if (to > quality) this.setQuality(to);
   }
 
   /** The page covers this many pixels on the left. */

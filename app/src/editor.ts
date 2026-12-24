@@ -3,16 +3,26 @@ import { Markdown } from "@tiptap/markdown";
 import { PluginKey } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import Suggestion, { type SuggestionProps } from "@tiptap/suggestion";
-import { backend, type Named, type Section } from "./backend";
+import { backend, type Named } from "./backend";
 import { texts } from "./texts";
 
-type Options = {
+export type EditorOptions = {
   records: () => Named[];
   openRecord: (id: string) => void;
   /** Called when a record was created from the editor. */
   recordAdded: () => void;
   onState: (state: "saving" | "saved") => void;
   onError: (error: unknown) => void;
+};
+
+/** A text that has no identity yet gets one when it is first saved. */
+type Written = { id: string | null; title: string; text: string };
+
+type Kind = {
+  /** Without buttons, for the short text of a field. */
+  plain?: boolean;
+  /** Stores the text, and tells the identity it then has. */
+  save?: (text: string) => Promise<string>;
 };
 
 type Entry = { id: string | null; name: string };
@@ -24,10 +34,13 @@ export class SectionEditor {
   private timer: number | undefined;
   /** The text as it is stored, as far as this editor knows. */
   private stored: string;
+  /** One at a time, so that a first save has given the identity to the next. */
+  private saving: Promise<void> = Promise.resolve();
 
   constructor(
-    private readonly section: Section,
-    private readonly options: Options,
+    private readonly section: Written,
+    private readonly options: EditorOptions,
+    private readonly kind: Kind = {},
   ) {
     this.stored = section.text;
     this.element = document.createElement("article");
@@ -36,7 +49,8 @@ export class SectionEditor {
     const toolbar = document.createElement("div");
     toolbar.className = "toolbar";
     const text = document.createElement("div");
-    this.element.append(title, toolbar, text);
+    if (kind.plain) this.element.append(text);
+    else this.element.append(title, toolbar, text);
 
     this.editor = new Editor({
       element: text,
@@ -95,13 +109,20 @@ export class SectionEditor {
   }
 
   /** Writes waiting changes now. */
-  async save() {
-    if (this.timer === undefined) return;
+  save(): Promise<void> {
+    if (this.timer === undefined) return this.saving;
     clearTimeout(this.timer);
     this.timer = undefined;
     const text = this.editor.getMarkdown().trimEnd();
+    this.saving = this.saving.then(() => this.store(text));
+    return this.saving;
+  }
+
+  private async store(text: string) {
+    const { section, kind } = this;
     try {
-      await backend.saveText(this.section.id, text);
+      if (kind.save) section.id = await kind.save(text);
+      else await backend.saveText(section.id!, text);
       this.stored = text;
       if (this.timer === undefined) this.options.onState("saved");
     } catch (error) {
@@ -136,7 +157,7 @@ export class SectionEditor {
 }
 
 /** Typing @ offers records to link to, and creating one that does not exist. */
-function recordLinks(options: Options) {
+function recordLinks(options: EditorOptions) {
   return Extension.create({
     name: "recordLinks",
     addProseMirrorPlugins() {

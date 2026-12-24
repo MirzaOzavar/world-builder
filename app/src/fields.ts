@@ -1,0 +1,280 @@
+// What stands between the name of a record and its text: its categories, its
+// template, the fields of the template, and links that no field shows.
+import { backend, type Content, type Field, type LinkRow, type Overview, type Page, type When } from "./backend";
+import { $, ask, button, make } from "./dom";
+import { SectionEditor, type EditorOptions } from "./editor";
+import { texts } from "./texts";
+
+export type FieldsOptions = EditorOptions & {
+  overview: () => Overview;
+  /** Runs a change to what the page consists of, then opens it anew. */
+  change: (work: () => Promise<unknown>) => void;
+};
+
+export function categoriesAndTemplate(page: Page, options: FieldsOptions): HTMLElement {
+  const { categories, templates } = options.overview();
+  const line = make("div", "", "about");
+
+  const template = make("select");
+  template.id = "template";
+  template.setAttribute("aria-label", texts.template);
+  template.append(
+    new Option(texts.noTemplate, "", false, !page.template),
+    ...templates.map((t) => new Option(t.name, t.id, false, t.id === page.template)),
+  );
+  template.onchange = () => options.change(() => backend.setTemplate(page.id, template.value || null));
+
+  const chips = page.categories.map((id) => {
+    const category = categories.find((c) => c.id === id);
+    const above = categories.find((c) => c.id === category?.parent);
+    const name = [above?.name, category?.name].filter(Boolean).join(" › ");
+    return chip(make("span", name), texts.takeOut(name), () =>
+      options.change(() => backend.setCategory(page.id, id, false)),
+    );
+  });
+
+  const add = make("select");
+  add.id = "add-category";
+  add.setAttribute("aria-label", texts.addToCategory);
+  add.append(
+    new Option(texts.addToCategory, "", true, true),
+    ...categories
+      .filter((c) => !page.categories.includes(c.id))
+      .map((c) => new Option("\u2003".repeat(c.depth) + c.name, c.id)),
+  );
+  add.onchange = () => options.change(() => backend.setCategory(page.id, add.value, true));
+  line.append(template, ...chips, add);
+  return line;
+}
+
+/** The fields of the template, with the editors of those that hold text. */
+export function fields(page: Page, options: FieldsOptions): { elements: HTMLElement[]; editors: SectionEditor[] } {
+  const editors: SectionEditor[] = [];
+  const rows = page.fields.map((field) => {
+    const row = make("div", "", "field");
+    row.dataset.field = field.id;
+    row.append(make("h2", field.name), ...holds(page, field, options, editors));
+    return row;
+  });
+  return { elements: rows, editors };
+}
+
+function holds(page: Page, field: Field, options: FieldsOptions, editors: SectionEditor[]): HTMLElement[] {
+  if (field.expects.type === "records") {
+    return [linkList(field.links, options), recordPicker(page, field, options)];
+  }
+  // Two computers can each have given it a first value. Then both are shown.
+  const values = field.values.length ? field.values : [{ id: null, content: undefined }];
+  return values.map((value) => {
+    /** Keeps `field` as the page has it, so that own changes are not taken for
+     * those of the other computer. */
+    const kept = value as { id: string | null; content: Content | undefined };
+    // One at a time, so that the first has given the value its identity.
+    let last: Promise<unknown> = Promise.resolve();
+    const save = (content: Content) => {
+      const next = last.then(() => store(content));
+      last = next.catch(() => undefined);
+      return next;
+    };
+    const store = async (content: Content) => {
+      kept.id = await backend.saveValue(page.id, field.id, kept.id, content);
+      kept.content = content;
+      if (!field.values.includes(kept as (typeof field.values)[number])) {
+        field.values.push(kept as (typeof field.values)[number]);
+      }
+      return kept.id;
+    };
+    const { content } = kept;
+    if (field.expects.type === "text" && (!content || content.type === "text")) {
+      const text = content?.type === "text" ? content.value : "";
+      const editor = new SectionEditor({ id: kept.id, title: field.name, text }, options, {
+        plain: true,
+        save: (text) => save({ type: "text", value: text }),
+      });
+      editors.push(editor);
+      return editor.element;
+    }
+    return control(field, content, (content) => {
+      options.onState("saving");
+      save(content).then(() => options.onState("saved"), options.onError);
+    }, options);
+  });
+}
+
+function control(
+  field: Field,
+  content: Content | undefined,
+  save: (content: Content) => void,
+  options: FieldsOptions,
+): HTMLElement {
+  const { expects } = field;
+  if (expects.type === "choice") {
+    const now = content ? asText(content, options.overview()) : "";
+    const select = make("select");
+    const known = expects.options.includes(now) || !now ? expects.options : [now, ...expects.options];
+    select.append(...["", ...known].map((o) => new Option(o || texts.notChosen, o, false, o === now)));
+    select.onchange = () => save({ type: "text", value: select.value });
+    return labelled(select, field.name);
+  }
+  if (expects.type === "yes_no") {
+    const box = make("input");
+    box.type = "checkbox";
+    box.checked = content?.type === "yes_no" && content.value;
+    box.onchange = () => save({ type: "yes_no", value: box.checked });
+    return labelled(box, field.name);
+  }
+  if (expects.type === "date") return dateInput(field.name, content, save, options);
+  const input = make("input");
+  input.value = content ? asText(content, options.overview()) : "";
+  if (expects.type === "number") input.inputMode = "decimal";
+  input.onchange = () => {
+    const value = input.value.trim();
+    save(expects.type === "number" ? { type: "number", value } : { type: "text", value });
+  };
+  return labelled(input, field.name);
+}
+
+const NO_DATE: When = { from: null, to: null, certainty: "unknown", order: 0, words: "", elsewhere: "" };
+
+/** Year, month and day, as far as they are known. */
+function dateInput(
+  name: string,
+  content: Content | undefined,
+  save: (content: Content) => void,
+  options: FieldsOptions,
+): HTMLElement {
+  const when = content?.type === "date" ? content.value : NO_DATE;
+  const line = make("div", "", "date");
+  const number = (label: string, value: number | null | undefined) => {
+    const input = make("input");
+    input.type = "number";
+    input.step = "1";
+    input.placeholder = label;
+    input.value = value?.toString() ?? "";
+    return labelled(input, `${name}: ${label}`);
+  };
+  const year = number(texts.year, when.from?.year);
+  const month = labelled(make("select"), `${name}: ${texts.month}`);
+  month.append(
+    new Option(texts.month, ""),
+    ...options.overview().calendar.map((m, i) => new Option(m.name, String(i + 1), false, when.from?.month === i + 1)),
+  );
+  const day = number(texts.day, when.from?.day);
+  day.min = "1";
+  const changed = () => {
+    // A month is of a year, and a day of a month.
+    month.disabled = !year.value;
+    day.disabled = !year.value || !month.value;
+    const from = year.value
+      ? {
+          year: Number(year.value),
+          month: month.value ? Number(month.value) : null,
+          day: month.value && day.value ? Number(day.value) : null,
+        }
+      : null;
+    return from;
+  };
+  changed();
+  line.onchange = () => {
+    const from = changed();
+    save({ type: "date", value: { ...when, from, certainty: from ? "exact" : "unknown" } });
+  };
+  line.append(year, month, day);
+  return line;
+}
+
+const labelled = <T extends HTMLElement>(element: T, label: string): T => {
+  element.setAttribute("aria-label", label);
+  return element;
+};
+
+/** For what has no editor of its own on this page. */
+export function asText(content: Content, overview: Overview): string {
+  if (content.type === "yes_no") return content.value ? texts.yes : texts.no;
+  if (content.type !== "date") return content.value;
+  const { from, words } = content.value;
+  if (!from) return words;
+  const month = from.month && (overview.calendar[from.month - 1]?.name ?? String(from.month));
+  return [from.day, month, from.year].filter((p) => p !== null && p !== undefined).join(" ");
+}
+
+function chip(inside: HTMLElement, label: string, remove: () => void): HTMLElement {
+  const element = make("span", "", "chip");
+  element.append(inside, labelled(button("×", remove), label));
+  return element;
+}
+
+function linkList(links: LinkRow[], options: FieldsOptions, withLabel = false): HTMLElement {
+  const line = make("div", "", "links");
+  line.append(
+    ...links.map((link) => {
+      const element = chip(
+        button(link.name, () => options.openRecord(link.record)),
+        texts.removeLink(link.name),
+        () => options.change(() => backend.removeLink(link.id)),
+      );
+      if (withLabel) element.prepend(make("small", link.label));
+      return element;
+    }),
+  );
+  return line;
+}
+
+/** Links that come from other pages or an earlier template. */
+export function otherLinks(page: Page, options: FieldsOptions): HTMLElement[] {
+  if (!page.links.length) return [];
+  const area = make("div", "", "field");
+  area.append(make("h2", texts.links), linkList(page.links, options, true));
+  return [area];
+}
+
+/** Finds a record by its name, or offers to create it. */
+function recordPicker(page: Page, field: Field, options: FieldsOptions): HTMLElement {
+  const form = make("form");
+  const input = labelled(make("input"), field.name);
+  input.placeholder = texts.addRecordTo;
+  const known = make("datalist");
+  known.id = `records-for-${field.id}`;
+  const linked = new Set([page.id, ...field.links.map((l) => l.record)]);
+  const offered = options.records().filter((r) => !linked.has(r.id));
+  known.append(...[...new Set(offered.map((r) => r.name))].map((name) => new Option(name, name)));
+  input.setAttribute("list", known.id);
+  form.append(input, known, make("button", texts.add));
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    const name = input.value.trim();
+    if (!name) return;
+    const dialog = $<HTMLDialogElement>("ask");
+    const link = (find: () => Promise<string>) => {
+      dialog.close();
+      options.change(async () => backend.linkInField(page.id, field.id, await find()));
+    };
+    const found = offered.filter((r) => r.name.toLocaleLowerCase("tr") === name.toLocaleLowerCase("tr"));
+    if (found.length === 1) return link(async () => found[0].id);
+    const cancel = button(texts.cancel, () => dialog.close());
+    if (found.length) {
+      void offer(found, link).then((choices) => ask(texts.whichRecordHere(name), "", [...choices, cancel]));
+      return;
+    }
+    ask(texts.noRecord(name), "", [
+      button(texts.createRecord, () => link(() => backend.addRecord(name)), "main"),
+      cancel,
+    ]);
+  };
+  return form;
+}
+
+const offer = (records: { id: string; name: string }[], link: (find: () => Promise<string>) => void) =>
+  recordChoices(records, (id) => link(async () => id));
+
+/** Records with the same name, told apart by how their text begins. */
+export const recordChoices = (records: { id: string; name: string }[], choose: (id: string) => void) =>
+  Promise.all(
+    records.map(async (record) => {
+      const { sections } = await backend.page(record.id);
+      const text = sections.map((s) => (s.content.type === "text" ? s.content.value : "")).find(Boolean) ?? "";
+      const option = button("", () => choose(record.id), "option");
+      option.append(make("strong", record.name), make("span", text.slice(0, 120)));
+      return option;
+    }),
+  );

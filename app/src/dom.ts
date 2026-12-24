@@ -1,3 +1,5 @@
+import { texts } from "./texts";
+
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 export const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "", className = "") => {
@@ -13,6 +15,26 @@ export const button = (text: string, onclick: () => void, className = "") => {
   element.onclick = onclick;
   return element;
 };
+
+/** Asks in the window for small questions. */
+export function ask(title: string, text: string, content: HTMLElement[]) {
+  const dialog = $<HTMLDialogElement>("ask");
+  dialog.replaceChildren(make("h2", title), ...(text ? [make("p", text)] : []), ...content);
+  if (!dialog.open) dialog.showModal();
+}
+
+/** Asks for one name. Nothing happens when it stays the same. */
+export function askName(title: string, submit: string, now: string, onName: (name: string) => void) {
+  const dialog = $<HTMLDialogElement>("ask");
+  const { form, input } = nameForm(title, submit, (name) => {
+    dialog.close();
+    if (name !== now) onName(name);
+  });
+  input.value = now;
+  form.append(button(texts.cancel, () => dialog.close()));
+  ask(title, "", [form]);
+  input.select();
+}
 
 /** A form that asks for one name. */
 export function nameForm(label: string, submit: string, onName: (name: string) => void) {

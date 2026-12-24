@@ -2,7 +2,8 @@
 
 use serde::Serialize;
 use world_builder_core::{
-    Body, Content, Id, Item, PinRow, Question, Result, Scope, Side, Store, View, Viewer,
+    Body, Content, FieldKind, Id, Item, Month, PinRow, Question, Related, Result, Scope, Shown,
+    Side, Store, View, Viewer,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -25,8 +26,22 @@ pub struct Overview {
     pub name: String,
     pub records: Vec<Named>,
     pub maps: Vec<MapView>,
+    /// In the order of the tree; what is below one follows it.
+    pub categories: Vec<CategoryView>,
+    pub templates: Vec<Named>,
+    pub calendar: Vec<Month>,
     pub unsent: usize,
     pub others_have_everything: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CategoryView {
+    pub id: Id,
+    pub name: String,
+    pub parent: Option<Id>,
+    pub depth: usize,
+    /// Those directly in it.
+    pub records: Vec<Id>,
 }
 
 #[derive(Debug, Serialize)]
@@ -60,15 +75,55 @@ pub struct Deleted {
 pub struct PageView {
     pub id: Id,
     pub name: String,
+    pub template: Option<Id>,
+    pub categories: Vec<Id>,
+    pub fields: Vec<FieldView>,
     pub sections: Vec<SectionView>,
+    /// Links that no field shows.
+    pub links: Vec<LinkView>,
     pub linked_from: Vec<Named>,
+}
+
+/// A field of the record's template.
+#[derive(Debug, Serialize)]
+pub struct FieldView {
+    pub id: Id,
+    pub name: String,
+    pub expects: FieldKind,
+    pub values: Vec<ValueView>,
+    pub links: Vec<LinkView>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ValueView {
+    pub id: Id,
+    pub content: Content,
+}
+
+#[derive(Debug, Serialize)]
+pub struct LinkView {
+    pub id: Id,
+    pub label: String,
+    pub record: Id,
+    pub name: String,
+}
+
+impl From<Related> for LinkView {
+    fn from(r: Related) -> LinkView {
+        LinkView {
+            id: r.link.id,
+            label: r.label,
+            record: r.record,
+            name: r.name,
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
 pub struct SectionView {
     pub id: Id,
     pub title: String,
-    pub text: String,
+    pub content: Content,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -97,14 +152,20 @@ pub fn deleted_worlds(store: &Store) -> Result<Vec<Named>> {
     Ok(deleted.into_iter().map(named).collect())
 }
 
-/// Deleted records of a world, and pins of the maps it has. What was deleted
-/// last comes first.
+/// Deleted records and categories of a world, and pins of the maps it has. What
+/// was deleted last comes first.
 pub fn trash(store: &Store, world: &str) -> Result<Vec<Deleted>> {
     let mut found = vec![];
     for item in store.trash()? {
         let name = match &item.body {
             Body::Record {
                 world: of, name, ..
+            }
+            | Body::Category {
+                world: of,
+                campaign: None,
+                name,
+                ..
             } if of == world => name.clone(),
             Body::Pin {
                 map, record, title, ..
@@ -158,11 +219,36 @@ pub fn overview(store: &Store, world: &str) -> Result<Overview> {
             id: record.id,
         });
     }
+    let mut categories: Vec<CategoryView> = vec![];
+    // Those above the one at hand, from the main category down.
+    let mut above: Vec<Id> = vec![];
+    for row in view.categories()? {
+        let id = row.category.id;
+        above.truncate(row.depth);
+        let records = view.records_in(&id, false)?;
+        categories.push(CategoryView {
+            name: name_of(&row.category.body),
+            parent: above.last().cloned(),
+            depth: row.depth,
+            records: records.into_iter().map(|r| r.id).collect(),
+            id: id.clone(),
+        });
+        above.push(id);
+    }
+    let templates = view.parts("template", world)?.into_iter();
     let status = store.sync_status()?;
     Ok(Overview {
         name: name_of(&store.get(world)?.body),
         records,
         maps,
+        categories,
+        templates: templates
+            .map(|t| Named {
+                name: name_of(&t.body),
+                id: t.id,
+            })
+            .collect(),
+        calendar: store.calendar(world)?,
         unsent: status.unsent,
         others_have_everything: status.others_have_everything,
     })
@@ -183,23 +269,44 @@ fn pin_view(row: PinRow) -> Option<PinView> {
 pub fn page(view: &View, record: &str) -> Result<PageView> {
     let page = view.page(record)?;
     let sections = page.sections.into_iter().filter_map(|s| match s.body {
-        Body::Section {
-            title,
-            content: Content::Text(text),
-            ..
-        } => Some(SectionView {
+        Body::Section { title, content, .. } => Some(SectionView {
             id: s.id,
             title,
-            text,
+            content,
         }),
         _ => None,
     });
+    let fields = page.fields.into_iter().map(|f| FieldView {
+        id: f.field,
+        name: f.name,
+        expects: f.expects,
+        values: f.values.into_iter().filter_map(value).collect(),
+        links: f.records.into_iter().map(LinkView::from).collect(),
+    });
+    let template = match &page.record.body {
+        Body::Record { template, .. } => template.clone(),
+        _ => None,
+    };
     Ok(PageView {
+        template,
+        categories: page.categories,
+        fields: fields.collect(),
+        links: page.links.into_iter().map(LinkView::from).collect(),
         id: record.into(),
         name: name_of(&page.record.body),
         sections: sections.collect(),
         linked_from: page.mentioned_in.into_iter().map(Named::from).collect(),
     })
+}
+
+fn value(section: Shown) -> Option<ValueView> {
+    match section.body {
+        Body::Section { content, .. } => Some(ValueView {
+            id: section.id,
+            content,
+        }),
+        _ => None,
+    }
 }
 
 pub fn question_view(store: &Store, question: &Question) -> Result<QuestionView> {
@@ -236,7 +343,8 @@ fn name_of(body: &Body) -> String {
         | Body::Record { name, .. }
         | Body::Map { name, .. }
         | Body::Name { name, .. }
-        | Body::Category { name, .. } => name.clone(),
+        | Body::Category { name, .. }
+        | Body::Template { name, .. } => name.clone(),
         Body::Section { title, .. } | Body::Pin { title, .. } => title.clone(),
         _ => String::new(),
     }

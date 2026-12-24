@@ -678,7 +678,7 @@ impl View<'_> {
         Ok(section)
     }
 
-    fn is_mutual(&self, relation: &str) -> bool {
+    pub(crate) fn is_mutual(&self, relation: &str) -> bool {
         matches!(
             self.store.get_any(relation),
             Ok(Some(Item { body: Body::Relation { name, inverse, .. }, .. })) if name == inverse

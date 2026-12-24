@@ -1,0 +1,86 @@
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+
+export type Named = { id: string; name: string };
+export type Pin = { id: string; label: string; x: number; y: number };
+export type MapView = Named & { image: string; pins: Pin[] };
+export type Overview = {
+  name: string;
+  records: Named[];
+  maps: MapView[];
+  unsent: number;
+  others_have_everything: boolean;
+};
+export type Section = { id: string; title: string; text: string };
+export type Page = Named & { sections: Section[]; linked_from: Named[] };
+export type Found = { record: string; name: string; text: string };
+export type Side = { device_name: string; last_update: number; changed_items: number };
+export type Question = { this: Side; other: Side; changed_on_both: string[] };
+export type Account = { registered: boolean; signed_in: boolean; name: string };
+export type Phase =
+  | "not_connected"
+  | "working"
+  | "done"
+  | "offline"
+  | "sign_in"
+  | "ask"
+  | "wait_for_others"
+  | "update_required"
+  | "cloud_full"
+  | "problem";
+export type Sync = {
+  phase: Phase;
+  detail: string;
+  last_done: number | null;
+  question: Question | null;
+  received: number;
+};
+export type Start = { worlds: Named[]; google: Account; sync: Sync; self_test: boolean };
+export type Opens = { record: string } | { choose: Named[] } | "nothing";
+export type Choice = "this" | "other" | "merge";
+
+let world = "";
+export const inWorld = (id: string) => {
+  world = id;
+};
+
+const call = <T>(command: string, args: object = {}) => invoke<T>(command, { world, ...args });
+
+export const backend = {
+  start: () => invoke<Start>("start"),
+  createWorld: (name: string) => invoke<string>("create_world", { name }),
+  signIn: (file: string | null) => invoke<Account>("sign_in", { file }),
+  cancelSignIn: () => invoke<void>("cancel_sign_in"),
+  signOut: () => invoke<Account>("sign_out"),
+
+  overview: () => call<Overview>("overview"),
+  page: (record: string) => call<Page>("page", { record }),
+  saveText: (section: string, text: string) => call<void>("save_text", { section, text }),
+  addRecord: (name: string) => call<string>("add_record", { name }),
+  search: (query: string) => call<Found[]>("search", { query }),
+
+  addMap: (name: string, image: ArrayBuffer) =>
+    invoke<string>("add_map", image, { headers: { world, name: encodeURIComponent(name) } }),
+  addPin: (map: string, title: string, x: number, y: number) =>
+    call<{ pin: string; opens: Opens }>("add_pin", { map, title, x, y }),
+  openPin: (pin: string) => call<Opens>("open_pin", { pin }),
+  connectPin: (pin: string, record: string) => call<void>("connect_pin", { pin, record }),
+  createRecordForPin: (pin: string) => call<string>("create_record_for_pin", { pin }),
+  movePin: (pin: string, x: number, y: number) => call<void>("move_pin", { pin, x, y }),
+  removePin: (pin: string) => call<void>("remove_pin", { pin }),
+  bringPinBack: (pin: string) => call<void>("bring_pin_back", { pin }),
+
+  syncNow: () => invoke<void>("sync_now"),
+  answer: (choice: Choice) => invoke<void>("answer", { choice }),
+  onSync: (tell: (sync: Sync) => void) => listen<Sync>("sync", (event) => tell(event.payload)),
+  onClosing: (save: () => Promise<void>) =>
+    listen("closing", () => void save().finally(() => invoke("finish"))),
+
+  /** Another computer, in the self-test only. Gives back the text it has. */
+  otherComputer: (record: string, text?: string) =>
+    invoke<string>("other_computer", { does: { record, text: text ?? null } }),
+  finishSelfTest: (report: string, passed: boolean) =>
+    invoke<void>("finish_self_test", { report, passed }),
+};
+
+export const imageUrl = (name: string) => convertFileSrc(name, "image");

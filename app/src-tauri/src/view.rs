@@ -1,0 +1,189 @@
+//! What the window receives.
+
+use serde::Serialize;
+use world_builder_core::{
+    Body, Content, Id, PinRow, Question, Result, Scope, Side, Store, View, Viewer,
+};
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Named {
+    pub id: Id,
+    pub name: String,
+}
+
+impl From<world_builder_core::Named> for Named {
+    fn from(n: world_builder_core::Named) -> Named {
+        Named {
+            id: n.id,
+            name: n.name,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct Overview {
+    pub name: String,
+    pub records: Vec<Named>,
+    pub maps: Vec<MapView>,
+    pub unsent: usize,
+    pub others_have_everything: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct MapView {
+    pub id: Id,
+    pub name: String,
+    pub image: String,
+    pub pins: Vec<PinView>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PinView {
+    pub id: Id,
+    pub label: String,
+    pub x: u32,
+    pub y: u32,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PageView {
+    pub id: Id,
+    pub name: String,
+    pub sections: Vec<SectionView>,
+    pub linked_from: Vec<Named>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SectionView {
+    pub id: Id,
+    pub title: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SideView {
+    pub device_name: String,
+    pub last_update: i64,
+    pub changed_items: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct QuestionView {
+    pub this: SideView,
+    pub other: SideView,
+    /// Names of what was changed differently on both.
+    pub changed_on_both: Vec<String>,
+}
+
+pub fn worlds(store: &Store) -> Result<Vec<Named>> {
+    let worlds = store.all("world")?.into_iter();
+    Ok(worlds
+        .map(|w| Named {
+            name: name_of(&w.body),
+            id: w.id,
+        })
+        .collect())
+}
+
+pub fn overview(store: &Store, world: &str) -> Result<Overview> {
+    let view = store.view(Scope::World(world), Viewer::Owner)?;
+    let mut records = vec![];
+    let mut maps = vec![];
+    for record in view.records()? {
+        for map in view.parts("map", &record.id)? {
+            let page = view.map(&map.id)?;
+            maps.push(MapView {
+                name: name_of(&map.body),
+                image: map.body.image().unwrap_or_default().into(),
+                pins: page.pins.into_iter().filter_map(pin_view).collect(),
+                id: map.id,
+            });
+        }
+        records.push(Named {
+            name: name_of(&record.body),
+            id: record.id,
+        });
+    }
+    let status = store.sync_status()?;
+    Ok(Overview {
+        name: name_of(&store.get(world)?.body),
+        records,
+        maps,
+        unsent: status.unsent,
+        others_have_everything: status.others_have_everything,
+    })
+}
+
+fn pin_view(row: PinRow) -> Option<PinView> {
+    let Body::Pin { x, y, .. } = row.pin.body else {
+        return None;
+    };
+    Some(PinView {
+        id: row.pin.id,
+        label: row.label,
+        x,
+        y,
+    })
+}
+
+pub fn page(view: &View, record: &str) -> Result<PageView> {
+    let page = view.page(record)?;
+    let sections = page.sections.into_iter().filter_map(|s| match s.body {
+        Body::Section {
+            title,
+            content: Content::Text(text),
+            ..
+        } => Some(SectionView {
+            id: s.id,
+            title,
+            text,
+        }),
+        _ => None,
+    });
+    Ok(PageView {
+        id: record.into(),
+        name: name_of(&page.record.body),
+        sections: sections.collect(),
+        linked_from: page.mentioned_in.into_iter().map(Named::from).collect(),
+    })
+}
+
+pub fn question_view(store: &Store, question: &Question) -> Result<QuestionView> {
+    let mut names = vec![];
+    for id in &question.changed_on_both {
+        let Some(item) = store.get_any(id)? else {
+            continue;
+        };
+        // A part of a page is only understood together with its record.
+        let own = name_of(&item.body);
+        let whole = match item.body.refs().first() {
+            Some((id, "record" | "map")) => store.get_any(id)?.map(|i| name_of(&i.body)),
+            _ => None,
+        };
+        let parts = [whole.unwrap_or_default(), own];
+        let parts: Vec<String> = parts.into_iter().filter(|p| !p.is_empty()).collect();
+        names.push(parts.join(", "));
+    }
+    let side = |s: &Side| SideView {
+        device_name: s.device_name.clone(),
+        last_update: s.last_update,
+        changed_items: s.changed_items,
+    };
+    Ok(QuestionView {
+        this: side(&question.this),
+        other: side(&question.other),
+        changed_on_both: names,
+    })
+}
+
+fn name_of(body: &Body) -> String {
+    match body {
+        Body::World { name }
+        | Body::Record { name, .. }
+        | Body::Map { name, .. }
+        | Body::Name { name, .. }
+        | Body::Category { name, .. } => name.clone(),
+        Body::Section { title, .. } | Body::Pin { title, .. } => title.clone(),
+        _ => String::new(),
+    }
+}

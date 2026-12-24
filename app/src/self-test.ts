@@ -1,0 +1,354 @@
+// Runs inside the real window with `--self-test`, so the browser engines of
+// Windows, macOS and Linux are compared with the same steps. It works through
+// the page like a user where a script can: clicks, inserted text, drags. A
+// second computer writes in the background, with a folder in place of the cloud.
+import { backend } from "./backend";
+import { state } from "./main";
+import { texts } from "./texts";
+
+const results: { name: string; error?: string }[] = [];
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+async function until<T>(what: string, find: () => T | undefined | null | false): Promise<T> {
+  for (let i = 0; i < 100; i++) {
+    const found = find();
+    if (found) return found;
+    await wait(50);
+  }
+  throw new Error(`waited in vain for ${what}`);
+}
+
+function equal(actual: unknown, expected: unknown, what: string) {
+  const [a, e] = [JSON.stringify(actual), JSON.stringify(expected)];
+  if (a !== e) throw new Error(`${what}: expected ${e}, got ${a}`);
+}
+
+async function check(name: string, work: () => Promise<void>) {
+  try {
+    // A step that hangs must be named, not only stop the whole test.
+    const late = wait(30_000).then(() => Promise.reject(new Error("no end after 30 seconds")));
+    await Promise.race([work(), late]);
+    results.push({ name });
+  } catch (error) {
+    results.push({ name, error: String(error) });
+  }
+}
+
+const click = (selector: string, text?: string) => {
+  const all = [...document.querySelectorAll<HTMLElement>(selector)];
+  const target = text ? all.find((e) => e.textContent?.includes(text)) : all[0];
+  if (!target) throw new Error(`no ${selector} ${text ?? ""}`);
+  target.click();
+};
+
+/** Inserts text the way the browser itself does, not through the editor. Enter
+ * is a key the editor handles. */
+async function type(text: string) {
+  for (const part of text.split("\n").flatMap((line, i) => (i ? ["\n", line] : [line]))) {
+    if (part === "\n") {
+      const enter = new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true, cancelable: true });
+      document.activeElement!.dispatchEvent(enter);
+    } else if (part) document.execCommand("insertText", false, part);
+    await wait(20);
+  }
+}
+
+const titled = (title: string) => {
+  const article = [...document.querySelectorAll("article")].find((a) => a.querySelector("h2")?.textContent === title);
+  return article?.querySelector<HTMLElement>(".tiptap");
+};
+const heading = () => document.querySelector("#page h1")?.textContent;
+const opened = (name: string) => until(`page ${name}`, () => state().editors.length && heading() === name);
+const openRecord = async (name: string) => {
+  click("nav li button", name);
+  await opened(name);
+};
+const recordId = (name: string) => state().overview.records.find((r) => r.name === name)!.id;
+const stored = async (record: string) => (await backend.page(recordId(record))).sections[0].text;
+const saved = async () => {
+  await wait(50);
+  await until("saving", () => state().editors.every((e) => !e.waiting));
+  await wait(100);
+};
+const atEnd = () => {
+  const { editor } = state().editors[0];
+  editor.commands.setTextSelection(editor.state.doc.content.size);
+  editor.view.focus();
+  return editor;
+};
+const fill = (selector: string, value: string) => {
+  const input = document.querySelector<HTMLInputElement>(selector)!;
+  input.value = value;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+};
+const submit = (selector: string) => document.querySelector<HTMLFormElement>(selector)!.requestSubmit();
+const addRecord = async (name: string) => {
+  fill("#new-name", name);
+  submit("#new-record");
+  await opened(name);
+};
+const pins = () => state().overview.maps[0].pins;
+const pinNamed = (label: string) => pins().find((p) => p.label === label);
+const marker = (label: string) => state().map!.markers.get(pinNamed(label)!.id)!.getElement()!;
+const dialog = (id: string) => document.getElementById(id) as HTMLDialogElement;
+
+/** A drawing of the size of a real map, made on the spot. */
+async function drawing(): Promise<File> {
+  const canvas = document.createElement("canvas");
+  [canvas.width, canvas.height] = [6000, 4000];
+  const c = canvas.getContext("2d")!;
+  c.fillStyle = "#cfe3e6";
+  c.fillRect(0, 0, 6000, 4000);
+  c.fillStyle = "#d9cfa8";
+  c.beginPath();
+  c.ellipse(2800, 2000, 2000, 1300, 0.3, 0, 7);
+  c.fill();
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", 0.8));
+  return new File([blob!], "Sample coast.jpg", { type: "image/jpeg" });
+}
+
+/** Double-clicks the map at a part of its picture and names the pin. */
+async function addPin(x: number, y: number, name: string, label = name) {
+  const box = document.querySelector(".leaflet-image-layer")!.getBoundingClientRect();
+  const at = { clientX: box.left + box.width * x, clientY: box.top + box.height * y };
+  document
+    .getElementById("map")!
+    .dispatchEvent(new MouseEvent("dblclick", { ...at, bubbles: true, cancelable: true }));
+  await until("name of the pin", () => dialog("ask").open && document.querySelector("#ask input"));
+  fill("#ask input", name);
+  submit("#ask form");
+  await until(`pin ${label}`, () => pinNamed(label));
+}
+
+export async function run() {
+  await check("a new world", async () => {
+    await until("welcome", () => !document.getElementById("welcome")!.hidden);
+    fill("#welcome input", "Sample World");
+    submit("#welcome form");
+    await until("world", () => document.getElementById("world")!.textContent === "Sample World");
+    equal(document.getElementById("welcome")!.hidden, true, "welcome hidden");
+  });
+
+  await check("records in Turkish alphabetical order", async () => {
+    for (const name of ["The Grey Heron", "Işık Limanı", "Akçakale", "İnci Koyu"]) await addRecord(name);
+    const shown = [...document.querySelectorAll("nav li button")].map((b) => b.textContent);
+    equal(shown, ["Akçakale", "Işık Limanı", "İnci Koyu", "The Grey Heron"], "order");
+  });
+
+  await check("typing Turkish letters", async () => {
+    await openRecord("The Grey Heron");
+    atEnd();
+    await type("IŞIK, ışık, İğde, çöğür ve şimşek.\nA ship.");
+    await saved();
+    equal(await stored("The Grey Heron"), "IŞIK, ışık, İğde, çöğür ve şimşek.\n\nA ship.", "text");
+  });
+
+  await check("bold, heading and list buttons, and undo", async () => {
+    await openRecord("Işık Limanı");
+    const editor = atEnd();
+    const press = (label: string) =>
+      [...document.querySelectorAll<HTMLButtonElement>(".toolbar button")].find((b) => b.textContent === label)!.click();
+    await type("A harbour.");
+    editor.commands.setTextSelection({ from: 3, to: 10 });
+    press(texts.bold);
+    atEnd();
+    await type("\nFener");
+    press(texts.heading);
+    await type("\nbirinci");
+    press(texts.list);
+    await type("\nikinci");
+    await saved();
+    const text = "A **harbour**.\n\n### Fener\n\n- birinci\n- ikinci";
+    equal(await stored("Işık Limanı"), text, "Markdown");
+    await wait(600);
+    await type(" Yanlış.");
+    editor.commands.undo();
+    equal(editor.getMarkdown().trimEnd(), text, "after undo");
+    await saved();
+  });
+
+  await check("typing @ links to a record, and creates one that does not exist", async () => {
+    await openRecord("The Grey Heron");
+    atEnd();
+    const choose = async (text: string) => {
+      const entry = await until(`suggestion ${text}`, () =>
+        [...document.querySelectorAll<HTMLElement>(".suggestions li")].find((e) => e.textContent === text),
+      );
+      entry.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    };
+    await type(" Home: @akca");
+    await choose("Akçakale");
+    await type("Captain: @Yelda");
+    await choose(texts.create("Yelda"));
+    await until("new record", () => state().overview.records.some((r) => r.name === "Yelda"));
+    await saved();
+    const text = await stored("The Grey Heron");
+    for (const name of ["Akçakale", "Yelda"]) {
+      if (!text.includes(`[${name}](record:${recordId(name)})`)) throw new Error(`no link to ${name} in ${text}`);
+    }
+    await openRecord("Akçakale");
+    equal(document.querySelector(".backlinks button")?.textContent, "The Grey Heron", "linked from");
+  });
+
+  await check("search", async () => {
+    fill("#search", "simsegi");
+    const hit = await until("result", () => document.querySelector(".results button strong"));
+    equal(hit.textContent, "The Grey Heron", "found record");
+    fill("#search", "");
+    await until("page", () => document.querySelector("article"));
+  });
+
+  await check("adding a map", async () => {
+    click("#add-map");
+    const input = document.querySelector<HTMLInputElement>("#ask input[type=file]")!;
+    const files = new DataTransfer();
+    files.items.add(await drawing());
+    input.files = files.files;
+    input.dispatchEvent(new Event("change"));
+    equal(document.querySelector<HTMLInputElement>("#ask form input")!.value, "Sample coast", "suggested name");
+    submit("#ask form");
+    await until("map", () => state().map);
+    await state().map!.ready;
+    const image = await until("image", () => document.querySelector<HTMLImageElement>(".leaflet-image-layer"));
+    await until("drawn image", () => image.complete && image.naturalWidth);
+    equal([image.naturalWidth, image.naturalHeight], [6000, 4000], "image size");
+  });
+
+  await check("a pin with the name of a record opens it", async () => {
+    await openRecord("The Grey Heron");
+    await addPin(0.4, 0.4, "akçakale", "Akçakale");
+    await opened("Akçakale");
+    await openRecord("The Grey Heron");
+    // It now shows the name of its record.
+    marker("Akçakale").click();
+    await opened("Akçakale");
+    equal(marker("Akçakale").classList.contains("marked"), true, "marked pin");
+  });
+
+  await check("a pin without a record finds one that is made later", async () => {
+    await addPin(0.6, 0.5, "Karanlık Koru");
+    equal(dialog("ask").open, false, "question open");
+    marker("Karanlık Koru").click();
+    await until("offer", () => dialog("ask").open);
+    click("#ask button", texts.cancel);
+    await addRecord("Karanlık Koru");
+    await openRecord("Yelda");
+    marker("Karanlık Koru").click();
+    await opened("Karanlık Koru");
+  });
+
+  await check("a pin can make its record, and asks when two have its name", async () => {
+    await addPin(0.3, 0.6, "Eski Kule");
+    marker("Eski Kule").click();
+    await until("offer", () => dialog("ask").open);
+    click("#ask button", texts.createRecord);
+    await opened("Eski Kule");
+    await backend.addRecord("Eski Kule");
+    await addPin(0.5, 0.7, "Eski Kule");
+    await until("choice", () => dialog("ask").open && document.querySelectorAll("#ask .option").length === 2);
+    click("#ask .option");
+    await until("closed", () => !dialog("ask").open);
+    await wait(300);
+    equal(heading(), "Eski Kule", "page");
+  });
+
+  await check("a pin can be removed and brought back; its record stays", async () => {
+    const before = pins().length;
+    marker("Akçakale").click();
+    await until("button", () => document.getElementById("map-foot")!.textContent!.includes(texts.removePin));
+    await opened("Akçakale");
+    click("#map-foot button", texts.removePin);
+    await until("gone", () => !pinNamed("Akçakale"));
+    equal(document.querySelectorAll(".pin").length, before - 1, "pins shown");
+    recordId("Akçakale");
+    click("#map-foot button", texts.undo);
+    await until("back", () => pinNamed("Akçakale") && document.querySelectorAll(".pin").length === before);
+  });
+
+  await check("pins keep their place while zooming, and can be dragged", async () => {
+    const world = state().map!;
+    const image = document.querySelector<HTMLImageElement>(".leaflet-image-layer")!;
+    const box = document.getElementById("map")!.getBoundingClientRect();
+    const zoom = world.map.getZoom();
+    const middle = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
+    document
+      .getElementById("map")!
+      .dispatchEvent(new WheelEvent("wheel", { deltaY: -240, ...middle, bubbles: true, cancelable: true }));
+    await until("zoom", () => world.map.getZoom() > zoom);
+    await wait(400);
+    const before = pinNamed("Karanlık Koru")!;
+    const icon = marker("Karanlık Koru");
+    const [shown, spot] = [image.getBoundingClientRect(), icon.getBoundingClientRect()];
+    const x = spot.left + spot.width / 2;
+    const y = spot.top + spot.height / 2;
+    const off = Math.hypot(
+      x - (shown.left + (shown.width * before.x) / 1e6),
+      y - (shown.top + (shown.height * before.y) / 1e6),
+    );
+    if (off > 2) throw new Error(`pin is ${off.toFixed(1)} pixels off`);
+    const pointer = (target: EventTarget, kind: string, dx: number) =>
+      target.dispatchEvent(
+        new MouseEvent(kind, { bubbles: true, cancelable: true, button: 0, buttons: 1, clientX: x + dx, clientY: y }),
+      );
+    pointer(icon, "mousedown", 0);
+    for (const dx of [5, 20, 40]) {
+      pointer(icon, "mousemove", dx);
+      await wait(30);
+    }
+    pointer(icon, "mouseup", 40);
+    await until("moved pin", () => pinNamed("Karanlık Koru")!.x > before.x);
+  });
+
+  await check("the other computer receives without a button", async () => {
+    const upToDate = () => document.getElementById("status")!.textContent!.includes(texts.bothUpToDate);
+    let text = "";
+    for (let i = 0; i < 40 && !(text.includes("şimşek") && upToDate()); i++) {
+      text = await backend.otherComputer("The Grey Heron");
+      await wait(300);
+    }
+    if (!text.includes("şimşek")) throw new Error(`it has "${text}"`);
+    equal(upToDate(), true, "shown as up to date");
+  });
+
+  await check("what it writes appears in the open page, and the cursor stays", async () => {
+    await openRecord("Akçakale");
+    const editor = atEnd();
+    await type("Written here.");
+    await saved();
+    for (let i = 0; i < 40 && (await backend.otherComputer("Akçakale")) !== "Written here."; i++) await wait(250);
+    editor.commands.setTextSelection(4);
+    await until("quiet", () => state().overview.others_have_everything && state().sync.phase === "done");
+    await backend.otherComputer("Akçakale", "Written here. And there.");
+    await until("new text", () => titled("Description")?.textContent === "Written here. And there.");
+    equal(editor.state.selection.from, 4, "cursor");
+    equal(await stored("Akçakale"), "Written here. And there.", "stored text");
+  });
+
+  await check("choice screen when both changed", async () => {
+    // Changes here wait a moment before they are sent; the other is faster.
+    await until("quiet", () => state().overview.others_have_everything && state().sync.phase === "done");
+    atEnd();
+    await type(" Mine.");
+    await backend.otherComputer("Akçakale", "Theirs.");
+    const wanted = await until("question", () => state().sync.question);
+    equal(wanted.changed_on_both, ["Akçakale, Description"], "changed on both");
+    if (!dialog("choice").open) click("#attention");
+    const shown = dialog("choice").textContent ?? "";
+    for (const part of [texts.continueWith("Other computer"), "Last update", "Akçakale, Description"]) {
+      if (!shown.includes(part)) throw new Error(`"${part}" is missing`);
+    }
+    const box = dialog("choice").getBoundingClientRect();
+    if (box.top < 0 || box.bottom > innerHeight) throw new Error("the choice screen does not fit");
+    click('#choice [data-choice="other"]');
+    await until("their text", () => titled("Description")?.textContent === "Theirs.");
+    await until("no question", () => !state().sync.question && !dialog("choice").open);
+  });
+
+  const failed = results.filter((r) => r.error);
+  const report = [
+    navigator.userAgent,
+    ...results.map((r) => (r.error ? `FAILED ${r.name}: ${r.error}` : `ok ${r.name}`)),
+    `${failed.length} failed`,
+  ].join("\n");
+  await backend.finishSelfTest(report, failed.length === 0);
+}

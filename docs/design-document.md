@@ -1,13 +1,13 @@
 # World Builder — Application Design Document
 
-> Repository copy of ADD v0.6.0. Names and examples from the creator's own world and campaign are replaced with neutral
+> Repository copy of ADD v0.7.0. Names and examples from the creator's own world and campaign are replaced with neutral
 > ones. The decisions are unchanged.
 
-**Document version:** v0.6.0
+**Document version:** v0.7.0
 
 **Date:** 24 December 2026
 
-**Status:** Core design decisions recorded, data model approved, first release scope settled; the architecture has been tested in a prototype and the data core of the first release is built, without screens; subject to iterative development
+**Status:** Core design decisions recorded, data model approved, first release scope settled; the data core of the first release and a first window with automatic synchronization are built, the final screens are not; subject to iterative development
 
 **Application name:** World Builder (working title)
 
@@ -241,7 +241,11 @@ Users can add their own maps, navigate between world, regional and local maps, z
 
 - **Sub-map:** the map of the city or building, if there is one
 
-Empty tabs are hidden. People, places and events fill themselves from links. A pin can also exist without a record, with only a title and a short note, and be turned into a record later. Each pin has an icon, a color and a zoom level at which it appears, and pins can be filtered by type.
+Empty tabs are hidden. People, places and events fill themselves from links. Each pin has an icon, a color and a zoom level at which it appears, and pins can be filtered by type.
+
+**Pins and records.** Clicking a pin opens its record. A pin can also exist without a record, with only a title and a short note. When it is added or clicked, it is connected to the record that has its name; upper and lower case and Turkish letters do not matter. If several records have the name, the application asks which one is meant. If there is none, it offers to create it.
+
+**Removing a pin** takes it off the map and leaves its record as it is. It can be undone at once.
 
 Pin positions are stored relative to the map image, so pins stay in place when a new drawing with the same framing replaces the old one.
 
@@ -353,6 +357,10 @@ These are technical choices made on recommendation. The prototype found nothing 
 
 - **Synchronization:** through the user's own Google Drive, in a visible folder named World Builder. The application can access only the files it created there. Each computer writes its own changes as small files and reads the other's. The database file itself is never copied to the cloud.
 
+- **Automatic synchronization:** it runs when the application opens, a few seconds after the user stops writing, every half minute while it is open, when its window comes to the front, and on closing. The user can keep writing meanwhile. It asks only when both computers changed something, and the question does not interrupt writing. A button for synchronizing at once stays as an extra.
+
+- **Google sign-in:** the user registers the application with Google once, for their own account, and signs in on each computer in the browser. The sign-in is kept in the password store of the computer.
+
 - **Short cloud folder:** when 200 change files have reached every computer, one file with the current state of everything replaces them. A new computer starts from that file. If the folder is emptied by mistake, the computers fill it again.
 
 - **Computers no longer used:** the user removes such a computer from a list, so that the others stop waiting for it. If it comes back, it is treated as usual and nothing is lost.
@@ -419,7 +427,7 @@ The first release contains the core only:
 
 The relationship graph, AI integration, party economy and sharing with players come in later releases. The rules in Section 6.7 prepare the data for them.
 
-**Progress on 24 December 2026.** The data core for this scope is built and tested, except for suggestions to merge similar records. The screens, the Google sign-in and the connection to the real Google Drive are still to come.
+**Progress on 24 December 2026.** The data core for this scope is built and tested, except for suggestions to merge similar records. A first window has pages, links, search, maps with pins, the Google sign-in and automatic synchronization. The final screens and the parts of the scope that need them are still to come.
 
 # 9. Open Design Decisions
 
@@ -490,6 +498,10 @@ All decisions below were made on 24 December 2026.
 - **Category mapping:** two default mappings (Section 5.3).
 
 - **Cloud folder:** visible in Google Drive, shortened automatically; unused computers are removed by hand (Section 7.4).
+
+- **Automatic synchronization:** without pressing a button (Section 7.4).
+
+- **Pins:** can be removed from the map, open their record when clicked, and find the record of the same name (Section 6.2).
 
 - **Similar records:** the application will suggest merging them, after the screens (Section 7.1).
 

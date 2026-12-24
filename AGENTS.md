@@ -7,7 +7,7 @@ It works on any computer and any GitHub account: nothing here names a person, a 
 
 | Setting | Value | Default if left empty |
 |---|---|---|
-| Check command (must pass before any merge) | Not set: there is no application code yet. The first pull request that adds code must fill this in. | ask the owner once, then write it here |
+| Check command (must pass before any merge) | In `prototype/core`: `cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked`. The `check` workflow runs the tests on Windows, macOS and Linux. | ask the owner once, then write it here |
 | Who merges into the default branch | `agent` | `owner` — the agent opens the PR and stops |
 | Max issues in progress at once | `1` | `1` |
 | Worktree folder | `../<repo>-worktrees` | sibling folder of the checkout |
@@ -15,8 +15,8 @@ It works on any computer and any GitHub account: nothing here names a person, a 
 The default branch is never hard-coded: read it with
 `gh repo view --json defaultBranchRef -q .defaultBranchRef.name` (called `<base>` below).
 
-Until the check command is set, changes to documents only are checked by reading the diff. Say in the pull request
-that no automated check exists yet; do not report one as passed.
+Changes to documents only are checked by reading the diff. Say so in the pull request; do not report an automated
+check as passed when none ran.
 
 Some cloud sessions allow only `gh api`. There, use the matching REST call in place of `gh repo`, `gh issue` and
 `gh pr`; the steps stay the same.

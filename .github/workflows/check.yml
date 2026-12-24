@@ -1,0 +1,32 @@
+name: check
+
+# Private repositories have limited free minutes, and macOS minutes count ten
+# times. So this runs for pull requests that touch code, not for every push.
+on:
+  pull_request:
+    paths: ["prototype/**", ".github/workflows/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: prototype/core
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      - run: cargo test --locked --no-fail-fast
+      - if: matrix.os == 'ubuntu-latest'
+        run: cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings

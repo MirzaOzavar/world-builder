@@ -1,0 +1,819 @@
+//! Reading for the screen.
+//!
+//! Which items belong to a world or a campaign, what a campaign says instead of
+//! the world, and what a player may see is decided here and nowhere else
+//! (design document, 6.7). Lists, pages, search and maps all ask [`View`].
+
+use crate::campaign::overlay;
+use crate::index;
+use crate::model::{
+    Body, CampaignMode, Change, Content, FieldKind, Home, Id, Item, Standing, Truth, Visibility,
+    Writing, id_for,
+};
+use crate::store::Store;
+use crate::{Error, Result, turkish};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Viewer {
+    Owner,
+    /// The player view. Sees open items, and records that have one.
+    Player,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope<'a> {
+    World(&'a str),
+    Campaign(&'a str),
+}
+
+/// What a list or page says about the origin of an item.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Mark {
+    World,
+    /// Part of the world, first written in this campaign.
+    From(Id),
+    /// "Campaign origin, not yet canon"
+    NotYetCanon(Id),
+    /// Belongs to the campaign alone.
+    CampaignOnly,
+    /// The campaign says something else than the world here.
+    Differs,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shown {
+    pub id: Id,
+    pub body: Body,
+    pub mark: Mark,
+    pub at: i64,
+}
+
+/// A link as seen from one of its two records.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Related {
+    pub link: Shown,
+    /// The record at the other end.
+    pub record: Id,
+    pub name: String,
+    pub relation: Id,
+    /// Whether the link points to the page's record instead of away from it.
+    pub inverse: bool,
+    /// "lives in", or "home of" from the other side.
+    pub label: String,
+}
+
+/// A field of the record's template, with its values.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FieldRow {
+    pub field: Id,
+    pub name: String,
+    pub expects: FieldKind,
+    pub values: Vec<Shown>,
+    pub records: Vec<Related>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Named {
+    pub id: Id,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Page {
+    pub record: Shown,
+    pub names: Vec<Shown>,
+    pub fields: Vec<FieldRow>,
+    pub sections: Vec<Shown>,
+    /// Links that no field shows already.
+    pub links: Vec<Related>,
+    /// Records whose text mentions this one.
+    pub mentioned_in: Vec<Named>,
+    pub categories: Vec<Id>,
+    pub maps: Vec<Shown>,
+    pub pictures: Vec<Shown>,
+    pub event: Option<Shown>,
+    pub session: Option<Shown>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GapKind {
+    /// Marked "not decided yet" by the user.
+    Undecided,
+    /// A section with a title and no content, or a field without a value.
+    Empty,
+    /// A record that is only a name.
+    NothingWritten,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Gap {
+    pub record: Named,
+    pub kind: GapKind,
+    /// The title of the section or the name of the field.
+    pub what: String,
+    pub item: Option<Id>,
+    pub field: Option<Id>,
+}
+
+/// A category in the order of the tree. Its subcategories follow it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CategoryRow {
+    pub category: Shown,
+    pub depth: usize,
+}
+
+/// One world or campaign, as one viewer sees it. Made for a single answer: it
+/// remembers records it has looked up and does not notice later changes.
+pub struct View<'a> {
+    pub(crate) store: &'a Store,
+    pub(crate) world: Id,
+    pub(crate) campaign: Option<(Id, CampaignMode)>,
+    viewer: Viewer,
+    records: RefCell<HashMap<Id, Option<Shown>>>,
+    categories: RefCell<Option<Vec<CategoryRow>>>,
+}
+
+impl Store {
+    pub fn view(&self, scope: Scope, viewer: Viewer) -> Result<View<'_>> {
+        let (world, campaign) = match scope {
+            Scope::World(id) => match self.get(id)?.body {
+                Body::World { .. } => (id.to_string(), None),
+                _ => return Err(Error::NotFound(format!("world {id}"))),
+            },
+            Scope::Campaign(id) => match self.get(id)?.body {
+                Body::Campaign { world, mode, .. } => (world, Some((id.to_string(), mode))),
+                _ => return Err(Error::NotFound(format!("campaign {id}"))),
+            },
+        };
+        Ok(View {
+            store: self,
+            world,
+            campaign,
+            viewer,
+            records: RefCell::default(),
+            categories: RefCell::default(),
+        })
+    }
+}
+
+impl View<'_> {
+    pub fn viewer(&self) -> Viewer {
+        self.viewer
+    }
+
+    // ---- one item ----------------------------------------------------------
+
+    /// The item as this viewer sees it here, or nothing if it is not theirs to
+    /// see. Everything the application shows passes through this.
+    pub fn item(&self, id: &str) -> Result<Option<Shown>> {
+        let Some(mut shown) = self.placed(id)? else {
+            return Ok(None);
+        };
+        if self.viewer == Viewer::Player {
+            if !self.open_to_players(&shown)? {
+                return Ok(None);
+            }
+            self.without_secrets(&mut shown)?;
+        }
+        if let Body::Section {
+            content: Content::Text(text),
+            ..
+        } = &mut shown.body
+        {
+            *text = index::with_names(text, |id| self.name(id))?;
+        }
+        Ok(Some(shown))
+    }
+
+    pub(crate) fn need(&self, id: &str) -> Result<Shown> {
+        self.item(id)?.ok_or(Error::NotFound(id.into()))
+    }
+
+    /// The name of a record, if the viewer may see the record.
+    pub fn name(&self, record: &str) -> Result<Option<String>> {
+        Ok(match self.item(record)?.map(|s| s.body) {
+            Some(Body::Record { name, .. }) => Some(name),
+            _ => None,
+        })
+    }
+
+    /// The item with this campaign's changes, if it is part of this world or
+    /// campaign. Visibility is not looked at yet.
+    pub(crate) fn placed(&self, id: &str) -> Result<Option<Shown>> {
+        if let Some(known) = self.records.borrow().get(id) {
+            return Ok(known.clone());
+        }
+        let Some(item) = self.store.get_any(id)?.filter(|i| !i.deleted) else {
+            return Ok(None);
+        };
+        let is_record = matches!(item.body, Body::Record { .. });
+        let shown = self.place(item)?;
+        if is_record {
+            self.records.borrow_mut().insert(id.into(), shown.clone());
+        }
+        Ok(shown)
+    }
+
+    fn place(&self, item: Item) -> Result<Option<Shown>> {
+        let own = self.campaign.as_ref().map(|(id, _)| id);
+        let here = |id: &Id| Ok::<_, Error>(self.placed(id)?.is_some());
+        let mut shown = Shown {
+            mark: Mark::World,
+            id: item.id,
+            body: item.body,
+            at: item.at,
+        };
+        if let Some(home) = shown.body.home() {
+            match self.mark(home) {
+                Some(mark) => shown.mark = mark,
+                None => return Ok(None),
+            }
+        }
+        if let Some(campaign) = own
+            && matches!(shown.mark, Mark::World | Mark::From(_))
+            && let Some(difference) =
+                self.store
+                    .get_any(&id_for("difference", campaign, &shown.id))?
+            && !difference.deleted
+            && let Body::Difference {
+                change,
+                world_version,
+                ..
+            } = difference.body
+        {
+            let Change::Instead(instead) = change else {
+                return Ok(None);
+            };
+            shown.body = overlay(&shown.body, &world_version, &instead)?;
+            shown.mark = Mark::Differs;
+            shown.at = shown.at.max(difference.at);
+        }
+        let part_of_this = match &shown.body {
+            Body::World { .. } => shown.id == self.world,
+            Body::Calendar { world, .. }
+            | Body::Relation { world, .. }
+            | Body::Template { world, .. }
+            | Body::Record { world, .. }
+            | Body::Campaign { world, .. } => *world == self.world,
+            Body::Category {
+                world, campaign, ..
+            } => *world == self.world && (campaign.is_none() || campaign.as_ref() == own),
+            Body::Field { template, .. } => here(template)?,
+            Body::Name { record, .. }
+            | Body::Section { record, .. }
+            | Body::Event { record, .. }
+            | Body::Session { record, .. }
+            | Body::Map { record, .. }
+            | Body::Picture { record, .. } => here(record)?,
+            Body::Membership { record, category } => here(record)? && here(category)?,
+            Body::Link { from, to, .. } => here(from)? && here(to)?,
+            Body::Pin { map, record, .. } => {
+                here(map)? && record.as_ref().map_or(Ok(true), here)?
+            }
+            Body::Difference { campaign, .. } => Some(campaign) == own,
+            Body::Note {
+                world, campaign, ..
+            } => match own {
+                Some(own) => campaign.as_ref() == Some(own),
+                None => world.as_ref().is_none_or(|w| *w == self.world) && campaign.is_none(),
+            },
+        };
+        Ok(part_of_this.then_some(shown))
+    }
+
+    fn mark(&self, home: &Home) -> Option<Mark> {
+        let (from, standing) = match home {
+            Home::World => {
+                let copy = matches!(self.campaign, Some((_, CampaignMode::SeparateCopy)));
+                return (!copy).then_some(Mark::World);
+            }
+            Home::Campaign { campaign, standing } => (campaign, *standing),
+        };
+        match &self.campaign {
+            None => match standing {
+                Standing::Canon => Some(Mark::From(from.clone())),
+                Standing::Proposed => Some(Mark::NotYetCanon(from.clone())),
+                Standing::Own => None,
+            },
+            Some((own, _)) if from == own => Some(match standing {
+                Standing::Canon => Mark::From(from.clone()),
+                Standing::Proposed => Mark::NotYetCanon(from.clone()),
+                Standing::Own => Mark::CampaignOnly,
+            }),
+            Some((_, mode)) => (standing == Standing::Canon && *mode != CampaignMode::SeparateCopy)
+                .then(|| Mark::From(from.clone())),
+        }
+    }
+
+    // ---- players -----------------------------------------------------------
+
+    fn open_to_players(&self, shown: &Shown) -> Result<bool> {
+        if shown
+            .body
+            .visibility()
+            .is_some_and(|v| v != Visibility::Open)
+        {
+            return Ok(false);
+        }
+        Ok(match &shown.body {
+            Body::Record { .. } => self.has_something_open(&shown.id)?,
+            Body::Link { from, to, .. } => {
+                self.has_something_open(from)? && self.has_something_open(to)?
+            }
+            Body::Pin { map, .. } => self.is_open(map)?,
+            Body::Session { .. } | Body::Note { .. } | Body::Difference { .. } => false,
+            _ => true,
+        })
+    }
+
+    fn is_open(&self, id: &str) -> Result<bool> {
+        Ok(self
+            .placed(id)?
+            .is_some_and(|s| s.body.visibility() == Some(Visibility::Open)))
+    }
+
+    /// A player learns that a record exists when any part of it is open, or an
+    /// open pin on an open map shows it.
+    fn has_something_open(&self, record: &str) -> Result<bool> {
+        for kind in ["name", "section", "event", "map", "picture"] {
+            for part in self.store.children(kind, record)? {
+                if self.is_open(&part.id)? {
+                    return Ok(true);
+                }
+            }
+        }
+        for pin in self.store.pointing_to("pin", record)? {
+            if let Body::Pin { map, .. } = &pin.body
+                && self.is_open(&pin.id)?
+                && self.is_open(map)?
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Removes the owner's remarks from an item that is open. That something
+    /// is false, or not canon yet, would give a secret away.
+    fn without_secrets(&self, shown: &mut Shown) -> Result<()> {
+        shown.mark = Mark::World;
+        match &mut shown.body {
+            Body::Section {
+                truth,
+                believed_by,
+                writing,
+                home,
+                ..
+            } => {
+                believed_by.clear();
+                *writing = Writing::Finished;
+                *home = Home::World;
+                hide_falsehood(truth);
+            }
+            Body::Link { truth, home, .. } | Body::Event { truth, home, .. } => {
+                *home = Home::World;
+                hide_falsehood(truth);
+            }
+            Body::Record { home, copy_of, .. } => {
+                *home = Home::World;
+                *copy_of = None;
+            }
+            Body::Name { home, .. }
+            | Body::Map { home, .. }
+            | Body::Picture { home, .. }
+            | Body::Pin { home, .. } => *home = Home::World,
+            _ => {}
+        }
+        Ok(())
+    }
+
+    // ---- lists ---------------------------------------------------------------
+
+    fn shown(&self, items: Vec<Item>) -> Result<Vec<Shown>> {
+        let mut found = vec![];
+        for item in items {
+            found.extend(self.item(&item.id)?);
+        }
+        Ok(found)
+    }
+
+    /// Parts of a record or map, in the order the user gave them.
+    pub fn parts(&self, kind: &str, of: &str) -> Result<Vec<Shown>> {
+        let mut parts = self.shown(self.store.children(kind, of)?)?;
+        parts.sort_by_key(|p| p.body.position());
+        Ok(parts)
+    }
+
+    /// All records, in alphabetical order.
+    pub fn records(&self) -> Result<Vec<Shown>> {
+        let mut records = self.shown(self.store.children("record", &self.world)?)?;
+        sort_by_name(&mut records);
+        Ok(records)
+    }
+
+    /// Notes that wait to be filed, newest first. Those of no world are shown
+    /// in every world.
+    pub fn quick_notes(&self) -> Result<Vec<Shown>> {
+        let mut notes = self.shown(self.store.all("note")?)?;
+        notes.sort_by_key(|n| -n.at);
+        Ok(notes)
+    }
+
+    // ---- categories ------------------------------------------------------------
+
+    /// The world's categories, in a campaign followed by the campaign's own.
+    pub fn categories(&self) -> Result<Vec<CategoryRow>> {
+        if let Some(known) = &*self.categories.borrow() {
+            return Ok(known.clone());
+        }
+        let rows = self.category_tree()?;
+        *self.categories.borrow_mut() = Some(rows.clone());
+        Ok(rows)
+    }
+
+    fn category_tree(&self) -> Result<Vec<CategoryRow>> {
+        let mut children: BTreeMap<Option<Id>, Vec<Shown>> = BTreeMap::new();
+        let mut parents: HashMap<Id, Option<Id>> = HashMap::new();
+        for category in self.shown(self.store.children("category", &self.world)?)? {
+            if let Body::Category { parent, .. } = &category.body {
+                parents.insert(category.id.clone(), parent.clone());
+            }
+        }
+        for id in parents.keys() {
+            let category = self.need(id)?;
+            // Two computers can each put one category under the other. Then
+            // the first by identity becomes a main category again.
+            let parent = parents[id]
+                .clone()
+                .filter(|_| !starts_a_circle(id, &parents));
+            children.entry(parent).or_default().push(category);
+        }
+        for list in children.values_mut() {
+            list.sort_by_key(|c| {
+                let of_campaign = matches!(
+                    &c.body,
+                    Body::Category {
+                        campaign: Some(_),
+                        ..
+                    }
+                );
+                (of_campaign, c.body.position(), c.id.clone())
+            });
+        }
+        let mut rows = vec![];
+        // What is under a category in the trash is not reached.
+        let mut open: Vec<(usize, Shown)> = children
+            .remove(&None)
+            .unwrap_or_default()
+            .into_iter()
+            .rev()
+            .map(|c| (0, c))
+            .collect();
+        while let Some((depth, category)) = open.pop() {
+            let below = children
+                .remove(&Some(category.id.clone()))
+                .unwrap_or_default();
+            open.extend(below.into_iter().rev().map(|c| (depth + 1, c)));
+            rows.push(CategoryRow { category, depth });
+        }
+        if self.viewer == Viewer::Player {
+            // The name of a category can be a secret too.
+            let mut kept = vec![];
+            for row in rows {
+                if !self.records_in(&row.category.id, true)?.is_empty() {
+                    kept.push(row);
+                }
+            }
+            return Ok(kept);
+        }
+        Ok(rows)
+    }
+
+    /// Records of a category, also of its subcategories if asked, by name.
+    pub fn records_in(&self, category: &str, with_subcategories: bool) -> Result<Vec<Shown>> {
+        let mut open = vec![category.to_string()];
+        let mut categories = BTreeSet::new();
+        while let Some(id) = open.pop() {
+            if self.placed(&id)?.is_none() || !categories.insert(id.clone()) {
+                continue;
+            }
+            if with_subcategories {
+                for below in self.store.pointing_to("category", &id)? {
+                    if matches!(&below.body, Body::Category { parent: Some(p), .. } if *p == id) {
+                        open.push(below.id);
+                    }
+                }
+            }
+        }
+        let mut records = BTreeMap::new();
+        for category in &categories {
+            for membership in self.store.pointing_to("membership", category)? {
+                if let Body::Membership { record, .. } = &membership.body
+                    && let Some(shown) = self.item(record)?
+                {
+                    records.insert(record.clone(), shown);
+                }
+            }
+        }
+        let mut records: Vec<_> = records.into_values().collect();
+        sort_by_name(&mut records);
+        Ok(records)
+    }
+
+    /// Categories of a record that can be reached from the list.
+    pub fn categories_of(&self, record: &str) -> Result<Vec<Id>> {
+        let rows = self.categories()?;
+        let of_record =
+            self.categories_among(record, &rows.iter().map(|r| &r.category.id).collect())?;
+        Ok(rows
+            .into_iter()
+            .map(|r| r.category.id)
+            .filter(|id| of_record.contains(id))
+            .collect())
+    }
+
+    fn categories_among(&self, record: &str, reachable: &BTreeSet<&Id>) -> Result<BTreeSet<Id>> {
+        let mut found = BTreeSet::new();
+        for membership in self.store.children("membership", record)? {
+            if let Body::Membership { category, .. } = membership.body
+                && reachable.contains(&category)
+            {
+                found.insert(category);
+            }
+        }
+        Ok(found)
+    }
+
+    /// Records in no category, or only in deleted ones.
+    pub fn without_category(&self) -> Result<Vec<Shown>> {
+        let rows = self.categories()?;
+        let reachable = rows.iter().map(|r| &r.category.id).collect();
+        let mut found = vec![];
+        for record in self.records()? {
+            if self.categories_among(&record.id, &reachable)?.is_empty() {
+                found.push(record);
+            }
+        }
+        Ok(found)
+    }
+
+    // ---- a page ------------------------------------------------------------------
+
+    pub fn page(&self, record: &str) -> Result<Page> {
+        let shown = self.need(record)?;
+        let Body::Record { template, .. } = &shown.body else {
+            return Err(Error::NotFound(format!("record {record}")));
+        };
+        let mut fields = match template {
+            Some(template) => self.fields(template)?,
+            None => vec![],
+        };
+        let mut links = self.links(record)?;
+        let mut sections = vec![];
+        for section in self.parts("section", record)? {
+            let field = match &section.body {
+                Body::Section { field, .. } => field.clone(),
+                _ => None,
+            };
+            match fields.iter_mut().find(|f| Some(&f.field) == field.as_ref()) {
+                Some(row) => row.values.push(section),
+                // Also the value of a field that the template lost.
+                None => sections.push(self.titled(section)?),
+            }
+        }
+        for row in &mut fields {
+            row.values.sort_by_key(|v| match &v.body {
+                Body::Section { period, .. } => period.from,
+                _ => None,
+            });
+            if let FieldKind::Records { relation, inverse } = &row.expects {
+                let (ours, others) = links.into_iter().partition(|l: &Related| {
+                    l.relation == *relation && (l.inverse == *inverse || self.is_mutual(relation))
+                });
+                (row.records, links) = (ours, others);
+            }
+        }
+        if self.viewer == Viewer::Player {
+            fields.retain(|f| !f.values.is_empty() || !f.records.is_empty());
+        }
+        Ok(Page {
+            names: self.parts("name", record)?,
+            fields,
+            sections,
+            links,
+            mentioned_in: self.mentioned_in(record)?,
+            categories: self.categories_of(record)?,
+            maps: self.parts("map", record)?,
+            pictures: self.parts("picture", record)?,
+            event: self.parts("event", record)?.pop(),
+            session: self.parts("session", record)?.pop(),
+            record: shown,
+        })
+    }
+
+    fn fields(&self, template: &str) -> Result<Vec<FieldRow>> {
+        Ok(self
+            .parts("field", template)?
+            .into_iter()
+            .filter_map(|f| match f.body {
+                Body::Field { name, expects, .. } => Some(FieldRow {
+                    field: f.id,
+                    name,
+                    expects,
+                    values: vec![],
+                    records: vec![],
+                }),
+                _ => None,
+            })
+            .collect())
+    }
+
+    /// Gives a value without a title the name of the field it was written for.
+    fn titled(&self, mut section: Shown) -> Result<Shown> {
+        if let Body::Section {
+            field: Some(field),
+            title,
+            ..
+        } = &mut section.body
+            && title.is_empty()
+            && let Some(Item {
+                body: Body::Field { name, .. },
+                ..
+            }) = self.store.get_any(field)?
+        {
+            *title = name;
+        }
+        Ok(section)
+    }
+
+    fn is_mutual(&self, relation: &str) -> bool {
+        matches!(
+            self.store.get_any(relation),
+            Ok(Some(Item { body: Body::Relation { name, inverse, .. }, .. })) if name == inverse
+        )
+    }
+
+    /// Links of a record, from both sides.
+    pub fn links(&self, record: &str) -> Result<Vec<Related>> {
+        let mut found = vec![];
+        for link in self.shown(self.store.pointing_to("link", record)?)? {
+            let Body::Link {
+                from, to, relation, ..
+            } = &link.body
+            else {
+                continue;
+            };
+            let inverse = from != record;
+            let other = if inverse { from } else { to }.clone();
+            if inverse && to != record {
+                continue;
+            }
+            // A deleted type of link still says what it meant.
+            let label = match self.store.get_any(relation)?.map(|r| r.body) {
+                Some(Body::Relation { name, .. }) if !inverse => name,
+                Some(Body::Relation { inverse, .. }) => inverse,
+                _ => String::new(),
+            };
+            let Some(name) = self.name(&other)? else {
+                continue;
+            };
+            found.push(Related {
+                relation: relation.clone(),
+                link,
+                record: other,
+                name,
+                inverse,
+                label,
+            });
+        }
+        found.sort_by_cached_key(|l| (l.label.clone(), turkish::order(&l.name), l.link.id.clone()));
+        Ok(found)
+    }
+
+    fn mentioned_in(&self, record: &str) -> Result<Vec<Named>> {
+        let mut sections: BTreeSet<Id> = BTreeSet::new();
+        for kind in ["section", "difference"] {
+            for item in self.store.pointing_to(kind, record)? {
+                sections.insert(match item.body {
+                    Body::Difference { item, .. } => item,
+                    _ => item.id,
+                });
+            }
+        }
+        let mut found = BTreeSet::new();
+        for id in sections {
+            if let Some(section) = self.item(&id)?
+                && let Body::Section { record: from, .. } = &section.body
+                && from != record
+                && index::mentions(&section.body).iter().any(|m| m == record)
+                && let Some(name) = self.name(from)?
+            {
+                found.insert(Named {
+                    id: from.clone(),
+                    name,
+                });
+            }
+        }
+        let mut found: Vec<_> = found.into_iter().collect();
+        found.sort_by_cached_key(|n| turkish::order(&n.name));
+        Ok(found)
+    }
+
+    // ---- gaps ----------------------------------------------------------------------
+
+    /// What is marked "not decided yet" or was left empty. For the owner only.
+    pub fn gaps(&self) -> Result<Vec<Gap>> {
+        if self.viewer == Viewer::Player {
+            return Ok(vec![]);
+        }
+        let mut gaps = vec![];
+        for record in self.records()? {
+            let page = self.page(&record.id)?;
+            let named = Named {
+                id: record.id.clone(),
+                name: name_of(&record).into(),
+            };
+            let mut add = |kind, what: &str, item: Option<&Id>, field: Option<&Id>| {
+                gaps.push(Gap {
+                    record: named.clone(),
+                    kind,
+                    what: what.into(),
+                    item: item.cloned(),
+                    field: field.cloned(),
+                });
+            };
+            let state = |s: &Shown| match &s.body {
+                Body::Section {
+                    writing: Writing::Undecided,
+                    ..
+                } => Some(GapKind::Undecided),
+                Body::Section {
+                    content: Content::Text(t) | Content::Number(t),
+                    ..
+                } if t.trim().is_empty() => Some(GapKind::Empty),
+                _ => None,
+            };
+            for row in &page.fields {
+                if row.values.is_empty() && row.records.is_empty() {
+                    add(GapKind::Empty, &row.name, None, Some(&row.field));
+                }
+                for value in &row.values {
+                    if let Some(kind) = state(value) {
+                        add(kind, &row.name, Some(&value.id), Some(&row.field));
+                    }
+                }
+            }
+            for section in &page.sections {
+                if let (Some(kind), Body::Section { title, .. }) = (state(section), &section.body) {
+                    add(kind, title, Some(&section.id), None);
+                }
+            }
+            let only_a_name = page.fields.is_empty()
+                && page.sections.is_empty()
+                && page.links.is_empty()
+                && page.maps.is_empty()
+                && page.pictures.is_empty()
+                && page.event.is_none()
+                && page.session.is_none();
+            if only_a_name {
+                add(GapKind::NothingWritten, "", None, None);
+            }
+        }
+        Ok(gaps)
+    }
+}
+
+fn hide_falsehood(truth: &mut Truth) {
+    if *truth == Truth::False {
+        *truth = Truth::Rumor;
+    }
+}
+
+fn name_of(record: &Shown) -> &str {
+    match &record.body {
+        Body::Record { name, .. } => name,
+        _ => "",
+    }
+}
+
+fn sort_by_name(records: &mut [Shown]) {
+    records.sort_by_cached_key(|r| (turkish::order(name_of(r)), r.id.clone()));
+}
+
+/// Whether following the parents leads back here, and this is the category
+/// where the circle is cut.
+fn starts_a_circle(id: &Id, parents: &HashMap<Id, Option<Id>>) -> bool {
+    let mut smallest = id;
+    let mut at = id;
+    for _ in 0..parents.len() {
+        match parents.get(at) {
+            Some(Some(up)) if up == id => return smallest == id,
+            Some(Some(up)) => at = up,
+            _ => return false,
+        }
+        smallest = smallest.min(at);
+    }
+    false
+}

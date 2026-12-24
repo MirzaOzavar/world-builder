@@ -101,6 +101,7 @@ pub trait Quick {
     fn add_section(&mut self, record: &str, title: &str, text: &str) -> Result<Id>;
     fn add_map(&mut self, record: &str, name: &str, image: &[u8]) -> Result<Id>;
     fn set_text(&mut self, section: &str, text: &str) -> Result<()>;
+    fn open_up(&mut self, id: &str) -> Result<()>;
     fn text(&self, section: &str) -> Result<String>;
 }
 
@@ -174,6 +175,20 @@ impl Quick for Store {
     fn set_text(&mut self, section: &str, text: &str) -> Result<()> {
         let body = with_text(self.get(section)?.body, text);
         self.put(section, &body)
+    }
+    fn open_up(&mut self, id: &str) -> Result<()> {
+        let mut body = self.get(id)?.body;
+        match &mut body {
+            Body::Name { visibility, .. }
+            | Body::Section { visibility, .. }
+            | Body::Link { visibility, .. }
+            | Body::Event { visibility, .. }
+            | Body::Map { visibility, .. }
+            | Body::Picture { visibility, .. }
+            | Body::Pin { visibility, .. } => *visibility = Visibility::Open,
+            other => panic!("no visibility: {other:?}"),
+        }
+        self.put(id, &body)
     }
     fn text(&self, section: &str) -> Result<String> {
         Ok(text_of(&self.get(section)?.body).into())

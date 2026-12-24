@@ -1,7 +1,7 @@
 //! Local storage: one SQLite database per computer, image files beside it.
 
 use crate::model::{self, Body, Id, Item, Month, PIN_RANGE};
-use crate::{DATA_VERSION, Error, KEEP_MS, Result, upgrade};
+use crate::{DATA_VERSION, Error, KEEP_MS, Result, index, upgrade};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -121,6 +121,7 @@ impl Store {
             s.db.pragma_update(None, "user_version", DATA_VERSION)?;
             Ok(())
         })?;
+        store.prepare_index()?;
         store.device = store.meta("device")?.unwrap_or_default();
         Ok(store)
     }
@@ -315,22 +316,26 @@ impl Store {
                 batch
             ])?;
         let parent = item.body.refs().first().map(|(id, _)| (*id).clone());
-        self.db
+        let n: i64 = self
+            .db
             .prepare_cached(
                 "INSERT INTO item (id, kind, parent, body, deleted, at, device)
                  VALUES (?1,?2,?3,?4,?5,?6,?7) ON CONFLICT (id) DO UPDATE SET
-                 kind=?2, parent=?3, body=?4, deleted=?5, at=?6, device=?7",
+                 kind=?2, parent=?3, body=?4, deleted=?5, at=?6, device=?7 RETURNING n",
             )?
-            .execute(params![
-                item.id,
-                kind,
-                parent,
-                body,
-                item.deleted,
-                item.at,
-                item.device
-            ])?;
-        Ok(())
+            .query_row(
+                params![
+                    item.id,
+                    kind,
+                    parent,
+                    body,
+                    item.deleted,
+                    item.at,
+                    item.device
+                ],
+                |r| r.get(0),
+            )?;
+        index::update(&self.db, n, item)
     }
 
     /// Refuses data that could not be shown later. Only for what is written

@@ -21,7 +21,10 @@ import { texts } from "./texts";
 const STILL_WRITING = 5000;
 
 const byName = new Intl.Collator("tr");
+/** Capitals do not make another name. */
+const sameName = new Intl.Collator("tr", { sensitivity: "accent" });
 let worlds: Named[] = [];
+let deletedWorlds: Named[] = [];
 let world: string | undefined;
 let account: Account;
 let sync: Sync;
@@ -115,7 +118,9 @@ async function showReceived() {
     await findWorlds();
     return;
   }
-  worlds = (await backend.start()).worlds;
+  await readWorlds();
+  // The open one may have been deleted on the other computer.
+  if (!worlds.some((w) => w.id === world)) return findWorlds();
   await refresh();
   if (!openPage || $<HTMLInputElement>("search").value) return;
   const page = await backend.page(openPage).catch(() => undefined);
@@ -127,22 +132,102 @@ async function showReceived() {
 
 // ---- worlds --------------------------------------------------------------------
 
+const LAST_WORLD = "last world";
+
+async function readWorlds() {
+  const now = await backend.start();
+  worlds = now.worlds.sort((a, b) => byName.compare(a.name, b.name));
+  deletedWorlds = now.deleted_worlds;
+}
+
+/** Opens the world that was open last, or asks for one. */
 async function findWorlds() {
-  worlds = (await backend.start()).worlds;
-  if (worlds.length) await enter(worlds[0].id);
-  else showWelcome();
+  await readWorlds();
+  const last = worlds.find((w) => w.id === localStorage.getItem(LAST_WORLD)) ?? worlds[0];
+  if (last) return enter(last.id);
+  await closeEditors();
+  world = undefined;
+  showWelcome();
+}
+
+/** The worlds, with ways to open, add, delete and bring back. */
+function showWorlds() {
+  const dialog = $<HTMLDialogElement>("ask");
+  const message = make("p", "", "message");
+  const rows = worlds.map((w) => {
+    const row = make("div", "", "row");
+    const text = w.id === world ? `${w.name} (${texts.openNow})` : w.name;
+    const openIt = button(text, () => {
+      dialog.close();
+      if (w.id !== world) run(enter(w.id));
+    });
+    openIt.setAttribute("aria-current", String(w.id === world));
+    row.append(openIt, button(texts.deleteWorld, () => askToDelete(w)));
+    return row;
+  });
+  const { form } = nameForm(texts.newWorldName, texts.createWorld, (name) => {
+    if (worlds.some((w) => sameName.compare(w.name, name) === 0)) {
+      message.textContent = texts.worldExists(name);
+      return;
+    }
+    dialog.close();
+    run(createWorld(name));
+  });
+  ask(texts.worlds, "", [...rows, form, message, ...deletedRows(), button(texts.close, () => dialog.close())]);
+}
+
+const deletedRows = (): HTMLElement[] => {
+  if (!deletedWorlds.length) return [];
+  const rows = deletedWorlds.map((w) => {
+    const row = make("div", "", "row");
+    const back = async () => {
+      $<HTMLDialogElement>("ask").close();
+      await backend.bringBack(w.id);
+      await readWorlds();
+      await enter(w.id);
+    };
+    row.append(make("span", w.name), button(texts.bringBack, () => run(back())));
+    return row;
+  });
+  return [make("h3", texts.deletedWorlds), ...rows];
+};
+
+async function createWorld(name: string) {
+  const id = await backend.createWorld(name);
+  await readWorlds();
+  await enter(id);
+}
+
+function askToDelete(w: Named) {
+  const remove = async () => {
+    // What is being written belongs to the world and comes back with it.
+    await saveAll();
+    await backend.deleteWorld(w.id);
+    $<HTMLDialogElement>("ask").close();
+    if (w.id === world) return findWorlds();
+    await readWorlds();
+    showWorlds();
+  };
+  ask(texts.deleteWorldTitle(w.name), texts.deleteWorldText, [
+    button(texts.deleteWorld, () => run(remove())),
+    button(texts.cancel, showWorlds),
+  ]);
 }
 
 async function enter(id: string) {
+  opening++;
   await closeEditors();
   world = id;
   inWorld(id);
+  localStorage.setItem(LAST_WORLD, id);
   openPage = undefined;
   chosenMap = undefined;
   $("welcome").hidden = true;
+  $<HTMLInputElement>("search").value = "";
   $("page").replaceChildren();
   await refresh();
   showMapFoot();
+  if (!overview.records.length) $("page").replaceChildren(make("p", texts.firstRecord));
   if (overview.records[0]) await open(overview.records[0].id);
 }
 
@@ -152,7 +237,7 @@ function showWelcome() {
   const typed = area.querySelector("input")?.value ?? "";
   const fresh = make("div", "", "card");
   const { form, input } = nameForm(texts.worldName, texts.createWorld, (name) =>
-    run(backend.createWorld(name).then(findWorlds)),
+    run(createWorld(name)),
   );
   input.value = typed;
   fresh.append(make("h2", texts.newWorld), make("p", texts.newWorldText), form);
@@ -162,6 +247,11 @@ function showWelcome() {
   else existing.append(make("p", looking ? texts.looking : statusOfSearch()));
   const inside = make("div");
   inside.append(make("h1", texts.welcome), fresh, existing);
+  if (deletedWorlds.length) {
+    const deleted = make("div", "", "card");
+    deleted.append(...deletedRows());
+    inside.append(deleted);
+  }
   area.replaceChildren(inside);
   area.hidden = false;
 }
@@ -175,10 +265,6 @@ async function refresh(state?: "saved") {
   // Turkish order: ı comes before i, not after z.
   overview.records.sort((a, b) => byName.compare(a.name, b.name));
   $("world").textContent = overview.name;
-  const select = $<HTMLSelectElement>("worlds");
-  select.hidden = worlds.length < 2;
-  $("world").hidden = !select.hidden;
-  select.replaceChildren(...worlds.map((w) => new Option(w.name, w.id, false, w.id === world)));
   $("records").replaceChildren(
     ...overview.records.map((record) => {
       const item = make("li");
@@ -345,7 +431,7 @@ async function removePin(pin: string) {
   await backend.removePin(pin);
   await refresh();
   const undo = async () => {
-    await backend.bringPinBack(pin);
+    await backend.bringBack(pin);
     await refresh();
     showMapFoot();
   };
@@ -444,7 +530,7 @@ function setUp() {
   $("add-map").textContent = texts.addMap;
   $("new-name").setAttribute("placeholder", texts.newRecord);
   $("new-name").setAttribute("aria-label", texts.newRecord);
-  $("worlds").setAttribute("aria-label", texts.world);
+  $("world").onclick = showWorlds;
   $("maps").setAttribute("aria-label", texts.mapName);
   let timer: number | undefined;
   input.oninput = () => {
@@ -454,7 +540,6 @@ function setUp() {
   $("sync").onclick = () => run(saveAll().then(() => backend.syncNow()));
   $("drive").onclick = openDrive;
   $("add-map").onclick = askMap;
-  $<HTMLSelectElement>("worlds").onchange = (e) => run(enter((e.target as HTMLSelectElement).value));
   $<HTMLSelectElement>("maps").onchange = (e) => {
     chosenMap = (e.target as HTMLSelectElement).value;
     run(refresh());

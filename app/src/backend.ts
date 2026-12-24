@@ -35,7 +35,7 @@ export type Sync = {
   question: Question | null;
   received: number;
 };
-export type Start = { worlds: Named[]; google: Account; sync: Sync; self_test: boolean };
+export type Start = { worlds: Named[]; deleted_worlds: Named[]; google: Account; sync: Sync; self_test: boolean };
 export type Opens = { record: string } | { choose: Named[] } | "nothing";
 export type Choice = "this" | "other" | "merge";
 
@@ -49,6 +49,7 @@ const call = <T>(command: string, args: object = {}) => invoke<T>(command, { wor
 export const backend = {
   start: () => invoke<Start>("start"),
   createWorld: (name: string) => invoke<string>("create_world", { name }),
+  deleteWorld: (id: string) => invoke<void>("delete_world", { id }),
   signIn: (file: string | null) => invoke<Account>("sign_in", { file }),
   cancelSignIn: () => invoke<void>("cancel_sign_in"),
   signOut: () => invoke<Account>("sign_out"),
@@ -68,7 +69,7 @@ export const backend = {
   createRecordForPin: (pin: string) => call<string>("create_record_for_pin", { pin }),
   movePin: (pin: string, x: number, y: number) => call<void>("move_pin", { pin, x, y }),
   removePin: (pin: string) => call<void>("remove_pin", { pin }),
-  bringPinBack: (pin: string) => call<void>("bring_pin_back", { pin }),
+  bringBack: (id: string) => invoke<void>("bring_back", { id }),
 
   syncNow: () => invoke<void>("sync_now"),
   answer: (choice: Choice) => invoke<void>("answer", { choice }),
@@ -77,8 +78,10 @@ export const backend = {
     listen("closing", () => void save().finally(() => invoke("finish"))),
 
   /** Another computer, in the self-test only. Gives back the text it has. */
-  otherComputer: (record: string, text?: string) =>
-    invoke<string>("other_computer", { does: { record, text: text ?? null } }),
+  otherComputer: (record: string, text?: string, deleteWorld?: string) =>
+    invoke<string>("other_computer", {
+      does: { record, text: text ?? null, delete_world: deleteWorld ?? null },
+    }),
   finishSelfTest: (report: string, passed: boolean) =>
     invoke<void>("finish_self_test", { report, passed }),
 };

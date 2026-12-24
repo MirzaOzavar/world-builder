@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 use world_builder_core::{
-    Body, Content, Id, PinRow, Question, Result, Scope, Side, Store, View, Viewer,
+    Body, Content, Id, Item, PinRow, Question, Result, Scope, Side, Store, View, Viewer,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -76,13 +76,21 @@ pub struct QuestionView {
 }
 
 pub fn worlds(store: &Store) -> Result<Vec<Named>> {
-    let worlds = store.all("world")?.into_iter();
-    Ok(worlds
-        .map(|w| Named {
-            name: name_of(&w.body),
-            id: w.id,
-        })
-        .collect())
+    Ok(store.all("world")?.into_iter().map(named).collect())
+}
+
+/// The one deleted last comes first.
+pub fn deleted_worlds(store: &Store) -> Result<Vec<Named>> {
+    let mut deleted = store.trash()?;
+    deleted.retain(|i| matches!(i.body, Body::World { .. }));
+    Ok(deleted.into_iter().map(named).collect())
+}
+
+fn named(item: Item) -> Named {
+    Named {
+        name: name_of(&item.body),
+        id: item.id,
+    }
 }
 
 pub fn overview(store: &Store, world: &str) -> Result<Overview> {

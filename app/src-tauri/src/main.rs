@@ -131,6 +131,7 @@ fn write<T>(app: &App, work: impl FnOnce(&mut Store) -> Result<T, Error>) -> Ans
 #[derive(Serialize)]
 struct Start {
     worlds: Vec<Named>,
+    deleted_worlds: Vec<Named>,
     google: Account,
     sync: SyncState,
     self_test: bool,
@@ -140,6 +141,7 @@ struct Start {
 fn start(app: State<App>) -> Answer<Start> {
     Ok(Start {
         worlds: read(&app, view::worlds)?,
+        deleted_worlds: read(&app, view::deleted_worlds)?,
         google: app.google.account(),
         sync: app.background.state(),
         self_test: app.self_test.is_some(),
@@ -149,6 +151,15 @@ fn start(app: State<App>) -> Answer<Start> {
 #[tauri::command(async)]
 fn create_world(app: State<App>, name: String) -> Answer<Id> {
     write(&app, |s| s.create_world(&name))
+}
+
+/// Everything in the world stays and comes back with it.
+#[tauri::command(async)]
+fn delete_world(app: State<App>, id: Id) -> Answer<()> {
+    write(&app, |s| match s.get(&id)?.body {
+        Body::World { .. } => s.delete(&id),
+        _ => Err(Error::NotFound(id)),
+    })
 }
 
 /// Takes the file from Google, if one is given, and signs in with the browser.
@@ -403,9 +414,10 @@ fn remove_pin(app: State<App>, world: Id, pin: Id) -> Answer<()> {
     write(&app, |s| s.remove(Scope::World(&world), &pin))
 }
 
+/// For whatever was deleted.
 #[tauri::command(async)]
-fn bring_pin_back(app: State<App>, pin: Id) -> Answer<()> {
-    write(&app, |s| s.restore_from_trash(&pin))
+fn bring_back(app: State<App>, id: Id) -> Answer<()> {
+    write(&app, |s| s.restore_from_trash(&id))
 }
 
 // ---- synchronizing ---------------------------------------------------------------------
@@ -445,6 +457,8 @@ fn finish(app: State<App>, handle: AppHandle) {
 #[derive(Deserialize)]
 struct Elsewhere {
     record: String,
+    /// A world to delete there, by name.
+    delete_world: Option<String>,
     text: Option<String>,
 }
 
@@ -472,6 +486,12 @@ fn other_computer(app: State<App>, does: Elsewhere) -> Answer<String> {
                 *content = Content::Text(text.clone());
             }
             store.put(&id, &body)?;
+        }
+        for world in store.all("world")? {
+            if matches!(&world.body, Body::World { name } if Some(name) == does.delete_world.as_ref())
+            {
+                store.delete(&world.id)?;
+            }
         }
         if let Outcome::Ask(_) = store.sync(&cloud)? {
             return Err(Error::NotAllowed("the other computer was asked".into()));
@@ -617,6 +637,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             start,
             create_world,
+            delete_world,
             sign_in,
             cancel_sign_in,
             sign_out,
@@ -632,7 +653,7 @@ fn main() {
             create_record_for_pin,
             move_pin,
             remove_pin,
-            bring_pin_back,
+            bring_back,
             sync_now,
             answer,
             finish,

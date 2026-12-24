@@ -111,6 +111,15 @@ article h2 { margin: 0; font-size: 15px; color: var(--soft); }
 .card p { margin: 0 0 12px; color: var(--soft); }
 .card form { display: flex; gap: 8px; }
 .card input { flex: 1; min-width: 0; }
+#world { font-weight: 700; }
+#world::after { content: " ▾"; color: var(--soft); }
+.row { display: flex; gap: 8px; margin-bottom: 6px; }
+.row > :first-child { flex: 1; text-align: left; overflow-wrap: anywhere; }
+.row > span:first-child { padding: 5px 11px; }
+#ask button + button { margin-left: 8px; }
+#ask .row button + button { margin-left: 0; }
+#ask form { margin: 12px 0; }
+h3 { margin: 16px 0 6px; font-size: 15px; color: var(--soft); }
 .message { color: light-dark(#a32020, #ff9a8f); }
 .message:empty { display: none; }
 dialog {

@@ -233,6 +233,34 @@ pub(crate) fn with_targets(text: &str, target_of: impl Fn(&str) -> Option<Id>) -
     result
 }
 
+/// Turns links to records into links to addresses, such as files. Where there
+/// is no address, only the name stays.
+pub(crate) fn with_addresses(text: &str, address_of: impl Fn(&str) -> Option<String>) -> String {
+    let mut parts = text.split(LINK);
+    let mut result = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        let Some((id, rest)) = part.split_once(')') else {
+            result.push_str(LINK);
+            result.push_str(part);
+            continue;
+        };
+        match address_of(id) {
+            Some(address) => {
+                result.push_str("](");
+                result.push_str(&address);
+                result.push(')');
+            }
+            None => {
+                if let Some(start) = opening_bracket(&result) {
+                    result.remove(start);
+                }
+            }
+        }
+        result.push_str(rest);
+    }
+    result
+}
+
 /// The last `[` that is not written as `\[`.
 fn opening_bracket(text: &str) -> Option<usize> {
     text.rmatch_indices('[').map(|(i, _)| i).find(|i| {

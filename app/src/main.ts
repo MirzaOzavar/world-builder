@@ -4,17 +4,21 @@ import {
   inWorld,
   type Account,
   type Choice,
+  type Content,
   type MapView,
   type Named,
   type Opens,
   type Overview,
+  type Page,
   type Question,
   type Sync,
 } from "./backend";
-import { $, button, make, nameForm } from "./dom";
+import { $, ask, askName, button, make, nameForm } from "./dom";
 import { showDrive } from "./drive";
 import { SectionEditor } from "./editor";
+import { asText, categoriesAndTemplate, fields, otherLinks, recordChoices, type FieldsOptions } from "./fields";
 import { WorldMap } from "./map";
+import { Navigation } from "./nav";
 import { texts } from "./texts";
 
 /** The choice screen does not open over somebody who is writing. */
@@ -30,8 +34,12 @@ let account: Account;
 let sync: Sync;
 let overview: Overview;
 let openPage: string | undefined;
+/** The open page as this computer last knew it. */
+let shownPage: Page | undefined;
+let navigation: Navigation;
 let editors: SectionEditor[] = [];
 let lastInput = 0;
+let openLater: number | undefined;
 /** Counts openings, so that a slow one does not replace a later one. */
 let opening = 0;
 
@@ -124,10 +132,35 @@ async function showReceived() {
   await refresh();
   if (!openPage || $<HTMLInputElement>("search").value) return;
   const page = await backend.page(openPage).catch(() => undefined);
-  const same = page?.sections.map((s) => s.id).join() === editors.map((e) => e.id).join();
-  if (!page || !same) return open(openPage);
+  if (!page || !shownPage || parts(page) !== parts(shownPage)) {
+    // Opening it anew takes the cursor away, so it waits for a pause.
+    const pause = STILL_WRITING - (Date.now() - lastInput);
+    clearTimeout(openLater);
+    if (page && pause > 0 && $("page").contains(document.activeElement)) {
+      openLater = window.setTimeout(() => run(showReceived()), pause);
+      return;
+    }
+    return open(openPage);
+  }
   $("page").querySelector("h1")!.textContent = page.name;
-  for (const [i, editor] of editors.entries()) editor.receive(page.sections[i].text);
+  const written = [...page.fields.flatMap((f) => f.values), ...page.sections];
+  for (const editor of editors) {
+    const content = written.find((w) => w.id === editor.id)?.content;
+    if (content?.type === "text") editor.receive(content.value);
+  }
+}
+
+/** What a page consists of, without the text that editors can take over. */
+function parts({ template, categories, fields, sections, links }: Page): string {
+  const text = ({ id, content }: { id: string; content: Content }) =>
+    content.type === "text" ? id : [id, content];
+  return JSON.stringify([
+    template,
+    categories,
+    fields.map((f) => [f.id, f.name, f.expects, f.links, f.expects.type === "text" ? f.values.map(text) : f.values]),
+    sections.map((s) => [s.title, text(s)]),
+    links,
+  ]);
 }
 
 // ---- worlds --------------------------------------------------------------------
@@ -169,7 +202,7 @@ function showWorlds() {
     };
     row.append(
       openIt,
-      button(texts.rename, () => askName(w.name, rename)),
+      button(texts.rename, () => askName(texts.newNameFor(w.name), texts.rename, w.name, (name) => run(rename(name)))),
       button(texts.delete, () => askToDelete(w)),
     );
     return row;
@@ -228,6 +261,7 @@ async function enter(id: string) {
   await closeEditors();
   world = id;
   inWorld(id);
+  navigation.reset();
   localStorage.setItem(LAST_WORLD, id);
   openPage = undefined;
   chosenMap = undefined;
@@ -269,19 +303,27 @@ const statusOfSearch = () => (sync.phase === "done" ? texts.noWorldYet : statusT
 
 // ---- the open page ---------------------------------------------------------------
 
-async function refresh(state?: "saved") {
-  overview = await backend.overview();
+async function readOverview() {
+  const now = await backend.overview();
   // Turkish order: ı comes before i, not after z.
-  overview.records.sort((a, b) => byName.compare(a.name, b.name));
+  now.records.sort((a, b) => byName.compare(a.name, b.name));
+  overview = now;
+}
+
+async function refresh(state?: "saved") {
+  await readOverview();
+  await showOverview(state);
+}
+
+/** Shows everything around the page. */
+async function showOverview(state?: "saved") {
   $("world").textContent = overview.name;
-  $("records").replaceChildren(
-    ...overview.records.map((record) => {
-      const item = make("li");
-      const entry = button(record.name, () => run(open(record.id)));
-      entry.setAttribute("aria-current", String(record.id === openPage));
-      item.append(entry);
-      return item;
-    }),
+  navigation.show(overview, openPage);
+  const template = $<HTMLSelectElement>("new-template");
+  const chosen = template.value;
+  template.replaceChildren(
+    new Option(texts.noTemplate, ""),
+    ...overview.templates.map((t) => new Option(t.name, t.id, false, t.id === chosen)),
   );
   showStatus(state);
   await showMap();
@@ -295,32 +337,66 @@ async function closeEditors() {
 
 export async function open(record: string) {
   const turn = ++opening;
+  await saveAll();
+  const read = () => backend.page(record).catch(() => undefined);
+  let [page] = await Promise.all([read(), readOverview()]);
+  if (turn !== opening) return;
+  // The page before it stays until this one is here, so that nothing flickers.
+  const written = editors.some((e) => e.waiting);
   await closeEditors();
-  const page = await backend.page(record).catch(() => undefined);
+  if (written) page = await read();
   if (turn !== opening) return;
   openPage = page?.id;
+  shownPage = page;
   const area = $("page");
   if (!page) {
     area.replaceChildren(make("p", texts.recordGone));
-    return refresh();
+    return showOverview();
   }
-  editors = page.sections.map(
-    (section) =>
-      new SectionEditor(section, {
-        records: () => overview.records,
-        openRecord: (id) => run(open(id)),
-        recordAdded: () => run(refresh()),
-        onState: (state) => (state === "saved" ? run(refresh("saved")) : showStatus(state)),
-        onError: showError,
-      }),
+  const options: FieldsOptions = {
+    overview: () => overview,
+    records: () => overview.records,
+    openRecord: (id) => run(open(id)),
+    recordAdded: () => run(refresh()),
+    onState: (state) => (state === "saved" ? run(refresh("saved")) : showStatus(state)),
+    onError: showError,
+    change: (work) => run(changePage(page.id, work)),
+  };
+  const ofTemplate = fields(page, options);
+  const sections = page.sections.map((section) => {
+    const { id, title, content } = section;
+    if (content.type === "text") return new SectionEditor({ id, title, text: content.value }, options);
+    // The value of a field that the template of this record does not have.
+    const row = make("div", "", "field");
+    row.append(make("h2", title), make("span", asText(content, overview)));
+    return row;
+  });
+  editors = [...ofTemplate.editors, ...sections.filter((s) => s instanceof SectionEditor)];
+  area.replaceChildren(
+    pageHead(page),
+    categoriesAndTemplate(page, options),
+    ...ofTemplate.elements,
+    ...sections.map((s) => (s instanceof SectionEditor ? s.element : s)),
+    ...otherLinks(page, options),
   );
-  area.replaceChildren(pageHead(page), ...editors.map((e) => e.element));
   if (page.linked_from.length) {
     const links = make("p", `${texts.linkedFrom}: `, "backlinks");
     links.append(...page.linked_from.map((from) => button(from.name, () => run(open(from.id)))));
     area.append(links);
   }
-  await refresh();
+  await showOverview();
+}
+
+/** Changes what the open page consists of. The cursor goes back to its field. */
+async function changePage(id: string, work: () => Promise<unknown>) {
+  const field = document.activeElement?.closest<HTMLElement>("[data-field]")?.dataset.field;
+  await saveAll();
+  try {
+    await work();
+  } finally {
+    if (openPage === id) await open(id);
+  }
+  if (field) document.querySelector<HTMLElement>(`[data-field="${field}"] input`)?.focus();
 }
 
 /** The name of the open page, and what can be done with the record. */
@@ -333,7 +409,7 @@ function pageHead(page: Named) {
   };
   head.append(
     make("h1", page.name),
-    button(texts.rename, () => askName(page.name, rename)),
+    button(texts.rename, () => askName(texts.newNameFor(page.name), texts.rename, page.name, (name) => run(rename(name)))),
     button(texts.delete, () => deleteRecord(page)),
   );
   return head;
@@ -379,7 +455,8 @@ async function showTrash() {
         return bringBack(item.id);
       }
       await backend.bringBack(item.id);
-      await refresh();
+      if (openPage && item.kind === "category") await open(openPage);
+      else await refresh();
       await showTrash();
     };
     row.append(what, button(texts.bringBack, () => run(back())));
@@ -484,36 +561,9 @@ async function follow(pin: string, opens: Opens) {
       await backend.connectPin(pin, record);
       await open(record);
     };
-    const options = await Promise.all(
-      opens.choose.map(async (record) => {
-        const page = await backend.page(record.id);
-        const text = page.sections.map((s) => s.text).find(Boolean) ?? "";
-        const option = button("", () => run(connect(record.id)), "option");
-        option.append(make("strong", record.name), make("span", text.slice(0, 120)));
-        return option;
-      }),
-    );
+    const options = await recordChoices(opens.choose, (record) => run(connect(record)));
     ask(texts.whichRecord(name), "", [...options, button(texts.cancel, () => dialog.close())]);
   }
-}
-
-function ask(title: string, text: string, buttons: HTMLElement[]) {
-  const dialog = $<HTMLDialogElement>("ask");
-  dialog.replaceChildren(make("h2", title), ...(text ? [make("p", text)] : []), ...buttons);
-  if (!dialog.open) dialog.showModal();
-}
-
-function askName(now: string, rename: (name: string) => Promise<void>) {
-  const dialog = $<HTMLDialogElement>("ask");
-  const label = texts.newNameFor(now);
-  const { form, input } = nameForm(label, texts.rename, (name) => {
-    dialog.close();
-    if (name !== now) run(rename(name));
-  });
-  input.value = now;
-  form.append(button(texts.cancel, () => dialog.close()));
-  ask(label, "", [form]);
-  input.select();
 }
 
 async function removePin(pin: string) {
@@ -612,6 +662,20 @@ function showChoice(question: Question) {
 // ---- starting ---------------------------------------------------------------------------
 
 function setUp() {
+  navigation = new Navigation({
+    openRecord: (id) => run(open(id)),
+    change: (work) =>
+      run(
+        (async () => {
+          await work();
+          await saveAll();
+          // Its categories may have changed their names.
+          if (openPage) await open(openPage);
+          else await refresh();
+        })(),
+      ),
+  });
+  $("new-template").setAttribute("aria-label", texts.template);
   const input = $<HTMLInputElement>("search");
   input.placeholder = texts.search;
   input.setAttribute("aria-label", texts.search);
@@ -642,7 +706,8 @@ function setUp() {
     const name = field.value.trim();
     if (!name) return;
     field.value = "";
-    run(backend.addRecord(name).then(open));
+    const template = $<HTMLSelectElement>("new-template").value || null;
+    run(backend.addRecord(name, template, navigation.newRecordsGoTo).then(open));
   };
   document.addEventListener("input", () => (lastInput = Date.now()), true);
 }

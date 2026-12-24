@@ -462,3 +462,58 @@ fn an_open_pin_shows_a_place_only_on_an_open_map() {
     assert!(x.player().item(&pin).unwrap().is_some());
     assert_eq!(names(&x.player().records().unwrap()), ["Akçakale", "Orhun"]);
 }
+
+#[test]
+fn a_new_category_goes_to_the_end_of_those_beside_it() {
+    let mut x = sample();
+    let atlas = x.category("world_atlas");
+    let (world, pc) = (x.world.clone(), &mut x.s.pc);
+    let main = pc.add_category(&world, None, "Tavern Tales").unwrap();
+    let below = pc.add_category(&world, Some(&atlas), "Sea Charts").unwrap();
+    let elsewhere = pc.create_world("Second World").unwrap();
+    assert!(pc.add_category(&elsewhere, Some(&atlas), "Lost").is_err());
+    let rows = x.owner().categories().unwrap();
+    assert_eq!(rows.last().unwrap().category.id, main);
+    let place = |id: &Id| rows.iter().position(|r| r.category.id == *id).unwrap();
+    assert_eq!(rows[place(&below)].depth, 1);
+    let next = x.category("cosmology_universe");
+    assert_eq!(place(&below) + 1, place(&next));
+}
+
+#[test]
+fn the_same_link_is_not_made_twice() {
+    let mut x = sample();
+    let (king, town) = (x.king.clone(), x.town.clone());
+    let world = x.world.clone();
+    let scope = Scope::World(&world);
+    let relation = |key: &str| relation_id(&world, key);
+    let pc = &mut x.s.pc;
+    let governs = pc
+        .connect(scope, &king, &relation("governs"), &town)
+        .unwrap();
+    let again = pc
+        .connect(scope, &king, &relation("governs"), &town)
+        .unwrap();
+    assert_eq!(governs, again);
+    // The other direction says something else, unless direction does not matter.
+    let other = pc
+        .connect(scope, &town, &relation("governs"), &king)
+        .unwrap();
+    assert_ne!(governs, other);
+    let friend = pc
+        .connect(scope, &king, &relation("friend_of"), &town)
+        .unwrap();
+    let back = pc
+        .connect(scope, &town, &relation("friend_of"), &king)
+        .unwrap();
+    assert_eq!(friend, back);
+    assert!(
+        pc.connect(scope, &king, &relation("friend_of"), &king)
+            .is_err()
+    );
+    // One taken away can be made again.
+    pc.remove(scope, &friend).unwrap();
+    pc.connect(scope, &king, &relation("friend_of"), &town)
+        .unwrap();
+    assert_eq!(x.owner().links(&king).unwrap().len(), 3);
+}

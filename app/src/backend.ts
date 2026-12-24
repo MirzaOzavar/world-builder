@@ -4,16 +4,47 @@ import { listen } from "@tauri-apps/api/event";
 export type Named = { id: string; name: string };
 export type Pin = { id: string; label: string; x: number; y: number };
 export type MapView = Named & { record: string; image: string; pins: Pin[] };
+/** `records` are those directly in it. Categories come in the order of the tree. */
+export type Category = Named & { parent: string | null; depth: number; records: string[] };
 export type Overview = {
   name: string;
   records: Named[];
   maps: MapView[];
+  categories: Category[];
+  templates: Named[];
+  calendar: { name: string; days: number }[];
   unsent: number;
   others_have_everything: boolean;
 };
-export type Deleted = Named & { kind: "record" | "pin"; at: number };
-export type Section = { id: string; title: string; text: string };
-export type Page = Named & { sections: Section[]; linked_from: Named[] };
+export type Deleted = Named & { kind: "record" | "category" | "pin"; at: number };
+export type When = {
+  from: { year: number; month: number | null; day: number | null } | null;
+  to: When["from"];
+  certainty: "exact" | "estimated" | "unknown";
+  order: number;
+  words: string;
+  elsewhere: string;
+};
+export type Content =
+  | { type: "text"; value: string }
+  | { type: "number"; value: string }
+  | { type: "yes_no"; value: boolean }
+  | { type: "date"; value: When };
+export type Section = { id: string; title: string; content: Content };
+export type LinkRow = Named & { label: string; record: string };
+export type Field = Named & {
+  expects: { type: "text" | "number" | "yes_no" | "date" | "records" } | { type: "choice"; options: string[] };
+  values: { id: string; content: Content }[];
+  links: LinkRow[];
+};
+export type Page = Named & {
+  template: string | null;
+  categories: string[];
+  fields: Field[];
+  sections: Section[];
+  links: LinkRow[];
+  linked_from: Named[];
+};
 export type Found = { record: string; name: string; text: string };
 export type Side = { device_name: string; last_update: number; changed_items: number };
 export type Question = { this: Side; other: Side; changed_on_both: string[] };
@@ -59,7 +90,19 @@ export const backend = {
   overview: () => call<Overview>("overview"),
   page: (record: string) => call<Page>("page", { record }),
   saveText: (section: string, text: string) => call<void>("save_text", { section, text }),
-  addRecord: (name: string) => call<string>("add_record", { name }),
+  addRecord: (name: string, template: string | null = null, category: string | null = null) =>
+    call<string>("add_record", { name, template, category }),
+  saveValue: (record: string, field: string, value: string | null, content: Content) =>
+    call<string>("save_value", { record, field, value, content }),
+  setTemplate: (record: string, template: string | null) => call<void>("set_template", { record, template }),
+  linkInField: (record: string, field: string, to: string) => call<void>("link_in_field", { record, field, to }),
+  removeLink: (link: string) => call<void>("remove_link", { link }),
+  setCategory: (record: string, category: string, member: boolean) =>
+    call<void>("set_category", { record, category, member }),
+  addCategory: (parent: string | null, name: string) => call<string>("add_category", { parent, name }),
+  renameCategory: (category: string, name: string) => call<void>("rename_category", { category, name }),
+  moveCategory: (category: string, after: string | null) => call<void>("move_category", { category, after }),
+  deleteCategory: (category: string) => call<void>("delete_category", { category }),
   renameRecord: (record: string, name: string) => call<void>("rename_record", { record, name }),
   deleteRecord: (record: string) => call<void>("delete_record", { record }),
   trash: () => call<Deleted[]>("trash"),

@@ -18,8 +18,8 @@ use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 use view::{Named, Overview, PageView};
 use world_builder_core::{
-    Body, Choice, Content, DriveTransport, Error, FolderTransport, Home, Id, Outcome, PinOpens,
-    Scope, Store, SystemClock, Transport, Viewer, Visibility, new_section,
+    Body, Choice, Content, DriveTransport, Error, FieldKind, FolderTransport, Home, Id, Outcome,
+    PinOpens, Scope, Store, SystemClock, Transport, Viewer, Visibility, new_section,
 };
 
 type Answer<T> = Result<T, String>;
@@ -224,11 +224,11 @@ fn save_text(app: State<App>, world: Id, section: Id, text: String) -> Answer<()
     })
 }
 
-fn new_record(s: &mut Store, world: &str, name: &str) -> Result<Id, Error> {
+fn new_record(s: &mut Store, world: &str, name: &str, template: Option<Id>) -> Result<Id, Error> {
     let body = Body::Record {
         world: world.into(),
         name: name.trim().into(),
-        template: None,
+        template,
         home: Home::World,
         copy_of: None,
         created: 0,
@@ -243,15 +243,132 @@ fn add_description(s: &mut Store, world: &str, record: &str) -> Result<(), Error
 }
 
 #[tauri::command(async)]
-fn add_record(app: State<App>, world: Id, name: String) -> Answer<Id> {
+fn add_record(
+    app: State<App>,
+    world: Id,
+    name: String,
+    template: Option<Id>,
+    category: Option<Id>,
+) -> Answer<Id> {
     write(&app, |s| {
         s.atomically(|s| {
-            let record = new_record(s, &world, &name)?;
+            let record = new_record(s, &world, &name, template)?;
             add_description(s, &world, &record)?;
+            if let Some(category) = category {
+                s.set_category(&record, &category, true)?;
+            }
             Ok(record)
         })
     })
 }
+
+/// Gives a field of the template a value, or changes the value it has.
+#[tauri::command(async)]
+fn save_value(
+    app: State<App>,
+    world: Id,
+    record: Id,
+    field: Id,
+    value: Option<Id>,
+    content: Content,
+) -> Answer<Id> {
+    write(&app, |s| {
+        let scope = Scope::World(&world);
+        let Some(value) = value else {
+            let mut body = new_section(&record, "", content);
+            if let Body::Section { field: of, .. } = &mut body {
+                *of = Some(field);
+            }
+            return s.create(scope, body, false);
+        };
+        let seen = s.get(&value)?.body;
+        let mut new = seen.clone();
+        match &mut new {
+            Body::Section { content: now, .. } => *now = content,
+            _ => return Err(Error::NotFound(value)),
+        }
+        s.edit_while_typing(scope, &value, &seen, &new)?;
+        Ok(value)
+    })
+}
+
+/// What was written in the fields of the former template stays on the page.
+#[tauri::command(async)]
+fn set_template(app: State<App>, world: Id, record: Id, template: Option<Id>) -> Answer<()> {
+    write(&app, |s| {
+        let seen = s.get(&record)?.body;
+        let mut new = seen.clone();
+        match &mut new {
+            Body::Record { template: now, .. } => *now = template,
+            _ => return Err(Error::NotFound(record)),
+        }
+        s.edit(Scope::World(&world), &record, &seen, &new)
+    })
+}
+
+/// Links a record in a field that shows links.
+#[tauri::command(async)]
+fn link_in_field(app: State<App>, world: Id, record: Id, field: Id, to: Id) -> Answer<()> {
+    write(&app, |s| {
+        let Body::Field {
+            expects: FieldKind::Records { relation, inverse },
+            ..
+        } = s.get(&field)?.body
+        else {
+            return Err(Error::NotFound(field));
+        };
+        let (from, to) = if inverse { (to, record) } else { (record, to) };
+        s.connect(Scope::World(&world), &from, &relation, &to)?;
+        Ok(())
+    })
+}
+
+#[tauri::command(async)]
+fn remove_link(app: State<App>, world: Id, link: Id) -> Answer<()> {
+    write(&app, |s| s.remove(Scope::World(&world), &link))
+}
+
+// ---- categories ----------------------------------------------------------------------
+
+#[tauri::command(async)]
+fn set_category(app: State<App>, record: Id, category: Id, member: bool) -> Answer<()> {
+    write(&app, |s| s.set_category(&record, &category, member))
+}
+
+#[tauri::command(async)]
+fn add_category(app: State<App>, world: Id, parent: Option<Id>, name: String) -> Answer<Id> {
+    write(&app, |s| {
+        s.add_category(&world, parent.as_deref(), name.trim())
+    })
+}
+
+#[tauri::command(async)]
+fn rename_category(app: State<App>, category: Id, name: String) -> Answer<()> {
+    write(&app, |s| {
+        let mut body = s.get(&category)?.body;
+        match &mut body {
+            Body::Category { name: now, .. } => *now = name.trim().into(),
+            _ => return Err(Error::NotFound(category)),
+        }
+        s.put(&category, &body)
+    })
+}
+
+#[tauri::command(async)]
+fn move_category(app: State<App>, category: Id, after: Option<Id>) -> Answer<()> {
+    write(&app, |s| s.move_after(&category, after.as_deref()))
+}
+
+/// Its records stay.
+#[tauri::command(async)]
+fn delete_category(app: State<App>, category: Id) -> Answer<()> {
+    write(&app, |s| match s.get(&category)?.body {
+        Body::Category { .. } => s.delete(&category),
+        _ => Err(Error::NotFound(category)),
+    })
+}
+
+// ---- records -------------------------------------------------------------------------
 
 /// Links and pins show the new name by themselves. A map that had the same name
 /// gets the new one too.
@@ -334,7 +451,7 @@ fn add_map(app: State<App>, request: Request) -> Answer<Id> {
     write(&app, |s| {
         let image = s.save_image(image)?;
         s.atomically(|s| {
-            let record = new_record(s, &world, &name)?;
+            let record = new_record(s, &world, &name, None)?;
             add_description(s, &world, &record)?;
             let map = Body::Map {
                 record,
@@ -522,7 +639,9 @@ fn other_computer(app: State<App>, does: Elsewhere) -> Answer<String> {
         let find = |s: &Store| -> Result<Option<(Id, Body)>, Error> {
             for item in s.all("record")? {
                 if matches!(&item.body, Body::Record { name, .. } if *name == does.record) {
-                    let section = s.children("section", &item.id)?.into_iter().next();
+                    let mut sections = s.children("section", &item.id)?.into_iter();
+                    let section =
+                        sections.find(|i| matches!(i.body, Body::Section { field: None, .. }));
                     return Ok(section.map(|i| (i.id, i.body)));
                 }
             }
@@ -695,6 +814,15 @@ fn main() {
             page,
             save_text,
             add_record,
+            save_value,
+            set_template,
+            link_in_field,
+            remove_link,
+            set_category,
+            add_category,
+            rename_category,
+            move_category,
+            delete_category,
             rename_record,
             delete_record,
             trash,

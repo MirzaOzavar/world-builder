@@ -2,7 +2,7 @@
 
 use crate::model::{Body, Content, Home, Id, Period, Truth, Visibility, Writing, id_for};
 use crate::store::Store;
-use crate::view::Scope;
+use crate::view::{Scope, Viewer};
 use crate::{Error, Result};
 
 /// Room between neighbours, so that moving one item rarely changes others.
@@ -23,6 +23,83 @@ impl Store {
         } else {
             Ok(())
         }
+    }
+
+    /// Adds a category at the end of those of the world, or under `parent`.
+    pub fn add_category(&mut self, world: &str, parent: Option<&str>, name: &str) -> Result<Id> {
+        self.atomically(|s| {
+            let mut body = Body::Category {
+                world: world.into(),
+                campaign: None,
+                parent: None,
+                name: name.into(),
+                key: None,
+                position: 0,
+                hidden: false,
+                maps_to: None,
+            };
+            if let Some(parent) = parent {
+                let above = s.get(parent)?.body;
+                let (
+                    Body::Category {
+                        world: w,
+                        campaign: of,
+                        ..
+                    },
+                    Body::Category {
+                        campaign,
+                        parent: up,
+                        ..
+                    },
+                ) = (above, &mut body)
+                else {
+                    return Err(Error::NotFound(format!("category {parent}")));
+                };
+                if w != world {
+                    return Err(Error::NotAllowed("this is another world".into()));
+                }
+                *campaign = of;
+                *up = Some(parent.into());
+            }
+            let end = s.next_position(&body)?;
+            body.position_mut().into_iter().for_each(|p| *p = end);
+            s.add(body)
+        })
+    }
+
+    /// Links two records. The same link is not made twice, also not from the
+    /// other side when its direction does not matter.
+    pub fn connect(&mut self, scope: Scope, from: &str, relation: &str, to: &str) -> Result<Id> {
+        self.atomically(|s| {
+            if from == to {
+                return Err(Error::NotAllowed(
+                    "a record cannot be linked to itself".into(),
+                ));
+            }
+            {
+                let view = s.view(scope, Viewer::Owner)?;
+                view.need(relation)?;
+                let known = view.links(from)?.into_iter().find(|l| {
+                    l.record == to
+                        && l.relation == relation
+                        && (!l.inverse || view.is_mutual(relation))
+                });
+                if let Some(known) = known {
+                    return Ok(known.link.id);
+                }
+            }
+            let body = Body::Link {
+                from: from.into(),
+                to: to.into(),
+                relation: relation.into(),
+                note: String::new(),
+                period: Period::default(),
+                visibility: Visibility::default(),
+                truth: Truth::default(),
+                home: Home::World,
+            };
+            s.create(scope, body, false)
+        })
     }
 
     /// Puts a category under another one, or makes it a main category.

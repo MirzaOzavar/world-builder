@@ -60,18 +60,31 @@ const titled = (title: string) => {
 const heading = () => document.querySelector("#page h1")?.textContent;
 const opened = (name: string) => until(`page ${name}`, () => state().editors.length && heading() === name);
 const openRecord = async (name: string) => {
+  // The page before it stays until the new one is there.
+  const before = state().editors;
   click("nav li button", name);
+  await until(`page ${name}`, () => state().editors !== before);
   await opened(name);
 };
+/** Where the list shows only a part. */
+const openRecordFromAnywhere = async (name: string) => {
+  click("#all-records");
+  await openRecord(name);
+  click("#by-category");
+};
 const recordId = (name: string) => state().overview.records.find((r) => r.name === name)!.id;
-const stored = async (record: string) => (await backend.page(recordId(record))).sections[0].text;
+const stored = async (record: string) => {
+  const { content } = (await backend.page(recordId(record))).sections[0];
+  return content.type === "text" ? content.value : undefined;
+};
 const saved = async () => {
   await wait(50);
   await until("saving", () => state().editors.every((e) => !e.waiting));
   await wait(100);
 };
 const atEnd = () => {
-  const { editor } = state().editors[0];
+  // The fields of a template come before the description.
+  const { editor } = state().editors.at(-1)!;
   editor.commands.setTextSelection(editor.state.doc.content.size);
   editor.view.focus();
   return editor;
@@ -183,7 +196,7 @@ export async function run() {
     await choose(texts.create("Yelda"));
     await until("new record", () => state().overview.records.some((r) => r.name === "Yelda"));
     await saved();
-    const text = await stored("The Grey Heron");
+    const text = (await stored("The Grey Heron")) ?? "";
     for (const name of ["Akçakale", "Yelda"]) {
       if (!text.includes(`[${name}](record:${recordId(name)})`)) throw new Error(`no link to ${name} in ${text}`);
     }
@@ -352,6 +365,136 @@ export async function run() {
     }
     pointer(icon, "mouseup", 40);
     await until("moved pin", () => pinNamed("Karanlık Koru")!.x > before.x);
+  });
+
+  const field = (name: string) =>
+    [...document.querySelectorAll<HTMLElement>("#page .field")].find((f) => f.querySelector("h2")!.textContent === name)!;
+  const change = (control: HTMLInputElement | HTMLSelectElement, value: string) => {
+    control.value = value;
+    control.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  const choose = (selector: string, text: string) => {
+    const select = document.querySelector<HTMLSelectElement>(selector)!;
+    change(select, [...select.options].find((o) => o.text.trim() === text)!.value);
+  };
+
+  await check("a template gives a page fields, and they keep what is written", async () => {
+    await openRecord("Akçakale");
+    choose("#template", "Settlement");
+    await until("fields", () => field("Population"));
+    const kind = field("Type").querySelector<HTMLElement>(".tiptap")!;
+    kind.focus();
+    await type("Harbour town");
+    // Before the first save has ended.
+    await wait(520);
+    await type(" and market");
+    change(field("Population").querySelector("input")!, "1200");
+    await saved();
+    field("Ruler").querySelector("input")!.value = "yelda";
+    field("Ruler").querySelector("form")!.requestSubmit();
+    await until("ruler", () => field("Ruler").querySelector(".chip")?.textContent?.includes("Yelda"));
+    field("Residents").querySelector("input")!.value = "Orhun";
+    field("Residents").querySelector("form")!.requestSubmit();
+    await until("offer", () => dialog("ask").open);
+    click("#ask button", texts.createRecord);
+    await until("resident", () => field("Residents").querySelector(".chip")?.textContent?.includes("Orhun"));
+    await openRecord("Akçakale");
+    equal(field("Type").querySelectorAll(".tiptap").length, 1, "values of a field");
+    equal(field("Type").querySelector(".tiptap")!.textContent, "Harbour town and market", "text");
+    equal(field("Population").querySelector("input")!.value, "1200", "number");
+    await openRecord("Yelda");
+    equal(field(texts.links).textContent, "LinksgovernsAkçakale×", "link on the other page");
+  });
+
+  await check("without its template a page still shows what was written", async () => {
+    await openRecord("Akçakale");
+    choose("#template", texts.noTemplate);
+    await until("no fields", () => !field("Ruler"));
+    equal(titled("Type")?.textContent, "Harbour town and market", "text");
+    equal(field("Population").textContent, "Population1200", "number");
+    choose("#template", "Settlement");
+    await until("fields", () => field("Ruler"));
+    equal(field("Population").querySelector("input")!.value, "1200", "number again");
+  });
+
+  await check("choices and dates", async () => {
+    await openRecord("Orhun");
+    choose("#template", "Character");
+    await until("fields", () => field("Status"));
+    change(field("Status").querySelector("select")!, "Missing");
+    choose("#template", "Organization");
+    await until("other fields", () => field("Founded"));
+    equal(titled("Status")?.textContent, "Missing", "earlier choice");
+    const [year, day] = field("Founded").querySelectorAll("input");
+    year.value = "256";
+    change(year, "256");
+    change(field("Founded").querySelector("select")!, "3");
+    change(day, "14");
+    await wait(300);
+    await openRecord("Akçakale");
+    await openRecord("Orhun");
+    const shown = [...field("Founded").querySelectorAll<HTMLInputElement>("input, select")].map((i) => i.value);
+    equal(shown, ["256", "3", "14"], "date");
+    choose("#template", "Character");
+    await until("fields", () => field("Status"));
+    equal(field("Status").querySelector("select")!.value, "Missing", "choice");
+    equal(field("Founded").textContent, "Founded14 Month 3 256", "earlier date");
+  });
+
+  const rows = () => [...document.querySelectorAll("#categories li")].map((r) => r.textContent!);
+  await check("categories list records, and a record is in several", async () => {
+    const count = state().overview.records.length;
+    click("#by-category");
+    equal(rows().length, 16 + 2, "main categories");
+    equal(rows()[16], `${texts.withoutCategory}${count}`, "without a category");
+    await openRecordFromAnywhere("Akçakale");
+    choose("#add-category", "Settlements & Locations");
+    await until("first", () => document.querySelectorAll(".about .chip").length === 1);
+    choose("#add-category", "Economy & Technology");
+    await until("second", () => document.querySelectorAll(".about .chip").length === 2);
+    equal(rows()[1], "World Atlas1", "count");
+    click("#categories button", "World Atlas");
+    click("#categories button", "Settlements & Locations");
+    equal(document.querySelector("#records")!.textContent, "Akçakale", "records");
+    // A new record goes where the user is.
+    await addRecord("Eski Liman");
+    equal(document.querySelectorAll("#records li").length, 2, "records with the new one");
+    click(".about .chip button");
+    await until("taken out", () => document.querySelectorAll("#records li").length === 1);
+  });
+
+  await check("own categories: adding, renaming, moving, deleting and bringing back", async () => {
+    click("#categories button", texts.newSubcategory);
+    fill("#ask input", "Harbours");
+    submit("#ask form");
+    await until("subcategory", () => rows()[0] === "Harbours");
+    click("#categories button", "Harbours");
+    choose("#add-category", "Harbours");
+    await until("record", () => document.querySelector("#records")!.textContent === "Eski Liman");
+    click("#category button", texts.edit);
+    click("#ask button", texts.rename);
+    fill("#ask input", "Limanlar");
+    submit("#ask form");
+    await until("new name", () => document.querySelector("#category h2")!.textContent === "Limanlar");
+    equal(document.querySelector(".about .chip span")!.textContent, "Settlements & Locations › Limanlar", "on the page");
+    click("#category button", texts.edit);
+    click("#ask button", texts.delete);
+    await until("deleted", () => document.querySelector("#category h2")!.textContent === "Settlements & Locations");
+    equal(rows().length, 1, "subcategories");
+    recordId("Eski Liman");
+    click("#trash");
+    await until("trash", () => dialog("ask").open);
+    click("#ask button", texts.bringBack);
+    await until("back", () => rows()[0] === "Limanlar1");
+    click("#ask button", texts.close);
+    click("#category button");
+    click("#categories button", "Regional Maps");
+    click("#category button", texts.edit);
+    click("#ask button", texts.moveUp);
+    click("#category button");
+    await until("moved", () => rows()[0] === "Regional Maps");
+    click("#all-records");
+    equal(document.querySelectorAll("#records li").length, state().overview.records.length, "all records");
   });
 
   await check("a second world is apart from the first, and the first is as it was", async () => {

@@ -1,0 +1,219 @@
+import { Editor, Extension } from "@tiptap/core";
+import { Markdown } from "@tiptap/markdown";
+import { PluginKey } from "@tiptap/pm/state";
+import StarterKit from "@tiptap/starter-kit";
+import Suggestion, { type SuggestionProps } from "@tiptap/suggestion";
+import { backend, currentDevice, type Named, type Section } from "./backend";
+import { texts } from "./texts";
+
+type Options = {
+  records: () => Named[];
+  openRecord: (id: string) => void;
+  /** Called when a record was created from the editor. */
+  recordAdded: () => void;
+  onState: (state: "saving" | "saved") => void;
+  onError: (error: unknown) => void;
+};
+
+type Entry = { id: string | null; name: string };
+
+/** One section of a page: a small toolbar and the text. Saves by itself. */
+export class SectionEditor {
+  readonly editor: Editor;
+  readonly element: HTMLElement;
+  private timer: number | undefined;
+  private readonly device = currentDevice();
+
+  constructor(
+    private readonly section: Section,
+    private readonly options: Options,
+  ) {
+    this.element = document.createElement("article");
+    const title = document.createElement("h2");
+    title.textContent = section.title;
+    const toolbar = document.createElement("div");
+    toolbar.className = "toolbar";
+    const text = document.createElement("div");
+    this.element.append(title, toolbar, text);
+
+    this.editor = new Editor({
+      element: text,
+      extensions: [
+        StarterKit.configure({
+          link: {
+            openOnClick: false,
+            autolink: false,
+            protocols: ["record"],
+            isAllowedUri: (url, context) => url.startsWith("record:") || context.defaultValidate(url),
+          },
+        }),
+        Markdown,
+        recordLinks(options),
+      ],
+      content: section.text,
+      contentType: "markdown",
+      editorProps: {
+        attributes: { role: "textbox", "aria-label": section.title, spellcheck: "false" },
+        handleClick: (_view, _pos, event) => {
+          const link = (event.target as HTMLElement).closest("a");
+          const target = link?.getAttribute("href") ?? "";
+          if (!target.startsWith("record:")) return false;
+          options.openRecord(target.slice("record:".length));
+          return true;
+        },
+      },
+      onUpdate: () => {
+        options.onState("saving");
+        clearTimeout(this.timer);
+        this.timer = window.setTimeout(() => void this.save(), 500);
+      },
+    });
+
+    const buttons: [string, string, () => void][] = [
+      ["bold", texts.bold, () => this.editor.chain().focus().toggleBold().run()],
+      ["italic", texts.italic, () => this.editor.chain().focus().toggleItalic().run()],
+      ["heading", texts.heading, () => this.editor.chain().focus().toggleHeading({ level: 3 }).run()],
+      ["bulletList", texts.list, () => this.editor.chain().focus().toggleBulletList().run()],
+    ];
+    for (const [name, label, run] of buttons) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.dataset.format = name;
+      // Keeps the selection in the text while the button is pressed.
+      button.addEventListener("mousedown", (e) => e.preventDefault());
+      button.addEventListener("click", run);
+      toolbar.append(button);
+    }
+    this.editor.on("transaction", () => {
+      for (const button of toolbar.querySelectorAll("button")) {
+        button.setAttribute("aria-pressed", String(this.editor.isActive(button.dataset.format!)));
+      }
+    });
+  }
+
+  /** Writes waiting changes now, to the computer they were made on. */
+  async save() {
+    if (this.timer === undefined) return;
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    try {
+      await backend.saveText(this.device, this.section.id, this.editor.getMarkdown().trimEnd());
+      if (this.timer === undefined) this.options.onState("saved");
+    } catch (error) {
+      this.options.onError(error);
+    }
+  }
+
+  async close() {
+    await this.save();
+    this.editor.destroy();
+  }
+}
+
+/** Typing @ offers records to link to, and creating one that does not exist. */
+function recordLinks(options: Options) {
+  return Extension.create({
+    name: "recordLinks",
+    addProseMirrorPlugins() {
+      const list = document.createElement("ul");
+      list.className = "suggestions";
+      let entries: Entry[] = [];
+      let chosen = 0;
+      let current: SuggestionProps<Entry> | undefined;
+
+      const draw = () => {
+        list.replaceChildren(
+          ...entries.map((entry, i) => {
+            const item = document.createElement("li");
+            item.textContent = entry.id ? entry.name : texts.create(entry.name);
+            item.classList.toggle("chosen", i === chosen);
+            item.addEventListener("mousedown", (e) => {
+              e.preventDefault();
+              current?.command(entry);
+            });
+            return item;
+          }),
+        );
+        const place = current?.clientRect?.();
+        if (place) {
+          list.style.left = `${Math.min(place.left, innerWidth - 260)}px`;
+          list.style.top = `${place.bottom + 4}px`;
+        }
+      };
+      const show = (props: SuggestionProps<Entry>) => {
+        current = props;
+        entries = props.items;
+        chosen = 0;
+        draw();
+      };
+
+      return [
+        Suggestion<Entry>({
+          editor: this.editor,
+          pluginKey: new PluginKey("recordLinks"),
+          char: "@",
+          allowSpaces: true,
+          items: ({ query }) => {
+            const wanted = plain(query.trim());
+            const found: Entry[] = options
+              .records()
+              .filter((r) => plain(r.name).includes(wanted))
+              .slice(0, 8);
+            const exists = options.records().some((r) => plain(r.name) === wanted);
+            if (wanted && !exists && query.length < 60) found.push({ id: null, name: query.trim() });
+            return found;
+          },
+          command: ({ editor, range, props }) => {
+            const insert = (id: string) =>
+              editor
+                .chain()
+                .focus()
+                .insertContentAt(range, [
+                  { type: "text", text: props.name, marks: [{ type: "link", attrs: { href: `record:${id}` } }] },
+                  { type: "text", text: " " },
+                ])
+                .unsetMark("link")
+                .run();
+            if (props.id) insert(props.id);
+            else {
+              backend
+                .addRecord(props.name)
+                .then((id) => {
+                  insert(id);
+                  options.recordAdded();
+                })
+                .catch(options.onError);
+            }
+          },
+          render: () => ({
+            onStart: (props) => {
+              document.body.append(list);
+              show(props);
+            },
+            onUpdate: show,
+            onKeyDown: ({ event }) => {
+              if (!entries.length) return false;
+              if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                const step = event.key === "ArrowDown" ? 1 : -1;
+                chosen = (chosen + step + entries.length) % entries.length;
+                draw();
+                return true;
+              }
+              if (event.key === "Enter" || event.key === "Tab") {
+                current?.command(entries[chosen]);
+                return true;
+              }
+              return false;
+            },
+            onExit: () => list.remove(),
+          }),
+        }),
+      ];
+    },
+  });
+}
+
+/** Same letters as the search in the core: no accents, one kind of i. */
+const plain = (text: string) =>
+  text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/\p{M}/gu, "").replaceAll("ı", "i");

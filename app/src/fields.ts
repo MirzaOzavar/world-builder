@@ -3,8 +3,9 @@
 import { backend, type Content, type Field, type LinkRow, type Overview, type Page } from "./backend";
 import { dateInput, NO_DATE, whenText } from "./dates";
 import { detailsLine, detailsText } from "./details";
-import { $, ask, button, make } from "./dom";
+import { $, ask, button, make, withIcon } from "./dom";
 import { SectionEditor, type EditorOptions } from "./editor";
+import { lookOf, lookOfCategory, paint } from "./look";
 import { detailsMark, eye, marks } from "./marks";
 import { relationChoices } from "./templates";
 import { otherLinksOf } from "./tabs";
@@ -42,6 +43,7 @@ export function categoriesAndTemplate(page: Page, options: FieldsOptions): HTMLE
     const element = chip(make("span", name), texts.takeOut(name), () =>
       options.change(() => backend.setCategory(page.id, id, false)),
     );
+    paint(element, lookOfCategory(id));
     if (!allowed(id)) element.lastElementChild!.remove();
     return element;
   });
@@ -198,6 +200,7 @@ export function linkList(links: LinkRow[], options: FieldsOptions, withLabel = f
         texts.removeLink(link.name),
         () => options.change(() => backend.removeLink(link.id)),
       );
+      paint(element, lookOf(link.record));
       const said = detailsText(link.details, options.overview().calendar);
       if (said) element.append(make("small", said));
       element.children[1].before(
@@ -215,12 +218,12 @@ export function linkList(links: LinkRow[], options: FieldsOptions, withLabel = f
 export function otherLinks(page: Page, options: FieldsOptions): HTMLElement {
   const area = make("div", "", "field");
   area.dataset.field = "links";
-  const add = button(texts.addLink, () => {
+  const add = button("", () => {
     const form = newLink(page, options);
     add.replaceWith(form);
     form.querySelector("select")!.focus();
   });
-  add.id = "add-link";
+  withIcon(add, "link", texts.addLink).id = "add-link";
   area.append(make("h2", texts.links), linkList(otherLinksOf(page), options, true), add);
   return area;
 }

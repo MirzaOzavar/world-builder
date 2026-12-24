@@ -16,7 +16,9 @@ export type Details = {
 /** How a record stands between a campaign and its world. Nothing is said of what
  * is simply there. */
 export type Standing = "from" | "not_yet" | "own" | "differs" | null;
-export type RecordRow = Named & { standing: Standing };
+export type RecordRow = Named & { standing: Standing; template: string | null };
+/** `key` tells which ready one it was, whatever it is called now. */
+export type TemplateRow = Named & { key: string | null };
 export type World = Named & { campaigns: Named[] };
 export type Mode = "keep_differences" | "change_world" | "separate_copy";
 export type Progress = "planned" | "happened" | "cancelled";
@@ -65,8 +67,10 @@ export type Pin = {
 };
 export type PinLook = { title: string | null; note: string; icon: string; color: string; from_zoom: number };
 export type MapView = Named & { record: string; image: string; open: boolean; pins: Pin[] };
-/** `own` ones are of the open campaign. `records` are those directly in it. Categories come in the order of the tree. */
-export type Category = Named & { parent: string | null; depth: number; own: boolean; records: string[] };
+/** `own` ones are of the open campaign. `records` are those directly in it. `key`
+ * tells which category of a new world it was, whatever it is called now.
+ * Categories come in the order of the tree. */
+export type Category = Named & { key: string | null; parent: string | null; depth: number; own: boolean; records: string[] };
 /** Whether the other computers have what was written here. */
 export type Sent = { unsent: number; others_have_everything: boolean };
 export type Overview = Sent & {
@@ -78,7 +82,7 @@ export type Overview = Sent & {
   records: RecordRow[];
   maps: MapView[];
   categories: Category[];
-  templates: Named[];
+  templates: TemplateRow[];
   /** Types of links; `inverse` is the name from the other side. */
   relations: (Named & { inverse: string })[];
   calendar: Calendar;

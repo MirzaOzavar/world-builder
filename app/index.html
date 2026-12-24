@@ -19,25 +19,28 @@
     <nav>
       <form id="new-record"><input id="new-name" /><button id="add-record"></button><select id="new-template"></select></form>
       <div id="lists"><button id="all-records"></button><button id="by-category"></button></div>
-      <div id="category"></div>
-      <ul id="categories"></ul>
       <ul id="records"></ul>
-      <button id="notes"></button>
-      <button id="timeline"></button>
-      <button id="templates"></button>
-      <button id="sessions"></button>
-      <button id="for-the-world"></button>
-      <button id="similar"></button>
-      <div class="pair"><button id="gaps"></button><button id="trash"></button></div>
-      <button id="version"></button>
+      <div id="tools">
+        <button id="notes"></button>
+        <button id="timeline"></button>
+        <button id="templates"></button>
+        <button id="sessions"></button>
+        <button id="for-the-world"></button>
+        <button id="similar"></button>
+        <div class="pair"><button id="gaps"></button><button id="trash"></button></div>
+        <button id="version"></button>
+      </div>
     </nav>
     <main>
-      <section id="page-area"><div id="page"></div></section>
       <section id="map-area">
         <div id="map-bar"><select id="maps" hidden></select><select id="pin-filter" hidden></select><span id="map-mark"></span><button id="add-map"></button><button id="show-cast" hidden></button></div>
         <div id="map"></div>
         <div id="map-foot"></div>
         <div id="cast" hidden></div>
+      </section>
+      <section id="panel" hidden>
+        <div id="page-area"><div id="page"></div></div>
+        <div id="page-controls"><button id="widen-page"></button><button id="close-page"></button></div>
       </section>
     </main>
     <section id="players" hidden></section>

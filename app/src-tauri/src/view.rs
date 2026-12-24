@@ -42,6 +42,7 @@ pub struct RecordRow {
     /// How it stands between a campaign and its world; see
     /// [`campaigns::standing`].
     pub standing: Option<&'static str>,
+    pub template: Option<Id>,
 }
 
 #[derive(Debug, Serialize)]
@@ -55,13 +56,21 @@ pub struct Overview {
     pub maps: Vec<MapView>,
     /// In the order of the tree; what is below one follows it.
     pub categories: Vec<CategoryView>,
-    pub templates: Vec<Named>,
+    pub templates: Vec<TemplateRow>,
     pub relations: Vec<RelationView>,
     pub calendar: Vec<Month>,
     /// Quick notes that wait to be filed.
     pub notes: usize,
     #[serde(flatten)]
     pub sent: Sent,
+}
+
+#[derive(Debug, Serialize)]
+pub struct TemplateRow {
+    pub id: Id,
+    pub name: String,
+    /// Which ready template it was, whatever it is called now.
+    pub key: Option<String>,
 }
 
 /// Whether the other computers have what was written here.
@@ -129,6 +138,8 @@ pub struct CategoryView {
     pub name: String,
     pub parent: Option<Id>,
     pub depth: usize,
+    /// Which category of a new world it was, whatever it is called now.
+    pub key: Option<String>,
     /// Whether it is of the campaign's own workspace.
     pub own: bool,
     /// Those directly in it.
@@ -537,6 +548,10 @@ fn records_and_maps(view: &View, store: &Store) -> Result<(Vec<RecordRow>, Vec<M
         records.push(RecordRow {
             standing: standing.filter(|_| view.viewer() == Viewer::Owner),
             name: name_of(&record.body),
+            template: match &record.body {
+                Body::Record { template, .. } => template.clone(),
+                _ => None,
+            },
             id: record.id,
         });
     }
@@ -569,6 +584,10 @@ pub fn overview(store: &Store, place: &str, revision: String) -> Result<Overview
             name: name_of(&row.category.body),
             parent: above.last().cloned(),
             depth: row.depth,
+            key: match &row.category.body {
+                Body::Category { key, .. } => key.clone(),
+                _ => None,
+            },
             own: matches!(
                 row.category.body,
                 Body::Category {
@@ -591,8 +610,12 @@ pub fn overview(store: &Store, place: &str, revision: String) -> Result<Overview
         maps,
         categories,
         templates: templates
-            .map(|t| Named {
+            .map(|t| TemplateRow {
                 name: name_of(&t.body),
+                key: match t.body {
+                    Body::Template { key, .. } => key,
+                    _ => None,
+                },
                 id: t.id,
             })
             .collect(),

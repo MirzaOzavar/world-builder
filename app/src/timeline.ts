@@ -1,7 +1,7 @@
 // The timeline, the date of a record on its page, and the calendar.
 import { backend, type Calendar, type Overview, type Page, type Progress, type Timeline, type When } from "./backend";
 import { dateInput, NO_DATE, whenText } from "./dates";
-import { $, ask, button, labelled, make } from "./dom";
+import { $, ask, button, labelled, make, withIcon } from "./dom";
 import type { FieldsOptions } from "./fields";
 import { detailsMark, eye } from "./marks";
 import { texts } from "./texts";
@@ -39,9 +39,8 @@ export function eventLine(page: Page, options: FieldsOptions): HTMLElement {
   const title = make("h2", texts.onTimeline);
   const { event } = page;
   if (!event) {
-    const add = button(texts.addDate, () =>
-      options.change(() => backend.saveEvent(page.id, null, NO_DATE, "happened")),
-    );
+    const create = () => options.change(() => backend.saveEvent(page.id, null, NO_DATE, "happened"));
+    const add = withIcon(button("", create), "timeline", texts.addDate);
     add.id = "add-date";
     area.append(title, add);
     return area;

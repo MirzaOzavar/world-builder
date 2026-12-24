@@ -1,6 +1,7 @@
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { imageUrl, type MapView, type Pin } from "./backend";
+import { lookOf, topic } from "./look";
 import { pinColor, pinSign } from "./pins";
 
 type Options = {
@@ -14,6 +15,11 @@ type Options = {
  * place when a larger or smaller drawing replaces it. */
 const PARTS = 1_000_000;
 
+/** In steps of zoom, each of which doubles the size. */
+const MOST_CUT_OFF = 0.5;
+/** A pin closer to an edge than this is brought to the middle. */
+const EDGE = 48;
+
 export class WorldMap {
   readonly map: L.Map;
   readonly markers = new Map<string, L.Marker>();
@@ -24,6 +30,9 @@ export class WorldMap {
   /** The zoom at which the whole map just fits. */
   private fitted = 0;
   private size = { width: 1, height: 1 };
+  private bounds = L.latLngBounds([0, 0], [1, 1]);
+  /** How much of the left side is behind the page. */
+  private covered = 0;
 
   constructor(
     element: HTMLElement,
@@ -45,9 +54,12 @@ export class WorldMap {
         this.size = { width: image.naturalWidth, height: image.naturalHeight };
         const bounds = L.latLngBounds([0, 0], [this.size.height, this.size.width]);
         L.imageOverlay(image.src, bounds).addTo(this.map);
-        this.map.fitBounds(bounds);
-        this.map.setMaxBounds(bounds.pad(0.3));
-        this.fitted = this.map.getZoom();
+        this.bounds = bounds;
+        this.fitted = this.map.getBoundsZoom(bounds);
+        // Fills the window, unless too much of a long or high map would be lost.
+        const filling = Math.min(this.map.getBoundsZoom(bounds, true), this.fitted + MOST_CUT_OFF);
+        this.map.setView(bounds.getCenter(), filling, { animate: false });
+        this.limit();
         // A larger window fits the map at another zoom.
         this.map.on("resize", () => {
           this.fitted = this.map.getBoundsZoom(bounds);
@@ -74,9 +86,9 @@ export class WorldMap {
       const inside = document.createElement("div");
       const label = document.createElement("span");
       label.textContent = pin.label;
-      const sign = pinSign(pin.icon);
+      const sign = pinSign(pin);
       inside.append(...(sign ? [sign] : []), label);
-      const size = sign ? 28 : 22;
+      const size = sign ? 24 : 14;
       const icon = L.divIcon({ className: sign ? "pin with-sign" : "pin", html: inside, iconSize: [size, size] });
       const marker = L.marker(this.place(pin.x, pin.y), {
         icon,
@@ -86,7 +98,8 @@ export class WorldMap {
       // Its element is made anew each time it is put on the map.
       marker.on("add", () => {
         const color = pinColor(pin.color);
-        if (color) marker.getElement()!.style.background = color;
+        marker.getElement()!.style.setProperty("--topic", color ?? topic(lookOf(pin.record)));
+        marker.getElement()!.classList.toggle("own-color", !!color);
         marker.getElement()!.classList.toggle("marked", pin.id === this.marked);
       });
       marker.on("dragend", () => {
@@ -124,6 +137,44 @@ export class WorldMap {
   mark(pin: string | undefined) {
     this.marked = pin;
     for (const [id, marker] of this.markers) marker.getElement()?.classList.toggle("marked", id === pin);
+  }
+
+  /** The page covers this many pixels on the left. */
+  cover(left: number) {
+    this.covered = left;
+    this.limit();
+  }
+
+  /** Moves the map so that a pin is in the middle of what the page leaves free,
+   * as far as the map reaches. One that can be seen well already stays, unless `always`. */
+  reveal(id: string, always: boolean) {
+    const pin = this.pins.find((p) => p.id === id);
+    if (!pin) return;
+    const { map, covered } = this;
+    const at = this.place(pin.x, pin.y);
+    const { x: width, y: height } = map.getSize();
+    // Behind a wide page there is nothing to see.
+    const left = width - covered > 4 * EDGE ? covered : 0;
+    const needed = this.fitted + Math.log2(pin.from_zoom / 100);
+    const zoom = Math.max(map.getZoom(), Math.ceil(needed / 0.25) * 0.25);
+    const now = map.latLngToContainerPoint(at);
+    const seen = now.x > left + EDGE && now.x < width - EDGE && now.y > EDGE && now.y < height - EDGE;
+    if (seen && !always && zoom === map.getZoom()) return;
+    const corner = map.project(this.bounds.getNorthWest(), zoom);
+    const size = map.project(this.bounds.getSouthEast(), zoom).subtract(corner);
+    const spot = map.project(at, zoom).subtract(corner);
+    /** Where the free part begins on the map, without showing what is beyond it. */
+    const begin = (spot: number, free: number, size: number) =>
+      size > free ? Math.min(Math.max(spot - free / 2, 0), size - free) : (size - free) / 2;
+    const start = L.point(begin(spot.x, width - left, size.x) - left, begin(spot.y, height, size.y));
+    const middle = map.unproject(corner.add(start).add([width / 2, height / 2]), zoom);
+    const animate = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    map.setView(middle, zoom, { animate, duration: 0.4 });
+  }
+
+  /** Beside a page the map may be moved further, to see its left end too. */
+  private limit() {
+    this.map.setMaxBounds(this.bounds.pad(this.covered ? 0.75 : 0.3));
   }
 
   place(x: number, y: number): L.LatLng {

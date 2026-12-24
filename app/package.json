@@ -9,8 +9,11 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@fontsource-variable/figtree": "^5.3.1",
+    "@fontsource-variable/literata": "^5.3.1",
     "@tauri-apps/api": "^2.13.0",
     "@tiptap/core": "^3.35.3",
+    "@tiptap/extension-link": "^3.35.3",
     "@tiptap/markdown": "^3.35.3",
     "@tiptap/pm": "^3.35.3",
     "@tiptap/starter-kit": "^3.35.3",

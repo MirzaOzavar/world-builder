@@ -1,6 +1,6 @@
 // The pictures of a page.
 import { backend, imageUrl, type Page, type Picture } from "./backend";
-import { $, ask, askName, button, labelled, make } from "./dom";
+import { $, ask, askName, button, labelled, make, withIcon } from "./dom";
 import type { FieldsOptions } from "./fields";
 import { eye } from "./marks";
 import { texts } from "./texts";
@@ -47,16 +47,17 @@ const row = (figures: HTMLElement[]) => {
 
 export const readOnlyGallery = (pictures: Picture[]) => row(pictures.map((p) => figure(p)));
 
-export function gallery(page: Page, options: FieldsOptions): HTMLElement[] {
-  return row(
-    page.pictures.map((picture, place) => {
+/** The first picture stands large above the name, the others in a row. */
+export function gallery(page: Page, options: FieldsOptions): { banner: HTMLElement[]; rest: HTMLElement[] } {
+  const [first, ...rest] = page.pictures.map((picture, place) => {
       const name = picture.caption || texts.picture;
       const change = button(texts.edit, () => editPicture(picture, place === 0, options));
       change.setAttribute("aria-label", `${texts.edit}: ${name}`);
       const open = eye(name, picture.open, (to) => options.change(() => backend.setOpen(picture.id, to)));
       return figure(picture, open, change);
-    }),
-  );
+    });
+  first?.classList.add("banner");
+  return { banner: first ? [first] : [], rest: row(rest) };
 }
 
 function editPicture({ id, caption }: Picture, first: boolean, options: FieldsOptions) {
@@ -80,7 +81,7 @@ function editPicture({ id, caption }: Picture, first: boolean, options: FieldsOp
 }
 
 export function addPictureButton(page: Page, options: FieldsOptions): HTMLElement {
-  const add = button(texts.addPicture, () => askPictures(page, options));
+  const add = withIcon(button("", () => askPictures(page, options)), "picture", texts.addPicture);
   add.id = "add-picture";
   return add;
 }

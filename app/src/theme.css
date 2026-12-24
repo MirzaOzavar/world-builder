@@ -1,0 +1,84 @@
+/* Every color, typeface and size that the look consists of. Changing the look
+ * means changing this file; the others only use these names. */
+@font-face {
+  font-family: "Literata";
+  src: url("@fontsource-variable/literata/files/literata-latin-wght-normal.woff2") format("woff2");
+  font-weight: 200 900;
+}
+@font-face {
+  font-family: "Literata";
+  src: url("@fontsource-variable/literata/files/literata-latin-ext-wght-normal.woff2") format("woff2");
+  font-weight: 200 900;
+  unicode-range: U+0100-0130, U+0132-02BA, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+20AD-20C0;
+}
+@font-face {
+  font-family: "Literata";
+  src: url("@fontsource-variable/literata/files/literata-latin-wght-italic.woff2") format("woff2");
+  font-weight: 200 900;
+  font-style: italic;
+}
+@font-face {
+  font-family: "Literata";
+  src: url("@fontsource-variable/literata/files/literata-latin-ext-wght-italic.woff2") format("woff2");
+  font-weight: 200 900;
+  font-style: italic;
+  unicode-range: U+0100-0130, U+0132-02BA, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+20AD-20C0;
+}
+@font-face {
+  font-family: "Figtree";
+  src: url("@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2") format("woff2");
+  font-weight: 300 900;
+}
+@font-face {
+  font-family: "Figtree";
+  src: url("@fontsource-variable/figtree/files/figtree-latin-ext-wght-normal.woff2") format("woff2");
+  font-weight: 300 900;
+  unicode-range: U+0100-0130, U+0132-02BA, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+20AD-20C0;
+}
+
+:root {
+  color-scheme: dark;
+
+  /* Surfaces, from the back to the front. */
+  --back: #080d18;
+  --paper: #0e1626;
+  --field: #16213a;
+  --line: #223150;
+  --water: #0e2a44;
+
+  --text: #e9eef8;
+  --soft: #93a2bd;
+  --accent: #6db6ff;
+  --on-accent: #071020;
+  --error: #ff9a8f;
+  --attention: #f0b45c;
+  --campaign: #d08a3a;
+
+  /* What a page is about. */
+  --place: #6db6ff;
+  --people: #f3b562;
+  --organization: #b9a0ff;
+  --nature: #7ed19a;
+  --event: #ff8d78;
+  --faith: #f391c0;
+  /* The other main categories. */
+  --overview: #9fc7ff;
+  --cosmos: #c7a6ff;
+  --nation: #f2c94f;
+  --species: #f7a26b;
+  --culture: #f59fb0;
+  --system: #5fd6d2;
+  --economy: #d8c07a;
+  --war: #ef7272;
+  --life: #a5d96a;
+  --archive: #9fb0cc;
+
+  --writing: "Literata", Georgia, serif;
+  --interface: "Figtree", system-ui, sans-serif;
+
+  /* The list on the left, and the page over the map. */
+  --list: clamp(210px, 17vw, 290px);
+  --page: clamp(400px, 38vw, 620px);
+  --page-wide: min(1100px, 100% - 32px);
+  --gap: 16px;
+}

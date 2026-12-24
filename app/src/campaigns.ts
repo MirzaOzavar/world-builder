@@ -2,6 +2,7 @@
 import { backend, type Mode, type Overview, type Page, type Progress, type Proposal, type World } from "./backend";
 import { $, ask, askName, button, labelled, make } from "./dom";
 import { recordPicker, type FieldsOptions } from "./fields";
+import { lookOf, paint } from "./look";
 import { plainText } from "./history";
 import { followWorld } from "./marks";
 import { Reading } from "./reading";
@@ -157,7 +158,7 @@ export async function showCast(page: Page | undefined, options: FieldsOptions | 
     options,
   );
   const cards = pages.map((one) => {
-    const card = make("section", "", "card");
+    const card = paint(make("section", "", "card"), lookOf(one.id));
     const name = make("h3");
     name.append(button(one.name, () => options.openRecord(one.id)));
     // That it is linked to this session needs no saying.

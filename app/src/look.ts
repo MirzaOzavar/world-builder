@@ -1,0 +1,167 @@
+// The color and sign of what something is about: of categories, records, pins and
+// links. The colors themselves are in `theme.css`.
+import type { Category, Overview } from "./backend";
+
+/** Lines in a square of 16. */
+const SIGNS = {
+  // Signs of pins, which the user can choose.
+  settlement: "M2 14V7l3-2.500L8 7v7M8 14V4l3-2 3 2v10M1 14h14M4.500 10h1M10.500 6.500h1M10.500 10h1",
+  village: "M3 14V8l5-5 5 5v6zM6.500 14v-4h3v4",
+  castle: "M3 14V3h2v2h2V3h2v2h2V3h2v11zM6.500 14v-3a1.500 1.500 0 0 1 3 0v3",
+  anchor: "M8 5v9M5 7.500h6M2.500 9.500c.5 3 2.500 4.500 5.500 4.500s5-1.500 5.500-4.500M8 5a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3",
+  temple: "M2 6l6-4 6 4zM3 14h10M4 6v8M8 6v8M12 6v8",
+  ruin: "M2 14h12M4 14V5l2-1v10M10 14V8l1.500 1L13 7v7",
+  cave: "M2 14C2 6 5 3 8 3s6 3 6 11zM6 14c0-3 .8-4.500 2-4.500s2 1.500 2 4.500",
+  mountain: "M1 14 6 4l3 6 2-3 4 7zM4.500 7 6 8l1.500-1",
+  forest: "M8 14v-3M8 2 4 7h2l-3 4h10l-3-4h2z",
+  battle: "M3 3l9 9M13 3l-9 9M9.500 13.500l3-3M3.500 10.500l3 3",
+  person: "M8 8a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5M3 14c.5-3 2.500-4.500 5-4.500s4.500 1.500 5 4.500",
+  star: "M8 2l1.800 3.900 4.200.5-3.100 2.900.8 4.200L8 11.400l-3.700 2.100.8-4.200L2 6.400l4.200-.5z",
+  // Of categories.
+  globe: "M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12M2 8h12M8 2c-4 4-4 8 0 12M8 2c4 4 4 8 0 12",
+  map: "M2 4l4-1.500 4 1.500 4-1.500v9.500L10 13.500 6 12l-4 1.500zM6 2.500V12M10 4v9.500",
+  crown: "M2.500 12.500h11M2.500 12.500 2 5l3.500 3L8 3.500 10.500 8 14 5l-.5 7.500",
+  clock: "M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12M8 4.500V8l2.500 1.500",
+  people:
+    "M6 7.500a2.200 2.200 0 1 0 0-4.400 2.200 2.200 0 0 0 0 4.400M1.500 13.500c.4-2.800 2-4.200 4.500-4.200s4.100 1.400 4.500 4.200M10.500 3.300a2.200 2.200 0 0 1 0 4M12 9.700c1.500.6 2.300 1.900 2.500 3.800",
+  cup: "M4 2.500h8v3a4 4 0 0 1-8 0zM8 9.500v4M5.500 13.500h5",
+  bolt: "M9 1.500 3.500 9H8l-1 5.500L12.500 7H8z",
+  coin: "M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12M8 5v6M10 6H7.300a1 1 0 0 0 0 2h1.400a1 1 0 0 1 0 2H6",
+  flag: "M4 14V2.500M4 3h8.500l-2 3 2 3H4",
+  leaf: "M3 13C2 6 7 3 13.500 3 13.500 10 9 13.500 3 13zM3 13l6-6",
+  box: "M2.500 3h11v3.500h-11zM3.500 6.500V13h9V6.500M6.500 9h3",
+  book: "M8 4C6.500 3 4.500 2.700 2 3v9.500c2.500-.3 4.500 0 6 1 1.500-1 3.500-1.300 6-1V3c-2.500-.3-4.500 0-6 1zM8 4v9.500",
+  search: "M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10M10.700 10.700 14 14",
+  folder: "M2 4.500V13h12V5H8L6.500 3H2z",
+  // Of buttons.
+  page: "M4 2h5.500L12.500 5v9H4zM9.500 2v3h3",
+  note: "M3 2.500h10v8L9.500 14H3zM5.500 6h5M5.500 8.500h3",
+  timeline: "M2 8h12M5 5.500v5M9 5.500v5M13 6.500 14.500 8 13 9.500",
+  template: "M2.500 2.500h11v11h-11zM2.500 6h11M6.500 6v7.500",
+  same: "M6 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8M10 5a4 4 0 1 1-4 4",
+  gap: "M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12M8 9V8.200c1.800-.7 1.500-3-.1-3-1 0-1.600.6-1.700 1.400M8 11.200v.1",
+  trash: "M3 4.500h10M6.500 4.500v-2h3v2M4.500 4.500l.5 9h6l.5-9",
+  eye: "M1.500 8S4 3.500 8 3.500 14.500 8 14.500 8 12 12.500 8 12.500 1.500 8 1.500 8Z M8 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z",
+  sync: "M13 6.500A5.300 5.300 0 0 0 3.500 5M3 2.500V5.500h3M3 9.500A5.300 5.300 0 0 0 12.500 11M13 13.500v-3h-3",
+  cloud: "M4.500 12.500a3 3 0 0 1-.2-6 4 4 0 0 1 7.600 1 2.500 2.500 0 0 1-.4 5z",
+  plus: "M8 3v10M3 8h10",
+  picture: "M2.500 3h11v10h-11zM2.500 11l3.500-3.500 3 3 2-2 2.500 2.500",
+  link: "M6.500 9.500l3-3M7.500 4.500l1.300-1.300a2.600 2.600 0 0 1 3.900 3.900L11.500 8.500M8.500 11.500l-1.300 1.300a2.600 2.600 0 0 1-3.900-3.900L4.500 7.500",
+  text: "M3 4h10M3 8h10M3 12h6",
+  close: "M3.500 3.500l9 9M12.500 3.500l-9 9",
+  widen: "M9.500 2.500h4v4M6.500 13.500h-4v-4M13.500 2.500 9 7M2.500 13.500 7 9",
+  narrow: "M13 7H9V3M3 9h4v4M9 7l4.500-4.500M7 9l-4.500 4.500",
+  more: "M3.500 8h.01M8 8h.01M12.500 8h.01",
+};
+export type Sign = keyof typeof SIGNS;
+
+export function icon(sign: Sign): SVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("aria-hidden", "true");
+  svg.classList.add("icon");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", SIGNS[sign]);
+  svg.append(path);
+  return svg;
+}
+
+/** Another version may have written a sign that this one does not know. */
+export const isSign = (sign: string): sign is Sign => Object.hasOwn(SIGNS, sign);
+
+/** `color` is the name of one in `theme.css`. */
+export type Look = { color: string; sign: Sign };
+const look = (color: string, sign: Sign): Look => ({ color, sign });
+
+const PLAIN = look("plain", "page");
+
+/** The main categories of a new world and a new campaign. They keep their look
+ * when the user gives them another name. */
+const CATEGORIES: Record<string, Look> = {
+  world_overview: look("overview", "globe"),
+  world_atlas: look("place", "map"),
+  cosmology_universe: look("cosmos", "star"),
+  geography_environment: look("nature", "mountain"),
+  nations_politics: look("nation", "crown"),
+  history_chronology: look("event", "clock"),
+  species_peoples: look("species", "people"),
+  characters: look("people", "person"),
+  society_cultures: look("culture", "cup"),
+  beliefs_mythology: look("faith", "temple"),
+  world_systems_phenomena: look("system", "bolt"),
+  economy_technology: look("economy", "coin"),
+  military_warfare: look("war", "battle"),
+  organizations_factions: look("organization", "flag"),
+  life_ecology: look("life", "leaf"),
+  worldbuilder_s_archive: look("archive", "box"),
+
+  storyline_dm_dashboard: look("overview", "book"),
+  party_management: look("species", "people"),
+  campaign_chronicle: look("event", "clock"),
+  quests_objectives: look("nation", "flag"),
+  characters_npcs: look("people", "person"),
+  campaign_locations: look("place", "map"),
+  chronological_timeline: look("event", "timeline"),
+  party_investigations: look("system", "search"),
+  dm_workshop: look("economy", "bolt"),
+  campaign_archive: look("archive", "box"),
+};
+
+/** The ready templates say more about a page than where it is filed. */
+const TEMPLATES: Record<string, Look> = {
+  character: look("people", "person"),
+  settlement: look("place", "village"),
+  organization: look("organization", "flag"),
+  deity: look("faith", "star"),
+  encounter: look("war", "battle"),
+};
+
+/** For the user's own main categories, which say nothing about their color. */
+const OWN = ["system", "cosmos", "life", "species", "culture", "economy"];
+
+const categoryLooks = new Map<string, Look>();
+const recordLooks = new Map<string, Look>();
+
+const ofOwn = ({ id }: Category) => {
+  const sum = [...id].reduce((sum, c) => sum + c.charCodeAt(0), 0);
+  return look(OWN[sum % OWN.length], "folder");
+};
+
+/** Finds the looks of all that is in the open world or campaign. */
+export function readLooks({
+  categories,
+  templates,
+  records,
+  maps,
+}: Pick<Overview, "categories" | "templates" | "records" | "maps">) {
+  categoryLooks.clear();
+  recordLooks.clear();
+  const filed = new Map<string, Look>();
+  // Those above come first, and the ones below look like them.
+  for (const category of categories) {
+    const above = category.parent && categoryLooks.get(category.parent);
+    const now = above || CATEGORIES[category.key ?? ""] || ofOwn(category);
+    categoryLooks.set(category.id, now);
+    for (const record of category.records) if (!filed.has(record)) filed.set(record, now);
+  }
+  const ready = new Map(templates.map((t) => [t.id, TEMPLATES[t.key ?? ""]]));
+  const pins = new Map(maps.flatMap((m) => m.pins).map((p) => [p.record, p.icon]));
+  const drawn = new Set(maps.map((m) => m.record));
+  for (const { id, template } of records) {
+    const known = ready.get(template ?? "") ?? filed.get(id);
+    const pin = pins.get(id);
+    const rest = pin !== undefined || drawn.has(id) ? look("place", drawn.has(id) ? "map" : "village") : PLAIN;
+    const now = known ?? rest;
+    recordLooks.set(id, pin && isSign(pin) ? look(now.color, pin) : now);
+  }
+}
+
+export const lookOfCategory = (id: string) => categoryLooks.get(id) ?? PLAIN;
+export const lookOf = (record: string | null | undefined) => recordLooks.get(record ?? "") ?? PLAIN;
+
+/** What is inside draws with this color as `--topic`. */
+export const topic = ({ color }: Look) => `var(--${color})`;
+export function paint<T extends HTMLElement>(element: T, look: Look): T {
+  element.style.setProperty("--topic", topic(look));
+  return element;
+}

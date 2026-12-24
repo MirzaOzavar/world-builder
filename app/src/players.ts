@@ -1,21 +1,28 @@
 // What players may see, on a screen of its own, for showing it at the table.
 // Everything here comes from the player's side of the core, so a private text
 // never reaches this screen.
-import { backend } from "./backend";
+import { backend, type Page } from "./backend";
 import { $, button, make } from "./dom";
 import { plainText } from "./history";
+import { icon, lookOf, paint, readLooks } from "./look";
 import { WorldMap } from "./map";
+import { readOnlyBanner } from "./pictures";
 import { Reading } from "./reading";
 import { texts } from "./texts";
 
 let map: WorldMap | undefined;
 const reading = new Reading();
 
-export async function showPlayerView(world: string, onError: (error: unknown) => void) {
+/** `left` is called when the owner goes back to writing. */
+export async function showPlayerView(world: string, onError: (error: unknown) => void, left: () => void) {
   const all = await backend.forPlayers();
+  // A template or category can be a secret, so they give no color here.
+  readLooks({ ...all, categories: [], templates: [] });
   const byName = new Intl.Collator("tr");
   all.records.sort((a, b) => byName.compare(a.name, b.name));
   const run = (work: Promise<unknown>) => void work.catch(onError);
+  /** Counts what was asked for, so that a slow answer does not replace a later one. */
+  let turn = 0;
 
   const screen = $("players");
   const top = make("div", "", "top");
@@ -23,32 +30,91 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
   search.type = "search";
   search.placeholder = texts.search;
   search.setAttribute("aria-label", texts.search);
-  top.append(make("strong", world), search, button(texts.leavePlayerView, leave));
+  top.append(make("strong", world), search, button(texts.leavePlayerView, () => leave(left)));
   const list = make("ul");
-  const page = make("div", "", "page");
+  const area = make("div", "", "area");
   const drawing = make("div", "", "drawing");
   const maps = make("select");
   maps.setAttribute("aria-label", texts.mapName);
-  const beside = make("div", "", "beside");
-  beside.append(maps, drawing);
-  beside.hidden = !all.maps.length;
-  screen.replaceChildren(top, list, page, beside);
+  maps.hidden = all.maps.length < 2;
+  const panel = make("div", "", "panel");
+  const scroll = make("div", "", "scroll");
+  const page = make("div", "", "page");
+  scroll.append(page);
+  const close = button("", () => closePage(), "close");
+  close.append(icon("close"));
+  close.title = texts.closePage;
+  close.setAttribute("aria-label", texts.closePage);
+  // Without a map there is nothing to see behind the page.
+  close.hidden = !all.maps.length;
+  area.classList.toggle("no-map", !all.maps.length);
+  panel.append(scroll, close);
+  area.append(drawing, maps, panel);
+  screen.replaceChildren(top, list, area);
   screen.hidden = false;
   behind(true);
 
-  const open = async (id: string) => {
-    const found = await backend.page(id, true);
-    search.value = "";
+  const show = (open: boolean) => {
+    panel.hidden = !open;
+    const covers = () => panel.getBoundingClientRect().right - drawing.getBoundingClientRect().left;
+    map?.cover(open ? covers() : 0);
+  };
+  const markOpen = (id?: string) => {
     for (const entry of list.querySelectorAll("button")) {
       entry.setAttribute("aria-current", String(entry.dataset.record === id));
     }
+  };
+  const closePage = () => {
+    turn++;
     reading.close();
-    page.replaceChildren(make("h1", found.name), ...reading.show(found, all, (to) => run(open(to))));
+    page.replaceChildren();
+    search.value = "";
+    markOpen();
+    show(false);
+    map?.mark(undefined);
+  };
+  const showItsPin = (record: string, clicked?: string) => {
+    const pins = all.maps.flatMap((m) => m.pins.filter((p) => p.record === record).map((p) => ({ id: p.id, map: m.id })));
+    const found = pins.find((p) => p.id === clicked) ?? pins.find((p) => p.map === maps.value) ?? pins[0];
+    if (!found) return map?.mark(undefined);
+    if (found.map !== maps.value) {
+      maps.value = found.map;
+      showMap();
+    }
+    const shown = map;
+    run(
+      shown!.ready.then(() => {
+        if (shown !== map || panel.hidden) return;
+        show(true);
+        shown?.mark(found.id);
+        shown?.reveal(found.id, found.id !== clicked);
+      }),
+    );
+  };
+  const open = async (id: string, pin?: string) => {
+    const mine = ++turn;
+    const found: Page = await backend.page(id, true);
+    if (mine !== turn || screen.hidden) return;
+    search.value = "";
+    markOpen(id);
+    reading.close();
+    const [first, ...pictures] = found.pictures;
+    paint(page, lookOf(id));
+    page.replaceChildren(
+      ...(first ? [readOnlyBanner(first)] : []),
+      make("h1", found.name),
+      ...reading.show({ ...found, pictures }, all, (to) => run(open(to))),
+    );
+    scroll.scrollTop = 0;
+    show(true);
+    showItsPin(id, pin);
   };
   list.replaceChildren(
     ...all.records.map((record) => {
-      const item = make("li");
-      const entry = button(record.name, () => run(open(record.id)));
+      const look = lookOf(record.id);
+      const item = paint(make("li"), look);
+      const entry = button("", () => run(open(record.id)));
+      entry.append(icon(look.sign), make("span", record.name));
       entry.dataset.record = record.id;
       item.append(entry);
       return item;
@@ -61,14 +127,13 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
     if (!view) return;
     const openPin = (pin: string) => {
       const record = view.pins.find((p) => p.id === pin)?.record;
-      if (record) run(open(record));
+      if (record) run(open(record, pin));
     };
     map = new WorldMap(drawing, view, { openPin });
   };
   maps.append(...all.maps.map((m) => new Option(m.name, m.id)));
   maps.onchange = showMap;
   showMap();
-  let turn = 0;
   search.oninput = () => run(find(++turn));
   const find = async (mine: number) => {
     const query = search.value.trim();
@@ -76,17 +141,21 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
     const hits = await backend.search(query, true);
     if (mine !== turn) return;
     reading.close();
+    markOpen();
+    page.style.removeProperty("--topic");
     const results = make("ul", "", "results");
     for (const hit of hits) {
-      const entry = button("", () => run(open(hit.record)));
+      const entry = paint(button("", () => run(open(hit.record))), lookOf(hit.record));
       entry.append(make("strong", hit.name), make("span", plainText(hit.text).slice(0, 160)));
       const item = make("li");
       item.append(entry);
       results.append(item);
     }
     page.replaceChildren(make("h1", texts.results(query)), hits.length ? results : make("p", texts.nothingFound));
+    show(true);
   };
-  if (all.records[0]) await open(all.records[0].id);
+  if (all.maps.length) show(false);
+  else if (all.records[0]) await open(all.records[0].id);
   else page.replaceChildren(make("h1", texts.nothingOpen), make("p", texts.nothingOpenText));
 }
 
@@ -95,11 +164,12 @@ function behind(covered: boolean) {
   document.querySelectorAll<HTMLElement>("header, nav, main").forEach((part) => (part.inert = covered));
 }
 
-function leave() {
+function leave(then: () => void) {
   behind(false);
   reading.close();
   map?.close();
   map = undefined;
   $("players").replaceChildren();
   $("players").hidden = true;
+  then();
 }

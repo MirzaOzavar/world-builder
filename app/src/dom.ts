@@ -1,3 +1,4 @@
+import { icon, type Sign } from "./look";
 import { texts } from "./texts";
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -21,6 +22,43 @@ export const labelled = (text: string, element: HTMLElement) => {
   label.append(element);
   return label;
 };
+
+/** Gives an element a sign before its text. */
+export function withIcon<T extends HTMLElement>(element: T, sign: Sign, text: string): T {
+  element.replaceChildren(icon(sign), make("span", text));
+  return element;
+}
+
+/** What is needed now and then waits behind one button. A click anywhere closes it. */
+export function menu(entries: HTMLElement[]): HTMLElement {
+  const area = make("div", "", "menu");
+  const list = make("div");
+  list.append(...entries);
+  list.hidden = true;
+  const opens = button("", () => {
+    if (!list.hidden) return;
+    list.hidden = false;
+    opens.setAttribute("aria-expanded", "true");
+    const close = (event: Event) => {
+      if (event instanceof KeyboardEvent && event.key !== "Escape") return;
+      list.hidden = true;
+      opens.setAttribute("aria-expanded", "false");
+      document.removeEventListener("click", close);
+      document.removeEventListener("keydown", close);
+    };
+    // Not the click that opens it.
+    setTimeout(() => {
+      document.addEventListener("click", close);
+      document.addEventListener("keydown", close);
+    });
+  });
+  opens.append(icon("more"));
+  opens.title = texts.more;
+  opens.setAttribute("aria-label", texts.more);
+  opens.setAttribute("aria-expanded", "false");
+  area.append(opens, list);
+  return area;
+}
 
 /** Asks in the window for small questions. */
 export function ask(title: string, text: string, content: HTMLElement[]) {

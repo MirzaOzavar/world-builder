@@ -1,6 +1,6 @@
 // The free sections of a page, below the fields of its template.
 import { backend, type Page, type Section } from "./backend";
-import { $, ask, askName, button, make } from "./dom";
+import { $, ask, askName, button, make, withIcon } from "./dom";
 import { detailsLine } from "./details";
 import { SectionEditor } from "./editor";
 import { marks } from "./marks";
@@ -34,11 +34,11 @@ export function sections(page: Page, options: FieldsOptions): {
     row.append(make("h2", title), make("span", asText(content, options.overview())), aside, ...detailsLine(section, options.overview()));
     elements.set(id, row);
   }
-  const add = button(texts.newSection, () =>
+  const addOne = () =>
     askName(texts.newSectionName, texts.add, "", (name) =>
       options.change(async () => options.follow(await backend.addSection(page.id, name))),
-    ),
-  );
+    );
+  const add = withIcon(button("", addOne), "text", texts.newSection);
   add.id = "add-section";
   return { elements, add, editors };
 }

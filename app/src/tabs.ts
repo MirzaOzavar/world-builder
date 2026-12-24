@@ -4,9 +4,12 @@ import type { Page, PlaceTabs, Section } from "./backend";
 import { whenText } from "./dates";
 import { button, make } from "./dom";
 import { linkList, type FieldsOptions } from "./fields";
+import { lookOf, paint } from "./look";
 import { texts } from "./texts";
 
 const MAIN = "main";
+/** From `theme.css`; the others have none. */
+const COLORS: Record<string, string> = { main: "accent", people: "people", places: "place", events: "event" };
 type Tab = { key: string; title: string; count?: number; parts: HTMLElement[] };
 
 const same = (a: string, b: string) => a.toLocaleLowerCase("tr") === b.toLocaleLowerCase("tr");
@@ -87,6 +90,7 @@ function withBar(tabs: Tab[], chosen: { tab: string }): HTMLElement[] {
   const heads = tabs.map(({ key, title, count }) => {
     const head = button(title, () => show(key));
     head.dataset.tab = key;
+    head.style.setProperty("--topic", `var(--${COLORS[key] ?? "soft"})`);
     head.setAttribute("role", "tab");
     head.setAttribute("aria-controls", `tab-${key}`);
     if (count) head.append(make("small", String(count)));
@@ -115,7 +119,7 @@ function withBar(tabs: Tab[], chosen: { tab: string }): HTMLElement[] {
 function parents({ place }: Page, options: FieldsOptions): HTMLElement[] {
   if (!place?.parents.length) return [];
   const line = make("p", `${texts.isIn}: `, "backlinks");
-  line.append(...place.parents.map((p) => button(p.name, () => options.openRecord(p.id))));
+  line.append(...place.parents.map((p) => paint(button(p.name, () => options.openRecord(p.id)), lookOf(p.id))));
   return [line];
 }
 

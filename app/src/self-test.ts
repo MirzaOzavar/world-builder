@@ -64,15 +64,30 @@ const opened = (name: string) => until(`page ${name}`, () => state().editors.len
 const openRecord = async (name: string) => {
   // The page before it stays until the new one is there.
   const before = state().editors;
-  click("nav li button", name);
+  if (!listed(".record").includes(name)) click("#all-records");
+  const entry = [...document.querySelectorAll<HTMLElement>("#records .record")].find(
+    (e) => e.querySelector("span")!.textContent === name,
+  );
+  if (!entry) throw new Error(`no record ${name}`);
+  entry.click();
   await until(`page ${name}`, () => state().editors !== before);
   await opened(name);
 };
-/** Where the list shows only a part. */
-const openRecordFromAnywhere = async (name: string) => {
-  click("#all-records");
-  await openRecord(name);
-  click("#by-category");
+const pageShown = () => !document.getElementById("panel")!.hidden;
+/** The names in the list on the left, without their signs and counts. */
+const listed = (rows: string) =>
+  [...document.querySelectorAll(`#records ${rows} span`)].map((name) => name.textContent!);
+const category = (name: string) => {
+  const row = [...document.querySelectorAll<HTMLElement>("#records .category")].find(
+    (c) => c.querySelector("span")!.textContent === name,
+  );
+  if (!row) throw new Error(`no category ${name}`);
+  return row;
+};
+const toggle = (name: string) => category(name).querySelector("button")!.click();
+const editCategory = (name: string, what: string) => {
+  category(name).querySelector<HTMLElement>(".edit")!.click();
+  click("#ask button", what);
 };
 const recordId = (name: string) => state().overview.records.find((r) => r.name === name)!.id;
 const stored = async (record: string) => {
@@ -160,8 +175,8 @@ export async function run() {
 
   await check("records in Turkish alphabetical order", async () => {
     for (const name of ["The Grey Heron", "Işık Limanı", "Akçakale", "İnci Koyu"]) await addRecord(name);
-    const shown = [...document.querySelectorAll("nav li button")].map((b) => b.textContent);
-    equal(shown, ["Akçakale", "Işık Limanı", "İnci Koyu", "The Grey Heron"], "order");
+    click("#all-records");
+    equal(listed(".record"), ["Akçakale", "Işık Limanı", "İnci Koyu", "The Grey Heron"], "order");
   });
 
   await check("typing Turkish letters", async () => {
@@ -254,6 +269,33 @@ export async function run() {
     equal(marker("Akçakale").classList.contains("marked"), true, "marked pin");
   });
 
+  await check("the page closes, widens, and the map moves to the pin of a record", async () => {
+    const map = document.getElementById("map")!;
+    const at = () => {
+      const [pin, all] = [marker("Akçakale").getBoundingClientRect(), map.getBoundingClientRect()];
+      return { x: pin.left + pin.width / 2, y: pin.top + pin.height / 2, all };
+    };
+    const panel = document.getElementById("panel")!;
+    const seen = () => {
+      const { x, y, all } = at();
+      return x > panel.getBoundingClientRect().right && x < all.right && y > all.top && y < all.bottom;
+    };
+    click("#close-page");
+    await until("the whole map", () => !pageShown());
+    equal(state().page, undefined, "open page");
+    equal(marker("Akçakale").classList.contains("marked"), false, "marked pin");
+    // Away from it, as far as the map goes.
+    state().map!.map.panBy([4000, 4000], { animate: false });
+    await openRecord("Akçakale");
+    await until("the pin beside the page", seen);
+    equal(marker("Akçakale").classList.contains("marked"), true, "marked pin");
+    const width = panel.offsetWidth;
+    click("#widen-page");
+    if (panel.offsetWidth <= width) throw new Error("the page is not wider");
+    click("#widen-page");
+    equal(panel.offsetWidth, width, "width again");
+  });
+
   await check("a pin without a record finds one that is made later", async () => {
     await addPin(0.6, 0.5, "Karanlık Koru");
     equal(dialog("ask").open, false, "question open");
@@ -307,8 +349,9 @@ export async function run() {
       await until("the look", () => pinNamed("Akçakale")!.from_zoom === Number(values.zoom));
     };
     await look({ sign: "anchor", color: "#3d7a3a", zoom: "0" }, "The old quay");
-    const pin = await until("the sign", () => marker("Akçakale")?.querySelector("svg") && marker("Akçakale"));
-    equal(getComputedStyle(pin).backgroundColor, "rgb(61, 122, 58)", "color");
+    const chosen = () => getComputedStyle(marker("Akçakale")).backgroundColor === "rgb(61, 122, 58)";
+    await until("the color", () => marker("Akçakale") && chosen());
+    if (!marker("Akçakale").querySelector("svg")) throw new Error("no sign");
     equal(document.querySelector(".pin-note")?.textContent, "The old quay", "note");
 
     const all = pins().length;
@@ -550,60 +593,69 @@ export async function run() {
     await until("removed", () => !field(texts.links)?.textContent!.includes("İnci"));
   });
 
-  const rows = () => [...document.querySelectorAll("#categories li")].map((r) => r.textContent!);
+  const count = (name: string) => Number(category(name).querySelector("small")?.textContent ?? 0);
   await check("categories list records, and a record is in several", async () => {
-    const count = state().overview.records.length;
+    await openRecord("Akçakale");
     click("#by-category");
-    equal(rows().length, 16 + 2, "main categories");
-    equal(rows()[16], `${texts.withoutCategory}${count}`, "without a category");
-    await openRecordFromAnywhere("Akçakale");
+    equal(listed(".category").length, 16 + 1, "main categories");
+    equal(count(texts.withoutCategory), state().overview.records.length, "without a category");
+    // The list opens where the open record is.
+    equal(listed(".record").length, state().overview.records.length, "records without a category");
+    toggle(texts.withoutCategory);
     choose("#add-category", "Settlements & Locations");
     await until("first", () => document.querySelectorAll(".about .chip").length === 1);
     choose("#add-category", "Economy & Technology");
     await until("second", () => document.querySelectorAll(".about .chip").length === 2);
-    equal(rows()[1], "World Atlas1", "count");
-    click("#categories button", "World Atlas");
-    click("#categories button", "Settlements & Locations");
-    equal(document.querySelector("#records")!.textContent, "Akçakale", "records");
+    equal(count("World Atlas"), 1, "count");
+    toggle("World Atlas");
+    toggle("Settlements & Locations");
+    equal(listed(".record"), ["Akçakale"], "records");
     // A new record goes where the user is.
     await addRecord("Eski Liman");
-    equal(document.querySelectorAll("#records li").length, 2, "records with the new one");
+    equal(listed(".record"), ["Akçakale", "Eski Liman"], "records with the new one");
+    const color = () => getComputedStyle(document.querySelector("#page h1")!).color;
+    const ofPlaces = color();
     click(".about .chip button");
-    await until("taken out", () => document.querySelectorAll("#records li").length === 1);
+    await until("taken out", () => listed(".record").length === 1);
+    if (color() === ofPlaces) throw new Error("the page keeps the color of a place");
   });
 
   await check("own categories: adding, renaming, moving, deleting and bringing back", async () => {
-    click("#categories button", texts.newSubcategory);
+    editCategory("Settlements & Locations", texts.newSubcategory);
     fill("#ask input", "Harbours");
     submit("#ask form");
-    await until("subcategory", () => rows()[0] === "Harbours");
-    click("#categories button", "Harbours");
+    await until("subcategory", () => listed(".category").includes("Harbours"));
+    toggle("Harbours");
     choose("#add-category", "Harbours");
-    await until("record", () => document.querySelector("#records")!.textContent === "Eski Liman");
-    click("#category button", texts.edit);
-    click("#ask button", texts.rename);
+    await until("record", () => listed(".record").includes("Eski Liman"));
+    equal(document.getElementById("new-name")!.getAttribute("placeholder"), texts.newRecordIn("Harbours"), "where new ones go");
+    editCategory("Harbours", texts.rename);
     fill("#ask input", "Limanlar");
     submit("#ask form");
-    await until("new name", () => document.querySelector("#category h2")!.textContent === "Limanlar");
+    await until("new name", () => listed(".category").includes("Limanlar"));
     equal(document.querySelector(".about .chip span")!.textContent, "Settlements & Locations › Limanlar", "on the page");
-    click("#category button", texts.edit);
-    click("#ask button", texts.delete);
-    await until("deleted", () => document.querySelector("#category h2")!.textContent === "Settlements & Locations");
-    equal(rows().length, 1, "subcategories");
+    editCategory("Limanlar", texts.delete);
+    await until("deleted", () => !listed(".category").includes("Limanlar"));
     recordId("Eski Liman");
     click("#trash");
     await until("trash", () => dialog("ask").open);
     click("#ask button", texts.bringBack);
-    await until("back", () => rows()[0] === "Limanlar1");
+    await until("back", () => listed(".category").includes("Limanlar") && count("Limanlar") === 1);
     click("#ask button", texts.close);
-    click("#category button");
-    click("#categories button", "Regional Maps");
-    click("#category button", texts.edit);
-    click("#ask button", texts.moveUp);
-    click("#category button");
-    await until("moved", () => rows()[0] === "Regional Maps");
+    toggle("Regional Maps");
+    editCategory("Regional Maps", texts.moveUp);
+    const atlas = () => listed(".category").indexOf("World Atlas");
+    await until("moved", () => listed(".category")[atlas() + 1] === "Regional Maps");
+    // Another name does not take its color away.
+    const color = () => getComputedStyle(category("Atlas")).getPropertyValue("--topic");
+    const before = getComputedStyle(category("World Atlas")).getPropertyValue("--topic");
+    editCategory("World Atlas", texts.rename);
+    fill("#ask input", "Atlas");
+    submit("#ask form");
+    await until("the new name", () => listed(".category").includes("Atlas"));
+    equal(color(), before, "color");
     click("#all-records");
-    equal(document.querySelectorAll("#records li").length, state().overview.records.length, "all records");
+    equal(listed(".record").length, state().overview.records.length, "all records");
   });
 
   await check("a second world is apart from the first, and the first is as it was", async () => {
@@ -615,7 +667,8 @@ export async function run() {
     fill("#ask form input", "Trial");
     submit("#ask form");
     await until("second world", () => world() === "Trial" && !dialog("ask").open);
-    await until("hint", () => document.getElementById("page")!.textContent === texts.firstRecord);
+    await until("hint", () => document.getElementById("map-foot")!.textContent === texts.firstRecord);
+    equal(pageShown(), false, "page shown");
     equal([state().overview.records.length, state().overview.maps.length], [0, 0], "records and maps");
     equal(document.querySelectorAll(".pin").length, 0, "pins shown");
     await addRecord("Trial Keep");
@@ -631,7 +684,8 @@ export async function run() {
     const first = world();
     click("#world");
     click("#ask .row button", "Trial");
-    await opened("Trial Keep");
+    await until("second world", () => world() === "Trial");
+    equal(pageShown(), false, "page shown");
     equal(await stored("Trial Keep"), "Another one.", "text");
     click("#world");
     const row = () => [...document.querySelectorAll<HTMLElement>("#ask .row")].find((r) => r.textContent!.includes("Trial"))!;
@@ -643,7 +697,6 @@ export async function run() {
     equal(row().querySelectorAll("button").length, 1, "ways to use a deleted world");
     click("#ask .row button", texts.bringBack);
     await until("second world", () => world() === "Trial");
-    await opened("Trial Keep");
     equal(await stored("Trial Keep"), "Another one.", "text");
     click("#world");
     click("#ask .row button", first);
@@ -697,7 +750,8 @@ export async function run() {
     const first = world();
     click("#world");
     click("#ask .row button", "Trial");
-    await opened("Trial Keep");
+    await until("second world", () => world() === "Trial");
+    equal(pageShown(), false, "page shown");
     await otherHas("Trial Keep", "Another one.");
     await until("quiet", () => state().overview.others_have_everything && state().sync.phase === "done");
     await backend.otherComputer("Trial Keep", undefined, "Trial");
@@ -739,7 +793,7 @@ export async function run() {
       );
       row.querySelector("button")!.click();
       click("#ask button", texts.goBack);
-      await until("the page after going back", () => !dialog("ask").open && state().editors.length);
+      await until("the world after going back", () => !dialog("ask").open && !pageShown());
       await openRecord("Akçakale");
     };
     await backups();
@@ -985,7 +1039,7 @@ export async function run() {
     document.querySelector<HTMLInputElement>("#ask input[value=keep_differences]")!.checked = true;
     submit("#ask form");
     await until("the campaign", () => world() === "Table › The Long Road");
-    await opened("Grey Inn");
+    await openRecord("Grey Inn");
   });
 
   await check("what is written in a campaign stays there until it is approved", async () => {
@@ -1157,6 +1211,45 @@ export async function run() {
     await until("the map", () => document.querySelector<HTMLSelectElement>("#maps")!.value === shown.id);
   });
 
+  await check("players see the map first, and a page over it that tells no secret by its color", async () => {
+    const map = state().overview.maps[0];
+    await backend.setOpen(map.id, true, true);
+    // Its template would give the page another color.
+    await openRecord("Akçakale");
+    const character = state().overview.templates.find((t) => t.key === "character")!.id;
+    await backend.setTemplate(recordId("Akçakale"), character);
+    const { sections } = await backend.page(recordId("Akçakale"));
+    await backend.setOpen(sections[0].id, true);
+    await openRecord("Yelda");
+    await openRecord("Akçakale");
+    equal(document.getElementById("page")!.style.getPropertyValue("--topic"), "var(--people)", "color for the owner");
+    click("#player-view");
+    const players = document.getElementById("players")!;
+    const panel = await until("the player view", () => players.querySelector<HTMLElement>(".panel"));
+    await until("the pin", () => [...players.querySelectorAll(".pin")].some((p) => p.textContent === "Akçakale"));
+    equal(panel.hidden, true, "nothing is chosen yet");
+    const middle = (e: Element) => {
+      const { left, top, width, height } = e.getBoundingClientRect();
+      return [left + width / 2, top + height / 2];
+    };
+    const [image, area] = [".leaflet-image-layer", ".drawing"].map((s) => middle(players.querySelector(s)!));
+    if (Math.hypot(image[0] - area[0], image[1] - area[1]) > 5) throw new Error("the map is not in the middle");
+    click("#players ul button", "Akçakale");
+    await until("its page", () => !panel.hidden && panel.querySelector("h1")?.textContent === "Akçakale");
+    equal(panel.querySelector<HTMLElement>(".page")!.style.getPropertyValue("--topic"), "var(--place)", "color for players");
+    const pin = await until("the marked pin", () => players.querySelector(".pin.marked"));
+    equal(pin.textContent, "Akçakale", "marked pin");
+    await until("the pin beside the page", () => {
+      const at = pin.getBoundingClientRect().left;
+      return at > panel.getBoundingClientRect().right && at < innerWidth;
+    });
+    click("#players .close");
+    equal(panel.hidden, true, "closed");
+    click("#players button", texts.leavePlayerView);
+    await backend.setTemplate(recordId("Akçakale"), null);
+    await openRecord("Yelda");
+  });
+
   await check("records with names that look alike can be joined, and separated again", async () => {
     await addRecord("Tasköprü");
     atEnd();
@@ -1252,7 +1345,7 @@ async function speed() {
   await check("opening it", async () => {
     await timed("opening the world", 4000, async () => {
       void openWorld(large);
-      await until("the large world", () => world() === "Large" && state().editors.length);
+      await until("the large world", () => world() === "Large" && document.querySelector("#records li"));
       await drawn();
     });
     await timed("showing its map after that", 6000, async () => {

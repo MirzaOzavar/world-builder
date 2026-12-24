@@ -1,9 +1,11 @@
 import { Editor, Extension } from "@tiptap/core";
+import Link from "@tiptap/extension-link";
 import { Markdown } from "@tiptap/markdown";
 import { PluginKey } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import Suggestion, { type SuggestionProps } from "@tiptap/suggestion";
 import { backend, type Named } from "./backend";
+import { lookOf, topic } from "./look";
 import { texts } from "./texts";
 
 export type EditorOptions = {
@@ -25,22 +27,31 @@ type Kind = {
   save?: (text: string) => Promise<string>;
 };
 
+const RECORD = "record:";
+
 type Entry = { id: string | null; name: string };
 
-const withLinks = StarterKit.configure({
-  link: {
-    openOnClick: false,
-    autolink: false,
-    protocols: ["record"],
-    isAllowedUri: (url, context) => url.startsWith("record:") || context.defaultValidate(url),
+/** A link to a record has the color of what that record is about. */
+const RecordLink = Link.extend({
+  renderHTML({ HTMLAttributes, ...rest }) {
+    const href = String(HTMLAttributes.href ?? "");
+    const style = href.startsWith(RECORD) ? `--topic: ${topic(lookOf(href.slice(RECORD.length)))}` : undefined;
+    return this.parent!({ ...rest, HTMLAttributes: { ...HTMLAttributes, style } });
   },
+}).configure({
+  openOnClick: false,
+  autolink: false,
+  protocols: ["record"],
+  isAllowedUri: (url, context) => url.startsWith(RECORD) || context.defaultValidate(url),
 });
+
+const withLinks = [StarterKit.configure({ link: false }), RecordLink];
 
 /** Opens the record whose link was clicked. */
 function followLink(event: MouseEvent, openRecord: (id: string) => void): boolean {
   const target = (event.target as HTMLElement).closest("a")?.getAttribute("href") ?? "";
-  if (!target.startsWith("record:")) return false;
-  openRecord(target.slice("record:".length));
+  if (!target.startsWith(RECORD)) return false;
+  openRecord(target.slice(RECORD.length));
   return true;
 }
 
@@ -54,7 +65,8 @@ export class ReadOnlyText {
     this.editor = new Editor({
       element: this.element,
       editable: false,
-      extensions: [withLinks, Markdown],
+      injectCSS: false,
+      extensions: [...withLinks, Markdown],
       content: text,
       contentType: "markdown",
       editorProps: { handleClick: (_view, _pos, event) => followLink(event, openRecord) },
@@ -95,8 +107,9 @@ export class SectionEditor {
 
     this.editor = new Editor({
       element: text,
+      injectCSS: false,
       extensions: [
-        withLinks,
+        ...withLinks,
         Markdown,
         recordLinks(options),
       ],

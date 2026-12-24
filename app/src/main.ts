@@ -1,3 +1,4 @@
+import "./theme.css";
 import "./style.css";
 import {
   backend,
@@ -17,10 +18,11 @@ import {
   type World,
 } from "./backend";
 import { newCampaign, proposalsPage, sessionLine, sessionsPage, showCast, standingLine } from "./campaigns";
-import { $, ask, askName, button, make, nameForm } from "./dom";
+import { $, ask, askName, button, make, menu, nameForm, withIcon } from "./dom";
 import { showDrive } from "./drive";
 import type { SectionEditor } from "./editor";
 import { categoriesAndTemplate, fields, otherLinks, recordChoices, type FieldsOptions } from "./fields";
+import { lookOf, paint, readLooks, topic, type Sign } from "./look";
 import { WorldMap } from "./map";
 import { plainText, showBackups, showHistory } from "./history";
 import { eye, marks, markState } from "./marks";
@@ -29,6 +31,7 @@ import { namesLine } from "./names";
 import { gapsPage, showNotes } from "./notes";
 import { addPictureButton, gallery } from "./pictures";
 import { askPinLook, filterOptions, passes } from "./pins";
+import { covered, setUpPanel, showPanel } from "./panel";
 import { showPlayerView } from "./players";
 import { sections } from "./sections";
 import { askOther, similarPage } from "./similar";
@@ -110,7 +113,9 @@ function showStatus(state?: "saving" | "saved") {
   else status.textContent = text;
 
   $("sync").hidden = !account.signed_in && sync.phase === "not_connected";
-  $("drive").textContent = account.signed_in ? texts.drive : texts.connect;
+  $("drive").classList.toggle("quiet", account.signed_in);
+  withIcon($("drive"), "cloud", account.signed_in ? texts.drive : texts.connect);
+  status.title = status.textContent;
   const attention = $<HTMLButtonElement>("attention");
   attention.hidden = !sync.question && sync.phase !== "sign_in";
   attention.textContent = sync.question ? texts.chooseVersion : texts.signInAgain;
@@ -334,15 +339,9 @@ async function enter(id: string) {
   chosenMap = undefined;
   $("welcome").hidden = true;
   $<HTMLInputElement>("search").value = "";
-  $("page").replaceChildren();
+  hidePage();
   await showCast(undefined, undefined);
-  await readOverview();
-  // The page comes before the map, whose picture can be large.
-  if (overview.records[0]) await open(overview.records[0].id);
-  else {
-    $("page").replaceChildren(make("p", texts.firstRecord));
-    await showOverview();
-  }
+  await refresh();
   showMapFoot();
 }
 
@@ -381,6 +380,8 @@ async function readOverview() {
   // Turkish order: ı comes before i, not after z.
   now.records.sort((a, b) => byName.compare(a.name, b.name));
   overview = now;
+  // Players do not see the colors of what may be secret.
+  if ($("players").hidden) readLooks(now);
 }
 
 async function refresh() {
@@ -404,7 +405,7 @@ async function showOverview() {
   $("templates").hidden = !!campaign;
   $("similar").hidden = !!campaign;
   $("for-the-world").hidden = campaign?.mode !== "keep_differences";
-  $("notes").textContent = texts.quickNotes(overview.notes);
+  withIcon($("notes"), "note", texts.quickNotes(overview.notes));
   navigation.show(overview, openPage);
   const template = $<HTMLSelectElement>("new-template");
   const chosen = template.value;
@@ -414,6 +415,12 @@ async function showOverview() {
   );
   showStatus();
   await showMap();
+}
+
+/** Everything has its own colors again. */
+function afterPlayerView() {
+  readLooks(overview);
+  run(refresh());
 }
 
 async function closeEditors() {
@@ -440,6 +447,47 @@ let chosenTab = { page: "", tab: "main" };
 /** A section that was just added or moved, whose tab opens with the page. */
 let toFollow: string | undefined;
 
+/** Leaves the whole map to be seen. */
+async function closePage() {
+  opening++;
+  await closeEditors();
+  hidePage();
+  $<HTMLInputElement>("search").value = "";
+  showMapFoot();
+  await Promise.all([refresh(), showCast(undefined, undefined)]);
+}
+
+function hidePage() {
+  openPage = shownPage = undefined;
+  shownOwn = "";
+  $("page").replaceChildren();
+  showPanel(false);
+  map?.cover(0);
+}
+
+/** Shows something in the panel over the map. */
+function fillPage(...content: HTMLElement[]) {
+  $("page").replaceChildren(...content);
+  showPanel(true);
+  map?.cover(covered());
+}
+
+/** The pin of a record on the map that is shown, or else on another one. */
+function pinOfRecord(record: string) {
+  const all = overview.maps.flatMap((m) => m.pins.filter((p) => p.record === record).map((pin) => ({ map: m.id, pin })));
+  return all.find(({ pin }) => pin.id === clickedPin) ?? all.find(({ map }) => map === shownView()?.id) ?? all[0];
+}
+
+/** Moves the map to the pin of the record that was just opened. */
+function showItsPin(record: string) {
+  const found = pinOfRecord(record);
+  const clicked = !!found && found.pin.id === clickedPin;
+  if (!found) return showMapFoot();
+  map?.mark(found.pin.id);
+  map?.reveal(found.pin.id, !clicked);
+  showPinFoot(found.pin.id);
+}
+
 export async function open(record: string) {
   const turn = ++opening;
   await saveAll();
@@ -452,11 +500,11 @@ export async function open(record: string) {
   await closeEditors();
   if (waiting || saves !== before) page = await read();
   if (turn !== opening) return;
+  const another = openPage !== page?.id;
   openPage = page?.id;
   shownPage = page;
-  const area = $("page");
   if (!page) {
-    area.replaceChildren(make("p", texts.recordGone));
+    fillPage(make("p", texts.recordGone));
     await showCast(undefined, undefined);
     return showOverview();
   }
@@ -476,41 +524,54 @@ export async function open(record: string) {
     follow: (section) => (toFollow = section),
   };
   const ofTemplate = fields(page, options);
+  const facts = make("div", "", "facts");
+  facts.append(...ofTemplate.elements);
   const free = sections(page, options);
   editors = [...ofTemplate.editors, ...free.editors];
   if (chosenTab.page !== page.id) chosenTab = { page: page.id, tab: "main" };
   const followed = page.sections.find((s) => s.id === toFollow);
   if (followed) chosenTab.tab = tabOf(followed, page.place);
   toFollow = undefined;
+  const about = make("div", "", "meta");
+  about.append(categoriesAndTemplate(page, options), namesLine(page, options));
+  const pictures = gallery(page, options);
   const top = [
     ...sessionLine(page, options),
-    namesLine(page, options),
-    categoriesAndTemplate(page, options),
-    ...gallery(page, options),
+    about,
+    ...pictures.rest,
     ...(page.event ? [eventLine(page, options)] : []),
-    ...ofTemplate.elements,
+    ...(ofTemplate.elements.length ? [facts] : []),
   ];
-  const bottom = [
+  const adds = make("div", "", "adds");
+  adds.append(
     free.add,
     addPictureButton(page, options),
     otherLinks(page, options),
     ...(page.event || page.session ? [] : [eventLine(page, options)]),
-  ];
+  );
+  const bottom = [adds];
   if (page.linked_from.length) {
     const links = make("p", `${texts.linkedFrom}: `, "backlinks");
-    links.append(...page.linked_from.map((from) => button(from.name, () => run(open(from.id)))));
+    links.append(...page.linked_from.map((from) => paint(button(from.name, () => run(open(from.id))), lookOf(from.id))));
     bottom.push(links);
   }
   const showItsMap = (id: string) => {
     chosenMap = id;
     run(showMap());
   };
-  area.replaceChildren(
+  $("page").style.setProperty("--topic", topic(lookOf(page.id)));
+  // The map that has its pin is shown, if this one does not.
+  const pin = pinOfRecord(page.id);
+  if (another && pin) chosenMap = pin.map;
+  fillPage(
+    ...pictures.banner,
     pageHead(page),
     ...standingLine(page, overview, options),
     ...tabs(page, { before: top, after: bottom }, free.elements, chosenTab, { ...options, showMap: showItsMap }),
   );
+  if (another) $("page-area").scrollTop = 0;
   await Promise.all([showOverview(), showCast(page, options)]);
+  if (another && turn === opening) showItsPin(page.id);
 }
 
 /** A campaign's first own words make a text differ from the world, and private.
@@ -553,8 +614,7 @@ function pageHead(page: Page) {
     await backend.renameRecord(page.id, name);
     await open(page.id);
   };
-  head.append(
-    make("h1", page.name),
+  const rare = [
     button(texts.rename, () => askName(texts.newNameFor(page.name), texts.rename, page.name, (name) => run(rename(name)))),
     button(texts.history, () =>
       run(saveAll().then(() => showHistory(page, overview, (work) => run(changePage(page.id, work))))),
@@ -563,7 +623,8 @@ function pageHead(page: Page) {
       ? []
       : [button(texts.joinOther, () => askOther(page, overview.records, (work) => run(join(work))))]),
     button(texts.delete, () => deleteRecord(page)),
-  );
+  ];
+  head.append(make("h1", page.name), menu(rare));
   return head;
 }
 
@@ -577,7 +638,7 @@ function deleteRecord(record: Named) {
     await backend.deleteRecord(record.id);
     openPage = undefined;
     const undo = button(texts.undo, () => run(bringBack(record.id)));
-    $("page").replaceChildren(make("p", texts.inTrash(record.name)), undo);
+    fillPage(make("p", texts.inTrash(record.name)), undo);
     await refresh();
   };
   const maps = overview.maps.filter((m) => m.record === record.id).map((m) => m.name);
@@ -643,7 +704,8 @@ async function showOwn(what: string, read: () => Promise<HTMLElement[]>) {
   const top = shownOwn === what && openPage === undefined ? area.scrollTop : 0;
   shownOwn = what;
   openPage = undefined;
-  $("page").replaceChildren(...content);
+  $("page").style.removeProperty("--topic");
+  fillPage(...content);
   area.scrollTop = top;
   await Promise.all([showOverview(), showCast(undefined, undefined)]);
 }
@@ -668,7 +730,7 @@ const showProposals = (): Promise<void> =>
   showOwn("proposals", () => proposalsPage(overview, openRecord, (work) => run(work().then(showProposals))));
 
 async function search(query: string) {
-  if (!query.trim()) return openPage ? open(openPage) : undefined;
+  if (!query.trim()) return openPage ? open(openPage) : closePage();
   const turn = ++opening;
   // What was just written should be found too, but saving it may have to wait
   // for a large synchronization, and then the search goes first.
@@ -682,12 +744,13 @@ async function search(query: string) {
       $<HTMLInputElement>("search").value = "";
       run(open(hit.record));
     });
+    paint(entry, lookOf(hit.record));
     entry.append(make("strong", hit.name), make("span", text));
     const item = make("li");
     item.append(entry);
     list.append(item);
   }
-  $("page").replaceChildren(
+  fillPage(
     make("h1", texts.results(query)),
     found.length ? list : make("p", texts.nothingFound),
   );
@@ -695,10 +758,17 @@ async function search(query: string) {
 
 // ---- the map -----------------------------------------------------------------------
 
+const shownView = () => overview.maps.find((m) => m.id === chosenMap) ?? overview.maps[0];
+/** The pin whose click is opening its record. */
+let clickedPin: string | undefined;
+/** Everything that the pins on the map are drawn from. */
+const drawnFrom = (view: MapView | undefined) => JSON.stringify(view?.pins.map((p) => [p, lookOf(p.record)]));
+
 /** Keeps the zoom and position unless another map is shown. */
 async function showMap() {
   const maps = overview.maps;
-  const view = maps.find((m) => m.id === chosenMap) ?? maps[0];
+  const view = shownView();
+  document.body.toggleAttribute("data-map", !!view);
   const select = $<HTMLSelectElement>("maps");
   select.hidden = !maps.length;
   select.replaceChildren(...maps.map((m) => new Option(m.name, m.id, false, m.id === view?.id)));
@@ -706,7 +776,7 @@ async function showMap() {
   const key = view && view.id + view.image;
   if (key !== shownMap) {
     shownMap = key;
-    shownPins = JSON.stringify(view?.pins);
+    shownPins = drawnFrom(view);
     map?.close();
     map = undefined;
     showMapFoot();
@@ -725,8 +795,9 @@ async function showMap() {
   filter.replaceChildren(...offered.map((o) => new Option(o.text, o.value, false, o.value === filter.value)));
   filter.hidden = offered.length < 2;
   await map?.ready;
+  map?.cover(covered());
   map?.filter((pin) => passes(pin, filter.value));
-  const pins = JSON.stringify(view?.pins);
+  const pins = drawnFrom(view);
   if (pins !== shownPins) {
     shownPins = pins;
     map?.show(view?.pins ?? []);
@@ -754,7 +825,8 @@ function openMap(map: MapView, open: boolean) {
 /** The line under the map: help, or what can be done with the clicked pin. */
 function showMapFoot(...content: HTMLElement[]) {
   if (!content.length) map?.mark(undefined);
-  const help = make("span", map || overview.maps.length ? texts.mapHelp : texts.noMap);
+  const { maps, records } = overview;
+  const help = make("span", maps.length ? texts.mapHelp : records.length ? texts.noMap : texts.firstRecord);
   $("map-foot").replaceChildren(...(content.length ? content : [help]));
 }
 
@@ -782,9 +854,14 @@ function showPinFoot(pin: string) {
 }
 
 async function openPin(pin: string) {
+  clickedPin = pin;
   map?.mark(pin);
   showPinFoot(pin);
-  await follow(pin, await backend.openPin(pin));
+  try {
+    await follow(pin, await backend.openPin(pin));
+  } finally {
+    clickedPin = undefined;
+  }
 }
 
 async function follow(pin: string, opens: Opens) {
@@ -925,31 +1002,46 @@ function setUp() {
   const input = $<HTMLInputElement>("search");
   input.placeholder = texts.search;
   input.setAttribute("aria-label", texts.search);
-  $("sync").textContent = texts.sync;
-  $("add-record").textContent = texts.add;
+  for (const [id, sign, text] of [
+    ["sync", "sync", texts.sync],
+    ["add-record", "plus", texts.add],
+    ["trash", "trash", texts.trash],
+    ["timeline", "timeline", texts.timeline],
+    ["templates", "template", texts.templates],
+    ["sessions", "book", texts.sessions],
+    ["for-the-world", "globe", texts.forTheWorld],
+    ["similar", "same", texts.similar],
+    ["gaps", "gap", texts.gaps],
+    ["player-view", "eye", texts.playerView],
+  ] as [string, Sign, string][]) {
+    withIcon($(id), sign, text);
+  }
+  // Shown as a sign alone.
+  $("sync").title = texts.sync;
+  $("add-record").title = texts.add;
+  setUpPanel(
+    () => run(closePage()),
+    () => {
+      map?.cover(covered());
+      const pin = openPage && pinOfRecord(openPage);
+      if (pin && pin.map === shownView()?.id) map?.reveal(pin.pin.id, false);
+    },
+  );
+  window.addEventListener("resize", () => map?.cover(covered()));
   $("add-map").textContent = texts.addMap;
-  $("new-name").setAttribute("placeholder", texts.newRecord);
   $("new-name").setAttribute("aria-label", texts.newRecord);
-  $("trash").textContent = texts.trash;
   $("trash").onclick = () => run(showTrash());
   $("world").onclick = showWorlds;
   $("notes").onclick = openNotes;
   $("notes").title = texts.quickNoteKeys;
-  $("timeline").textContent = texts.timeline;
   $("timeline").onclick = () => run(showTimeline());
-  $("templates").textContent = texts.templates;
   $("templates").onclick = () => run(showTemplates());
-  $("sessions").textContent = texts.sessions;
   $("sessions").onclick = () => run(showSessions());
-  $("for-the-world").textContent = texts.forTheWorld;
   $("for-the-world").onclick = () => run(showProposals());
-  $("similar").textContent = texts.similar;
   $("similar").onclick = () => run(showSimilar());
-  $("gaps").textContent = texts.gaps;
   $("gaps").onclick = () => run(showGaps());
-  $("player-view").textContent = texts.playerView;
   $("player-view").title = texts.playerViewHelp;
-  $("player-view").onclick = () => run(saveAll().then(() => showPlayerView(overview.name, showError)));
+  $("player-view").onclick = () => run(saveAll().then(() => showPlayerView(overview.name, showError, afterPlayerView)));
   document.addEventListener("keydown", (event) => {
     if (!event.shiftKey || !(event.ctrlKey || event.metaKey) || event.code !== "KeyN") return;
     event.preventDefault();

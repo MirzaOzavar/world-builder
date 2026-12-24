@@ -1,10 +1,13 @@
 //! What the window receives.
 
+use crate::campaigns::{self, CampaignView, SessionView};
+use crate::timeline::{self, EventView};
 use serde::Serialize;
 use std::collections::HashMap;
+use world_builder_core::model::id_for;
 use world_builder_core::{
-    BackupKind, Body, Content, FieldKind, GapKind, Id, Item, Month, PinRow, Question, Related,
-    Result, Scope, Shown, Side, Store, View, Viewer, Visibility, Writing,
+    BackupKind, Body, Change, Content, FieldKind, GapKind, Home, Id, Item, Mark, Month, PinRow,
+    Question, Related, Result, Scope, Shown, Side, Store, View, Viewer, Visibility, Writing,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -22,12 +25,31 @@ impl From<world_builder_core::Named> for Named {
     }
 }
 
+/// A world with its campaigns.
+#[derive(Debug, Serialize)]
+pub struct WorldView {
+    #[serde(flatten)]
+    pub world: Named,
+    pub campaigns: Vec<Named>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RecordRow {
+    pub id: Id,
+    pub name: String,
+    /// How it stands between a campaign and its world; see
+    /// [`campaigns::standing`].
+    pub standing: Option<&'static str>,
+}
+
 #[derive(Debug, Serialize)]
 pub struct Overview {
     /// The same as long as nothing was written.
     pub revision: String,
     pub name: String,
-    pub records: Vec<Named>,
+    /// Set when a campaign is open and not its world.
+    pub campaign: Option<CampaignView>,
+    pub records: Vec<RecordRow>,
     pub maps: Vec<MapView>,
     /// In the order of the tree; what is below one follows it.
     pub categories: Vec<CategoryView>,
@@ -49,9 +71,26 @@ pub struct Sent {
 
 #[derive(Debug, Serialize)]
 pub struct ForPlayers {
-    pub records: Vec<Named>,
+    pub records: Vec<RecordRow>,
     pub maps: Vec<MapView>,
     pub calendar: Vec<Month>,
+}
+
+/// A template with its fields, for changing it.
+#[derive(Debug, Serialize)]
+pub struct TemplateView {
+    pub id: Id,
+    pub name: String,
+    pub fields: Vec<TemplateField>,
+    /// How many records have it.
+    pub used: usize,
+}
+
+#[derive(Debug, Serialize)]
+pub struct TemplateField {
+    pub id: Id,
+    pub name: String,
+    pub expects: FieldKind,
 }
 
 /// A quick note, not filed yet.
@@ -88,6 +127,8 @@ pub struct CategoryView {
     pub name: String,
     pub parent: Option<Id>,
     pub depth: usize,
+    /// Whether it is of the campaign's own workspace.
+    pub own: bool,
     /// Those directly in it.
     pub records: Vec<Id>,
 }
@@ -127,6 +168,14 @@ pub struct Deleted {
 pub struct PageView {
     pub id: Id,
     pub name: String,
+    pub standing: Option<&'static str>,
+    /// Its places in campaigns, such as "The Salt Road › Characters & NPCs".
+    pub roles: Vec<String>,
+    /// Whether it may be put in categories of the world from here.
+    pub in_world_categories: bool,
+    pub session: Option<SessionView>,
+    /// Its place on the timeline.
+    pub event: Option<EventView>,
     pub template: Option<Id>,
     pub categories: Vec<Id>,
     pub fields: Vec<FieldView>,
@@ -143,13 +192,17 @@ pub struct Marks {
     pub open: bool,
     /// Marked "not decided yet".
     pub undecided: bool,
+    /// The campaign says something else than the world here.
+    pub differs: bool,
 }
 
-pub fn marks(body: &Body) -> Marks {
+pub fn marks(shown: &Shown) -> Marks {
+    let body = &shown.body;
     let undecided = |w: &Writing| *w == Writing::Undecided;
     Marks {
         open: body.visibility() == Some(Visibility::Open),
         undecided: matches!(body, Body::Section { writing, .. } if undecided(writing)),
+        differs: shown.mark == Mark::Differs,
     }
 }
 
@@ -184,7 +237,7 @@ pub struct LinkView {
 impl From<Related> for LinkView {
     fn from(r: Related) -> LinkView {
         LinkView {
-            marks: marks(&r.link.body),
+            marks: marks(&r.link),
             id: r.link.id,
             label: r.label,
             record: r.record,
@@ -234,8 +287,16 @@ pub struct QuestionView {
     pub changed_on_both: Vec<String>,
 }
 
-pub fn worlds(store: &Store) -> Result<Vec<Named>> {
-    Ok(store.all("world")?.into_iter().map(named).collect())
+pub fn worlds(store: &Store) -> Result<Vec<WorldView>> {
+    let mut found = vec![];
+    for world in store.all("world")? {
+        let campaigns = store.children("campaign", &world.id)?;
+        found.push(WorldView {
+            campaigns: campaigns.into_iter().map(named).collect(),
+            world: named(world),
+        });
+    }
+    Ok(found)
 }
 
 /// The one deleted last comes first.
@@ -245,57 +306,115 @@ pub fn deleted_worlds(store: &Store) -> Result<Vec<Named>> {
     Ok(deleted.into_iter().map(named).collect())
 }
 
-/// Deleted records and categories of a world, and what was deleted from the
-/// records and maps it has. What was deleted last comes first.
-pub fn trash(store: &Store, world: &str) -> Result<Vec<Deleted>> {
+/// What was deleted in a world or campaign, and from the records and maps it
+/// has. A campaign's list also has what it took out of its world. What was
+/// deleted last comes first.
+pub fn trash(store: &Store, place: &str) -> Result<Vec<Deleted>> {
+    let view = store.view(store.scope_of(place)?, Viewer::Owner)?;
+    let of_world = store.view(Scope::World(view.world()), Viewer::Owner)?;
     let mut found = vec![];
-    for item in store.trash()? {
-        let name = match &item.body {
-            Body::Record {
-                world: of, name, ..
-            }
-            | Body::Category {
-                world: of,
-                campaign: None,
-                name,
-                ..
-            } if of == world => name.clone(),
-            Body::Note {
-                world: of,
-                campaign: None,
-                text,
-            } if of.as_deref().is_none_or(|w| w == world) => text.chars().take(80).collect(),
-            Body::Section { record, title, .. } => {
-                let view = store.view(Scope::World(world), Viewer::Owner)?;
-                match view.name(record)? {
-                    Some(record) if title.is_empty() => record,
-                    Some(record) => format!("{record}, {title}"),
-                    None => continue,
+    if let Some(campaign) = view.campaign() {
+        for (id, body, at) in campaigns::taken_out(store, campaign, &of_world)? {
+            // With its record it is out anyway.
+            let whole = body.refs().into_iter().find(|(_, kind)| *kind == "record");
+            let of = match whole {
+                Some((record, _)) if !matches!(body, Body::Record { .. }) => {
+                    match view.name(record)? {
+                        Some(name) => name,
+                        None => continue,
+                    }
                 }
-            }
-            Body::Pin {
-                map, record, title, ..
-            } => {
-                let view = store.view(Scope::World(world), Viewer::Owner)?;
-                if view.item(map)?.is_none() {
-                    continue;
-                }
-                let name = match record {
-                    Some(record) => view.name(record)?,
-                    None => None,
-                };
-                name.unwrap_or_else(|| title.clone())
-            }
-            _ => continue,
-        };
-        found.push(Deleted {
-            kind: item.body.kind(),
-            name,
-            at: item.at,
-            id: item.id,
-        });
+                _ => String::new(),
+            };
+            let parts = [of, name_of(&body)];
+            found.push(Deleted {
+                name: parts
+                    .into_iter()
+                    .filter(|p| !p.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                kind: body.kind(),
+                at,
+                id,
+            });
+        }
     }
+    for item in store.trash()? {
+        let from = match (&item.body, item.body.home()) {
+            (_, Some(Home::Campaign { campaign, .. })) => Some(campaign),
+            (Body::Category { campaign, .. } | Body::Note { campaign, .. }, _) => campaign.as_ref(),
+            _ => None,
+        };
+        // The world also lists records that campaigns brought into it.
+        let hidden = match view.campaign() {
+            Some(own) => from.is_none_or(|c| c != own),
+            None => from.is_some() && item.body.home().is_none(),
+        };
+        if hidden {
+            continue;
+        }
+        if let Some(name) = name_in_trash(store, &view, &item.body)? {
+            found.push(Deleted {
+                kind: item.body.kind(),
+                name,
+                at: item.at,
+                id: item.id,
+            });
+        }
+    }
+    found.sort_by_key(|d| -d.at);
     Ok(found)
+}
+
+fn name_in_trash(store: &Store, view: &View, body: &Body) -> Result<Option<String>> {
+    let world = view.world();
+    Ok(Some(match body {
+        Body::Record {
+            world: of, name, ..
+        }
+        | Body::Category {
+            world: of, name, ..
+        }
+        | Body::Template {
+            world: of, name, ..
+        }
+        | Body::Relation {
+            world: of, name, ..
+        } if of == world => name.clone(),
+        Body::Field { template, name, .. } => match store.get_any(template)?.map(|t| t.body) {
+            Some(Body::Template {
+                world: of,
+                name: template,
+                ..
+            }) if of == world => format!("{template}, {name}"),
+            _ => return Ok(None),
+        },
+        Body::Note {
+            world: of, text, ..
+        } if of.as_deref().is_none_or(|w| w == world) => text.chars().take(80).collect(),
+        Body::Event { record, .. } => match view.name(record)? {
+            Some(record) => record,
+            None => return Ok(None),
+        },
+        Body::Section { record, title, .. } => match view.name(record)? {
+            Some(record) if title.is_empty() => record,
+            Some(record) => format!("{record}, {title}"),
+            None => return Ok(None),
+        },
+        Body::Pin {
+            map, record, title, ..
+        } => {
+            if view.item(map)?.is_none() {
+                return Ok(None);
+            }
+            let name = match record {
+                Some(record) => view.name(record)?,
+                None => None,
+            };
+            name.unwrap_or_else(|| title.clone())
+        }
+        _ => return Ok(None),
+    }))
 }
 
 fn named(item: Item) -> Named {
@@ -313,7 +432,8 @@ pub fn sent(store: &Store) -> Result<Sent> {
     })
 }
 
-fn records_and_maps(view: &View) -> Result<(Vec<Named>, Vec<MapView>)> {
+fn records_and_maps(view: &View, store: &Store) -> Result<(Vec<RecordRow>, Vec<MapView>)> {
+    let differing = campaigns::differing(view, store)?;
     let mut records = vec![];
     let mut maps = vec![];
     let mut maps_of: HashMap<Id, Vec<Shown>> = HashMap::new();
@@ -326,7 +446,7 @@ fn records_and_maps(view: &View) -> Result<(Vec<Named>, Vec<MapView>)> {
         for map in maps_of.remove(&record.id).unwrap_or_default() {
             let page = view.map(&map.id)?;
             maps.push(MapView {
-                open: marks(&map.body).open,
+                open: marks(&map).open,
                 name: name_of(&map.body),
                 image: map.body.image().unwrap_or_default().into(),
                 pins: page.pins.into_iter().filter_map(pin_view).collect(),
@@ -334,7 +454,14 @@ fn records_and_maps(view: &View) -> Result<(Vec<Named>, Vec<MapView>)> {
                 id: map.id,
             });
         }
-        records.push(Named {
+        // For players everything is simply there.
+        let mark = match differing.contains(&record.id) && record.mark == Mark::World {
+            true => &Mark::Differs,
+            false => &record.mark,
+        };
+        let standing = campaigns::standing(mark, view.campaign().is_some());
+        records.push(RecordRow {
+            standing: standing.filter(|_| view.viewer() == Viewer::Owner),
             name: name_of(&record.body),
             id: record.id,
         });
@@ -342,20 +469,21 @@ fn records_and_maps(view: &View) -> Result<(Vec<Named>, Vec<MapView>)> {
     Ok((records, maps))
 }
 
-/// What players may see of a world.
-pub fn for_players(store: &Store, world: &str) -> Result<ForPlayers> {
-    let view = store.view(Scope::World(world), Viewer::Player)?;
-    let (records, maps) = records_and_maps(&view)?;
+/// What players may see of a world or campaign.
+pub fn for_players(store: &Store, scope: Scope) -> Result<ForPlayers> {
+    let view = store.view(scope, Viewer::Player)?;
+    let (records, maps) = records_and_maps(&view, store)?;
     Ok(ForPlayers {
         records,
         maps,
-        calendar: store.calendar(world)?,
+        calendar: store.calendar(view.world())?,
     })
 }
 
-pub fn overview(store: &Store, world: &str, revision: String) -> Result<Overview> {
-    let view = store.view(Scope::World(world), Viewer::Owner)?;
-    let (records, maps) = records_and_maps(&view)?;
+pub fn overview(store: &Store, place: &str, revision: String) -> Result<Overview> {
+    let view = store.view(store.scope_of(place)?, Viewer::Owner)?;
+    let world = view.world();
+    let (records, maps) = records_and_maps(&view, store)?;
     let mut categories: Vec<CategoryView> = vec![];
     // Those above the one at hand, from the main category down.
     let mut above: Vec<Id> = vec![];
@@ -367,6 +495,13 @@ pub fn overview(store: &Store, world: &str, revision: String) -> Result<Overview
             name: name_of(&row.category.body),
             parent: above.last().cloned(),
             depth: row.depth,
+            own: matches!(
+                row.category.body,
+                Body::Category {
+                    campaign: Some(_),
+                    ..
+                }
+            ),
             records: records.into_iter().map(|r| r.id).collect(),
             id: id.clone(),
         });
@@ -376,7 +511,8 @@ pub fn overview(store: &Store, world: &str, revision: String) -> Result<Overview
     let templates = view.parts("template", world)?.into_iter();
     Ok(Overview {
         revision,
-        name: name_of(&store.get(world)?.body),
+        name: name_of(&store.get(place)?.body),
+        campaign: campaigns::campaign(&view, store)?,
         records,
         maps,
         categories,
@@ -403,7 +539,7 @@ pub fn overview(store: &Store, world: &str, revision: String) -> Result<Overview
 }
 
 fn pin_view(row: PinRow) -> Option<PinView> {
-    let open = marks(&row.pin.body).open;
+    let open = marks(&row.pin).open;
     let Body::Pin { x, y, record, .. } = row.pin.body else {
         return None;
     };
@@ -417,10 +553,10 @@ fn pin_view(row: PinRow) -> Option<PinView> {
     })
 }
 
-pub fn page(view: &View, record: &str) -> Result<PageView> {
+pub fn page(store: &Store, view: &View, record: &str) -> Result<PageView> {
     let page = view.page(record)?;
     let sections = page.sections.into_iter().filter_map(|s| {
-        let marks = marks(&s.body);
+        let marks = marks(&s);
         match s.body {
             Body::Section { title, content, .. } => Some(SectionView {
                 id: s.id,
@@ -442,7 +578,24 @@ pub fn page(view: &View, record: &str) -> Result<PageView> {
         Body::Record { template, .. } => template.clone(),
         _ => None,
     };
+    let owner = view.viewer() == Viewer::Owner;
+    let roles = view.campaign_labels(record)?.into_iter().map(|label| {
+        let path = [label.campaign_name].into_iter().chain(label.categories);
+        path.collect::<Vec<_>>().join(" › ")
+    });
+    let standing = campaigns::standing(&page.record.mark, view.campaign().is_some());
+    let session = page.session.and_then(|s| campaigns::session(s.id, s.body));
     Ok(PageView {
+        standing: standing.filter(|_| owner),
+        // In the campaign its categories say it.
+        roles: if view.campaign().is_none() {
+            roles.collect()
+        } else {
+            vec![]
+        },
+        in_world_categories: campaigns::may_arrange_world(view, store, &page.record.body)?,
+        session,
+        event: page.event.and_then(timeline::event),
         template,
         categories: page.categories,
         fields: fields.collect(),
@@ -455,7 +608,7 @@ pub fn page(view: &View, record: &str) -> Result<PageView> {
 }
 
 fn value(section: Shown) -> Option<ValueView> {
-    let marks = marks(&section.body);
+    let marks = marks(&section);
     match section.body {
         Body::Section { content, .. } => Some(ValueView {
             id: section.id,
@@ -484,32 +637,109 @@ pub fn versions(store: &Store, view: &View, record: &str) -> Result<Vec<Version>
     }
     let mut found = vec![];
     for (id, title) in parts {
-        let history = store.history(&id)?;
-        for (n, pair) in history.windows(2).enumerate() {
-            let [newer, version] = pair else { continue };
-            let (Body::Section { content, .. }, Body::Section { content: after, .. }) =
-                (&version.body, &newer.body)
-            else {
-                continue;
-            };
-            let went_back = history[n + 2..]
-                .iter()
-                .any(|v| matches!(&v.body, Body::Section { content, .. } if content == after));
-            let together =
-                newer.device == version.device && newer.at - version.at < ONE_SITTING && !went_back;
-            let empty = matches!(content, Content::Text(t) if t.trim().is_empty());
-            if !together && !empty && content != after {
-                found.push(Version {
-                    section: id.clone(),
-                    title: title.clone(),
-                    content: content.clone(),
-                    at: version.at,
-                    here: version.device == store.device_id(),
-                });
+        for history in histories(store, view, &id)? {
+            for (n, pair) in history.windows(2).enumerate() {
+                let [newer, version] = pair else { continue };
+                let (Body::Section { content, .. }, Body::Section { content: after, .. }) =
+                    (&version.body, &newer.body)
+                else {
+                    continue;
+                };
+                let went_back = history[n + 2..]
+                    .iter()
+                    .any(|v| matches!(&v.body, Body::Section { content, .. } if content == after));
+                let together = newer.device == version.device
+                    && newer.at - version.at < ONE_SITTING
+                    && !went_back;
+                let empty = matches!(content, Content::Text(t) if t.trim().is_empty());
+                if !together && !empty && content != after {
+                    found.push(Version {
+                        section: id.clone(),
+                        title: title.clone(),
+                        content: content.clone(),
+                        at: version.at,
+                        here: version.device == store.device_id(),
+                    });
+                }
             }
         }
     }
     found.sort_by_key(|v| -v.at);
+    Ok(found)
+}
+
+/// What an item said, newest first and each beginning with what it says now: in
+/// a campaign its own words, then those of the world.
+fn histories(store: &Store, view: &View, id: &str) -> Result<Vec<Vec<Item>>> {
+    let world = store.history(id)?;
+    let Some(campaign) = view.campaign() else {
+        return Ok(vec![world]);
+    };
+    let difference = store.history(&id_for("difference", campaign, id))?;
+    let differs = difference.first().is_some_and(|d| !d.deleted);
+    let mut own: Vec<Item> = difference
+        .into_iter()
+        .filter_map(|version| match version.body {
+            Body::Difference {
+                change: Change::Instead(body),
+                ..
+            } if !version.deleted => Some(Item {
+                body: *body,
+                id: id.into(),
+                ..version
+            }),
+            _ => None,
+        })
+        .collect();
+    if differs {
+        own.extend(world);
+        return Ok(vec![own]);
+    }
+    if let Some(now) = world.first().filter(|_| !own.is_empty()) {
+        // Another sitting, however close: following the world drops a text.
+        let device = String::new();
+        own.insert(
+            0,
+            Item {
+                device,
+                ..now.clone()
+            },
+        );
+        return Ok(vec![world, own]);
+    }
+    Ok(vec![world])
+}
+
+pub fn templates(view: &View) -> Result<Vec<TemplateView>> {
+    let mut used: HashMap<Id, usize> = HashMap::new();
+    for record in view.records()? {
+        if let Body::Record {
+            template: Some(template),
+            ..
+        } = record.body
+        {
+            *used.entry(template).or_default() += 1;
+        }
+    }
+    let mut found = vec![];
+    for template in view.parts("template", view.world())? {
+        let fields = view.parts("field", &template.id)?.into_iter();
+        found.push(TemplateView {
+            name: name_of(&template.body),
+            fields: fields
+                .filter_map(|f| match f.body {
+                    Body::Field { name, expects, .. } => Some(TemplateField {
+                        id: f.id,
+                        name,
+                        expects,
+                    }),
+                    _ => None,
+                })
+                .collect(),
+            used: used.get(&template.id).copied().unwrap_or(0),
+            id: template.id,
+        });
+    }
     Ok(found)
 }
 
@@ -597,9 +827,10 @@ pub fn question_view(store: &Store, question: &Question) -> Result<QuestionView>
     })
 }
 
-fn name_of(body: &Body) -> String {
+pub fn name_of(body: &Body) -> String {
     match body {
         Body::World { name }
+        | Body::Campaign { name, .. }
         | Body::Record { name, .. }
         | Body::Map { name, .. }
         | Body::Name { name, .. }

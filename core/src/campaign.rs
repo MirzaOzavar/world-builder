@@ -506,6 +506,23 @@ impl Store {
         })
     }
 
+    /// Undoes [`Store::remove`]. What the campaign said about the item before
+    /// comes back too.
+    pub fn bring_back(&mut self, scope: Scope, id: &str) -> Result<()> {
+        let Scope::Campaign(campaign) = scope else {
+            return self.restore_from_trash(id);
+        };
+        if self.get_any(id)?.is_none_or(|i| i.deleted) {
+            return self.restore_from_trash(id);
+        }
+        let difference = id_for("difference", campaign, id);
+        let versions = self.history(&difference)?;
+        match versions.get(1).filter(|v| !v.deleted) {
+            Some(before) => self.go_back_to(before),
+            None => self.delete(&difference),
+        }
+    }
+
     /// Forgets what the campaign says about an item, so that it follows the
     /// world again.
     pub fn follow_world(&mut self, campaign: &str, item: &str) -> Result<()> {

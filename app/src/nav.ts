@@ -1,6 +1,6 @@
 // The list on the left: all records, or the tree of categories one level at a
 // time. It decides only what is shown; the rest is told to `main`.
-import { backend, type Category, type Named, type Overview } from "./backend";
+import { backend, type Category, type Overview, type RecordRow } from "./backend";
 import { $, ask, askName, button, make } from "./dom";
 import { texts } from "./texts";
 
@@ -85,6 +85,10 @@ export class Navigation {
       ...this.records(overview, here).map((record) => {
         const item = make("li");
         const entry = button(record.name, () => this.tell.openRecord(record.id));
+        if (record.standing) {
+          entry.append(make("small", texts.standingShort[record.standing]));
+          entry.title = texts.standing[record.standing];
+        }
         this.entries.set(record.id, entry);
         item.append(entry);
         return item;
@@ -92,7 +96,7 @@ export class Navigation {
     );
   }
 
-  private records(overview: Overview, here: Category | undefined): Named[] {
+  private records(overview: Overview, here: Category | undefined): RecordRow[] {
     if (!this.byCategory) return overview.records;
     if (this.category === NONE) return without(overview);
     if (!here) return [];
@@ -103,7 +107,13 @@ export class Navigation {
   private head(here: Category | undefined): HTMLElement[] {
     const back = button(`‹ ${this.nameOf(here?.parent) ?? texts.categories}`, () => this.go(here?.parent ?? undefined));
     const title = make("h2", here?.name ?? texts.withoutCategory);
-    return here ? [back, title, button(texts.edit, () => this.edit(here))] : [back, title];
+    if (!here || !this.mayArrange(here)) return [back, title];
+    return [back, title, button(texts.edit, () => this.edit(here))];
+  }
+
+  /** The structure of the world is changed in the world, not in a campaign. */
+  private mayArrange(category: Category) {
+    return !this.overview?.campaign || category.own;
   }
 
   private nameOf(id: string | null | undefined) {
@@ -119,11 +129,15 @@ export class Navigation {
       item.append(entry);
       return item;
     };
-    const rows = overview.categories
-      .filter((c) => c.parent === (here?.id ?? null))
-      .map((c) => row(c.name, countIn(overview, c), () => this.go(c.id)));
+    const inside = overview.categories.filter((c) => c.parent === (here?.id ?? null));
+    const draw = (c: Category) => row(c.name, countIn(overview, c), () => this.go(c.id));
+    const own = inside.filter((c) => c.own).map(draw);
+    const rows = inside.filter((c) => !c.own).map(draw);
+    // At the top of a campaign its own come first, then those of the world.
+    if (!here && overview.campaign) rows.unshift(make("li", overview.campaign.world.name, "part"));
     const missing = without(overview).length;
     if (!here && missing) rows.push(row(texts.withoutCategory, missing, () => this.go(NONE)));
+    if (here && !this.mayArrange(here)) return [...own, ...rows];
     const add = make("li");
     const parent = here?.id ?? null;
     add.append(
@@ -134,12 +148,12 @@ export class Navigation {
       ),
     );
     add.className = "add";
-    return [...rows, add];
+    return overview.campaign ? [...own, add, ...rows] : [...rows, add];
   }
 
   private edit(category: Category) {
     const { tell } = this;
-    const beside = this.overview!.categories.filter((c) => c.parent === category.parent);
+    const beside = this.overview!.categories.filter((c) => c.parent === category.parent && c.own === category.own);
     const place = beside.findIndex((c) => c.id === category.id);
     const dialog = $<HTMLDialogElement>("ask");
     const then = (work: () => Promise<unknown>) => () => {
@@ -189,7 +203,7 @@ function countIn(overview: Overview, category: Category): number {
   return found.size;
 }
 
-function without(overview: Overview): Named[] {
+function without(overview: Overview): RecordRow[] {
   const somewhere = new Set(overview.categories.flatMap((c) => c.records));
   return overview.records.filter((r) => !somewhere.has(r.id));
 }

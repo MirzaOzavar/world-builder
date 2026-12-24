@@ -140,6 +140,15 @@ pub struct View<'a> {
 }
 
 impl Store {
+    /// The scope of the world or campaign with this identity.
+    pub fn scope_of<'a>(&self, id: &'a str) -> Result<Scope<'a>> {
+        match self.get(id)?.body {
+            Body::World { .. } => Ok(Scope::World(id)),
+            Body::Campaign { .. } => Ok(Scope::Campaign(id)),
+            _ => Err(Error::NotFound(format!("world or campaign {id}"))),
+        }
+    }
+
     pub fn view(&self, scope: Scope, viewer: Viewer) -> Result<View<'_>> {
         let (world, campaign) = match scope {
             Scope::World(id) => match self.get(id)?.body {
@@ -167,6 +176,14 @@ impl Store {
 impl View<'_> {
     pub fn viewer(&self) -> Viewer {
         self.viewer
+    }
+
+    pub fn world(&self) -> &str {
+        &self.world
+    }
+
+    pub fn campaign(&self) -> Option<&str> {
+        self.campaign.as_ref().map(|(id, _)| id.as_str())
     }
 
     // ---- one item ----------------------------------------------------------

@@ -3,8 +3,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod background;
+mod campaigns;
 mod google;
 mod sample;
+mod timeline;
 mod update;
 mod view;
 
@@ -21,8 +23,9 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 use update::{Check, Updates};
 use view::{Named, Overview, PageView, Sent};
 use world_builder_core::{
-    Body, Choice, Content, DriveTransport, Error, FieldKind, FolderTransport, Home, Id, Outcome,
-    PinOpens, Scope, Store, SystemClock, Transport, Viewer, Visibility, Writing, new_section,
+    Body, CampaignMode, Choice, Content, DriveTransport, Error, FieldKind, FolderTransport, Home,
+    Id, Month, Outcome, PinOpens, Progress, Scope, Store, SystemClock, Transport, Truth, Viewer,
+    Visibility, When, Writing, new_section,
 };
 
 type Answer<T> = Result<T, String>;
@@ -188,7 +191,7 @@ fn save_update_token(app: State<App>, handle: AppHandle, token: String) -> Answe
 
 #[derive(Serialize)]
 struct Start {
-    worlds: Vec<Named>,
+    worlds: Vec<view::WorldView>,
     deleted_worlds: Vec<Named>,
     google: Account,
     sync: SyncState,
@@ -261,14 +264,14 @@ fn sign_out(app: State<App>) -> Answer<Account> {
 // ---- reading and writing ----------------------------------------------------------
 
 #[tauri::command(async)]
-fn overview(app: State<App>, world: Id, seen: Option<String>) -> Answer<Option<Overview>> {
+fn overview(app: State<App>, place: Id, seen: Option<String>) -> Answer<Option<Overview>> {
     read(&app, |s| {
         let (others, own) = s.revision()?;
-        let revision = format!("{world} {others} {own}");
+        let revision = format!("{place} {others} {own}");
         if seen.as_ref() == Some(&revision) {
             return Ok(None);
         }
-        view::overview(s, &world, revision).map(Some)
+        view::overview(s, &place, revision).map(Some)
     })
 }
 
@@ -279,9 +282,13 @@ fn sent(app: State<App>) -> Answer<Sent> {
 }
 
 #[tauri::command(async)]
-fn page(app: State<App>, world: Id, record: Id, for_players: bool) -> Answer<PageView> {
+fn page(app: State<App>, place: Id, record: Id, for_players: bool) -> Answer<PageView> {
     read(&app, |s| {
-        view::page(&s.view(Scope::World(&world), viewer(for_players))?, &record)
+        view::page(
+            s,
+            &s.view(s.scope_of(&place)?, viewer(for_players))?,
+            &record,
+        )
     })
 }
 
@@ -292,28 +299,226 @@ fn viewer(for_players: bool) -> Viewer {
     }
 }
 
+/// The world that is open, or that of the open campaign.
+fn world_of(s: &Store, place: &str) -> Result<Id, Error> {
+    let view = s.view(s.scope_of(place)?, Viewer::Owner)?;
+    Ok(view.world().into())
+}
+
+/// An item as the open world or campaign shows it.
+fn seen(s: &Store, scope: Scope, id: &str) -> Result<Body, Error> {
+    let shown = s.view(scope, Viewer::Owner)?.item(id)?;
+    Ok(shown.ok_or(Error::NotFound(id.into()))?.body)
+}
+
+/// Changes an item from the open world or campaign. `with` answers whether it is
+/// the right kind of item.
+fn change(
+    s: &mut Store,
+    scope: Scope,
+    id: &str,
+    with: impl FnOnce(&mut Body) -> bool,
+) -> Result<(), Error> {
+    let seen = seen(s, scope, id)?;
+    let mut new = seen.clone();
+    if !with(&mut new) {
+        return Err(Error::NotFound(id.into()));
+    }
+    s.edit(scope, id, &seen, &new)
+}
+
+fn with_content(section: &Body, to: Content) -> Result<Body, Error> {
+    let mut new = section.clone();
+    match &mut new {
+        Body::Section { content, .. } => *content = to,
+        other => return Err(Error::NotFound(other.kind().into())),
+    }
+    Ok(new)
+}
+
+// ---- campaigns and sessions ----------------------------------------------------------------
+
+/// The mode is chosen once and stays.
+#[tauri::command(async)]
+fn create_campaign(app: State<App>, world: Id, name: String, mode: CampaignMode) -> Answer<Id> {
+    write(&app, |s| s.create_campaign(&world, name.trim(), mode))
+}
+
+#[tauri::command(async)]
+fn rename_campaign(app: State<App>, id: Id, name: String) -> Answer<()> {
+    write(&app, |s| {
+        let mut body = s.get(&id)?.body;
+        match &mut body {
+            Body::Campaign { name: now, .. } => *now = name.trim().into(),
+            _ => return Err(Error::NotFound(id)),
+        }
+        s.put(&id, &body)
+    })
+}
+
+/// Lets the campaign say the same as the world about something again.
+#[tauri::command(async)]
+fn follow_world(app: State<App>, place: Id, item: Id) -> Answer<()> {
+    write(&app, |s| s.follow_world(&place, &item))
+}
+
+/// What the campaign could make part of the world.
+#[tauri::command(async)]
+fn proposals(app: State<App>, place: Id) -> Answer<Vec<campaigns::ProposalView>> {
+    read(&app, |s| campaigns::proposals(s, &place))
+}
+
+/// Makes what the user saw and chose part of the world. `seals` tell what was
+/// shown, and `keep` the campaigns that go on without it.
+#[tauri::command(async)]
+fn approve(app: State<App>, place: Id, seals: Vec<String>, keep: Vec<Id>) -> Answer<()> {
+    write(&app, |s| campaigns::approve(s, &place, &seals, &keep))
+}
+
+/// Makes a session with a place for the plan and one for what happened.
+#[tauri::command(async)]
+fn add_session(app: State<App>, place: Id, name: String) -> Answer<Id> {
+    write(&app, |s| {
+        s.atomically(|s| {
+            let session = s.create_session(&place, name.trim())?;
+            for title in ["Preparation", "What happened"] {
+                let section = new_section(&session, title, Content::default());
+                s.create(s.scope_of(&place)?, section, true)?;
+            }
+            Ok(session)
+        })
+    })
+}
+
+#[tauri::command(async)]
+fn save_session(
+    app: State<App>,
+    place: Id,
+    session: Id,
+    played: Option<String>,
+    state: Progress,
+) -> Answer<()> {
+    write(&app, |s| {
+        change(s, s.scope_of(&place)?, &session, |body| match body {
+            Body::Session {
+                played_on,
+                progress,
+                ..
+            } => {
+                (*played_on, *progress) = (played, state);
+                true
+            }
+            _ => false,
+        })
+    })
+}
+
+// ---- the timeline and the calendar -----------------------------------------------------------
+
+#[tauri::command(async)]
+fn timeline(app: State<App>, place: Id) -> Answer<timeline::TimelineView> {
+    read(&app, |s| {
+        timeline::timeline(&s.view(s.scope_of(&place)?, Viewer::Owner)?)
+    })
+}
+
+fn new_event(record: &str, when: When, progress: Progress) -> Body {
+    Body::Event {
+        record: record.into(),
+        when,
+        progress,
+        truth: Truth::default(),
+        visibility: Visibility::Private,
+        home: Home::World,
+    }
+}
+
+/// Makes a record that is an event.
+#[tauri::command(async)]
+fn add_event(app: State<App>, place: Id, name: String, when: When) -> Answer<Id> {
+    write(&app, |s| {
+        s.atomically(|s| {
+            let record = new_record(s, &place, &name, None)?;
+            add_description(s, &place, &record)?;
+            let event = new_event(&record, when, Progress::Happened);
+            s.create(s.scope_of(&place)?, event, false)?;
+            Ok(record)
+        })
+    })
+}
+
+/// Gives a record its place on the timeline, or changes it.
+#[tauri::command(async)]
+fn save_event(
+    app: State<App>,
+    place: Id,
+    record: Id,
+    event: Option<Id>,
+    when: When,
+    state: Progress,
+) -> Answer<Id> {
+    write(&app, |s| {
+        let scope = s.scope_of(&place)?;
+        let Some(event) = event else {
+            return s.create(scope, new_event(&record, when, state), false);
+        };
+        change(s, scope, &event, |body| match body {
+            Body::Event {
+                when: now,
+                progress,
+                ..
+            } => {
+                // Its place among events of the same date is not on the page.
+                let order = now.order;
+                *now = When { order, ..when };
+                *progress = state;
+                true
+            }
+            _ => false,
+        })?;
+        Ok(event)
+    })
+}
+
+/// Takes a record off the timeline. The record stays.
+#[tauri::command(async)]
+fn remove_event(app: State<App>, place: Id, event: Id) -> Answer<()> {
+    write(&app, |s| s.remove(s.scope_of(&place)?, &event))
+}
+
+/// Orders events whose dates are the same.
+#[tauri::command(async)]
+fn move_event(app: State<App>, place: Id, event: Id, after: Option<Id>) -> Answer<()> {
+    write(&app, |s| {
+        s.place_event_after(s.scope_of(&place)?, &event, after.as_deref())
+    })
+}
+
+#[tauri::command(async)]
+fn set_calendar(app: State<App>, world: Id, months: Vec<Month>) -> Answer<()> {
+    write(&app, |s| s.set_calendar(&world, months))
+}
+
 // ---- who may see what ------------------------------------------------------------------
 
 /// Shows something to players, or hides it from them; a map if wished with all
 /// its pins.
 #[tauri::command(async)]
-fn set_open(app: State<App>, world: Id, item: Id, open: bool, with_pins: bool) -> Answer<()> {
+fn set_open(app: State<App>, place: Id, item: Id, open: bool, with_pins: bool) -> Answer<()> {
     let to = match open {
         true => Visibility::Open,
         false => Visibility::Private,
     };
     write(&app, |s| {
         s.atomically(|s| {
-            let mut items = vec![s.get(&item)?];
+            let scope = s.scope_of(&place)?;
+            let mut items = vec![item];
             if with_pins {
-                items.extend(s.children("pin", &item)?);
+                let pins = s.view(scope, Viewer::Owner)?.parts("pin", &items[0])?;
+                items.extend(pins.into_iter().map(|p| p.id));
             }
             for item in items {
-                let mut new = item.body.clone();
-                if !new.set_visibility(to) {
-                    return Err(Error::NotFound(item.id));
-                }
-                s.edit(Scope::World(&world), &item.id, &item.body, &new)?;
+                change(s, scope, &item, |body| body.set_visibility(to))?;
             }
             Ok(())
         })
@@ -322,41 +527,170 @@ fn set_open(app: State<App>, world: Id, item: Id, open: bool, with_pins: bool) -
 
 /// Marks a text as "not decided yet", or takes the mark away.
 #[tauri::command(async)]
-fn set_undecided(app: State<App>, world: Id, section: Id, undecided: bool) -> Answer<()> {
+fn set_undecided(app: State<App>, place: Id, section: Id, undecided: bool) -> Answer<()> {
     write(&app, |s| {
-        let seen = s.get(&section)?.body;
-        let mut new = seen.clone();
-        let Body::Section { writing, .. } = &mut new else {
-            return Err(Error::NotFound(section));
-        };
-        *writing = match undecided {
-            true => Writing::Undecided,
-            false => Writing::Draft,
-        };
-        s.edit(Scope::World(&world), &section, &seen, &new)
+        change(s, s.scope_of(&place)?, &section, |body| {
+            let Body::Section { writing, .. } = body else {
+                return false;
+            };
+            *writing = match undecided {
+                true => Writing::Undecided,
+                false => Writing::Draft,
+            };
+            true
+        })
     })
 }
 
 #[tauri::command(async)]
-fn for_players(app: State<App>, world: Id) -> Answer<view::ForPlayers> {
-    read(&app, |s| view::for_players(s, &world))
+fn for_players(app: State<App>, place: Id) -> Answer<view::ForPlayers> {
+    read(&app, |s| view::for_players(s, s.scope_of(&place)?))
+}
+
+// ---- templates and types of links --------------------------------------------------------
+
+#[tauri::command(async)]
+fn templates(app: State<App>, place: Id) -> Answer<Vec<view::TemplateView>> {
+    read(&app, |s| {
+        view::templates(&s.view(s.scope_of(&place)?, Viewer::Owner)?)
+    })
+}
+
+#[tauri::command(async)]
+fn add_template(app: State<App>, place: Id, name: String) -> Answer<Id> {
+    write(&app, |s| {
+        let mut body = Body::Template {
+            world: world_of(s, &place)?,
+            name: name.trim().into(),
+            key: None,
+            position: 0,
+        };
+        let end = s.next_position(&body)?;
+        if let Body::Template { position, .. } = &mut body {
+            *position = end;
+        }
+        s.add(body)
+    })
+}
+
+#[tauri::command(async)]
+fn rename_template(app: State<App>, template: Id, name: String) -> Answer<()> {
+    write(&app, |s| {
+        let mut body = s.get(&template)?.body;
+        match &mut body {
+            Body::Template { name: now, .. } => *now = name.trim().into(),
+            _ => return Err(Error::NotFound(template)),
+        }
+        s.put(&template, &body)
+    })
+}
+
+#[tauri::command(async)]
+fn add_field(app: State<App>, template: Id, name: String, expects: FieldKind) -> Answer<Id> {
+    write(&app, |s| {
+        let mut body = Body::Field {
+            template,
+            name: name.trim().into(),
+            key: None,
+            expects,
+            position: 0,
+        };
+        let end = s.next_position(&body)?;
+        if let Body::Field { position, .. } = &mut body {
+            *position = end;
+        }
+        s.add(body)
+    })
+}
+
+/// What a field holds stays the same kind, because records may have values. The
+/// choices it offers can change; a value that is no longer offered stays.
+#[tauri::command(async)]
+fn change_field(
+    app: State<App>,
+    field: Id,
+    name: String,
+    options: Option<Vec<String>>,
+) -> Answer<()> {
+    write(&app, |s| {
+        let mut body = s.get(&field)?.body;
+        let Body::Field {
+            name: now, expects, ..
+        } = &mut body
+        else {
+            return Err(Error::NotFound(field));
+        };
+        *now = name.trim().into();
+        if let (FieldKind::Choice { options: now }, Some(options)) = (expects, options) {
+            *now = options;
+        }
+        s.put(&field, &body)
+    })
+}
+
+#[tauri::command(async)]
+fn move_field(app: State<App>, field: Id, after: Option<Id>) -> Answer<()> {
+    write(&app, |s| s.move_after(&field, after.as_deref()))
+}
+
+#[tauri::command(async)]
+fn save_relation(
+    app: State<App>,
+    place: Id,
+    relation: Option<Id>,
+    name: String,
+    inverse: String,
+) -> Answer<()> {
+    let (name, inverse) = (name.trim().to_string(), inverse.trim().to_string());
+    write(&app, |s| {
+        let Some(relation) = relation else {
+            let body = Body::Relation {
+                world: world_of(s, &place)?,
+                name,
+                inverse,
+                key: None,
+            };
+            return s.add(body).map(|_| ());
+        };
+        let mut body = s.get(&relation)?.body;
+        match &mut body {
+            Body::Relation {
+                name: a,
+                inverse: b,
+                ..
+            } => (*a, *b) = (name, inverse),
+            _ => return Err(Error::NotFound(relation)),
+        }
+        s.put(&relation, &body)
+    })
+}
+
+/// Deletes a template, a field or a type of link. What was written with it
+/// stays on the pages.
+#[tauri::command(async)]
+fn delete_kind(app: State<App>, id: Id) -> Answer<()> {
+    write(&app, |s| match s.get(&id)?.body {
+        Body::Template { .. } | Body::Field { .. } | Body::Relation { .. } => s.delete(&id),
+        _ => Err(Error::NotFound(id)),
+    })
 }
 
 // ---- quick notes and gaps ----------------------------------------------------------------
 
 #[tauri::command(async)]
-fn notes(app: State<App>, world: Id) -> Answer<Vec<view::NoteView>> {
+fn notes(app: State<App>, place: Id) -> Answer<Vec<view::NoteView>> {
     read(&app, |s| {
-        view::notes(&s.view(Scope::World(&world), Viewer::Owner)?)
+        view::notes(&s.view(s.scope_of(&place)?, Viewer::Owner)?)
     })
 }
 
 #[tauri::command(async)]
-fn add_note(app: State<App>, world: Id, text: String) -> Answer<Id> {
+fn add_note(app: State<App>, place: Id, text: String) -> Answer<Id> {
     write(&app, |s| {
+        let world = world_of(s, &place)?;
         s.add(Body::Note {
+            campaign: (place != world).then_some(place),
             world: Some(world),
-            campaign: None,
             text: text.trim().into(),
         })
     })
@@ -364,9 +698,9 @@ fn add_note(app: State<App>, world: Id, text: String) -> Answer<Id> {
 
 /// Makes the note a section of a record.
 #[tauri::command(async)]
-fn file_note(app: State<App>, world: Id, note: Id, record: Id, title: String) -> Answer<Id> {
+fn file_note(app: State<App>, place: Id, note: Id, record: Id, title: String) -> Answer<Id> {
     write(&app, |s| {
-        s.file_note(Scope::World(&world), &note, &record, title.trim())
+        s.file_note(s.scope_of(&place)?, &note, &record, title.trim())
     })
 }
 
@@ -376,57 +710,54 @@ fn delete_note(app: State<App>, note: Id) -> Answer<()> {
 }
 
 #[tauri::command(async)]
-fn gaps(app: State<App>, world: Id) -> Answer<Vec<view::GapView>> {
+fn gaps(app: State<App>, place: Id) -> Answer<Vec<view::GapView>> {
     read(&app, |s| {
-        view::gaps(&s.view(Scope::World(&world), Viewer::Owner)?)
+        view::gaps(&s.view(s.scope_of(&place)?, Viewer::Owner)?)
     })
 }
 
 #[tauri::command(async)]
-fn save_text(app: State<App>, world: Id, section: Id, text: String) -> Answer<()> {
+fn save_text(app: State<App>, place: Id, section: Id, text: String) -> Answer<()> {
     write(&app, |s| {
-        let seen = s.get(&section)?.body;
-        let mut new = seen.clone();
-        match &mut new {
-            Body::Section { content, .. } => *content = Content::Text(text),
-            _ => return Err(Error::NotFound(section)),
-        }
-        s.edit_while_typing(Scope::World(&world), &section, &seen, &new)
+        let scope = s.scope_of(&place)?;
+        let seen = seen(s, scope, &section)?;
+        let new = with_content(&seen, Content::Text(text))?;
+        s.edit_while_typing(scope, &section, &seen, &new)
     })
 }
 
-fn new_record(s: &mut Store, world: &str, name: &str, template: Option<Id>) -> Result<Id, Error> {
+fn new_record(s: &mut Store, place: &str, name: &str, template: Option<Id>) -> Result<Id, Error> {
     let body = Body::Record {
-        world: world.into(),
+        world: world_of(s, place)?,
         name: name.trim().into(),
         template,
         home: Home::World,
         copy_of: None,
         created: 0,
     };
-    s.create(Scope::World(world), body, false)
+    s.create(s.scope_of(place)?, body, false)
 }
 
-fn add_description(s: &mut Store, world: &str, record: &str) -> Result<(), Error> {
+fn add_description(s: &mut Store, place: &str, record: &str) -> Result<(), Error> {
     let section = new_section(record, "Description", Content::default());
-    s.create(Scope::World(world), section, false)?;
+    s.create(s.scope_of(place)?, section, false)?;
     Ok(())
 }
 
 #[tauri::command(async)]
 fn add_record(
     app: State<App>,
-    world: Id,
+    place: Id,
     name: String,
     template: Option<Id>,
     category: Option<Id>,
 ) -> Answer<Id> {
     write(&app, |s| {
         s.atomically(|s| {
-            let record = new_record(s, &world, &name, template)?;
-            add_description(s, &world, &record)?;
+            let record = new_record(s, &place, &name, template)?;
+            add_description(s, &place, &record)?;
             if let Some(category) = category {
-                s.set_category(&record, &category, true)?;
+                set_member(s, &place, &record, &category, true)?;
             }
             Ok(record)
         })
@@ -437,14 +768,14 @@ fn add_record(
 #[tauri::command(async)]
 fn save_value(
     app: State<App>,
-    world: Id,
+    place: Id,
     record: Id,
     field: Id,
     value: Option<Id>,
     content: Content,
 ) -> Answer<Id> {
     write(&app, |s| {
-        let scope = Scope::World(&world);
+        let scope = s.scope_of(&place)?;
         let Some(value) = value else {
             let mut body = new_section(&record, "", content);
             if let Body::Section { field: of, .. } = &mut body {
@@ -452,12 +783,8 @@ fn save_value(
             }
             return s.create(scope, body, false);
         };
-        let seen = s.get(&value)?.body;
-        let mut new = seen.clone();
-        match &mut new {
-            Body::Section { content: now, .. } => *now = content,
-            _ => return Err(Error::NotFound(value)),
-        }
+        let seen = seen(s, scope, &value)?;
+        let new = with_content(&seen, content)?;
         s.edit_while_typing(scope, &value, &seen, &new)?;
         Ok(value)
     })
@@ -465,21 +792,21 @@ fn save_value(
 
 /// What was written in the fields of the former template stays on the page.
 #[tauri::command(async)]
-fn set_template(app: State<App>, world: Id, record: Id, template: Option<Id>) -> Answer<()> {
+fn set_template(app: State<App>, place: Id, record: Id, template: Option<Id>) -> Answer<()> {
     write(&app, |s| {
-        let seen = s.get(&record)?.body;
-        let mut new = seen.clone();
-        match &mut new {
-            Body::Record { template: now, .. } => *now = template,
-            _ => return Err(Error::NotFound(record)),
-        }
-        s.edit(Scope::World(&world), &record, &seen, &new)
+        change(s, s.scope_of(&place)?, &record, |body| match body {
+            Body::Record { template: now, .. } => {
+                *now = template;
+                true
+            }
+            _ => false,
+        })
     })
 }
 
 /// Links a record in a field that shows links.
 #[tauri::command(async)]
-fn link_in_field(app: State<App>, world: Id, record: Id, field: Id, to: Id) -> Answer<()> {
+fn link_in_field(app: State<App>, place: Id, record: Id, field: Id, to: Id) -> Answer<()> {
     write(&app, |s| {
         let Body::Field {
             expects: FieldKind::Records { relation, inverse },
@@ -489,7 +816,7 @@ fn link_in_field(app: State<App>, world: Id, record: Id, field: Id, to: Id) -> A
             return Err(Error::NotFound(field));
         };
         let (from, to) = if inverse { (to, record) } else { (record, to) };
-        s.connect(Scope::World(&world), &from, &relation, &to)?;
+        s.connect(s.scope_of(&place)?, &from, &relation, &to)?;
         Ok(())
     })
 }
@@ -498,7 +825,7 @@ fn link_in_field(app: State<App>, world: Id, record: Id, field: Id, to: Id) -> A
 #[tauri::command(async)]
 fn add_link(
     app: State<App>,
-    world: Id,
+    place: Id,
     record: Id,
     relation: Id,
     inverse: bool,
@@ -506,36 +833,33 @@ fn add_link(
 ) -> Answer<Id> {
     write(&app, |s| {
         let (from, to) = if inverse { (to, record) } else { (record, to) };
-        s.connect(Scope::World(&world), &from, &relation, &to)
+        s.connect(s.scope_of(&place)?, &from, &relation, &to)
     })
 }
 
 #[tauri::command(async)]
-fn remove_link(app: State<App>, world: Id, link: Id) -> Answer<()> {
-    write(&app, |s| s.remove(Scope::World(&world), &link))
+fn remove_link(app: State<App>, place: Id, link: Id) -> Answer<()> {
+    write(&app, |s| s.remove(s.scope_of(&place)?, &link))
 }
 
 // ---- earlier versions and backups ------------------------------------------------------
 
 #[tauri::command(async)]
-fn versions(app: State<App>, world: Id, record: Id) -> Answer<Vec<view::Version>> {
+fn versions(app: State<App>, place: Id, record: Id) -> Answer<Vec<view::Version>> {
     read(&app, |s| {
-        view::versions(s, &s.view(Scope::World(&world), Viewer::Owner)?, &record)
+        view::versions(s, &s.view(s.scope_of(&place)?, Viewer::Owner)?, &record)
     })
 }
 
 /// Gives a section an earlier text. It is a new change, so what was there
 /// before it is an earlier version too.
 #[tauri::command(async)]
-fn use_version(app: State<App>, world: Id, section: Id, content: Content) -> Answer<()> {
+fn use_version(app: State<App>, place: Id, section: Id, content: Content) -> Answer<()> {
     write(&app, |s| {
-        let seen = s.get(&section)?.body;
-        let mut new = seen.clone();
-        match &mut new {
-            Body::Section { content: now, .. } => *now = content,
-            _ => return Err(Error::NotFound(section)),
-        }
-        s.edit(Scope::World(&world), &section, &seen, &new)
+        let scope = s.scope_of(&place)?;
+        let seen = seen(s, scope, &section)?;
+        let new = with_content(&seen, content)?;
+        s.edit(scope, &section, &seen, &new)
     })
 }
 
@@ -554,50 +878,97 @@ fn return_to_backup(app: State<App>, name: String) -> Answer<()> {
     write(&app, |s| s.return_to(&name).map(|_| ()))
 }
 
+/// Writes everything as files that can be read without the application, into a
+/// new folder in Documents, and shows it. `time` makes its name.
+#[tauri::command(async)]
+fn export(app: State<App>, handle: AppHandle, time: String) -> Answer<String> {
+    if !time
+        .chars()
+        .all(|c| c.is_ascii_digit() || " -.".contains(c))
+    {
+        return Err("this is not a time".into());
+    }
+    let documents = match &app.self_test {
+        Some(dir) => dir.clone(),
+        None => handle.path().document_dir().map_err(|e| e.to_string())?,
+    };
+    let folder = documents.join(format!("World Builder {time}"));
+    read(&app, |s| s.export(&folder))?;
+    if app.self_test.is_none() {
+        // The files are there, also when the folder cannot be shown.
+        let _ = open::that_detached(&folder);
+    }
+    Ok(folder.display().to_string())
+}
+
 // ---- sections ------------------------------------------------------------------------
 
 #[tauri::command(async)]
-fn add_section(app: State<App>, world: Id, record: Id, title: String) -> Answer<Id> {
+fn add_section(app: State<App>, place: Id, record: Id, title: String) -> Answer<Id> {
     write(&app, |s| {
         let section = new_section(&record, title.trim(), Content::default());
-        s.create(Scope::World(&world), section, false)
+        s.create(s.scope_of(&place)?, section, false)
     })
 }
 
 #[tauri::command(async)]
-fn rename_section(app: State<App>, world: Id, section: Id, title: String) -> Answer<()> {
+fn rename_section(app: State<App>, place: Id, section: Id, title: String) -> Answer<()> {
     write(&app, |s| {
-        let seen = s.get(&section)?.body;
-        let mut new = seen.clone();
-        match &mut new {
-            Body::Section { title: now, .. } => *now = title.trim().into(),
-            _ => return Err(Error::NotFound(section)),
-        }
-        s.edit(Scope::World(&world), &section, &seen, &new)
+        change(s, s.scope_of(&place)?, &section, |body| match body {
+            Body::Section { title: now, .. } => {
+                *now = title.trim().into();
+                true
+            }
+            _ => false,
+        })
     })
 }
 
 #[tauri::command(async)]
-fn move_section(app: State<App>, section: Id, after: Option<Id>) -> Answer<()> {
-    write(&app, |s| s.move_after(&section, after.as_deref()))
+fn move_section(app: State<App>, place: Id, section: Id, after: Option<Id>) -> Answer<()> {
+    write(&app, |s| {
+        s.arrange(s.scope_of(&place)?, &section, after.as_deref())
+    })
 }
 
 #[tauri::command(async)]
-fn delete_section(app: State<App>, world: Id, section: Id) -> Answer<()> {
-    write(&app, |s| s.remove(Scope::World(&world), &section))
+fn delete_section(app: State<App>, place: Id, section: Id) -> Answer<()> {
+    write(&app, |s| s.remove(s.scope_of(&place)?, &section))
 }
 
 // ---- categories ----------------------------------------------------------------------
 
 #[tauri::command(async)]
-fn set_category(app: State<App>, record: Id, category: Id, member: bool) -> Answer<()> {
-    write(&app, |s| s.set_category(&record, &category, member))
+fn set_category(app: State<App>, place: Id, record: Id, category: Id, member: bool) -> Answer<()> {
+    write(&app, |s| set_member(s, &place, &record, &category, member))
+}
+
+/// A campaign puts the world's records in its own categories only.
+fn set_member(
+    s: &mut Store,
+    place: &str,
+    record: &str,
+    category: &str,
+    member: bool,
+) -> Result<(), Error> {
+    let of_world = matches!(s.get(category)?.body, Body::Category { campaign: None, .. });
+    let allowed = {
+        let view = s.view(s.scope_of(place)?, Viewer::Owner)?;
+        let record = view.item(record)?.ok_or(Error::NotFound(record.into()))?;
+        !of_world || campaigns::may_arrange_world(&view, s, &record.body)?
+    };
+    if !allowed {
+        return Err(Error::NotAllowed(
+            "the structure of the world is changed in the world".into(),
+        ));
+    }
+    s.set_category(record, category, member)
 }
 
 #[tauri::command(async)]
-fn add_category(app: State<App>, world: Id, parent: Option<Id>, name: String) -> Answer<Id> {
+fn add_category(app: State<App>, place: Id, parent: Option<Id>, name: String) -> Answer<Id> {
     write(&app, |s| {
-        s.add_category(&world, parent.as_deref(), name.trim())
+        s.add_category(s.scope_of(&place)?, parent.as_deref(), name.trim())
     })
 }
 
@@ -632,18 +1003,19 @@ fn delete_category(app: State<App>, category: Id) -> Answer<()> {
 /// Links and pins show the new name by themselves. A map that had the same name
 /// gets the new one too.
 #[tauri::command(async)]
-fn rename_record(app: State<App>, world: Id, record: Id, name: String) -> Answer<()> {
+fn rename_record(app: State<App>, place: Id, record: Id, name: String) -> Answer<()> {
     write(&app, |s| {
         s.atomically(|s| {
-            let scope = Scope::World(&world);
-            let seen = s.get(&record)?.body;
+            let scope = s.scope_of(&place)?;
+            let seen = seen(s, scope, &record)?;
             let mut new = seen.clone();
             let Body::Record { name: now, .. } = &mut new else {
                 return Err(Error::NotFound(record));
             };
             let old = std::mem::replace(now, name.trim().into());
             s.edit(scope, &record, &seen, &new)?;
-            for map in s.children("map", &record)? {
+            let maps = s.view(scope, Viewer::Owner)?.parts("map", &record)?;
+            for map in maps {
                 let mut new = map.body.clone();
                 if let Body::Map { name: of_map, .. } = &mut new
                     && *of_map == old
@@ -658,13 +1030,13 @@ fn rename_record(app: State<App>, world: Id, record: Id, name: String) -> Answer
 }
 
 #[tauri::command(async)]
-fn delete_record(app: State<App>, world: Id, record: Id) -> Answer<()> {
-    write(&app, |s| s.remove(Scope::World(&world), &record))
+fn delete_record(app: State<App>, place: Id, record: Id) -> Answer<()> {
+    write(&app, |s| s.remove(s.scope_of(&place)?, &record))
 }
 
 #[tauri::command(async)]
-fn trash(app: State<App>, world: Id) -> Answer<Vec<view::Deleted>> {
-    read(&app, |s| view::trash(s, &world))
+fn trash(app: State<App>, place: Id) -> Answer<Vec<view::Deleted>> {
+    read(&app, |s| view::trash(s, &place))
 }
 
 #[derive(Serialize)]
@@ -675,9 +1047,9 @@ struct Found {
 }
 
 #[tauri::command(async)]
-fn search(app: State<App>, world: Id, query: String, for_players: bool) -> Answer<Vec<Found>> {
+fn search(app: State<App>, place: Id, query: String, for_players: bool) -> Answer<Vec<Found>> {
     read(&app, |s| {
-        let view = s.view(Scope::World(&world), viewer(for_players))?;
+        let view = s.view(s.scope_of(&place)?, viewer(for_players))?;
         let hits = view.search(&query, 30)?;
         Ok(hits
             .into_iter()
@@ -706,12 +1078,12 @@ fn add_map(app: State<App>, request: Request) -> Answer<Id> {
         let value = request.headers().get(name).and_then(|v| v.to_str().ok());
         value.map(google::decoded).ok_or("a name is missing")
     };
-    let (world, name) = (header("world")?, header("name")?);
+    let (place, name) = (header("place")?, header("name")?);
     write(&app, |s| {
         let image = s.save_image(image)?;
         s.atomically(|s| {
-            let record = new_record(s, &world, &name, None)?;
-            add_description(s, &world, &record)?;
+            let record = new_record(s, &place, &name, None)?;
+            add_description(s, &place, &record)?;
             let map = Body::Map {
                 record,
                 name: name.trim().into(),
@@ -720,7 +1092,7 @@ fn add_map(app: State<App>, request: Request) -> Answer<Id> {
                 visibility: Visibility::Private,
                 home: Home::World,
             };
-            s.create(Scope::World(&world), map, false)
+            s.create(s.scope_of(&place)?, map, false)
         })
     })
 }
@@ -756,8 +1128,8 @@ enum Opens {
     Nothing,
 }
 
-fn opens(s: &mut Store, world: &str, pin: &str) -> Result<Opens, Error> {
-    Ok(match s.open_pin(Scope::World(world), pin)? {
+fn opens(s: &mut Store, place: &str, pin: &str) -> Result<Opens, Error> {
+    Ok(match s.open_pin(s.scope_of(place)?, pin)? {
         PinOpens::Record(id) => Opens::Record(id),
         PinOpens::Choose(found) => Opens::Choose(found.into_iter().map(Named::from).collect()),
         PinOpens::Nothing => Opens::Nothing,
@@ -771,7 +1143,7 @@ struct NewPin {
 }
 
 #[tauri::command(async)]
-fn add_pin(app: State<App>, world: Id, map: Id, title: String, x: u32, y: u32) -> Answer<NewPin> {
+fn add_pin(app: State<App>, place: Id, map: Id, title: String, x: u32, y: u32) -> Answer<NewPin> {
     write(&app, |s| {
         s.atomically(|s| {
             let body = Body::Pin {
@@ -787,31 +1159,31 @@ fn add_pin(app: State<App>, world: Id, map: Id, title: String, x: u32, y: u32) -
                 visibility: Visibility::Private,
                 home: Home::World,
             };
-            let pin = s.create(Scope::World(&world), body, false)?;
-            let opens = opens(s, &world, &pin)?;
+            let pin = s.create(s.scope_of(&place)?, body, false)?;
+            let opens = opens(s, &place, &pin)?;
             Ok(NewPin { pin, opens })
         })
     })
 }
 
 #[tauri::command(async)]
-fn open_pin(app: State<App>, world: Id, pin: Id) -> Answer<Opens> {
-    write(&app, |s| opens(s, &world, &pin))
+fn open_pin(app: State<App>, place: Id, pin: Id) -> Answer<Opens> {
+    write(&app, |s| opens(s, &place, &pin))
 }
 
 #[tauri::command(async)]
-fn connect_pin(app: State<App>, world: Id, pin: Id, record: Id) -> Answer<()> {
-    write(&app, |s| s.connect_pin(Scope::World(&world), &pin, &record))
+fn connect_pin(app: State<App>, place: Id, pin: Id, record: Id) -> Answer<()> {
+    write(&app, |s| s.connect_pin(s.scope_of(&place)?, &pin, &record))
 }
 
 /// Makes the record a pin has none of yet.
 #[tauri::command(async)]
-fn create_record_for_pin(app: State<App>, world: Id, pin: Id) -> Answer<Id> {
+fn create_record_for_pin(app: State<App>, place: Id, pin: Id) -> Answer<Id> {
     write(&app, |s| {
         s.atomically(|s| {
-            let record = s.give_pin_a_record(Scope::World(&world), &pin, None)?;
+            let record = s.give_pin_a_record(s.scope_of(&place)?, &pin, None)?;
             if s.children("section", &record)?.is_empty() {
-                add_description(s, &world, &record)?;
+                add_description(s, &place, &record)?;
             }
             Ok(record)
         })
@@ -819,30 +1191,34 @@ fn create_record_for_pin(app: State<App>, world: Id, pin: Id) -> Answer<Id> {
 }
 
 #[tauri::command(async)]
-fn move_pin(app: State<App>, world: Id, pin: Id, x: u32, y: u32) -> Answer<()> {
+fn move_pin(app: State<App>, place: Id, pin: Id, x: u32, y: u32) -> Answer<()> {
     write(&app, |s| {
-        let seen = s.get(&pin)?.body;
-        let mut new = seen.clone();
-        if let Body::Pin {
-            x: old_x, y: old_y, ..
-        } = &mut new
-        {
-            (*old_x, *old_y) = (x, y);
-        }
-        s.edit(Scope::World(&world), &pin, &seen, &new)
+        change(s, s.scope_of(&place)?, &pin, |body| match body {
+            Body::Pin {
+                x: old_x, y: old_y, ..
+            } => {
+                (*old_x, *old_y) = (x, y);
+                true
+            }
+            _ => false,
+        })
     })
 }
 
 /// Takes the pin off the map. Its record stays.
 #[tauri::command(async)]
-fn remove_pin(app: State<App>, world: Id, pin: Id) -> Answer<()> {
-    write(&app, |s| s.remove(Scope::World(&world), &pin))
+fn remove_pin(app: State<App>, place: Id, pin: Id) -> Answer<()> {
+    write(&app, |s| s.remove(s.scope_of(&place)?, &pin))
 }
 
-/// For whatever was deleted.
+/// For whatever was deleted, or taken out of the open campaign.
 #[tauri::command(async)]
-fn bring_back(app: State<App>, id: Id) -> Answer<()> {
-    write(&app, |s| s.restore_from_trash(&id))
+fn bring_back(app: State<App>, place: Id, id: Id) -> Answer<()> {
+    write(&app, |s| match s.scope_of(&place) {
+        Ok(scope) => s.bring_back(scope, &id),
+        // No world is open.
+        Err(_) => s.restore_from_trash(&id),
+    })
 }
 
 // ---- synchronizing ---------------------------------------------------------------------
@@ -1083,11 +1459,32 @@ fn main() {
             sign_in,
             cancel_sign_in,
             sign_out,
+            create_campaign,
+            rename_campaign,
+            follow_world,
+            proposals,
+            approve,
+            add_session,
+            save_session,
+            timeline,
+            add_event,
+            save_event,
+            remove_event,
+            move_event,
+            set_calendar,
             overview,
             sent,
             set_open,
             set_undecided,
             for_players,
+            templates,
+            add_template,
+            rename_template,
+            add_field,
+            change_field,
+            move_field,
+            save_relation,
+            delete_kind,
             notes,
             add_note,
             file_note,
@@ -1106,6 +1503,7 @@ fn main() {
             backups,
             back_up_now,
             return_to_backup,
+            export,
             add_section,
             rename_section,
             move_section,

@@ -468,10 +468,17 @@ fn a_new_category_goes_to_the_end_of_those_beside_it() {
     let mut x = sample();
     let atlas = x.category("world_atlas");
     let (world, pc) = (x.world.clone(), &mut x.s.pc);
-    let main = pc.add_category(&world, None, "Tavern Tales").unwrap();
-    let below = pc.add_category(&world, Some(&atlas), "Sea Charts").unwrap();
+    let main = pc
+        .add_category(Scope::World(&world), None, "Tavern Tales")
+        .unwrap();
+    let below = pc
+        .add_category(Scope::World(&world), Some(&atlas), "Sea Charts")
+        .unwrap();
     let elsewhere = pc.create_world("Second World").unwrap();
-    assert!(pc.add_category(&elsewhere, Some(&atlas), "Lost").is_err());
+    assert!(
+        pc.add_category(Scope::World(&elsewhere), Some(&atlas), "Lost")
+            .is_err()
+    );
     let rows = x.owner().categories().unwrap();
     assert_eq!(rows.last().unwrap().category.id, main);
     let place = |id: &Id| rows.iter().position(|r| r.category.id == *id).unwrap();

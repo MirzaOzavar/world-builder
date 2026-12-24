@@ -133,8 +133,13 @@ export const texts = {
   updatingText: "World Builder closes for a moment and opens again by itself.",
   upToDate: "You have the newest version. World Builder looks for a new one every time it opens.",
   updateOffline: (why: string) => `Could not look for a new version: ${why}`,
-  updateFailed: (version: string) =>
-    `Version ${version} could not be installed. World Builder works on as it is.`,
+  updateFailed: (version: string, why: string) =>
+    [`Version ${version} could not be installed.`, why, "World Builder works on as it is."].filter(Boolean).join(" "),
+  openInstaller: "Open the installer",
+  installerHelpMac:
+    "To install it yourself, choose “Open the installer”. World Builder closes and a window opens. In it, drag World Builder onto Applications and choose “Replace”. From then on open it from Applications.",
+  installerHelp: "To install it yourself, choose “Open the installer”. World Builder closes and the installer opens.",
+  openingInstaller: "Downloading the installer…",
   updateReady: (version: string) => `Version ${version} is ready.`,
   tryAgain: "Try again",
   updateNow: "Update now",

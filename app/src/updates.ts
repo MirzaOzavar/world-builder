@@ -27,26 +27,27 @@ export async function updateFirst(own: string): Promise<void> {
 }
 
 /** Does not come back when it works, because the application then ends. */
-async function install(newer: string, again: boolean) {
+const install = (newer: string, again: boolean) =>
+  leave(newer, texts.updating(newer), texts.updatingText, () => backend.installUpdate(again));
+
+async function leave(newer: string, title: string, text: string, work: () => Promise<void>) {
   const screen = $("updating");
   const bar = make("progress");
   bar.max = 100;
-  screen.replaceChildren(make("h1", texts.updating(newer)), bar, make("p", texts.updatingText));
+  screen.replaceChildren(make("h1", title), bar, make("p", text));
   screen.hidden = false;
   const stop = await backend.onUpdateProgress((percent) => (bar.value = percent));
   try {
-    await backend.installUpdate(again);
+    await work();
     // The application is about to end.
     await new Promise((later) => setTimeout(later, 15_000));
-    last = { failed: newer };
+    last = { failed: { version: newer, why: "" } };
   } catch (error) {
-    last = { failed: newer };
-    why = String(error);
+    last = { failed: { version: newer, why: String(error) } };
   }
   stop();
   screen.hidden = true;
 }
-let why = "";
 
 function showVersion() {
   const failed = typeof last === "object" && "failed" in last;
@@ -65,7 +66,7 @@ function showUpdates() {
     "found" in now
       ? [texts.updateReady(now.found), now.found]
       : "failed" in now
-        ? [[texts.updateFailed(now.failed), why].filter(Boolean).join(" "), now.failed]
+        ? [texts.updateFailed(now.failed.version, now.failed.why), now.failed.version]
         : [texts.updateOffline(now.offline), ""];
   const retry = async () => {
     dialog.close();
@@ -75,7 +76,16 @@ function showUpdates() {
     showVersion();
     showUpdates();
   };
-  ask(texts.updates, text, [button("found" in now ? texts.updateNow : texts.tryAgain, () => void retry(), "main"), close]);
+  const first = button("found" in now ? texts.updateNow : texts.tryAgain, () => void retry(), "main");
+  if (!("failed" in now)) return ask(texts.updates, text, [first, close]);
+  const byHand = async () => {
+    dialog.close();
+    await leave(again, texts.openingInstaller, "", backend.openInstaller);
+    showVersion();
+    showUpdates();
+  };
+  const help = navigator.userAgent.includes("Mac") ? texts.installerHelpMac : texts.installerHelp;
+  ask(texts.updates, text, [make("p", help), button(texts.openInstaller, () => void byHand(), "main"), button(texts.tryAgain, () => void retry()), close]);
 }
 
 function askForToken() {

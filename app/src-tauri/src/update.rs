@@ -24,8 +24,11 @@ const TOKEN_PAGE: &str = "https://github.com/settings/personal-access-tokens/new
 pub enum Check {
     Current,
     Found(String),
-    /// It was installed a moment ago and is still not here.
-    Failed(String),
+    /// It was tried before and is still not here. `why` can be empty.
+    Failed {
+        version: String,
+        why: String,
+    },
     NoAccess,
     /// The token was deleted, or does not open the repository.
     AccessRefused,
@@ -51,12 +54,21 @@ impl Release {
         self.tag_name.trim_start_matches('v')
     }
 
+    /// What the application replaces itself with.
     fn for_this_system(&self) -> Result<&Asset, String> {
-        let ending = if cfg!(windows) {
+        self.ending_with(if cfg!(windows) {
             "-setup.exe"
         } else {
             ".app.tar.gz"
-        };
+        })
+    }
+
+    /// What the user installs by hand.
+    fn installer(&self) -> Result<&Asset, String> {
+        self.ending_with(if cfg!(windows) { "-setup.exe" } else { ".dmg" })
+    }
+
+    fn ending_with(&self, ending: &str) -> Result<&Asset, String> {
         let mut assets = self.assets.iter();
         assets
             .find(|a| a.name.ends_with(ending))
@@ -77,7 +89,8 @@ pub struct Updates {
     http: ureq::Agent,
     address: String,
     /// Remembers which version was tried last, so that one that cannot be
-    /// installed does not start the application for ever.
+    /// installed does not start the application for ever. The lines after the
+    /// first tell why it did not work.
     tried: PathBuf,
 }
 
@@ -150,8 +163,14 @@ impl Updates {
             Ok(Some(release)) if is_newer(release.version(), own) => {
                 let version = release.version().to_string();
                 match std::fs::read_to_string(&self.tried) {
-                    Ok(tried) if tried == version => Check::Failed(version),
-                    _ => Check::Found(version),
+                    Ok(tried) => match tried.split_once('\n').unwrap_or((&tried, "")) {
+                        (one, why) if one == version => Check::Failed {
+                            version,
+                            why: why.into(),
+                        },
+                        _ => Check::Found(version),
+                    },
+                    Err(_) => Check::Found(version),
                 }
             }
             Ok(_) => Check::Current,
@@ -163,16 +182,32 @@ impl Updates {
     /// Downloads the newest version and puts it in place. After this the
     /// application must end; the new one starts by itself.
     pub fn install(&self, token: &str, progress: impl Fn(u8)) -> Result<(), String> {
-        let release = match self.latest(token) {
-            Ok(Some(release)) => release,
-            Ok(None) => return Err("there is no released version".into()),
-            Err(Problem::Refused) => return Err("GitHub refused the token".into()),
-            Err(Problem::Offline(why)) => return Err(why),
-        };
+        let own = std::env::current_exe().map_err(|e| e.to_string())?;
+        can_be_replaced(&own)?;
+        let release = self.released(token)?;
         let asset = release.for_this_system()?;
         let file = self.download(asset, token, progress)?;
         std::fs::write(&self.tried, release.version()).map_err(|e| e.to_string())?;
-        put_in_place(&asset.name, &file)
+        put_in_place(&asset.name, &file).inspect_err(|why| {
+            let _ = std::fs::write(&self.tried, format!("{}\n{why}", release.version()));
+        })
+    }
+
+    /// Downloads the installer of the newest version, for the user to open.
+    pub fn installer(&self, token: &str, progress: impl Fn(u8)) -> Result<PathBuf, String> {
+        let release = self.released(token)?;
+        let asset = release.installer()?;
+        let file = self.download(asset, token, progress)?;
+        save(&asset.name, &file)
+    }
+
+    fn released(&self, token: &str) -> Result<Release, String> {
+        match self.latest(token) {
+            Ok(Some(release)) => Ok(release),
+            Ok(None) => Err("there is no released version".into()),
+            Err(Problem::Refused) => Err("GitHub refused the token".into()),
+            Err(Problem::Offline(why)) => Err(why),
+        }
     }
 
     fn download(
@@ -233,17 +268,33 @@ pub fn token_page(computer: &str) -> String {
     format!("{TOKEN_PAGE}World+Builder+{computer}")
 }
 
-/// Runs the installer. It waits for this program to end, shows only its
-/// progress, and starts the new version.
-#[cfg(windows)]
-fn put_in_place(name: &str, file: &[u8]) -> Result<(), String> {
+/// A program that was opened from the window of the installer cannot be changed.
+/// The same goes for the hidden copy that macOS runs in place of a download that
+/// was never moved.
+fn can_be_replaced(own: &Path) -> Result<(), String> {
+    let own = own.to_string_lossy();
+    if own.contains("/AppTranslocation/") || own.starts_with("/Volumes/") {
+        return Err("World Builder was not opened from the Applications folder.".into());
+    }
+    Ok(())
+}
+
+/// Puts a download where the system can open it.
+fn save(name: &str, file: &[u8]) -> Result<PathBuf, String> {
     let dir = std::env::temp_dir().join("world-builder-update");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     // Only the last part of the name, never a path.
     let name = Path::new(name).file_name().ok_or("a file without a name")?;
-    let installer = dir.join(name);
-    std::fs::write(&installer, file).map_err(|e| e.to_string())?;
-    std::process::Command::new(&installer)
+    let path = dir.join(name);
+    std::fs::write(&path, file).map_err(|e| e.to_string())?;
+    Ok(path)
+}
+
+/// Runs the installer. It waits for this program to end, shows only its
+/// progress, and starts the new version.
+#[cfg(windows)]
+fn put_in_place(name: &str, file: &[u8]) -> Result<(), String> {
+    std::process::Command::new(save(name, file)?)
         .args(["/P", "/R", "/UPDATE"])
         .spawn()
         .map(|_| ())
@@ -278,9 +329,7 @@ fn replace_app(app: &Path, file: &[u8]) -> Result<(), String> {
     use std::process::Command;
     let refused = |e: std::io::Error| match e.kind() {
         std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::ReadOnlyFilesystem => {
-            "macOS did not let World Builder replace itself. It must be in the Applications \
-             folder, and allowed in System Settings, Privacy & Security, App Management."
-                .to_string()
+            "macOS did not let World Builder replace itself.".to_string()
         }
         _ => e.to_string(),
     };

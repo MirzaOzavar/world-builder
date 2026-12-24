@@ -99,4 +99,24 @@ result = {"replaced": replaced(), "open again": bool(new & running()), "ended we
 print(result)
 for pid in new:
     subprocess.run(["taskkill", "/F", "/PID", pid] if WINDOWS else ["kill", pid])
+
+if not WINDOWS:
+    # Opened from the window of the installer it cannot replace itself. It must
+    # not try, and go on.
+    asked.clear()
+    image = next(BUNDLE.glob("dmg/*.dmg"))
+    window = Path("/Volumes/World Builder test")
+    subprocess.run(["hdiutil", "attach", image, "-nobrowse", "-readonly", "-mountpoint", window], check=True)
+    inside = subprocess.Popen(
+        [window / "World Builder.app/Contents/MacOS/world-builder", "--self-test"],
+        env={**os.environ, "UPDATE_TEST": f"http://127.0.0.1:{server.server_port}"},
+    )
+    time.sleep(15)
+    result["goes on inside the installer"] = inside.poll() is None
+    result["looked for a version there"] = any(path.endswith("/releases/latest") for path in asked)
+    result["downloaded nothing there"] = "/file" not in asked
+    print(result, asked)
+    inside.kill()
+    inside.wait()
+    subprocess.run(["hdiutil", "detach", "-force", window])
 sys.exit(0 if all(result.values()) else 1)

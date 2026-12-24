@@ -163,15 +163,32 @@ fn install_update(app: State<App>, handle: AppHandle, again: bool) -> Answer<()>
         app.updates.forget_failure();
     }
     let token = app.google.update_token().ok_or("there is no token")?;
-    let told = AtomicU8::new(0);
-    app.updates.install(&token, |percent| {
-        if told.swap(percent, Ordering::SeqCst) != percent {
-            let _ = handle.emit("update-progress", percent);
-        }
-    })?;
+    app.updates.install(&token, tell_progress(&handle))?;
     app.background.finish(LONGEST_FAREWELL);
     handle.exit(0);
     Ok(())
+}
+
+/// Opens the installer of the newest version, for when the application cannot
+/// replace itself, and ends it, because a running one cannot be replaced.
+#[tauri::command(async)]
+fn open_installer(app: State<App>, handle: AppHandle) -> Answer<()> {
+    let token = app.google.update_token().ok_or("there is no token")?;
+    let installer = app.updates.installer(&token, tell_progress(&handle))?;
+    open::that_detached(installer).map_err(|e| e.to_string())?;
+    app.updates.forget_failure();
+    app.background.finish(LONGEST_FAREWELL);
+    handle.exit(0);
+    Ok(())
+}
+
+fn tell_progress(handle: &AppHandle) -> impl Fn(u8) {
+    let told = AtomicU8::new(0);
+    move |percent| {
+        if told.swap(percent, Ordering::SeqCst) != percent {
+            let _ = handle.emit("update-progress", percent);
+        }
+    }
 }
 
 /// Opens the page on GitHub where the token is made.
@@ -1672,6 +1689,7 @@ fn main() {
             start,
             check_for_update,
             install_update,
+            open_installer,
             open_token_page,
             save_update_token,
             create_world,

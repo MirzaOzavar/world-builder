@@ -72,9 +72,10 @@ impl Server {
             "/releases/latest",
             200,
             format!(
-                r#"{{"tag_name":"v{version}","assets":[{},{}]}}"#,
+                r#"{{"tag_name":"v{version}","assets":[{},{},{}]}}"#,
                 asset("World.Builder_x64-setup.exe"),
-                asset("World.Builder.app.tar.gz")
+                asset("World.Builder.app.tar.gz"),
+                asset("World.Builder_aarch64.dmg")
             ),
         );
     }
@@ -174,9 +175,16 @@ fn a_version_that_did_not_arrive_is_not_tried_for_ever() {
     let updates = Updates::new(server.base.clone(), dir.path());
     server.release("0.6.0", "new", &checksum("new"));
     std::fs::write(&updates.tried, "0.6.0").unwrap();
+    let failed = |why: &str| Check::Failed {
+        version: "0.6.0".into(),
+        why: why.into(),
+    };
+    assert_eq!(updates.check(Some("t"), "0.5.0"), failed(""));
+    // Why it did not work is still known after the next start.
+    std::fs::write(&updates.tried, "0.6.0\nIt was not allowed.").unwrap();
     assert_eq!(
         updates.check(Some("t"), "0.5.0"),
-        Check::Failed("0.6.0".into())
+        failed("It was not allowed.")
     );
     updates.forget_failure();
     assert_eq!(
@@ -200,4 +208,26 @@ fn the_page_for_the_token_is_filled_in() {
         page.ends_with("name=World+Builder+AyesMacBookAir20"),
         "{page}"
     );
+}
+
+#[test]
+fn a_program_in_the_window_of_its_installer_cannot_be_replaced() {
+    let inside = "World Builder.app/Contents/MacOS/world-builder";
+    let place = |dir: &str| can_be_replaced(&Path::new(dir).join(inside));
+    assert!(place("/Volumes/World Builder").is_err());
+    assert!(place("/private/var/folders/x/T/AppTranslocation/1-2/d").is_err());
+    assert!(place("/Applications").is_ok());
+    assert!(place("/Users/someone/Applications").is_ok());
+}
+
+#[test]
+fn the_installer_is_saved_for_the_user_to_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = server();
+    let updates = Updates::new(server.base.clone(), dir.path());
+    server.release("0.6.0", "installer", &checksum("installer"));
+    let path = updates.installer("t", |_| ()).unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), b"installer");
+    let ending = if cfg!(windows) { "exe" } else { "dmg" };
+    assert_eq!(path.extension().unwrap(), ending);
 }

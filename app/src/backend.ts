@@ -184,7 +184,7 @@ export type Check =
   | "no_access"
   | "access_refused"
   | { found: string }
-  | { failed: string }
+  | { failed: { version: string; why: string } }
   | { offline: string };
 export type Opens = { record: string } | { choose: Named[] } | "nothing";
 export type Choice = "this" | "other" | "merge";
@@ -202,6 +202,7 @@ export const backend = {
   start: () => invoke<Start>("start"),
   checkForUpdate: () => invoke<Check>("check_for_update"),
   installUpdate: (again: boolean) => invoke<void>("install_update", { again }),
+  openInstaller: () => invoke<void>("open_installer"),
   onUpdateProgress: (tell: (percent: number) => void) =>
     listen<number>("update-progress", (event) => tell(event.payload)),
   openTokenPage: () => invoke<void>("open_token_page"),

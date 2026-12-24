@@ -61,7 +61,9 @@ export function fields(page: Page, options: FieldsOptions): { elements: HTMLElem
 
 function holds(page: Page, field: Field, options: FieldsOptions, editors: SectionEditor[]): HTMLElement[] {
   if (field.expects.type === "records") {
-    return [linkList(field.links, options), recordPicker(page, field, options)];
+    const linked = [page.id, ...field.links.map((l) => l.record)];
+    const link = (to: string) => backend.linkInField(page.id, field.id, to);
+    return [linkList(field.links, options), recordPicker(field.name, linked, link, options)];
   }
   // Two computers can each have given it a first value. Then both are shown.
   const values = field.values.length ? field.values : [{ id: null, content: undefined }];
@@ -220,23 +222,50 @@ function linkList(links: LinkRow[], options: FieldsOptions, withLabel = false): 
   return line;
 }
 
-/** Links that come from other pages or an earlier template. */
-export function otherLinks(page: Page, options: FieldsOptions): HTMLElement[] {
-  if (!page.links.length) return [];
+/** Links that no field shows, and a way to add one of any type. */
+export function otherLinks(page: Page, options: FieldsOptions): HTMLElement {
   const area = make("div", "", "field");
-  area.append(make("h2", texts.links), linkList(page.links, options, true));
-  return [area];
+  area.dataset.field = "links";
+  const add = button(texts.addLink, () => {
+    const form = newLink(page, options);
+    add.replaceWith(form);
+    form.querySelector("select")!.focus();
+  });
+  add.id = "add-link";
+  area.append(make("h2", texts.links), linkList(page.links, options, true), add);
+  return area;
+}
+
+function newLink(page: Page, options: FieldsOptions): HTMLElement {
+  const kind = labelled(make("select"), texts.kindOfLink);
+  const choices = options.overview().relations.flatMap(({ id, name, inverse }) => {
+    const there = { id, name, inverse: false };
+    return name === inverse ? [there] : [there, { id, name: inverse, inverse: true }];
+  });
+  choices.sort((a, b) => a.name.localeCompare(b.name));
+  kind.append(...choices.map((c, i) => new Option(c.name, String(i))));
+  const link = (to: string) => {
+    const { id, inverse } = choices[Number(kind.value)];
+    return backend.addLink(page.id, id, inverse, to);
+  };
+  const form = recordPicker(texts.addRecordTo, [page.id], link, options);
+  form.prepend(kind);
+  return form;
 }
 
 /** Finds a record by its name, or offers to create it. */
-function recordPicker(page: Page, field: Field, options: FieldsOptions): HTMLElement {
+function recordPicker(
+  label: string,
+  without: string[],
+  connect: (to: string) => Promise<unknown>,
+  options: FieldsOptions,
+): HTMLElement {
   const form = make("form");
-  const input = labelled(make("input"), field.name);
+  const input = labelled(make("input"), label);
   input.placeholder = texts.addRecordTo;
   const known = make("datalist");
-  known.id = `records-for-${field.id}`;
-  const linked = new Set([page.id, ...field.links.map((l) => l.record)]);
-  const offered = options.records().filter((r) => !linked.has(r.id));
+  known.id = `records-${crypto.randomUUID()}`;
+  const offered = options.records().filter((r) => !without.includes(r.id));
   known.append(...[...new Set(offered.map((r) => r.name))].map((name) => new Option(name, name)));
   input.setAttribute("list", known.id);
   form.append(input, known, make("button", texts.add));
@@ -247,7 +276,7 @@ function recordPicker(page: Page, field: Field, options: FieldsOptions): HTMLEle
     const dialog = $<HTMLDialogElement>("ask");
     const link = (find: () => Promise<string>) => {
       dialog.close();
-      options.change(async () => backend.linkInField(page.id, field.id, await find()));
+      options.change(async () => connect(await find()));
     };
     const found = offered.filter((r) => r.name.toLocaleLowerCase("tr") === name.toLocaleLowerCase("tr"));
     if (found.length === 1) return link(async () => found[0].id);

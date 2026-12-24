@@ -15,10 +15,11 @@ import {
 } from "./backend";
 import { $, ask, askName, button, make, nameForm } from "./dom";
 import { showDrive } from "./drive";
-import { SectionEditor } from "./editor";
-import { asText, categoriesAndTemplate, fields, otherLinks, recordChoices, type FieldsOptions } from "./fields";
+import type { SectionEditor } from "./editor";
+import { categoriesAndTemplate, fields, otherLinks, recordChoices, type FieldsOptions } from "./fields";
 import { WorldMap } from "./map";
 import { Navigation } from "./nav";
+import { sections } from "./sections";
 import { texts } from "./texts";
 
 /** The choice screen does not open over somebody who is writing. */
@@ -363,21 +364,14 @@ export async function open(record: string) {
     change: (work) => run(changePage(page.id, work)),
   };
   const ofTemplate = fields(page, options);
-  const sections = page.sections.map((section) => {
-    const { id, title, content } = section;
-    if (content.type === "text") return new SectionEditor({ id, title, text: content.value }, options);
-    // The value of a field that the template of this record does not have.
-    const row = make("div", "", "field");
-    row.append(make("h2", title), make("span", asText(content, overview)));
-    return row;
-  });
-  editors = [...ofTemplate.editors, ...sections.filter((s) => s instanceof SectionEditor)];
+  const free = sections(page, options);
+  editors = [...ofTemplate.editors, ...free.editors];
   area.replaceChildren(
     pageHead(page),
     categoriesAndTemplate(page, options),
     ...ofTemplate.elements,
-    ...sections.map((s) => (s instanceof SectionEditor ? s.element : s)),
-    ...otherLinks(page, options),
+    ...free.elements,
+    otherLinks(page, options),
   );
   if (page.linked_from.length) {
     const links = make("p", `${texts.linkedFrom}: `, "backlinks");
@@ -455,7 +449,7 @@ async function showTrash() {
         return bringBack(item.id);
       }
       await backend.bringBack(item.id);
-      if (openPage && item.kind === "category") await open(openPage);
+      if (openPage && item.kind !== "pin") await open(openPage);
       else await refresh();
       await showTrash();
     };

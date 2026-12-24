@@ -39,7 +39,7 @@ header {
   padding: 10px 16px;
   border-bottom: 1px solid var(--line);
 }
-[hidden] { display: none !important; }
+[hidden] { display: none; }
 .attention { background: light-dark(#8a4b00, #f0b45c); border-color: transparent; color: var(--paper); font-weight: 600; }
 #search { flex: 1; min-width: 120px; }
 #status { color: var(--soft); }
@@ -90,6 +90,13 @@ main { display: grid; grid-template-columns: 1fr 1fr; min-height: 0; }
 #page > .field + article { margin-top: 20px; }
 article { margin-bottom: 24px; }
 article h2 { margin: 0; font-size: 15px; color: var(--soft); }
+article > button { float: right; }
+article > button, .former button, #add-section, #add-link { padding: 1px 8px; font-size: 13px; }
+.former { grid-template-columns: 150px minmax(0, 1fr) auto; }
+.former span { padding-top: 4px; }
+.field.former > button { grid-column: 3; }
+#add-section { display: block; margin-bottom: 20px; }
+#add-link { justify-self: start; }
 .toolbar { display: flex; gap: 4px; margin: 4px 0; }
 .toolbar button { padding: 1px 8px; font-size: 13px; }
 .tiptap { min-height: 60px; border: 1px solid var(--line); border-radius: 6px; padding: 4px 12px; }

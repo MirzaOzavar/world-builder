@@ -12,11 +12,13 @@ export type Overview = {
   maps: MapView[];
   categories: Category[];
   templates: Named[];
+  /** Types of links; `inverse` is the name from the other side. */
+  relations: (Named & { inverse: string })[];
   calendar: { name: string; days: number }[];
   unsent: number;
   others_have_everything: boolean;
 };
-export type Deleted = Named & { kind: "record" | "category" | "pin"; at: number };
+export type Deleted = Named & { kind: "record" | "section" | "category" | "pin"; at: number };
 export type When = {
   from: { year: number; month: number | null; day: number | null } | null;
   to: When["from"];
@@ -96,6 +98,12 @@ export const backend = {
     call<string>("save_value", { record, field, value, content }),
   setTemplate: (record: string, template: string | null) => call<void>("set_template", { record, template }),
   linkInField: (record: string, field: string, to: string) => call<void>("link_in_field", { record, field, to }),
+  addLink: (record: string, relation: string, inverse: boolean, to: string) =>
+    call<string>("add_link", { record, relation, inverse, to }),
+  addSection: (record: string, title: string) => call<string>("add_section", { record, title }),
+  renameSection: (section: string, title: string) => call<void>("rename_section", { section, title }),
+  moveSection: (section: string, after: string | null) => call<void>("move_section", { section, after }),
+  deleteSection: (section: string) => call<void>("delete_section", { section }),
   removeLink: (link: string) => call<void>("remove_link", { link }),
   setCategory: (record: string, category: string, member: boolean) =>
     call<void>("set_category", { record, category, member }),

@@ -29,7 +29,7 @@ export const texts = {
   trash: "Trash",
   trashText: "Whatever you bring back returns with its text, links, pins and maps.",
   trashEmpty: "The trash is empty.",
-  kinds: { record: "Record", category: "Category", pin: "Pin" },
+  kinds: { record: "Record", section: "Section", category: "Category", pin: "Pin" },
   allRecords: "All records",
 
   // Categories
@@ -55,6 +55,14 @@ export const texts = {
   month: "Month",
   day: "Day",
   links: "Links",
+  addLink: "Add a link",
+  kindOfLink: "Kind of link",
+
+  // Sections
+  newSection: "New section",
+  newSectionName: "Heading of the new section",
+  editSectionText: "A deleted section can be brought back from the trash.",
+
   addRecordTo: "Name of a record",
   removeLink: (name: string) => `Remove the link to ${name}`,
   whichRecordHere: (name: string) => `Which “${name}” do you mean?`,

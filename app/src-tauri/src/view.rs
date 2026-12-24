@@ -29,9 +29,18 @@ pub struct Overview {
     /// In the order of the tree; what is below one follows it.
     pub categories: Vec<CategoryView>,
     pub templates: Vec<Named>,
+    pub relations: Vec<RelationView>,
     pub calendar: Vec<Month>,
     pub unsent: usize,
     pub others_have_everything: bool,
+}
+
+/// A type of link, and what it is called from the other side.
+#[derive(Debug, Serialize)]
+pub struct RelationView {
+    pub id: Id,
+    pub name: String,
+    pub inverse: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -152,8 +161,8 @@ pub fn deleted_worlds(store: &Store) -> Result<Vec<Named>> {
     Ok(deleted.into_iter().map(named).collect())
 }
 
-/// Deleted records and categories of a world, and pins of the maps it has. What
-/// was deleted last comes first.
+/// Deleted records and categories of a world, and what was deleted from the
+/// records and maps it has. What was deleted last comes first.
 pub fn trash(store: &Store, world: &str) -> Result<Vec<Deleted>> {
     let mut found = vec![];
     for item in store.trash()? {
@@ -167,6 +176,14 @@ pub fn trash(store: &Store, world: &str) -> Result<Vec<Deleted>> {
                 name,
                 ..
             } if of == world => name.clone(),
+            Body::Section { record, title, .. } => {
+                let view = store.view(Scope::World(world), Viewer::Owner)?;
+                match view.name(record)? {
+                    Some(record) if title.is_empty() => record,
+                    Some(record) => format!("{record}, {title}"),
+                    None => continue,
+                }
+            }
             Body::Pin {
                 map, record, title, ..
             } => {
@@ -235,6 +252,7 @@ pub fn overview(store: &Store, world: &str) -> Result<Overview> {
         });
         above.push(id);
     }
+    let relations = view.parts("relation", world)?.into_iter();
     let templates = view.parts("template", world)?.into_iter();
     let status = store.sync_status()?;
     Ok(Overview {
@@ -246,6 +264,16 @@ pub fn overview(store: &Store, world: &str) -> Result<Overview> {
             .map(|t| Named {
                 name: name_of(&t.body),
                 id: t.id,
+            })
+            .collect(),
+        relations: relations
+            .filter_map(|r| match r.body {
+                Body::Relation { name, inverse, .. } => Some(RelationView {
+                    id: r.id,
+                    name,
+                    inverse,
+                }),
+                _ => None,
             })
             .collect(),
         calendar: store.calendar(world)?,

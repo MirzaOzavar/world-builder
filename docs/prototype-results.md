@@ -1,6 +1,7 @@
 # Prototype results
 
-Part 1, 24 December 2026: everything that can be tested without the two real computers.
+24 December 2026: everything that can be tested without the two real computers. Part 1 is the core without a screen,
+part 2 a window around it.
 
 The prototype simulates two computers and a cloud folder, with invented data. The code is in
 [`prototype/`](../prototype/README.md).
@@ -10,13 +11,24 @@ The prototype simulates two computers and a cloud folder, with invented data. Th
 | Question | Answer so far | Still to test |
 |---|---|---|
 | Do changes, maps and images travel both ways? | Yes, also after a dropped connection or a damaged file | Real Google Drive, real computers |
-| Offline conflict: question, newest text, restoring the other version? | Yes, after correcting two points of the design (below) | The choice screen itself |
+| Offline conflict: question, newest text, restoring the other version? | Yes, after correcting two points of the design (below). The choice screen shows device and date | Two real computers |
 | Does approving a campaign difference affect other campaigns correctly? | Yes, and it showed that the user must be warned (below) | The approval screen |
 | Turkish letters and word endings? | Yes for letters and noun endings; limits below | Real notebook text, on the owner's computer only |
-| Do the text editor and map work equally well on both systems? | Not tested | All of it |
+| Do the text editor and map work equally well on both systems? | Yes in the automatic test, which does the same steps in the real window on Windows, macOS and Linux | Real keyboard, trackpad and screen |
 
-Nothing found so far speaks against SQLite, change files or a core in Rust. **Tauri 2 itself has not been tested
-yet.** The last question decides about it.
+Nothing found so far speaks against Tauri 2, SQLite, change files or a core in Rust. The final word on Tauri comes
+from using the window on the two real computers.
+
+## The window (part 2)
+
+- **Editor:** Turkish letters, bold, headings, lists, undo, and @-links to existing and new records work in the
+  engines of all three systems. Text is stored as Markdown, so it stays readable without the application.
+- **Map:** a 6000 × 4000 image zooms and moves smoothly, and pins stay on their place at every zoom.
+- **One real difference between the systems:** the window's test started on macOS and Linux but hung on Windows,
+  because the browser engines treat one loading order differently. It is corrected. This is the kind of difference
+  to expect with Tauri, and why every change must be tested on both systems.
+- **Installers** are small, about 3 MB for Windows and 5 MB for macOS. They are not signed by a paid developer
+  account, so both systems warn when they are opened the first time.
 
 ## What should change in the design
 
@@ -36,8 +48,15 @@ yet.** The last question decides about it.
 6. **One exception to 30 days of history.** If the other computer has not synchronized for longer, the last version
    it knows is kept until it has. Without that, the two could not be compared.
 
+7. **Group small saves in the history.** The editor saves half a second after typing stops, and each save is now an
+   entry in the 30-day history. The application should join the saves of one sitting into one entry.
+
 ## Limits
 
+- **Names inside links:** a link keeps working when a record is renamed, but its text keeps the old name. The
+  application should show the current one.
+- **Automatic test:** it inserts text and moves the mouse by script. Turkish keyboard layouts and dead keys, the
+  trackpad, and high-resolution screens need the real computers.
 - **Same section on both computers:** the newest text wins as a whole. Two edits in different paragraphs of one
   section are not combined; the older one stays in the history. Short sections keep this rare.
 - **Wrong clock:** a clock that is wrong is corrected. If it was wrong while writing and was set right before the
@@ -70,5 +89,4 @@ The common-word case should be limited to the best results in the application.
 
 ## Next
 
-A window with an editor, a map and the choice screen (Tauri 2), then Google Drive, then the same tests on the
-Windows PC and the MacBook.
+The owner opens the window on the Windows PC and the MacBook. Then Google Drive replaces the simulated cloud folder.

@@ -24,7 +24,9 @@ function equal(actual: unknown, expected: unknown, what: string) {
 
 async function check(name: string, work: () => Promise<void>) {
   try {
-    await work();
+    // A step that hangs must be named, not only stop the whole test.
+    const late = wait(30_000).then(() => Promise.reject(new Error("no end after 30 seconds")));
+    await Promise.race([work(), late]);
     results.push({ name });
   } catch (error) {
     results.push({ name, error: String(error) });

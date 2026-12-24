@@ -265,5 +265,11 @@ async function start() {
 
 export const state = () => ({ overview, editors, map });
 
-await start().catch(showError);
-if (await backend.isSelfTest()) await (await import("./self-test")).run();
+// Not awaited at the top level: the self-test imports this module, and would wait
+// for it for ever in Chromium (WebView2 on Windows). WebKit does not mind.
+void start()
+  .catch(showError)
+  .then(() => backend.isSelfTest())
+  .then(async (wanted) => {
+    if (wanted) await (await import("./self-test")).run();
+  });

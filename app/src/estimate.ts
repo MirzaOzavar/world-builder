@@ -149,7 +149,11 @@ function estimate({ width, height, finer, data, places }: Points): Relief {
   const [red, yellow] = [blurred(red0, w, h, 2 * scale), blurred(yellow0, w, h, 2 * scale)];
 
   // Water is blue or bluish green. Gray and white can be mountains or snow.
-  const isWater = (i: number) => red[i] + yellow[i] < 4 && (yellow[i] < -4 || (red[i] < -7 && yellow[i] < 2));
+  // The last rule is for pale seas, which are hardly blue.
+  const isWater = (i: number) => {
+    const [r, y] = [red[i], yellow[i]];
+    return r + y < 4 && (y < -4 || (r < -7 && y < 2) || (r < -3 && y < -1));
+  };
   let land = opened(mask(w * h, (i) => !isWater(i)), w, h, 2 * scale);
   const dry = land.reduce((sum, l) => sum + l, 0) / land.length;
   areas(land, w, 1, (area) => {

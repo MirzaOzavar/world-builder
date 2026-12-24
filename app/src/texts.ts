@@ -1,0 +1,86 @@
+// Every text of the interface, in one place, so that Turkish can be added.
+const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
+
+export const texts = {
+  search: "Search",
+  newRecord: "New record",
+  add: "Add",
+  cancel: "Cancel",
+  close: "Close",
+  saved: "Saved",
+  saving: "Saving…",
+  world: "World",
+  linkedFrom: "Linked from",
+  nothingFound: "Nothing found",
+  results: (query: string) => `Results for “${query}”`,
+  create: (name: string) => `Create “${name}”`,
+  bold: "Bold",
+  italic: "Italic",
+  heading: "Heading",
+  list: "List",
+
+  // Starting
+  welcome: "Welcome to World Builder",
+  newWorld: "Start a new world",
+  newWorldText: "Everything is kept on this computer. You can connect Google Drive now or later.",
+  worldName: "Name of the world",
+  createWorld: "Create the world",
+  existingWorld: "My world is on my other computer",
+  existingWorldText: "Connect the same Google account as there, and the world arrives by itself.",
+  looking: "Connected. Looking for your world…",
+  noWorldYet:
+    "There is no world in this Google Drive yet. Connect the other computer with the same account, or start a new world here.",
+
+  // Google Drive
+  drive: "Google Drive",
+  connect: "Connect Google Drive",
+  driveText:
+    "Your computers stay equal through your own Google Drive. World Builder sees only the files it made there itself.",
+  chooseFile: "1. Choose the JSON file you downloaded from Google when you registered the application.",
+  fileKnown: "The file from Google is already here. Choose another one only if you registered again.",
+  thenBrowser: "2. Sign in. Your browser opens; choose the same account on both computers.",
+  signIn: "Sign in with Google",
+  waitingForBrowser: "Continue in your browser, then come back here.",
+  connectedAs: (name: string) => (name ? `Connected as ${name}` : "Connected"),
+  signOut: "Disconnect this computer",
+  signOutText: "Nothing is deleted, here or in Google Drive.",
+
+  // Synchronization
+  sync: "Synchronize now",
+  notConnected: "Only on this computer",
+  working: "Synchronizing…",
+  doneAt: (when: number) => `Synchronized ${time.format(when)}`,
+  bothUpToDate: "both computers are up to date",
+  toSend: "sending your changes soon",
+  offline: "No connection. Your work is safe here and is sent later.",
+  signInAgain: "Sign in to Google again",
+  chooseVersion: "Both computers changed: choose",
+  waitForOthers: "Waiting for your answer on another computer",
+  updateRequired: "Another computer has a newer World Builder. Update this one to synchronize.",
+  cloudFull: "Your Google Drive is full",
+  problem: (detail: string) => `Synchronizing did not work: ${detail}`,
+
+  choiceTitle: "Both computers changed while apart",
+  choiceText: "How do you want to continue? Both versions are saved first, so nothing is lost.",
+  continueWith: (device: string) => `Continue with the ${device} version`,
+  merge: "Merge both",
+  mergeText: "Keeps additions from both. Where the same text was changed on both, the newest wins.",
+  lastUpdate: (when: string, n: number) => `Last update ${when}, ${n} ${n === 1 ? "change" : "changes"}`,
+  changedOnBoth: "Changed on both:",
+  later: "Decide later",
+
+  // Maps
+  noMap: "Add a picture of your map (PNG, JPEG or WebP).",
+  addMap: "Add a map",
+  mapName: "Name of the map",
+  mapHelp: "Scroll to zoom, drag to move. Double-click to add a pin, click a pin to open its record.",
+  pinName: "Name of the new pin",
+  pinHelp: "If a record has this name, the pin opens it.",
+  removePin: "Remove pin from map",
+  pinRemoved: (name: string) => `The pin “${name}” is removed. Its record stays.`,
+  undo: "Undo",
+  whichRecord: (name: string) => `Which “${name}” does this pin show?`,
+  noRecord: (name: string) => `There is no record named “${name}” yet`,
+  noRecordText: "Create it now, or give any record this name later and click the pin again.",
+  createRecord: "Create the record",
+};

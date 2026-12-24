@@ -1,0 +1,501 @@
+import "./style.css";
+import {
+  backend,
+  inWorld,
+  type Account,
+  type Choice,
+  type MapView,
+  type Named,
+  type Opens,
+  type Overview,
+  type Question,
+  type Sync,
+} from "./backend";
+import { $, button, make, nameForm } from "./dom";
+import { showDrive } from "./drive";
+import { SectionEditor } from "./editor";
+import { WorldMap } from "./map";
+import { texts } from "./texts";
+
+/** The choice screen does not open over somebody who is writing. */
+const STILL_WRITING = 5000;
+
+const byName = new Intl.Collator("tr");
+let worlds: Named[] = [];
+let world: string | undefined;
+let account: Account;
+let sync: Sync;
+let overview: Overview;
+let openPage: string | undefined;
+let editors: SectionEditor[] = [];
+let lastInput = 0;
+/** Counts openings, so that a slow one does not replace a later one. */
+let opening = 0;
+
+let map: WorldMap | undefined;
+let chosenMap: string | undefined;
+let shownMap: string | undefined;
+let shownPins: string | undefined;
+
+const showError = (error: unknown) => {
+  $("status").textContent = String(error);
+  $("status").classList.add("error");
+};
+const run = (work: Promise<unknown>) => void work.catch(showError);
+
+// ---- status ------------------------------------------------------------------
+
+function statusText(): string {
+  switch (sync.phase) {
+    case "not_connected":
+      return texts.notConnected;
+    case "offline":
+      return texts.offline;
+    case "wait_for_others":
+      return texts.waitForOthers;
+    case "update_required":
+      return texts.updateRequired;
+    case "cloud_full":
+      return texts.cloudFull;
+    case "problem":
+      return texts.problem(sync.detail);
+    case "sign_in":
+    case "ask":
+      return "";
+  }
+  if (sync.last_done === null) return texts.working;
+  const rest = overview?.unsent ? texts.toSend : overview?.others_have_everything ? texts.bothUpToDate : "";
+  return [texts.doneAt(sync.last_done), rest].filter(Boolean).join(", ");
+}
+
+function showStatus(state?: "saving" | "saved") {
+  const status = $("status");
+  status.classList.toggle("error", ["update_required", "cloud_full", "problem"].includes(sync.phase));
+  const text = statusText();
+  if (state === "saving" || editors.some((e) => e.waiting)) status.textContent = texts.saving;
+  else if (state === "saved") status.textContent = [texts.saved, text].filter(Boolean).join(". ");
+  else status.textContent = text;
+
+  $("sync").hidden = !account.signed_in && sync.phase === "not_connected";
+  $("drive").textContent = account.signed_in ? texts.drive : texts.connect;
+  const attention = $<HTMLButtonElement>("attention");
+  attention.hidden = !sync.question && sync.phase !== "sign_in";
+  attention.textContent = sync.question ? texts.chooseVersion : texts.signInAgain;
+  attention.onclick = () => (sync.question ? showChoice(sync.question) : openDrive());
+}
+
+function openDrive() {
+  // After a lost permission the user signs in anew.
+  const shown = sync.phase === "sign_in" ? { ...account, signed_in: false } : account;
+  showDrive(shown, (now) => {
+    account = now;
+    showStatus();
+    if (!world) showWelcome();
+  });
+}
+
+async function onSync(now: Sync) {
+  const before = sync;
+  sync = now;
+  showStatus();
+  if (now.received !== before.received) await showReceived();
+  if (!world && now.phase !== before.phase) showWelcome();
+  const choice = $<HTMLDialogElement>("choice");
+  if (!now.question) {
+    if (now.phase !== "working") choice.close();
+  } else if (JSON.stringify(now.question) !== JSON.stringify(before.question)) {
+    if (choice.open || Date.now() - lastInput > STILL_WRITING) showChoice(now.question);
+  }
+  if (now.phase === "done" && before.phase === "working" && world) await refresh();
+}
+
+/** Shows what the other computer sent, without disturbing what is open. */
+async function showReceived() {
+  if (!world) {
+    await findWorlds();
+    return;
+  }
+  worlds = (await backend.start()).worlds;
+  await refresh();
+  if (!openPage || $<HTMLInputElement>("search").value) return;
+  const page = await backend.page(openPage).catch(() => undefined);
+  const same = page?.sections.map((s) => s.id).join() === editors.map((e) => e.id).join();
+  if (!page || !same) return open(openPage);
+  $("page").querySelector("h1")!.textContent = page.name;
+  for (const [i, editor] of editors.entries()) editor.receive(page.sections[i].text);
+}
+
+// ---- worlds --------------------------------------------------------------------
+
+async function findWorlds() {
+  worlds = (await backend.start()).worlds;
+  if (worlds.length) await enter(worlds[0].id);
+  else showWelcome();
+}
+
+async function enter(id: string) {
+  await closeEditors();
+  world = id;
+  inWorld(id);
+  openPage = undefined;
+  chosenMap = undefined;
+  $("welcome").hidden = true;
+  $("page").replaceChildren();
+  await refresh();
+  showMapFoot();
+  if (overview.records[0]) await open(overview.records[0].id);
+}
+
+function showWelcome() {
+  const area = $("welcome");
+  const looking = account.signed_in && (sync.phase === "working" || sync.phase === "not_connected");
+  const typed = area.querySelector("input")?.value ?? "";
+  const fresh = make("div", "", "card");
+  const { form, input } = nameForm(texts.worldName, texts.createWorld, (name) =>
+    run(backend.createWorld(name).then(findWorlds)),
+  );
+  input.value = typed;
+  fresh.append(make("h2", texts.newWorld), make("p", texts.newWorldText), form);
+  const existing = make("div", "", "card");
+  existing.append(make("h2", texts.existingWorld), make("p", texts.existingWorldText));
+  if (!account.signed_in || sync.phase === "sign_in") existing.append(button(texts.connect, openDrive, "main"));
+  else existing.append(make("p", looking ? texts.looking : statusOfSearch()));
+  const inside = make("div");
+  inside.append(make("h1", texts.welcome), fresh, existing);
+  area.replaceChildren(inside);
+  area.hidden = false;
+}
+
+const statusOfSearch = () => (sync.phase === "done" ? texts.noWorldYet : statusText());
+
+// ---- the open page ---------------------------------------------------------------
+
+async function refresh(state?: "saved") {
+  overview = await backend.overview();
+  // Turkish order: ı comes before i, not after z.
+  overview.records.sort((a, b) => byName.compare(a.name, b.name));
+  $("world").textContent = overview.name;
+  const select = $<HTMLSelectElement>("worlds");
+  select.hidden = worlds.length < 2;
+  $("world").hidden = !select.hidden;
+  select.replaceChildren(...worlds.map((w) => new Option(w.name, w.id, false, w.id === world)));
+  $("records").replaceChildren(
+    ...overview.records.map((record) => {
+      const item = make("li");
+      const entry = button(record.name, () => run(open(record.id)));
+      entry.setAttribute("aria-current", String(record.id === openPage));
+      item.append(entry);
+      return item;
+    }),
+  );
+  showStatus(state);
+  await showMap();
+}
+
+async function closeEditors() {
+  const closing = editors;
+  editors = [];
+  await Promise.all(closing.map((editor) => editor.close()));
+}
+
+export async function open(record: string) {
+  const turn = ++opening;
+  await closeEditors();
+  const page = await backend.page(record).catch(() => undefined);
+  if (turn !== opening) return;
+  openPage = page?.id;
+  const area = $("page");
+  if (!page) {
+    area.replaceChildren();
+    return refresh();
+  }
+  editors = page.sections.map(
+    (section) =>
+      new SectionEditor(section, {
+        records: () => overview.records,
+        openRecord: (id) => run(open(id)),
+        recordAdded: () => run(refresh()),
+        onState: (state) => (state === "saved" ? run(refresh("saved")) : showStatus(state)),
+        onError: showError,
+      }),
+  );
+  area.replaceChildren(make("h1", page.name), ...editors.map((e) => e.element));
+  if (page.linked_from.length) {
+    const links = make("p", `${texts.linkedFrom}: `, "backlinks");
+    links.append(...page.linked_from.map((from) => button(from.name, () => run(open(from.id)))));
+    area.append(links);
+  }
+  await refresh();
+}
+
+async function search(query: string) {
+  if (!query.trim()) return openPage ? open(openPage) : undefined;
+  const turn = ++opening;
+  await closeEditors();
+  const found = await backend.search(query);
+  if (turn !== opening) return;
+  const list = make("ul", "", "results");
+  for (const hit of found) {
+    // Shown as text; the marks of the stored form are left out.
+    const text = hit.text.replace(/\]\(record:[^)]*\)|[[*#]/g, "").slice(0, 160);
+    const entry = button("", () => {
+      $<HTMLInputElement>("search").value = "";
+      run(open(hit.record));
+    });
+    entry.append(make("strong", hit.name), make("span", text));
+    const item = make("li");
+    item.append(entry);
+    list.append(item);
+  }
+  $("page").replaceChildren(
+    make("h1", texts.results(query)),
+    found.length ? list : make("p", texts.nothingFound),
+  );
+}
+
+// ---- the map -----------------------------------------------------------------------
+
+/** Keeps the zoom and position unless another map is shown. */
+async function showMap() {
+  const maps = overview.maps;
+  const view = maps.find((m) => m.id === chosenMap) ?? maps[0];
+  const select = $<HTMLSelectElement>("maps");
+  select.hidden = !maps.length;
+  select.replaceChildren(...maps.map((m) => new Option(m.name, m.id, false, m.id === view?.id)));
+  const key = view && view.id + view.image;
+  if (key !== shownMap) {
+    shownMap = key;
+    shownPins = JSON.stringify(view?.pins);
+    map?.close();
+    map = undefined;
+    showMapFoot();
+    if (view) {
+      map = new WorldMap($("map"), view, {
+        openPin: (pin) => run(openPin(pin)),
+        movePin: (pin, x, y) => run(backend.movePin(pin, x, y).then(() => refresh())),
+        addPin: (x, y) => askPinName(view, x, y),
+      });
+    }
+  }
+  await map?.ready;
+  const pins = JSON.stringify(view?.pins);
+  if (pins !== shownPins) {
+    shownPins = pins;
+    map?.show(view?.pins ?? []);
+  }
+}
+
+const labelOf = (pin: string) =>
+  overview.maps.flatMap((m) => m.pins).find((p) => p.id === pin)?.label ?? "";
+
+/** The line under the map: help, or what can be done with the clicked pin. */
+function showMapFoot(...content: HTMLElement[]) {
+  if (!content.length) map?.mark(undefined);
+  const help = make("span", map || overview.maps.length ? texts.mapHelp : texts.noMap);
+  $("map-foot").replaceChildren(...(content.length ? content : [help]));
+}
+
+async function openPin(pin: string) {
+  map?.mark(pin);
+  showMapFoot(make("strong", labelOf(pin)), button(texts.removePin, () => run(removePin(pin))));
+  await follow(pin, await backend.openPin(pin));
+}
+
+async function follow(pin: string, opens: Opens) {
+  const dialog = $<HTMLDialogElement>("ask");
+  const name = labelOf(pin);
+  if (opens === "nothing") {
+    const create = async () => {
+      dialog.close();
+      await open(await backend.createRecordForPin(pin));
+    };
+    ask(texts.noRecord(name), texts.noRecordText, [
+      button(texts.createRecord, () => run(create()), "main"),
+      button(texts.cancel, () => dialog.close()),
+    ]);
+  } else if ("record" in opens) {
+    await open(opens.record);
+  } else {
+    const connect = async (record: string) => {
+      dialog.close();
+      await backend.connectPin(pin, record);
+      await open(record);
+    };
+    const options = await Promise.all(
+      opens.choose.map(async (record) => {
+        const page = await backend.page(record.id);
+        const text = page.sections.map((s) => s.text).find(Boolean) ?? "";
+        const option = button("", () => run(connect(record.id)), "option");
+        option.append(make("strong", record.name), make("span", text.slice(0, 120)));
+        return option;
+      }),
+    );
+    ask(texts.whichRecord(name), "", [...options, button(texts.cancel, () => dialog.close())]);
+  }
+}
+
+function ask(title: string, text: string, buttons: HTMLElement[]) {
+  const dialog = $<HTMLDialogElement>("ask");
+  dialog.replaceChildren(make("h2", title), ...(text ? [make("p", text)] : []), ...buttons);
+  if (!dialog.open) dialog.showModal();
+}
+
+async function removePin(pin: string) {
+  const name = labelOf(pin);
+  await backend.removePin(pin);
+  await refresh();
+  const undo = async () => {
+    await backend.bringPinBack(pin);
+    await refresh();
+    showMapFoot();
+  };
+  showMapFoot(make("span", texts.pinRemoved(name)), button(texts.undo, () => run(undo())));
+  map?.mark(undefined);
+}
+
+function askPinName(view: MapView, x: number, y: number) {
+  const dialog = $<HTMLDialogElement>("ask");
+  const add = async (title: string) => {
+    dialog.close();
+    const { pin, opens } = await backend.addPin(view.id, title, x, y);
+    await refresh();
+    map?.mark(pin);
+    // Without a record it stays a pin; only a click asks to create one.
+    if (opens !== "nothing") await follow(pin, opens);
+  };
+  const { form, input } = nameForm(texts.pinName, texts.add, (name) => run(add(name)));
+  form.append(button(texts.cancel, () => dialog.close()));
+  ask(texts.pinName, texts.pinHelp, [form]);
+  input.focus();
+}
+
+function askMap() {
+  const dialog = $<HTMLDialogElement>("ask");
+  const file = make("input");
+  file.type = "file";
+  file.accept = "image/png,image/jpeg,image/webp";
+  file.setAttribute("aria-label", texts.noMap);
+  const message = make("p", "", "message");
+  const add = async (name: string) => {
+    const image = file.files?.[0];
+    if (!image) {
+      message.textContent = texts.noMap;
+      return;
+    }
+    chosenMap = await backend.addMap(name, await image.arrayBuffer());
+    dialog.close();
+    await refresh();
+  };
+  const { form, input } = nameForm(texts.mapName, texts.add, (name) =>
+    void add(name).catch((error) => (message.textContent = String(error))),
+  );
+  file.onchange = () => {
+    if (!input.value) input.value = file.files?.[0]?.name.replace(/\.[^.]*$/, "") ?? "";
+  };
+  form.append(button(texts.cancel, () => dialog.close()));
+  ask(texts.addMap, texts.noMap, [file, form, message]);
+}
+
+// ---- choosing between two versions ----------------------------------------------------
+
+function showChoice(question: Question) {
+  const dialog = $<HTMLDialogElement>("choice");
+  const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeStyle: "short" });
+  const option = (choice: Choice, title: string, text: string) => {
+    const choose = async () => {
+      await Promise.all(editors.map((editor) => editor.save()));
+      await backend.answer(choice);
+      dialog.close();
+    };
+    const element = button("", () => run(choose()), "option");
+    element.dataset.choice = choice;
+    element.append(make("strong", title), make("span", text));
+    return element;
+  };
+  const side = (choice: "this" | "other") => {
+    const { device_name, last_update, changed_items } = question[choice];
+    return option(
+      choice,
+      texts.continueWith(device_name),
+      texts.lastUpdate(date.format(last_update), changed_items),
+    );
+  };
+  const both = question.changed_on_both;
+  dialog.replaceChildren(
+    make("h2", texts.choiceTitle),
+    make("p", texts.choiceText),
+    ...(both.length ? [make("p", `${texts.changedOnBoth} ${both.join("; ")}`, "both")] : []),
+    option("merge", texts.merge, texts.mergeText),
+    side("this"),
+    side("other"),
+    button(texts.later, () => dialog.close()),
+  );
+  if (!dialog.open) dialog.showModal();
+}
+
+// ---- starting ---------------------------------------------------------------------------
+
+function setUp() {
+  const input = $<HTMLInputElement>("search");
+  input.placeholder = texts.search;
+  input.setAttribute("aria-label", texts.search);
+  $("sync").textContent = texts.sync;
+  $("add-record").textContent = texts.add;
+  $("add-map").textContent = texts.addMap;
+  $("new-name").setAttribute("placeholder", texts.newRecord);
+  $("new-name").setAttribute("aria-label", texts.newRecord);
+  $("worlds").setAttribute("aria-label", texts.world);
+  $("maps").setAttribute("aria-label", texts.mapName);
+  let timer: number | undefined;
+  input.oninput = () => {
+    clearTimeout(timer);
+    timer = window.setTimeout(() => run(search(input.value)), 150);
+  };
+  $("sync").onclick = () => run(saveAll().then(() => backend.syncNow()));
+  $("drive").onclick = openDrive;
+  $("add-map").onclick = askMap;
+  $<HTMLSelectElement>("worlds").onchange = (e) => run(enter((e.target as HTMLSelectElement).value));
+  $<HTMLSelectElement>("maps").onchange = (e) => {
+    chosenMap = (e.target as HTMLSelectElement).value;
+    run(refresh());
+  };
+  $("new-record").onsubmit = (event) => {
+    event.preventDefault();
+    const field = $<HTMLInputElement>("new-name");
+    const name = field.value.trim();
+    if (!name) return;
+    field.value = "";
+    run(backend.addRecord(name).then(open));
+  };
+  document.addEventListener("input", () => (lastInput = Date.now()), true);
+}
+
+const saveAll = async () => void (await Promise.all(editors.map((editor) => editor.save())));
+
+async function start() {
+  const now = await backend.start();
+  ({ google: account, sync } = now);
+  setUp();
+  // One after the other, so that an earlier state never replaces a later one.
+  let last = Promise.resolve();
+  await backend.onSync((state) => {
+    last = last.then(() => onSync(state)).catch(showError);
+  });
+  await backend.onClosing(saveAll);
+  // What happened before anybody listened.
+  ({ sync } = await backend.start());
+  showStatus();
+  await findWorlds();
+  if (sync.question) showChoice(sync.question);
+  return now.self_test;
+}
+
+export const state = () => ({ overview, editors, map, sync });
+
+// Not awaited at the top level: the self-test imports this module, and would wait
+// for it for ever in Chromium (WebView2 on Windows). WebKit does not mind.
+void start()
+  .then(async (selfTest) => {
+    if (selfTest) await (await import("./self-test")).run();
+  })
+  .catch(showError);

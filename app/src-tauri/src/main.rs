@@ -1,0 +1,658 @@
+//! The application's window over the data core.
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod background;
+mod google;
+mod view;
+
+use background::{Background, Connect, Pace, State as SyncState};
+use google::{Account, Addresses, Google, Link, Vault};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tauri::http::{Response, StatusCode};
+use tauri::ipc::{InvokeBody, Request};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
+use view::{Named, Overview, PageView};
+use world_builder_core::{
+    Body, Choice, Content, DriveTransport, Error, FolderTransport, Home, Id, Outcome, PinOpens,
+    Scope, Store, SystemClock, Transport, Viewer, Visibility, new_section,
+};
+
+type Answer<T> = Result<T, String>;
+
+const LONGEST_FAREWELL: Duration = Duration::from_secs(8);
+
+struct App {
+    store: Mutex<Store>,
+    background: Background,
+    google: Arc<Google>,
+    closing: AtomicBool,
+    /// Set in the self-test: the folder in place of the cloud and computers.
+    self_test: Option<PathBuf>,
+}
+
+impl App {
+    fn open(handle: &AppHandle, self_test: Option<PathBuf>) -> Result<App, Error> {
+        let dir = match &self_test {
+            Some(dir) => dir.join("this"),
+            None => {
+                let dir = handle.path().app_local_data_dir();
+                dir.map_err(|e| Error::NotFound(e.to_string()))?
+                    .join("data")
+            }
+        };
+        let name = device_name();
+        let open = || Store::open(&dir, &name, Arc::new(SystemClock));
+        let store = open()?;
+        let vault = match &self_test {
+            Some(dir) => Vault::File(dir.join("sign-in.json")),
+            None => Vault::System,
+        };
+        let google = Arc::new(Google::new(Addresses::default(), vault));
+        let (connect, pace): (Connect, Pace) = match &self_test {
+            Some(dir) => {
+                let hurry = Pace {
+                    quiet: Duration::from_millis(300),
+                    longest_wait: Duration::from_secs(2),
+                    regular: Duration::from_secs(1),
+                };
+                let dir = dir.clone();
+                (Box::new(move || Some(Box::new(folder(&dir).ok()?))), hurry)
+            }
+            None => {
+                let google = google.clone();
+                let connect = move || {
+                    let drive = || Box::new(DriveTransport::new(Link(google.clone())));
+                    let there = google.account().signed_in;
+                    there.then(|| drive() as Box<dyn Transport>)
+                };
+                (Box::new(connect), Pace::default())
+            }
+        };
+        let window = handle.clone();
+        let background = Background::start(open()?, connect, pace, move |state| {
+            // Without a window there is nobody to tell.
+            let _ = window.emit("sync", state);
+        });
+        Ok(App {
+            store: Mutex::new(store),
+            background,
+            google,
+            closing: AtomicBool::new(false),
+            self_test,
+        })
+    }
+}
+
+fn folder(dir: &Path) -> Result<FolderTransport, Error> {
+    FolderTransport::new(&dir.join("cloud"), Arc::new(SystemClock))
+}
+
+/// The name the user gave this computer. The choice screen shows it.
+fn device_name() -> String {
+    let name = if cfg!(target_os = "macos") {
+        let answer = std::process::Command::new("scutil")
+            .args(["--get", "ComputerName"])
+            .output();
+        answer
+            .ok()
+            .and_then(|a| String::from_utf8(a.stdout).ok())
+            .unwrap_or_default()
+    } else {
+        std::env::var("COMPUTERNAME").unwrap_or_default()
+    };
+    match name.trim() {
+        "" if cfg!(target_os = "macos") => "Mac".into(),
+        "" => "PC".into(),
+        name => name.into(),
+    }
+}
+
+fn read<T>(app: &App, work: impl FnOnce(&Store) -> Result<T, Error>) -> Answer<T> {
+    let store = app.store.lock().map_err(|e| e.to_string())?;
+    work(&store).map_err(|e| e.to_string())
+}
+
+/// Changes something, and lets the synchronization know.
+fn write<T>(app: &App, work: impl FnOnce(&mut Store) -> Result<T, Error>) -> Answer<T> {
+    let mut store = app.store.lock().map_err(|e| e.to_string())?;
+    let result = work(&mut store).map_err(|e| e.to_string())?;
+    drop(store);
+    app.background.changed();
+    Ok(result)
+}
+
+// ---- starting and Google --------------------------------------------------------
+
+#[derive(Serialize)]
+struct Start {
+    worlds: Vec<Named>,
+    google: Account,
+    sync: SyncState,
+    self_test: bool,
+}
+
+#[tauri::command(async)]
+fn start(app: State<App>) -> Answer<Start> {
+    Ok(Start {
+        worlds: read(&app, view::worlds)?,
+        google: app.google.account(),
+        sync: app.background.state(),
+        self_test: app.self_test.is_some(),
+    })
+}
+
+#[tauri::command(async)]
+fn create_world(app: State<App>, name: String) -> Answer<Id> {
+    write(&app, |s| s.create_world(&name))
+}
+
+/// Takes the file from Google, if one is given, and signs in with the browser.
+#[tauri::command(async)]
+fn sign_in(app: State<App>, file: Option<String>) -> Answer<Account> {
+    if let Some(file) = file {
+        app.google.register(&file)?;
+    }
+    app.google
+        .sign_in(|address| open::that_detached(address).map_err(|e| e.to_string()))?;
+    app.background.connection_changed();
+    Ok(app.google.account())
+}
+
+#[tauri::command(async)]
+fn cancel_sign_in(app: State<App>) {
+    app.google.cancel();
+}
+
+#[tauri::command(async)]
+fn sign_out(app: State<App>) -> Answer<Account> {
+    app.google.sign_out()?;
+    app.background.connection_changed();
+    Ok(app.google.account())
+}
+
+// ---- reading and writing ----------------------------------------------------------
+
+#[tauri::command(async)]
+fn overview(app: State<App>, world: Id) -> Answer<Overview> {
+    read(&app, |s| view::overview(s, &world))
+}
+
+#[tauri::command(async)]
+fn page(app: State<App>, world: Id, record: Id) -> Answer<PageView> {
+    read(&app, |s| {
+        view::page(&s.view(Scope::World(&world), Viewer::Owner)?, &record)
+    })
+}
+
+#[tauri::command(async)]
+fn save_text(app: State<App>, world: Id, section: Id, text: String) -> Answer<()> {
+    write(&app, |s| {
+        let seen = s.get(&section)?.body;
+        let mut new = seen.clone();
+        match &mut new {
+            Body::Section { content, .. } => *content = Content::Text(text),
+            _ => return Err(Error::NotFound(section)),
+        }
+        s.edit_while_typing(Scope::World(&world), &section, &seen, &new)
+    })
+}
+
+fn new_record(s: &mut Store, world: &str, name: &str) -> Result<Id, Error> {
+    let body = Body::Record {
+        world: world.into(),
+        name: name.trim().into(),
+        template: None,
+        home: Home::World,
+        copy_of: None,
+        created: 0,
+    };
+    s.create(Scope::World(world), body, false)
+}
+
+fn add_description(s: &mut Store, world: &str, record: &str) -> Result<(), Error> {
+    let section = new_section(record, "Description", Content::default());
+    s.create(Scope::World(world), section, false)?;
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn add_record(app: State<App>, world: Id, name: String) -> Answer<Id> {
+    write(&app, |s| {
+        s.atomically(|s| {
+            let record = new_record(s, &world, &name)?;
+            add_description(s, &world, &record)?;
+            Ok(record)
+        })
+    })
+}
+
+#[derive(Serialize)]
+struct Found {
+    record: Id,
+    name: String,
+    text: String,
+}
+
+#[tauri::command(async)]
+fn search(app: State<App>, world: Id, query: String) -> Answer<Vec<Found>> {
+    read(&app, |s| {
+        let view = s.view(Scope::World(&world), Viewer::Owner)?;
+        let hits = view.search(&query, 30)?;
+        Ok(hits
+            .into_iter()
+            .map(|h| Found {
+                record: h.record,
+                name: h.record_name,
+                text: h.text,
+            })
+            .collect())
+    })
+}
+
+// ---- maps ----------------------------------------------------------------------------
+
+/// The image is the body of the request; the names are in its headers, because a
+/// large image inside a text would take long.
+#[tauri::command(async)]
+fn add_map(app: State<App>, request: Request) -> Answer<Id> {
+    let InvokeBody::Raw(image) = request.body() else {
+        return Err("the image did not arrive".into());
+    };
+    if image_type(image).is_none() {
+        return Err("Only PNG, JPEG and WebP images can be shown as a map.".into());
+    }
+    let header = |name: &str| {
+        let value = request.headers().get(name).and_then(|v| v.to_str().ok());
+        value.map(google::decoded).ok_or("a name is missing")
+    };
+    let (world, name) = (header("world")?, header("name")?);
+    write(&app, |s| {
+        let image = s.save_image(image)?;
+        s.atomically(|s| {
+            let record = new_record(s, &world, &name)?;
+            add_description(s, &world, &record)?;
+            let map = Body::Map {
+                record,
+                name: name.trim().into(),
+                image,
+                position: 0,
+                visibility: Visibility::Private,
+                home: Home::World,
+            };
+            s.create(Scope::World(&world), map, false)
+        })
+    })
+}
+
+fn image_type(bytes: &[u8]) -> Option<&'static str> {
+    match bytes {
+        [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
+        [0xFF, 0xD8, 0xFF, ..] => Some("image/jpeg"),
+        [
+            b'R',
+            b'I',
+            b'F',
+            b'F',
+            _,
+            _,
+            _,
+            _,
+            b'W',
+            b'E',
+            b'B',
+            b'P',
+            ..,
+        ] => Some("image/webp"),
+        _ => None,
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Opens {
+    Record(Id),
+    Choose(Vec<Named>),
+    Nothing,
+}
+
+fn opens(s: &mut Store, world: &str, pin: &str) -> Result<Opens, Error> {
+    Ok(match s.open_pin(Scope::World(world), pin)? {
+        PinOpens::Record(id) => Opens::Record(id),
+        PinOpens::Choose(found) => Opens::Choose(found.into_iter().map(Named::from).collect()),
+        PinOpens::Nothing => Opens::Nothing,
+    })
+}
+
+#[derive(Serialize)]
+struct NewPin {
+    pin: Id,
+    opens: Opens,
+}
+
+#[tauri::command(async)]
+fn add_pin(app: State<App>, world: Id, map: Id, title: String, x: u32, y: u32) -> Answer<NewPin> {
+    write(&app, |s| {
+        s.atomically(|s| {
+            let body = Body::Pin {
+                map,
+                record: None,
+                title: title.trim().into(),
+                note: String::new(),
+                x,
+                y,
+                icon: String::new(),
+                color: String::new(),
+                from_zoom: 0,
+                visibility: Visibility::Private,
+                home: Home::World,
+            };
+            let pin = s.create(Scope::World(&world), body, false)?;
+            let opens = opens(s, &world, &pin)?;
+            Ok(NewPin { pin, opens })
+        })
+    })
+}
+
+#[tauri::command(async)]
+fn open_pin(app: State<App>, world: Id, pin: Id) -> Answer<Opens> {
+    write(&app, |s| opens(s, &world, &pin))
+}
+
+#[tauri::command(async)]
+fn connect_pin(app: State<App>, world: Id, pin: Id, record: Id) -> Answer<()> {
+    write(&app, |s| s.connect_pin(Scope::World(&world), &pin, &record))
+}
+
+/// Makes the record a pin has none of yet.
+#[tauri::command(async)]
+fn create_record_for_pin(app: State<App>, world: Id, pin: Id) -> Answer<Id> {
+    write(&app, |s| {
+        s.atomically(|s| {
+            let record = s.give_pin_a_record(Scope::World(&world), &pin, None)?;
+            if s.children("section", &record)?.is_empty() {
+                add_description(s, &world, &record)?;
+            }
+            Ok(record)
+        })
+    })
+}
+
+#[tauri::command(async)]
+fn move_pin(app: State<App>, world: Id, pin: Id, x: u32, y: u32) -> Answer<()> {
+    write(&app, |s| {
+        let seen = s.get(&pin)?.body;
+        let mut new = seen.clone();
+        if let Body::Pin {
+            x: old_x, y: old_y, ..
+        } = &mut new
+        {
+            (*old_x, *old_y) = (x, y);
+        }
+        s.edit(Scope::World(&world), &pin, &seen, &new)
+    })
+}
+
+/// Takes the pin off the map. Its record stays.
+#[tauri::command(async)]
+fn remove_pin(app: State<App>, world: Id, pin: Id) -> Answer<()> {
+    write(&app, |s| s.remove(Scope::World(&world), &pin))
+}
+
+#[tauri::command(async)]
+fn bring_pin_back(app: State<App>, pin: Id) -> Answer<()> {
+    write(&app, |s| s.restore_from_trash(&pin))
+}
+
+// ---- synchronizing ---------------------------------------------------------------------
+
+#[tauri::command(async)]
+fn sync_now(app: State<App>) {
+    app.background.now();
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Answered {
+    This,
+    Other,
+    Merge,
+}
+
+#[tauri::command(async)]
+fn answer(app: State<App>, choice: Answered) {
+    app.background.answer(match choice {
+        Answered::This => Choice::ThisComputer,
+        Answered::Other => Choice::OtherComputer,
+        Answered::Merge => Choice::Merge,
+    });
+}
+
+/// The window has saved everything and may close.
+#[tauri::command(async)]
+fn finish(app: State<App>, handle: AppHandle) {
+    app.background.finish(LONGEST_FAREWELL);
+    handle.exit(0);
+}
+
+// ---- self-test ---------------------------------------------------------------------------
+
+/// What the self-test lets another computer do.
+#[derive(Deserialize)]
+struct Elsewhere {
+    record: String,
+    text: Option<String>,
+}
+
+/// Another computer writes a text, if there is one, and synchronizes. Gives back
+/// the text it then has.
+#[tauri::command(async)]
+fn other_computer(app: State<App>, does: Elsewhere) -> Answer<String> {
+    let dir = app.self_test.as_ref().ok_or("only in the self-test")?;
+    let work = || -> Result<String, Error> {
+        let mut store = Store::open(&dir.join("other"), "Other computer", Arc::new(SystemClock))?;
+        let cloud = folder(dir)?;
+        let find = |s: &Store| -> Result<Option<(Id, Body)>, Error> {
+            for item in s.all("record")? {
+                if matches!(&item.body, Body::Record { name, .. } if *name == does.record) {
+                    let section = s.children("section", &item.id)?.into_iter().next();
+                    return Ok(section.map(|i| (i.id, i.body)));
+                }
+            }
+            Ok(None)
+        };
+        if let Some(text) = &does.text
+            && let Some((id, mut body)) = find(&store)?
+        {
+            if let Body::Section { content, .. } = &mut body {
+                *content = Content::Text(text.clone());
+            }
+            store.put(&id, &body)?;
+        }
+        if let Outcome::Ask(_) = store.sync(&cloud)? {
+            return Err(Error::NotAllowed("the other computer was asked".into()));
+        }
+        Ok(match find(&store)? {
+            Some((
+                _,
+                Body::Section {
+                    content: Content::Text(text),
+                    ..
+                },
+            )) => text,
+            _ => String::new(),
+        })
+    };
+    work().map_err(|e| e.to_string())
+}
+
+/// Ends the self-test: the results go to the terminal and to a file, since a
+/// Windows program without a console cannot print.
+#[tauri::command(async)]
+fn finish_self_test(app: State<App>, handle: AppHandle, report: String, passed: bool) {
+    if app.self_test.is_none() {
+        return;
+    }
+    println!("{report}");
+    if let Some(file) = std::env::var_os("SELF_TEST_REPORT")
+        && let Err(e) = std::fs::write(file, &report)
+    {
+        eprintln!("could not write the report: {e}");
+    }
+    handle.exit(if passed { 0 } else { 1 });
+}
+
+// ---- the window ----------------------------------------------------------------------------
+
+fn image(handle: &AppHandle, name: &str) -> Option<Vec<u8>> {
+    // Only names of images: 64 letters and digits, never a path.
+    if name.len() != 64 || !name.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return None;
+    }
+    let app = handle.state::<App>();
+    app.store.lock().ok()?.image(name).ok()
+}
+
+fn image_answer(bytes: Option<Vec<u8>>) -> tauri::http::Result<Response<Vec<u8>>> {
+    match bytes {
+        Some(bytes) => Response::builder()
+            .header("Content-Type", image_type(&bytes).unwrap_or("image/jpeg"))
+            .body(bytes),
+        None => Response::builder()
+            .status(StatusCode::NOT_FOUND)
+            .body(vec![]),
+    }
+}
+
+/// The usual menu, except that quitting closes the window like its own button
+/// does, so that the last words are saved and sent.
+#[cfg(target_os = "macos")]
+fn set_menu(app: &tauri::App) -> tauri::Result<()> {
+    use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
+    let quit = MenuItemBuilder::with_id("quit", "Quit World Builder")
+        .accelerator("Cmd+Q")
+        .build(app)?;
+    let own = SubmenuBuilder::new(app, "World Builder")
+        .about(None)
+        .separator()
+        .hide()
+        .hide_others()
+        .show_all()
+        .separator()
+        .item(&quit)
+        .build()?;
+    let edit = SubmenuBuilder::new(app, "Edit")
+        .undo()
+        .redo()
+        .separator()
+        .cut()
+        .copy()
+        .paste()
+        .select_all()
+        .build()?;
+    let window = SubmenuBuilder::new(app, "Window")
+        .minimize()
+        .fullscreen()
+        .build()?;
+    let menu = MenuBuilder::new(app)
+        .items(&[&own, &edit, &window])
+        .build()?;
+    app.set_menu(menu)?;
+    app.on_menu_event(|handle, event| {
+        if event.id() == "quit" {
+            close(handle);
+        }
+    });
+    Ok(())
+}
+
+/// Lets the window save first; it then calls `finish`. If it does not answer, or
+/// the user insists, the application ends all the same.
+fn close(handle: &AppHandle) {
+    let app = handle.state::<App>();
+    if app.closing.swap(true, Ordering::SeqCst) || handle.emit("closing", ()).is_err() {
+        return handle.exit(0);
+    }
+    let handle = handle.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(LONGEST_FAREWELL + Duration::from_secs(4));
+        handle.exit(0);
+    });
+}
+
+fn main() {
+    let self_test = std::env::args().any(|a| a == "--self-test").then(|| {
+        std::env::temp_dir().join(format!("world-builder-self-test-{}", std::process::id()))
+    });
+    let mut builder = tauri::Builder::default();
+    if self_test.is_none() {
+        // Two at once would both synchronize the same data.
+        builder = builder.plugin(tauri_plugin_single_instance::init(|handle, _, _| {
+            for window in handle.webview_windows().values() {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }));
+    }
+    builder
+        .setup(move |app| {
+            app.manage(App::open(app.handle(), self_test)?);
+            #[cfg(target_os = "macos")]
+            set_menu(app)?;
+            Ok(())
+        })
+        .register_asynchronous_uri_scheme_protocol("image", |context, request, responder| {
+            let handle = context.app_handle().clone();
+            std::thread::spawn(move || {
+                let name = request.uri().path().trim_start_matches('/').to_string();
+                if let Ok(answer) = image_answer(image(&handle, &name)) {
+                    responder.respond(answer);
+                }
+            });
+        })
+        .invoke_handler(tauri::generate_handler![
+            start,
+            create_world,
+            sign_in,
+            cancel_sign_in,
+            sign_out,
+            overview,
+            page,
+            save_text,
+            add_record,
+            search,
+            add_map,
+            add_pin,
+            open_pin,
+            connect_pin,
+            create_record_for_pin,
+            move_pin,
+            remove_pin,
+            bring_pin_back,
+            sync_now,
+            answer,
+            finish,
+            other_computer,
+            finish_self_test
+        ])
+        .build(tauri::generate_context!())
+        .expect("the window could not be opened")
+        .run(|handle, event| {
+            let RunEvent::WindowEvent { event, .. } = event else {
+                return;
+            };
+            match event {
+                WindowEvent::CloseRequested { api, .. } => {
+                    api.prevent_close();
+                    close(handle);
+                }
+                // The user may come from the other computer.
+                WindowEvent::Focused(true) => handle.state::<App>().background.now(),
+                _ => {}
+            }
+        });
+}

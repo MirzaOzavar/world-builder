@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>World Builder</title>
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <header>
+      <strong id="world"></strong>
+      <select id="worlds" hidden></select>
+      <input id="search" type="search" />
+      <span id="status" role="status"></span>
+      <button id="attention" class="attention" hidden></button>
+      <button id="sync"></button>
+      <button id="drive"></button>
+    </header>
+    <nav>
+      <form id="new-record"><input id="new-name" /><button id="add-record"></button></form>
+      <ul id="records"></ul>
+    </nav>
+    <main>
+      <section id="page-area"><div id="page"></div></section>
+      <section id="map-area">
+        <div id="map-bar"><select id="maps" hidden></select><button id="add-map"></button></div>
+        <div id="map"></div>
+        <div id="map-foot"></div>
+      </section>
+    </main>
+    <section id="welcome" hidden></section>
+    <dialog id="choice"></dialog>
+    <dialog id="ask"></dialog>
+    <dialog id="google"></dialog>
+  </body>
+</html>

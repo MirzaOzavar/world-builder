@@ -109,6 +109,13 @@ impl Store {
         Ok(store)
     }
 
+    /// For tests that save tens of thousands of times: stops waiting until each
+    /// change is on disk. A power cut could then lose the latest changes.
+    pub fn do_not_wait_for_disk(&self) -> Result<()> {
+        self.db.execute_batch("PRAGMA synchronous = OFF")?;
+        Ok(())
+    }
+
     pub fn device_id(&self) -> &str {
         &self.device
     }

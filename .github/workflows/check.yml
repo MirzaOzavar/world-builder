@@ -28,5 +28,7 @@ jobs:
       - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
       - run: cargo test --locked --no-fail-fast
+      - name: speed on this system, to compare
+        run: cargo run --locked --example measure -- 200
       - if: matrix.os == 'ubuntu-latest'
         run: cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings

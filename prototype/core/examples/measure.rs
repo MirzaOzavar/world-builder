@@ -1,14 +1,18 @@
 //! Measures the core with far more data than one notebook holds.
-//! Run with `cargo run --release --example measure`.
+//! Run with `cargo run --release --example measure`, or add `-- 200` for fewer
+//! records.
 
 use std::sync::Arc;
 use std::time::Instant;
 use world_builder_core::*;
 
-const RECORDS: usize = 5_000;
 const SECTIONS: usize = 10;
 
 fn main() -> Result<()> {
+    let records: usize = std::env::args()
+        .nth(1)
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(5_000);
     let dir = std::env::temp_dir().join(format!("world-builder-measure-{}", std::process::id()));
     let clock = Arc::new(SystemClock);
     let cloud = FolderTransport::new(&dir.join("cloud"), clock.clone())?;
@@ -34,7 +38,7 @@ fn main() -> Result<()> {
     let t = Instant::now();
     let section = pc.atomically(|s| {
         let mut last = String::new();
-        for _ in 0..RECORDS {
+        for _ in 0..records {
             let record = s.add_record(&world, &format!("{} {}", word(), word()))?;
             for _ in 0..SECTIONS {
                 let text: Vec<_> = (0..40).map(|_| word()).collect();
@@ -44,8 +48,8 @@ fn main() -> Result<()> {
         Ok(last)
     })?;
     println!(
-        "write {RECORDS} records, {} sections: {:?}",
-        RECORDS * SECTIONS,
+        "write {records} records, {} sections: {:?}",
+        records * SECTIONS,
         t.elapsed()
     );
 
@@ -57,8 +61,11 @@ fn main() -> Result<()> {
     println!("first download: {:?}", t.elapsed());
 
     let t = Instant::now();
+    for i in 1..20 {
+        pc.set_text(&section, &format!("değişiklik {i}"))?;
+    }
     pc.set_text(&section, "tek değişiklik")?;
-    println!("save one edit: {:?}", t.elapsed());
+    println!("save one edit, average of 20: {:?}", t.elapsed() / 20);
     let t = Instant::now();
     pc.sync(&cloud)?;
     mac.sync(&cloud)?;

@@ -290,6 +290,8 @@ fn random_work_always_ends_equal() {
 fn random_work(seed: u64) {
     let mut rng = fastrand::Rng::with_seed(seed);
     let mut s = setup();
+    s.pc.do_not_wait_for_disk().unwrap();
+    s.mac.do_not_wait_for_disk().unwrap();
     let world = s.pc.add_world("Sample World").unwrap();
     let mut sections = vec![];
     for r in 0..3 {

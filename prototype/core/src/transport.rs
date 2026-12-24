@@ -3,8 +3,8 @@
 //! The application will use Google Drive. The prototype uses a folder with the
 //! same few operations, so the rules can be tested without an account.
 
-use crate::store::{Clock, write_whole_file};
-use crate::{Error, Result};
+use crate::store::Clock;
+use crate::{Error, Result, model};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -80,7 +80,7 @@ impl Transport for FolderTransport {
                 )))
             };
         }
-        write_whole_file(&file, bytes)
+        put_file(&file, bytes)
     }
 
     fn statuses(&self) -> Result<Vec<Vec<u8>>> {
@@ -95,7 +95,7 @@ impl Transport for FolderTransport {
     }
 
     fn put_status(&self, device: &str, bytes: &[u8]) -> Result<()> {
-        write_whole_file(&self.dir.join("devices").join(device), bytes)
+        put_file(&self.dir.join("devices").join(device), bytes)
     }
 
     fn has_image(&self, name: &str) -> Result<bool> {
@@ -107,6 +107,15 @@ impl Transport for FolderTransport {
     }
 
     fn put_image(&self, name: &str, bytes: &[u8]) -> Result<()> {
-        write_whole_file(&self.dir.join("images").join(name), bytes)
+        put_file(&self.dir.join("images").join(name), bytes)
     }
+}
+
+/// Like an upload: the file is there completely or not at all. It does not wait
+/// for the disk, because this folder only stands in for the cloud.
+fn put_file(file: &Path, bytes: &[u8]) -> Result<()> {
+    let part = file.with_extension(format!("{}.part", model::new_id()));
+    fs::write(&part, bytes)?;
+    fs::rename(&part, file)?;
+    Ok(())
 }

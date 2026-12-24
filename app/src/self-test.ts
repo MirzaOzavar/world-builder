@@ -403,7 +403,7 @@ export async function run() {
     equal(field("Type").querySelector(".tiptap")!.textContent, "Harbour town and market", "text");
     equal(field("Population").querySelector("input")!.value, "1200", "number");
     await openRecord("Yelda");
-    equal(field(texts.links).textContent, "LinksgovernsAkçakale×", "link on the other page");
+    equal(field(texts.links).textContent, `LinksgovernsAkçakale×${texts.addLink}`, "link on the other page");
   });
 
   await check("without its template a page still shows what was written", async () => {
@@ -411,7 +411,7 @@ export async function run() {
     choose("#template", texts.noTemplate);
     await until("no fields", () => !field("Ruler"));
     equal(titled("Type")?.textContent, "Harbour town and market", "text");
-    equal(field("Population").textContent, "Population1200", "number");
+    equal(field("Population").textContent, `Population1200${texts.edit}`, "number");
     choose("#template", "Settlement");
     await until("fields", () => field("Ruler"));
     equal(field("Population").querySelector("input")!.value, "1200", "number again");
@@ -438,7 +438,59 @@ export async function run() {
     choose("#template", "Character");
     await until("fields", () => field("Status"));
     equal(field("Status").querySelector("select")!.value, "Missing", "choice");
-    equal(field("Founded").textContent, "Founded14 Month 3 256", "earlier date");
+    equal(field("Founded").textContent, `Founded14 Month 3 256${texts.edit}`, "earlier date");
+  });
+
+  const headings = () => [...document.querySelectorAll("article h2")].map((h) => h.textContent);
+  const editSection = (title: string, what: string) => {
+    const article = [...document.querySelectorAll("article")].find((a) => a.querySelector("h2")?.textContent === title)!;
+    article.querySelector("button")!.click();
+    click("#ask button", what);
+  };
+  await check("sections can be added, renamed, moved, deleted and brought back", async () => {
+    await openRecord("İnci Koyu");
+    for (const title of ["History", "Secrets"]) {
+      click("#add-section");
+      fill("#ask input", title);
+      submit("#ask form");
+      await until(title, () => titled(title));
+    }
+    titled("History")!.focus();
+    await type("Older than the harbour.");
+    editSection("Secrets", texts.moveUp);
+    await until("moved up", () => headings().join() === "Description,Secrets,History");
+    editSection("Description", texts.moveDown);
+    await until("moved down", () => headings().join() === "Secrets,Description,History");
+    editSection("History", texts.rename);
+    fill("#ask input", "Tarih");
+    submit("#ask form");
+    await until("new heading", () => titled("Tarih")?.textContent === "Older than the harbour.");
+    editSection("Tarih", texts.delete);
+    await until("deleted", () => headings().join() === "Secrets,Description");
+    click("#trash");
+    await until("trash", () => dialog("ask").textContent!.includes("İnci Koyu, Tarih"));
+    click("#ask button", texts.bringBack);
+    await until("back", () => titled("Tarih")?.textContent === "Older than the harbour.");
+    equal(headings(), ["Secrets", "Description", "Tarih"], "order");
+    click("#ask button", texts.close);
+  });
+
+  await check("a link of any kind is shown on both pages, once", async () => {
+    await openRecord("İnci Koyu");
+    for (let i = 0; i < 2; i++) {
+      click("#add-link");
+      choose('[data-field="links"] select', "home of");
+      field(texts.links).querySelector("input")!.value = "Yelda";
+      const before = state().editors;
+      field(texts.links).querySelector("form")!.requestSubmit();
+      await until("page", () => state().editors !== before && state().editors.length);
+      equal([...document.querySelectorAll('[data-field="links"] .chip')].map((c) => c.textContent), ["home ofYelda×"], "links");
+    }
+    await openRecord("Yelda");
+    equal(field(texts.links).textContent!.includes("lives inİnci Koyu"), true, "from the other side");
+    const chip = [...document.querySelectorAll('[data-field="links"] .chip')].find((c) => c.textContent!.includes("İnci"))!;
+    chip.querySelectorAll("button")[1].click();
+    await until("removed", () => !field(texts.links)?.textContent!.includes("İnci"));
   });
 
   const rows = () => [...document.querySelectorAll("#categories li")].map((r) => r.textContent!);

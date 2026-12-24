@@ -323,9 +323,58 @@ fn link_in_field(app: State<App>, world: Id, record: Id, field: Id, to: Id) -> A
     })
 }
 
+/// Links a record to another. With `inverse` the link starts at the other one.
+#[tauri::command(async)]
+fn add_link(
+    app: State<App>,
+    world: Id,
+    record: Id,
+    relation: Id,
+    inverse: bool,
+    to: Id,
+) -> Answer<Id> {
+    write(&app, |s| {
+        let (from, to) = if inverse { (to, record) } else { (record, to) };
+        s.connect(Scope::World(&world), &from, &relation, &to)
+    })
+}
+
 #[tauri::command(async)]
 fn remove_link(app: State<App>, world: Id, link: Id) -> Answer<()> {
     write(&app, |s| s.remove(Scope::World(&world), &link))
+}
+
+// ---- sections ------------------------------------------------------------------------
+
+#[tauri::command(async)]
+fn add_section(app: State<App>, world: Id, record: Id, title: String) -> Answer<Id> {
+    write(&app, |s| {
+        let section = new_section(&record, title.trim(), Content::default());
+        s.create(Scope::World(&world), section, false)
+    })
+}
+
+#[tauri::command(async)]
+fn rename_section(app: State<App>, world: Id, section: Id, title: String) -> Answer<()> {
+    write(&app, |s| {
+        let seen = s.get(&section)?.body;
+        let mut new = seen.clone();
+        match &mut new {
+            Body::Section { title: now, .. } => *now = title.trim().into(),
+            _ => return Err(Error::NotFound(section)),
+        }
+        s.edit(Scope::World(&world), &section, &seen, &new)
+    })
+}
+
+#[tauri::command(async)]
+fn move_section(app: State<App>, section: Id, after: Option<Id>) -> Answer<()> {
+    write(&app, |s| s.move_after(&section, after.as_deref()))
+}
+
+#[tauri::command(async)]
+fn delete_section(app: State<App>, world: Id, section: Id) -> Answer<()> {
+    write(&app, |s| s.remove(Scope::World(&world), &section))
 }
 
 // ---- categories ----------------------------------------------------------------------
@@ -817,7 +866,12 @@ fn main() {
             save_value,
             set_template,
             link_in_field,
+            add_link,
             remove_link,
+            add_section,
+            rename_section,
+            move_section,
+            delete_section,
             set_category,
             add_category,
             rename_category,

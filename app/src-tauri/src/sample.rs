@@ -98,6 +98,7 @@ pub fn large_world(s: &mut Store, name: &str, records: usize, image: &[u8]) -> R
             record: made[0].clone(),
             name: "Large map".into(),
             image,
+            relief: None,
             position: 0,
             visibility: Visibility::Private,
             home: Home::World,

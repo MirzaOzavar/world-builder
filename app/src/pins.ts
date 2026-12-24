@@ -1,19 +1,35 @@
 // How pins look, and which of them are shown.
 import type { Named, Pin, PinLook } from "./backend";
 import { $, ask, button, labelled, make } from "./dom";
-import { icon, isSign, lookOf } from "./look";
+import { icon, isSign, lookOf, topic } from "./look";
 import { texts } from "./texts";
 
 type PinSign = keyof typeof texts.signs;
 
 /** What the user chose, or else the sign of its record. */
-export function pinSign(pin: Pin): SVGElement | undefined {
+function pinSign(pin: Pin): SVGElement | undefined {
   if (isSign(pin.icon)) return icon(pin.icon);
   return pin.record ? icon(lookOf(pin.record).sign) : undefined;
 }
 
 /** Only a color, never another style. */
-export const pinColor = (color: string) => (/^#[0-9a-f]{6}$/i.test(color) ? color : undefined);
+const pinColor = (color: string) => (/^#[0-9a-f]{6}$/i.test(color) ? color : undefined);
+
+/** What a pin shows, in 2D and in 3D: its sign, if there is one, and its name. */
+export function pinInside(pin: Pin): HTMLElement {
+  const inside = make("div");
+  const sign = pinSign(pin);
+  inside.append(...(sign ? [sign] : []), make("span", pin.label));
+  return inside;
+}
+
+/** Gives a pin its color, or that of its topic. */
+export function dress(element: HTMLElement, pin: Pin, marked: boolean) {
+  const color = pinColor(pin.color);
+  element.style.setProperty("--topic", color ?? topic(lookOf(pin.record)));
+  element.classList.toggle("own-color", !!color);
+  element.classList.toggle("marked", marked);
+}
 
 /** A choice by what the pins are: the template of their record, or their sign. */
 export function filterOptions(pins: Pin[], templates: Named[]): { value: string; text: string }[] {

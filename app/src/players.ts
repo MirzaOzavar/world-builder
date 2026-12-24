@@ -5,12 +5,13 @@ import { backend, type Page } from "./backend";
 import { $, button, make } from "./dom";
 import { plainText } from "./history";
 import { icon, lookOf, paint, readLooks } from "./look";
-import { WorldMap } from "./map";
+import type { MapScreen } from "./map";
 import { readOnlyBanner } from "./pictures";
 import { Reading } from "./reading";
+import { isIn3d, load3d, setIn3d, showScreen } from "./screens";
 import { texts } from "./texts";
 
-let map: WorldMap | undefined;
+let map: MapScreen | undefined;
 const reading = new Reading();
 
 /** `left` is called when the owner goes back to writing. */
@@ -49,7 +50,16 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
   close.hidden = !all.maps.length;
   area.classList.toggle("no-map", !all.maps.length);
   panel.append(scroll, close);
-  area.append(drawing, maps, panel);
+  // The same choice as for writing.
+  const other = button("", () => {
+    const view = shownView();
+    setIn3d(view.id, !isIn3d(view.id));
+    run(showMap());
+  });
+  const tools = make("div", "", "tools");
+  tools.append(maps, other);
+  other.hidden = !all.maps.length;
+  area.append(drawing, tools, panel);
   screen.replaceChildren(top, list, area);
   screen.hidden = false;
   behind(true);
@@ -77,14 +87,13 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
     const pins = all.maps.flatMap((m) => m.pins.filter((p) => p.record === record).map((p) => ({ id: p.id, map: m.id })));
     const found = pins.find((p) => p.id === clicked) ?? pins.find((p) => p.map === maps.value) ?? pins[0];
     if (!found) return map?.mark(undefined);
-    if (found.map !== maps.value) {
-      maps.value = found.map;
-      showMap();
-    }
-    const shown = map;
+    const change = found.map !== maps.value;
+    if (change) maps.value = found.map;
+    const mine = turn;
     run(
-      shown!.ready.then(() => {
-        if (shown !== map || panel.hidden) return;
+      (change ? showMap() : Promise.resolve(map?.ready)).then(() => {
+        const shown = map;
+        if (mine !== turn || panel.hidden) return;
         show(true);
         shown?.mark(found.id);
         shown?.reveal(found.id, found.id !== clicked);
@@ -120,20 +129,40 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
       return item;
     }),
   );
-  const showMap = () => {
-    const view = all.maps.find((m) => m.id === maps.value) ?? all.maps[0];
+  const shownView = () => all.maps.find((m) => m.id === maps.value) ?? all.maps[0];
+  /** Counts the maps, because loading what 3D needs can take a moment. */
+  let drawn = 0;
+  const showMap = async () => {
+    const mine = ++drawn;
+    const view = shownView();
     map?.close();
     map = undefined;
     if (!view) return;
+    const in3d = isIn3d(view.id);
+    other.textContent = in3d ? texts.show2d : texts.show3d;
+    other.title = in3d ? texts.show2dHelp : texts.show3dHelp;
+    if (in3d) await load3d();
+    if (mine !== drawn || screen.hidden) return;
     const openPin = (pin: string) => {
       const record = view.pins.find((p) => p.id === pin)?.record;
       if (record) run(open(record, pin));
     };
-    map = new WorldMap(drawing, view, { openPin });
+    const flat = () => {
+      setIn3d(view.id, false);
+      run(showMap());
+    };
+    try {
+      map = showScreen(drawing, view, in3d, { openPin, failed: flat });
+    } catch (error) {
+      if (!in3d) throw error;
+      return flat();
+    }
+    show(!panel.hidden);
+    await map.ready;
   };
   maps.append(...all.maps.map((m) => new Option(m.name, m.id)));
-  maps.onchange = showMap;
-  showMap();
+  maps.onchange = () => run(showMap());
+  run(showMap());
   search.oninput = () => run(find(++turn));
   const find = async (mine: number) => {
     const query = search.value.trim();

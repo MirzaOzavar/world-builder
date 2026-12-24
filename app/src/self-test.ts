@@ -4,7 +4,16 @@
 // second computer writes in the background, with a folder in place of the cloud.
 import { backend } from "./backend";
 import { openWorld, state } from "./main";
+import type { WorldMap } from "./map";
+import type { ReliefMap } from "./relief";
 import { texts } from "./texts";
+
+/** The map that is shown, in the kind that it now is. */
+const flat = () => state().map as WorldMap | undefined;
+const relief = () => state().map as ReliefMap | undefined;
+
+/** The test computers have no graphics card. Some draw 3D without one. */
+const has3d = !!document.createElement("canvas").getContext("webgl2");
 
 const results: { name: string; error?: string }[] = [];
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
@@ -123,7 +132,7 @@ const addRecord = async (name: string) => {
 };
 const pins = () => state().overview.maps[0].pins;
 const pinNamed = (label: string) => pins().find((p) => p.label === label);
-const marker = (label: string) => state().map!.markers.get(pinNamed(label)!.id)!.getElement()!;
+const marker = (label: string) => flat()!.markers.get(pinNamed(label)!.id)!.getElement()!;
 const world = () => document.getElementById("world")!.textContent!;
 const dialog = (id: string) => document.getElementById(id) as HTMLDialogElement;
 
@@ -285,7 +294,7 @@ export async function run() {
     equal(state().page, undefined, "open page");
     equal(marker("Akçakale").classList.contains("marked"), false, "marked pin");
     // Away from it, as far as the map goes.
-    state().map!.map.panBy([4000, 4000], { animate: false });
+    flat()!.map.panBy([4000, 4000], { animate: false });
     await openRecord("Akçakale");
     await until("the pin beside the page", seen);
     equal(marker("Akçakale").classList.contains("marked"), true, "marked pin");
@@ -368,7 +377,7 @@ export async function run() {
 
     await look({ sign: "anchor", zoom: "200" });
     await until("one pin less", () => shown() === all - 1);
-    const { map } = state().map!;
+    const { map } = flat()!;
     const zoom = map.getZoom();
     map.setZoom(zoom + 1, { animate: false });
     await until("all from close by", () => shown() === all);
@@ -434,7 +443,7 @@ export async function run() {
   });
 
   await check("pins keep their place while zooming, and can be dragged", async () => {
-    const world = state().map!;
+    const world = flat()!;
     const image = document.querySelector<HTMLImageElement>(".leaflet-image-layer")!;
     const box = document.getElementById("map")!.getBoundingClientRect();
     const zoom = world.map.getZoom();
@@ -466,6 +475,148 @@ export async function run() {
     pointer(icon, "mouseup", 40);
     await until("moved pin", () => pinNamed("Karanlık Koru")!.x > before.x);
   });
+
+  const button3d = () => click("#map-3d");
+  const pinIn3d = (label: string) => relief()!.markers.get(pinNamed(label)!.id)!.element;
+  await check("without 3D graphics a map stays flat, and says so", async () => {
+    const { getContext } = HTMLCanvasElement.prototype;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, more?: unknown) {
+      return kind.startsWith("webgl") ? null : Reflect.apply(getContext, this, [kind, more]);
+    } as typeof getContext;
+    try {
+      button3d();
+      await until("the message", () => document.getElementById("map-foot")!.textContent === texts.no3d);
+    } finally {
+      HTMLCanvasElement.prototype.getContext = getContext;
+    }
+    await until("the flat map", () => document.querySelector(".leaflet-image-layer"));
+    equal(document.getElementById("map-3d")!.textContent, texts.show3d, "what the button offers");
+  });
+
+  if (!has3d) times.push("   no 3D graphics here, so 3D is not tested");
+  else {
+    await check("a map in 3D has the same pins", async () => {
+      const all = pins().length;
+      const pause = await longestPause(async () => {
+        button3d();
+        await until("the map in 3D", () => document.querySelectorAll(".relief .pin").length === all);
+      });
+      note("longest pause while the heights are estimated", pause, 3000);
+      equal(document.querySelector(".leaflet-image-layer"), null, "flat map");
+      equal(relief()!.heightAt(0.02, 0.02) < relief()!.heightAt(0.47, 0.5), true, "the land is above the sea");
+      equal(pins()[0] && state().overview.maps[0].relief, null, "nothing is kept that was not changed");
+      const box = document.getElementById("map")!.getBoundingClientRect();
+      click("#close-page");
+      await wait(1000);
+      for (const pin of document.querySelectorAll(".relief .pin:not([hidden])")) {
+        const at = pin.getBoundingClientRect();
+        if (at.right < box.left || at.left > box.right || at.bottom < box.top || at.top > box.bottom) {
+          throw new Error(`the pin ${pin.textContent} is outside`);
+        }
+      }
+      pinIn3d("Akçakale").click();
+      await opened("Akçakale");
+      equal(pinIn3d("Akçakale").classList.contains("marked"), true, "marked pin");
+    });
+
+    await check("in 3D a pin can be dragged and added", async () => {
+      click("#close-page");
+      await wait(1000);
+      const before = pinNamed("Karanlık Koru")!;
+      const icon = pinIn3d("Karanlık Koru");
+      const spot = icon.getBoundingClientRect();
+      // Browsers let nobody hold a pointer that does not exist.
+      icon.setPointerCapture = () => {};
+      const pointer = (target: Element, kind: string, x: number, y: number) =>
+        target.dispatchEvent(new PointerEvent(kind, { bubbles: true, button: 0, clientX: x, clientY: y }));
+      const [x, y] = [spot.left + spot.width / 2, spot.top + spot.height / 2];
+      pointer(icon, "pointerdown", x, y);
+      for (const dx of [5, 20, 40]) pointer(icon, "pointermove", x + dx, y);
+      pointer(icon, "pointerup", x + 40, y);
+      icon.click();
+      await until("moved pin", () => pinNamed("Karanlık Koru")!.x > before.x);
+      const off = Math.abs(pinNamed("Karanlık Koru")!.y - before.y);
+      if (off > 20_000) throw new Error(`the pin went ${off} up or down`);
+      equal(pageShown(), false, "dragging opens no page");
+      const count = pins().length;
+      const box = document.querySelector(".relief")!;
+      const area = box.getBoundingClientRect();
+      const middle = { clientX: area.left + area.width / 2, clientY: area.top + area.height / 2 };
+      box.dispatchEvent(new MouseEvent("dblclick", { ...middle, bubbles: true }));
+      await until("name of the pin", () => dialog("ask").open && document.querySelector("#ask input"));
+      fill("#ask input", "Kum Geçidi");
+      submit("#ask form");
+      await until("the pin in 3D", () => document.querySelectorAll(".relief .pin").length === count + 1);
+    });
+
+    await check("the brush corrects the heights, and they are kept", async () => {
+      const box = document.querySelector<HTMLElement>(".relief")!;
+      const area = box.getBoundingClientRect();
+      const x = area.left + area.width / 2;
+      const y = area.top + area.height / 2;
+      const highest = () => {
+        let most = 0;
+        for (let i = 0; i < 2500; i++) most = Math.max(most, relief()!.heightAt((i % 50) / 50, Math.floor(i / 50) / 50));
+        return most;
+      };
+      const paint = async (dx: number) => {
+        box.setPointerCapture = () => {};
+        const pointer = (kind: string, to: number) =>
+          box.dispatchEvent(new PointerEvent(kind, { bubbles: true, button: 0, clientX: to, clientY: y }));
+        pointer("pointerdown", x);
+        for (let i = 0; i <= 10; i++) {
+          pointer("pointermove", x + (dx * i) / 10);
+          await wait(60);
+        }
+        pointer("pointerup", x + dx);
+      };
+      const at = highest();
+      click("#shape");
+      await paint(60);
+      const raised = highest();
+      if (raised < at + 0.03) throw new Error(`raised only from ${at} to ${raised}`);
+      click("#shaping button", texts.undoStroke);
+      equal(highest(), at, "height after undoing");
+      await paint(60);
+      const kept = highest();
+      click("#shaping button", texts.shapeDone);
+      await until("the saved heights", () => state().overview.maps[0].relief);
+      equal(document.getElementById("shaping")!.hidden, true, "tools closed");
+      // Flat and back, so they come from the file.
+      button3d();
+      await until("the flat map", () => flat() && document.querySelector(".leaflet-image-layer"));
+      button3d();
+      await until("the map in 3D", () => document.querySelector(".relief .pin"));
+      if (Math.abs(highest() - kept) > 0.001) throw new Error(`kept ${kept}, read ${highest()}`);
+      click("#shape");
+      click("#shaping button", texts.estimateAgain);
+      await until("the estimate", () => highest() === at);
+      click("#shaping button", texts.shapeDone);
+      await until("no saved heights", () => state().overview.maps[0].relief === null);
+    });
+
+    await check("a map in 3D moves smoothly enough, and stands still without work", async () => {
+      const box = document.querySelector<HTMLElement>(".relief")!;
+      const took: number[] = [];
+      let last = performance.now();
+      for (let i = 0; i < 90; i++) {
+        box.dispatchEvent(new WheelEvent("wheel", { deltaY: i % 30 < 15 ? -60 : 60, clientX: 700, clientY: 400, bubbles: true, cancelable: true }));
+        await new Promise(requestAnimationFrame);
+        const now = performance.now();
+        took.push(now - last);
+        last = now;
+      }
+      took.sort((a, b) => a - b);
+      times.push(`   3D: usual picture ${Math.round(took[45])} ms, slow ones ${Math.round(took[85])} ms, detail ${relief()!.detail}`);
+      await wait(1500);
+      const before = relief()!.drawings;
+      await wait(500);
+      equal(relief()!.drawings, before, "pictures drawn while nothing moves");
+    });
+  }
+  // The next steps are about the flat map.
+  if (relief() && "strength" in relief()!) button3d();
+  await until("the flat map", () => document.querySelector(".leaflet-image-layer"));
 
   const field = (name: string) =>
     [...document.querySelectorAll<HTMLElement>("#page .field")].find((f) => f.querySelector("h2")!.textContent === name)!;
@@ -1245,6 +1396,14 @@ export async function run() {
     });
     click("#players .close");
     equal(panel.hidden, true, "closed");
+    if (has3d) {
+      click("#players .tools button", texts.show3d);
+      const pin3d = await until("the pin in 3D", () => players.querySelector<HTMLElement>(".relief .pin"));
+      pin3d.click();
+      await until("its page", () => !panel.hidden);
+      click("#players .tools button", texts.show2d);
+      await until("the flat map", () => players.querySelector(".leaflet-image-layer"));
+    }
     click("#players button", texts.leavePlayerView);
     await backend.setTemplate(recordId("Akçakale"), null);
     await openRecord("Yelda");
@@ -1349,7 +1508,7 @@ async function speed() {
       await drawn();
     });
     await timed("showing its map after that", 6000, async () => {
-      await until("the map", () => state().map?.markers.size === 300);
+      await until("the map", () => flat()?.markers.size === 300);
       await drawn();
     });
     equal(state().overview.records.length, RECORDS, "records");

@@ -90,6 +90,7 @@ const addRecord = async (name: string) => {
 const pins = () => state().overview.maps[0].pins;
 const pinNamed = (label: string) => pins().find((p) => p.label === label);
 const marker = (label: string) => state().map!.markers.get(pinNamed(label)!.id)!.getElement()!;
+const world = () => document.getElementById("world")!.textContent!;
 const dialog = (id: string) => document.getElementById(id) as HTMLDialogElement;
 
 /** A drawing of the size of a real map, made on the spot. */
@@ -299,6 +300,51 @@ export async function run() {
     await until("moved pin", () => pinNamed("Karanlık Koru")!.x > before.x);
   });
 
+  await check("a second world is apart from the first, and the first is as it was", async () => {
+    const [records, first] = [state().overview.records.length, world()];
+    click("#world");
+    fill("#ask form input", "sample world");
+    submit("#ask form");
+    equal(dialog("ask").querySelector(".message")!.textContent, texts.worldExists("sample world"), "refusal");
+    fill("#ask form input", "Trial");
+    submit("#ask form");
+    await until("second world", () => world() === "Trial" && !dialog("ask").open);
+    await until("hint", () => document.getElementById("page")!.textContent === texts.firstRecord);
+    equal([state().overview.records.length, state().overview.maps.length], [0, 0], "records and maps");
+    equal(document.querySelectorAll(".pin").length, 0, "pins shown");
+    await addRecord("Trial Keep");
+    atEnd();
+    await type("Another one.");
+    click("#world");
+    click("#ask .row button", first);
+    await until("first world", () => world() === first && state().overview.records.length === records);
+    await until("its map", () => document.querySelectorAll(".pin").length === pins().length && pins().length > 0);
+  });
+
+  await check("a world can be deleted and brought back with what was written in it", async () => {
+    const first = world();
+    click("#world");
+    click("#ask .row button", "Trial");
+    await opened("Trial Keep");
+    equal(await stored("Trial Keep"), "Another one.", "text");
+    click("#world");
+    const row = () => [...document.querySelectorAll<HTMLElement>("#ask .row")].find((r) => r.textContent!.includes("Trial"))!;
+    row().querySelectorAll("button")[1].click();
+    equal(dialog("ask").querySelector("h2")!.textContent, texts.deleteWorldTitle("Trial"), "question");
+    click("#ask button", texts.deleteWorld);
+    await until("first world", () => world() === first && !dialog("ask").open);
+    click("#world");
+    equal(row().querySelectorAll("button").length, 1, "ways to use a deleted world");
+    click("#ask .row button", texts.bringBack);
+    await until("second world", () => world() === "Trial");
+    await opened("Trial Keep");
+    equal(await stored("Trial Keep"), "Another one.", "text");
+    click("#world");
+    click("#ask .row button", first);
+    await until("first world", () => world() === first);
+    await wait(300);
+  });
+
   await check("the other computer receives without a button", async () => {
     const upToDate = () => document.getElementById("status")!.textContent!.includes(texts.bothUpToDate);
     let text = "";
@@ -322,6 +368,20 @@ export async function run() {
     await until("new text", () => titled("Description")?.textContent === "Written here. And there.");
     equal(editor.state.selection.from, 4, "cursor");
     equal(await stored("Akçakale"), "Written here. And there.", "stored text");
+  });
+
+  await check("the open world is deleted on the other computer", async () => {
+    const first = world();
+    click("#world");
+    click("#ask .row button", "Trial");
+    await opened("Trial Keep");
+    for (let i = 0; i < 40 && (await backend.otherComputer("Trial Keep")) !== "Another one."; i++) await wait(250);
+    await until("quiet", () => state().overview.others_have_everything && state().sync.phase === "done");
+    await backend.otherComputer("Trial Keep", undefined, "Trial");
+    await until("another world", () => world() === first);
+    equal(document.getElementById("status")!.classList.contains("error"), false, "error shown");
+    await openRecord("Akçakale");
+    await until("quiet", () => state().overview.others_have_everything && state().sync.phase === "done");
   });
 
   await check("choice screen when both changed", async () => {

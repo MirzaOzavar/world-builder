@@ -277,7 +277,9 @@ The heights are estimated on the user's computer from the picture: which parts a
 
 The view must stay fluid on ordinary computers. It draws only when something moves, is loaded only when it is used, and shows less detail by itself on a slow computer. Without 3D graphics the map stays flat and says so.
 
-Later: raised cities and castles, moving water, and forests made of a few models that are drawn many times.
+**What stands on the 3D map.** Towns, villages, castles, temples and ruins rise at the pins whose sign says so, so they need no data of their own. Forests are found where the picture shows dark green, and a brush adds or removes them, because many maps have no such color. They are three groups of trees that are drawn many times, never single trees, and their number has a limit for each level of detail. Water glitters and has foam at the coast. It moves only while the window is in use, never on slow computers or when the system asks for less movement, and it can be switched off.
+
+Forests and lakes are kept in the file with the corrected heights. Files from version 0.12, which have only heights, still open, and their forests and lakes come from the estimate. Version 0.12 shows a map with a newer file flat.
 
 ## 6.3 Semantic Relationship Graph
 

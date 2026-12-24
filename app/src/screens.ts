@@ -17,6 +17,15 @@ export function setIn3d(map: string, to: boolean) {
   localStorage.setItem(SHOWN, JSON.stringify([...all]));
 }
 
+export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** Whether water and trees may move, as the user chose on this computer. */
+const STILL = "still maps";
+export const mayMove = () => !calm() && localStorage.getItem(STILL) === null;
+export function letMove(to: boolean) {
+  if (to) localStorage.removeItem(STILL);
+  else localStorage.setItem(STILL, "yes");
+}
+
 export const asRelief = (map: MapScreen | undefined) => (map && "strength" in map ? (map as ReliefMap) : undefined);
 
 /** Loads the code for 3D. After this, `showScreen` needs no waiting. */

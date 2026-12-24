@@ -1,6 +1,6 @@
 // Estimates the heights of a drawn map from its picture. This takes a while, so it
 // runs beside the window and not in it.
-import type { Points, Relief } from "./heights";
+import { CELL, cellsOf, type Points, type Relief } from "./heights";
 
 type Grid = Float32Array;
 
@@ -245,16 +245,42 @@ function estimate({ width, height, finer, data, places }: Points): Relief {
   }
   const smooth = blurred(all, w, h, 1.2 * scale);
   const heights = new Float32Array(width * height);
+  const lakes = new Uint8Array(width * height);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = y * finer * w + x * finer;
       heights[y * width + x] = (smooth[i] + smooth[i + 1] + smooth[i + w] + smooth[i + w + 1]) / 4;
+      lakes[y * width + x] = Number(!land[i] && !sea[i]);
     }
   }
-  return { width, height, strength: 60, heights };
+  return { width, height, strength: 60, heights, lakes, forest: forests() };
+
+  /** Where dark green fills most of a cell. A map that is green all over has no
+   * forests, only a green ground. */
+  function forests() {
+    const { across, down } = cellsOf({ width, height });
+    const forest = new Uint8Array(across * down);
+    const size = CELL * finer;
+    let [green, count] = [0, 0];
+    for (let i = 0; i < light.length; i += 7) if (land[i]) (count++, (green += light[i]));
+    const usualLight = green / Math.max(1, count);
+    for (let cell = 0; cell < forest.length; cell++) {
+      const [x0, y0] = [(cell % across) * size, Math.floor(cell / across) * size];
+      let has = 0;
+      for (let y = y0; y < y0 + size; y += 2) {
+        for (let x = x0; x < x0 + size; x += 2) {
+          const i = Math.min(y, h - 1) * w + Math.min(x, w - 1);
+          if (land[i] && !mountain[i] && isForest(i) && mean[i] < usualLight - 12) has += 4;
+        }
+      }
+      if (has > 0.55 * size * size) forest[cell] = 1;
+    }
+    const all = forest.reduce((sum, f) => sum + f, 0) * size * size;
+    return all > 0.6 * count * 7 ? new Uint8Array(forest.length) : forest;
+  }
 }
 
 onmessage = ({ data }: MessageEvent<Points>) => {
   const relief = estimate(data);
-  postMessage(relief, { transfer: [relief.heights.buffer] });
+  postMessage(relief, { transfer: [relief.heights.buffer, relief.lakes.buffer, relief.forest.buffer] });
 };

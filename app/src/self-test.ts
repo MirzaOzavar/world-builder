@@ -719,7 +719,10 @@ async function speed() {
     });
     // In the background, so it may take longer than what the user waits for.
     await timed("sending all of it", 20_000, async () => {
-      while (state().sync.phase !== "done" || (await backend.sent()).unsent) await wait(50);
+      while (state().sync.phase !== "done" || (await backend.sent()).unsent) {
+        if (state().sync.detail) throw new Error(state().sync.detail);
+        await wait(50);
+      }
     });
   });
   await check("opening it", async () => {

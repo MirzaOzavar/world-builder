@@ -44,15 +44,20 @@ pub fn event(shown: Shown) -> Option<EventView> {
     }
 }
 
-pub fn timeline(view: &View) -> Result<TimelineView> {
-    let events = view.timeline()?.into_iter().filter_map(|row| {
+pub fn rows(events: Vec<world_builder_core::EventRow>, in_campaign: bool) -> Vec<EventRow> {
+    let rows = events.into_iter().filter_map(|row| {
         Some(EventRow {
             record: row.record,
             name: row.name,
-            standing: campaigns::standing(&row.event.mark, view.campaign().is_some()),
+            standing: campaigns::standing(&row.event.mark, in_campaign),
             event: event(row.event)?,
         })
     });
+    rows.collect()
+}
+
+pub fn timeline(view: &View) -> Result<TimelineView> {
+    let events = rows(view.timeline()?, view.campaign().is_some());
     let mut outside: Vec<Named> = vec![];
     for item in view.outside_calendar()? {
         let refs = item.body.refs();
@@ -68,10 +73,7 @@ pub fn timeline(view: &View) -> Result<TimelineView> {
             });
         }
     }
-    Ok(TimelineView {
-        events: events.collect(),
-        outside,
-    })
+    Ok(TimelineView { events, outside })
 }
 
 /// A date as a person would write it, such as "about 12 Harvest 256".

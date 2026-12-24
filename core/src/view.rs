@@ -430,7 +430,7 @@ impl View<'_> {
 
     // ---- lists ---------------------------------------------------------------
 
-    fn shown(&self, items: Vec<Item>) -> Result<Vec<Shown>> {
+    pub(crate) fn shown(&self, items: Vec<Item>) -> Result<Vec<Shown>> {
         let mut found = vec![];
         for item in items {
             if let Some(shown) = self.place_item(item)? {

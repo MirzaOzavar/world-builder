@@ -112,7 +112,7 @@ export type Content =
   | { type: "date"; value: When };
 export type OtherName = Marks & { id: string; name: string };
 export type Picture = Marks & { id: string; image: string; caption: string };
-export type Section = Marks & { id: string; title: string; content: Content };
+export type Section = Marks & { id: string; tab: string; title: string; content: Content };
 /** An earlier text. `here` means it was written on this computer. */
 export type Version = { section: string; title: string; content: Content; at: number; here: boolean };
 export type Backup = { name: string; kind: "full" | "this_computer" | "other_computer" | "before_return"; at: number };
@@ -138,6 +138,18 @@ export type Page = Named & {
   sections: Section[];
   links: LinkRow[];
   linked_from: Named[];
+  /** Set when it is the page of a place, which has tabs. */
+  place: PlaceTabs | null;
+};
+/** What a place has beside its main tab. `notes` and `secrets` are sections. */
+export type PlaceTabs = {
+  parents: Named[];
+  people: LinkRow[];
+  places: LinkRow[];
+  events: Timeline["events"];
+  notes: string[];
+  secrets: string[];
+  maps: Named[];
 };
 export type Found = { record: string; name: string; text: string };
 export type Side = { device_name: string; last_update: number; changed_items: number };
@@ -238,6 +250,9 @@ export const backend = {
     call<string>("file_note", { note, record, title }),
   deleteNote: (note: string) => invoke<void>("delete_note", { note }),
   gaps: () => call<Gap[]>("gaps"),
+  similar: () => call<[Named, Named][]>("similar"),
+  joinRecords: (keep: string, gone: string) => call<void>("join_records", { keep, gone }),
+  separateRecords: () => call<void>("separate_records"),
   saveText: (section: string, text: string) => call<void>("save_text", { section, text }),
   addRecord: (name: string, template: string | null = null, category: string | null = null) =>
     call<string>("add_record", { name, template, category }),
@@ -249,6 +264,7 @@ export const backend = {
     call<string>("add_link", { record, relation, inverse, to }),
   addSection: (record: string, title: string) => call<string>("add_section", { record, title }),
   renameSection: (section: string, title: string) => call<void>("rename_section", { section, title }),
+  setTab: (section: string, tab: string) => call<void>("set_tab", { section, tab }),
   movePart: (part: string, after: string | null) => call<void>("move_part", { part, after }),
   deletePart: (part: string) => call<void>("delete_part", { part }),
   saveName: (record: string, id: string | null, name: string, details: Details) =>

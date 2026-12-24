@@ -31,6 +31,8 @@ import { addPictureButton, gallery } from "./pictures";
 import { askPinLook, filterOptions, passes } from "./pins";
 import { showPlayerView } from "./players";
 import { sections } from "./sections";
+import { askOther, similarPage } from "./similar";
+import { tabOf, tabs } from "./tabs";
 import { templatesPage } from "./templates";
 import { texts } from "./texts";
 import { eventLine, timelinePage } from "./timeline";
@@ -176,7 +178,7 @@ async function showReceived() {
 }
 
 /** What a page consists of, without the text that editors can take over. */
-function parts({ template, categories, names, pictures, fields, sections, links, session, event, standing }: Page): string {
+function parts({ template, categories, names, pictures, fields, sections, links, session, event, standing, place }: Page): string {
   const text = ({ id, content, ...now }: Marks & { id: string; content: Content }) =>
     [id, markState(now), content.type === "text" ? "" : content];
   return JSON.stringify([
@@ -185,11 +187,12 @@ function parts({ template, categories, names, pictures, fields, sections, links,
     names,
     pictures,
     fields.map((f) => [f.id, f.name, f.expects, f.links, f.expects.type === "text" ? f.values.map(text) : f.values]),
-    sections.map((s) => [s.title, text(s)]),
+    sections.map((s) => [s.tab, s.title, text(s)]),
     links,
     session,
     event,
     standing,
+    place,
   ]);
 }
 
@@ -399,6 +402,7 @@ async function showOverview() {
   document.body.toggleAttribute("data-campaign", !!campaign);
   $("sessions").hidden = !campaign;
   $("templates").hidden = !!campaign;
+  $("similar").hidden = !!campaign;
   $("for-the-world").hidden = campaign?.mode !== "keep_differences";
   $("notes").textContent = texts.quickNotes(overview.notes);
   navigation.show(overview, openPage);
@@ -430,6 +434,11 @@ function keep(saving: Promise<unknown>, saved: () => void) {
   const done = saving.then(saved, showError).finally(() => kept.delete(done));
   kept.add(done);
 }
+
+/** The tab that is open, as long as the page is. */
+let chosenTab = { page: "", tab: "main" };
+/** A section that was just added or moved, whose tab opens with the page. */
+let toFollow: string | undefined;
 
 export async function open(record: string) {
   const turn = ++opening;
@@ -464,29 +473,43 @@ export async function open(record: string) {
     onError: showError,
     keep: (saving) => keep(saving, () => options.onState("saved")),
     change: (work) => run(changePage(page.id, work)),
+    follow: (section) => (toFollow = section),
   };
   const ofTemplate = fields(page, options);
   const free = sections(page, options);
   editors = [...ofTemplate.editors, ...free.editors];
-  area.replaceChildren(
-    pageHead(page),
-    ...standingLine(page, overview, options),
+  if (chosenTab.page !== page.id) chosenTab = { page: page.id, tab: "main" };
+  const followed = page.sections.find((s) => s.id === toFollow);
+  if (followed) chosenTab.tab = tabOf(followed, page.place);
+  toFollow = undefined;
+  const top = [
     ...sessionLine(page, options),
     namesLine(page, options),
     categoriesAndTemplate(page, options),
     ...gallery(page, options),
     ...(page.event ? [eventLine(page, options)] : []),
     ...ofTemplate.elements,
-    ...free.elements,
+  ];
+  const bottom = [
+    free.add,
     addPictureButton(page, options),
     otherLinks(page, options),
     ...(page.event || page.session ? [] : [eventLine(page, options)]),
-  );
+  ];
   if (page.linked_from.length) {
     const links = make("p", `${texts.linkedFrom}: `, "backlinks");
     links.append(...page.linked_from.map((from) => button(from.name, () => run(open(from.id)))));
-    area.append(links);
+    bottom.push(links);
   }
+  const showItsMap = (id: string) => {
+    chosenMap = id;
+    run(showMap());
+  };
+  area.replaceChildren(
+    pageHead(page),
+    ...standingLine(page, overview, options),
+    ...tabs(page, { before: top, after: bottom }, free.elements, chosenTab, { ...options, showMap: showItsMap }),
+  );
   await Promise.all([showOverview(), showCast(page, options)]);
 }
 
@@ -536,6 +559,9 @@ function pageHead(page: Page) {
     button(texts.history, () =>
       run(saveAll().then(() => showHistory(page, overview, (work) => run(changePage(page.id, work))))),
     ),
+    ...(overview.campaign
+      ? []
+      : [button(texts.joinOther, () => askOther(page, overview.records, (work) => run(join(work))))]),
     button(texts.delete, () => deleteRecord(page)),
   );
   return head;
@@ -627,6 +653,13 @@ const showTemplates = (): Promise<void> =>
   showOwn("templates", () =>
     templatesPage({ overview: () => overview, change: (work) => run(work().then(showTemplates)) }),
   );
+const showSimilar = (): Promise<void> =>
+  showOwn("similar", () => similarPage({ overview: () => overview, openRecord, change: (work) => run(join(work)) }));
+const join = async (work: () => Promise<unknown>) => {
+  await saveAll();
+  await work();
+  await showSimilar();
+};
 const showGaps = () => showOwn("gaps", () => gapsPage(openRecord));
 const showTimeline = (): Promise<void> =>
   showOwn("timeline", () => timelinePage(overview, openRecord, (work) => run(work().then(showTimeline))));
@@ -910,6 +943,8 @@ function setUp() {
   $("sessions").onclick = () => run(showSessions());
   $("for-the-world").textContent = texts.forTheWorld;
   $("for-the-world").onclick = () => run(showProposals());
+  $("similar").textContent = texts.similar;
+  $("similar").onclick = () => run(showSimilar());
   $("gaps").textContent = texts.gaps;
   $("gaps").onclick = () => run(showGaps());
   $("player-view").textContent = texts.playerView;

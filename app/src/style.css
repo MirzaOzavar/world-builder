@@ -70,7 +70,7 @@ main { display: grid; grid-template-columns: 1fr 1fr; min-height: 0; }
 .head { display: flex; flex-wrap: wrap; gap: 6px; align-items: start; margin-bottom: 12px; }
 #page .head h1 { flex: 1; min-width: 40%; margin: 0; overflow-wrap: anywhere; }
 .head button { padding: 1px 8px; font-size: 13px; margin-top: 8px; }
-#notes, #timeline, #templates, #sessions, #for-the-world, #gaps, #trash, #version { width: 100%; margin-bottom: 6px; }
+#notes, #timeline, #templates, #sessions, #for-the-world, #similar, #gaps, #trash, #version { width: 100%; margin-bottom: 6px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .template { border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; margin-bottom: 8px; }
 .template summary { cursor: pointer; font-weight: 600; }
@@ -132,6 +132,12 @@ fieldset .choice small { display: block; }
 .proposals del { background: light-dark(#f7e3df, #47302c); }
 .proposals ins { background: light-dark(#dff0e2, #2b4131); }
 .proposals li > button { padding: 1px 8px; font-size: 13px; }
+.pairs { list-style: none; margin: 8px 0; padding: 0; }
+.pairs li { display: flex; gap: 6px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.pairs li > div { flex: 1; min-width: 0; }
+.pairs li > div button { border: 0; background: none; padding: 0; text-align: left; font-weight: 600; overflow-wrap: anywhere; }
+.pairs small { margin: 0 8px; color: var(--soft); }
+.pairs li > button { padding: 1px 8px; font-size: 13px; }
 .others { margin: 12px 0; }
 #version { border-color: transparent; background: none; font-size: 13px; color: var(--soft); }
 #updating { position: fixed; inset: 0; z-index: 3000; display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center; background: var(--back); }
@@ -199,6 +205,10 @@ article > .aside { float: right; }
 .suggestions li { padding: 4px 8px; border-radius: 4px; cursor: pointer; }
 .suggestions .chosen { background: var(--accent); color: var(--paper); }
 .results button { display: grid; width: 100%; text-align: left; margin-bottom: 6px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 16px; border-bottom: 1px solid var(--line); }
+.tabs button { border-color: transparent; border-bottom: 2px solid transparent; border-radius: 6px 6px 0 0; background: none; padding: 4px 10px; color: var(--soft); }
+.tabs [aria-selected="true"] { border-bottom-color: var(--accent); color: var(--text); }
+.tabs small { margin-left: 5px; }
 .backlinks { color: var(--soft); }
 #map-area { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; border-left: 1px solid var(--line); min-width: 0; position: relative; }
 #cast { position: absolute; inset: 0; z-index: 1100; overflow: auto; padding: 16px 20px; background: var(--back); }

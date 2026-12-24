@@ -12,6 +12,7 @@ mod export;
 mod index;
 pub mod model;
 pub mod search;
+mod similar;
 pub mod store;
 mod structure;
 pub mod sync;
@@ -31,6 +32,7 @@ pub use model::{
     Progress, Standing, Truth, Visibility, When, Writing,
 };
 pub use search::Hit;
+pub use similar::Joined;
 pub use store::{Clock, Store, SystemClock};
 pub use structure::new_section;
 pub use sync::{Choice, Computer, Outcome, Question, Side, SyncStatus};

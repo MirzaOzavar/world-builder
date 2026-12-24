@@ -1,13 +1,13 @@
 # World Builder — Application Design Document
 
-> Repository copy of ADD v0.9.0. Names and examples from the creator's own world and campaign are replaced with neutral
+> Repository copy of ADD v0.10.0. Names and examples from the creator's own world and campaign are replaced with neutral
 > ones. The decisions are unchanged.
 
-**Document version:** v0.9.0
+**Document version:** v0.10.0
 
 **Date:** 24 December 2026
 
-**Status:** Core design decisions recorded, data model approved; the first release scope is built in the window, apart from the points listed in Section 8.1; the look of the screens is still open; subject to iterative development
+**Status:** Core design decisions recorded, data model approved; the first release scope is built in the window; the look of the screens is still open; subject to iterative development
 
 **Application name:** World Builder (working title)
 
@@ -235,6 +235,8 @@ These features work across the applicable world and campaign workspaces.
 
 - **Pictures:** a page can have pictures with a caption, in an order the user gives them, each private until it is opened.
 
+- **Records that are the same:** the application lists records of a world whose names look alike, and joins two of them only when the user says so and chooses which one stays. Texts, links, pins, maps, pictures, categories and what campaigns say move to it, and the other name is kept. Joining can be undone until the application closes. Names that differ by a whole word are not listed, and two records that are linked to each other are known to be different.
+
 - **Saving as files:** everything can be saved as files that can be read without the application: pages as text, the pictures, and the complete data.
 
 ## 6.2 Interactive Atlas
@@ -253,11 +255,11 @@ Users can add their own maps, navigate between world, regional and local maps, z
 
 - **Campaign notes:** notes of the selected campaign only
 
-- **Secrets:** sections only the user can see
+- **Secrets:** sections only the user can see. The first section of a page stays under Overview also while it is private, because it says what the place is
 
 - **Sub-map:** the map of the city or building, if there is one
 
-Empty tabs are hidden. People, places and events fill themselves from links. Each pin has an icon, a color and a zoom level at which it appears, and pins can be filtered by type.
+Empty tabs are hidden. People, places and events fill themselves from links. A section can be put under any tab, also one the user names, and every page can have such tabs. A record is a place when it is a settlement, has a pin or a map, or when something is or lives there. Each pin has an icon, a color and a zoom level at which it appears, and pins can be filtered by type.
 
 **Pins and records.** Clicking a pin opens its record. A pin can also exist without a record, with only a title and a short note. When it is added or clicked, it is connected to the record that has its name; upper and lower case and Turkish letters do not matter. If several records have the name, the application asks which one is meant. If there is none, it offers to create it.
 
@@ -453,7 +455,7 @@ The first release contains the core only:
 
 The relationship graph, AI integration, party economy and sharing with players come in later releases. The rules in Section 6.7 prepare the data for them.
 
-**Progress on 24 December 2026.** The window has all points of this scope, and what the data core stores for them, except the tabs of a place. Suggestions to merge similar records are not built. The look of the screens is still to be designed with the creator.
+**Progress on 24 December 2026.** The window has all points of this scope, the tabs of a place, and suggestions to join similar records. The look of the screens is still to be designed with the creator.
 
 # 9. Open Design Decisions
 
@@ -535,7 +537,7 @@ All decisions below were made on 24 December 2026.
 
 - **Pins:** can be removed from the map, open their record when clicked, and find the record of the same name (Section 6.2).
 
-- **Similar records:** the application will suggest merging them, after the screens (Section 7.1).
+- **Similar records:** the application suggests joining them, and the user decides (Section 6.1).
 
 - **Source code:** no separate develop branch (Section 7.3).
 

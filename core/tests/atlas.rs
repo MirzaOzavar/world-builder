@@ -127,6 +127,11 @@ fn a_places_tabs_fill_themselves_from_links() {
         .add_section(&town, "Tunnel", "Under the inn.")
         .unwrap();
     x.s.pc.add_map(&town, "Harbour", b"plan").unwrap();
+    let mut shops = section(&town, "Shops", "A chandler.");
+    if let Body::Section { tab, .. } = &mut shops {
+        *tab = "Trade".into();
+    }
+    x.s.pc.add(shops).unwrap();
 
     let place = x.owner().place(&town).unwrap();
     let names = |links: &[Related]| -> Vec<String> {
@@ -160,6 +165,56 @@ fn a_places_tabs_fill_themselves_from_links() {
     let place = player.place(&town).unwrap();
     assert_eq!((place.overview.len(), place.secrets.len()), (1, 0));
     assert!(place.people.is_empty() && place.events.is_empty() && place.parents.is_empty());
+}
+
+#[test]
+fn only_places_have_the_tabs_of_a_place() {
+    let mut x = sample();
+    let is_place = |x: &Sample, id: &str| {
+        let view = x.owner();
+        view.as_place(view.page(id).unwrap()).unwrap().is_ok()
+    };
+    assert!(is_place(&x, &x.town), "by its template");
+    let coast = x.s.pc.add_record(&x.world, "The cliffs").unwrap();
+    assert!(!is_place(&x, &coast));
+    let cave = x.s.pc.add_record(&x.world, "Cave").unwrap();
+    x.link(&cave, "located_in", &coast);
+    assert!(is_place(&x, &coast), "something is there");
+    assert!(!is_place(&x, &cave));
+    x.s.pc.add(pin(&x.map, Some(&cave), "")).unwrap();
+    assert!(is_place(&x, &cave), "it is on a map");
+    let smith = with_template(&mut x.s, &x.world, "Ferhat", "character");
+    x.s.pc.add(pin(&x.map, Some(&smith), "")).unwrap();
+    assert!(!is_place(&x, &smith), "a person stays one");
+}
+
+#[test]
+fn what_a_place_is_comes_first_also_while_private() {
+    let mut x = sample();
+    let keep = CampaignMode::KeepDifferences;
+    let main = x.s.pc.create_campaign(&x.world, "Main", keep).unwrap();
+    let sizes = |x: &Sample, scope: Scope, id: &str| {
+        let view = x.s.pc.view(scope, Viewer::Owner).unwrap();
+        let place = view.place(id).unwrap();
+        let notes = place.campaign_notes.len();
+        (place.overview.len(), notes, place.secrets.len())
+    };
+    let world = x.world.clone();
+    let town = x.town.clone();
+    for title in ["Description", "Cellar"] {
+        x.s.pc.add_section(&town, title, "Dark.").unwrap();
+    }
+    assert_eq!(sizes(&x, Scope::World(&world), &town), (1, 0, 1));
+
+    // A place that only the campaign has is sorted as one of the world is.
+    let camp = record(&world, "Camp");
+    let scope = Scope::Campaign(&main);
+    let camp = x.s.pc.create(scope, camp, true).unwrap();
+    for title in ["Description", "Trap"] {
+        let part = section(&camp, title, "Hidden.");
+        x.s.pc.create(scope, part, true).unwrap();
+    }
+    assert_eq!(sizes(&x, scope, &camp), (1, 0, 1));
 }
 
 #[test]

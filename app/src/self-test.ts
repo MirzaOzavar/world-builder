@@ -540,7 +540,8 @@ export async function run() {
       const before = state().editors;
       field(texts.links).querySelector("form")!.requestSubmit();
       await until("page", () => state().editors !== before && state().editors.length);
-      equal([...document.querySelectorAll('[data-field="links"] .chip')].map((c) => c.textContent), ["home ofYelda⋯×"], "links");
+      // Somebody lives here, so it is a place now, with a tab for people.
+      equal([...document.querySelectorAll("#tab-people .chip")].map((c) => c.textContent), ["home ofYelda⋯×"], "links");
     }
     await openRecord("Yelda");
     equal(field(texts.links).textContent!.includes("lives inİnci Koyu"), true, "from the other side");
@@ -1099,6 +1100,92 @@ export async function run() {
   });
 
   await openWorld(state().worlds.find((w) => w.name === "Sample World")!.id);
+  const tabsShown = () => [...document.querySelectorAll('[role="tab"]')].map((t) => t.textContent);
+  const panel = () => document.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden])')!;
+  const relation = (name: string) => state().overview.relations.find((r) => r.name === name)!.id;
+
+  await check("a place has tabs that fill themselves, and the user adds others", async () => {
+    await addRecord("Taşköprü");
+    equal(tabsShown(), [], "tabs before anything is there");
+    const town = recordId("Taşköprü");
+    const mill = await backend.addRecord("Stone Mill");
+    await backend.addLink(town, relation("located in"), true, mill);
+    const miller = await backend.addRecord("Halim");
+    await backend.addLink(town, relation("lives in"), true, miller);
+    const fire = await backend.addRecord("The mill fire");
+    await backend.addLink(town, relation("happened in"), true, fire);
+    const from = { year: 256, month: null, day: null };
+    const when = { from, to: null, certainty: "exact" as const, order: 0, words: "", elsewhere: "" };
+    await backend.saveEvent(fire, null, when, "happened");
+    await openRecord("Akçakale");
+    await openRecord("Taşköprü");
+    const { main, people, places, events, secrets } = texts.tabs;
+    equal(tabsShown(), [main, `${people}1`, `${places}1`, `${events}1`], "tabs");
+    click('[role="tab"]', places);
+    equal(panel().textContent!.includes("Stone Mill"), true, "the mill");
+    click('[role="tab"]', events);
+    equal(panel().textContent, "The mill fire256", "the event");
+
+    // A new section is private, and its tab opens.
+    click('[role="tab"]', main);
+    click("#add-section");
+    fill("#ask input", "Cellar");
+    submit("#ask form");
+    await until("the secret", () => tabsShown().includes(secrets) && panel().id === "tab-secrets");
+    titled("Cellar")!.focus();
+    await type("Salt behind the wall.");
+    const toTab = async (name: string) => {
+      const article = [...document.querySelectorAll("article")].find((a) => a.querySelector("h2")?.textContent === "Cellar")!;
+      article.querySelector<HTMLElement>(".aside > button")!.click();
+      click("#ask button", texts.chooseTab);
+      fill("#ask form input", name);
+      submit("#ask form");
+      await until(name, () => panel().getAttribute("aria-label") === (name || secrets));
+      const text = titled("Cellar")!;
+      equal(panel().contains(text) && text.textContent, "Salt behind the wall.", `text in ${name || secrets}`);
+    };
+    await toTab("Trade");
+    equal(tabsShown().includes(secrets), false, "no empty tab");
+    await toTab("");
+    await toTab(main);
+
+    // The page of a map leads to its picture.
+    const shown = state().overview.maps[0];
+    await openRecord(state().overview.records.find((r) => r.id === shown.record)!.name);
+    click('[role="tab"]', texts.tabs.map);
+    click('[role="tabpanel"] button', texts.showItsMap(shown.name));
+    await until("the map", () => document.querySelector<HTMLSelectElement>("#maps")!.value === shown.id);
+  });
+
+  await check("records with names that look alike can be joined, and separated again", async () => {
+    await addRecord("Tasköprü");
+    atEnd();
+    await type("A bridge of stone.");
+    click("#similar");
+    await until("the pairs", () => heading() === texts.similar);
+    const pair = () => [...document.querySelectorAll(".pairs li")].find((p) => p.textContent!.includes("Taşköprü"));
+    equal(pair()?.textContent!.includes("Tasköprü"), true, "the pair");
+    pair()!.querySelector<HTMLElement>(".main")!.click();
+    const stays = await until("which one stays", () =>
+      [...document.querySelectorAll<HTMLElement>("#ask .option")].find((o) => o.textContent!.startsWith("Taşköprü")),
+    );
+    stays.click();
+    await until("joined", () => document.getElementById("joined"));
+    equal(state().overview.records.some((r) => r.name === "Tasköprü"), false, "it is gone");
+    click("#joined button", texts.openIt("Taşköprü"));
+    await opened("Taşköprü");
+    equal(document.querySelector("#page")!.textContent!.includes("A bridge of stone."), true, "its text");
+    equal(document.querySelector("#page")!.textContent!.includes("Tasköprü"), true, "its name");
+    click("#similar");
+    await until("the page again", () => document.getElementById("joined"));
+    click("#joined button", texts.undo);
+    await until("two again", () => state().overview.records.some((r) => r.name === "Tasköprü"));
+    await until("the pair again", pair);
+    [...pair()!.querySelectorAll("button")].find((b) => b.textContent === texts.areDifferent)!.click();
+    await until("no longer offered", () => document.getElementById("joined") === null && !pair());
+    await openRecord("Tasköprü");
+    equal(titled("Description")?.textContent, "A bridge of stone.", "its own text");
+  });
   await speed();
 
   const failed = results.filter((r) => r.error);
@@ -1192,6 +1279,9 @@ async function speed() {
       await wait(1000);
     });
     note("longest pause while writing and saving", pause, 700);
+  });
+  await check("looking for similar records in it", async () => {
+    await timed("looking for similar records", 1500, () => backend.similar());
   });
   await check("searching it", async () => {
     await timed("searching", 1500, async () => {

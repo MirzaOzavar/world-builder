@@ -35,20 +35,24 @@ pub enum PinOpens {
 }
 
 /// A record as a place, sorted into the tabs of a pin. Empty ones are for the
-/// screen to hide. Tabs the user added are `tab` on the sections.
+/// screen to hide. A section with a `tab` is in that one, which the user chose,
+/// and in none of the lists here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlacePage {
     /// Fields, names, pictures and maps; the last are the sub-map tab.
     pub page: Page,
     /// Where it is.
     pub parents: Vec<Named>,
+    /// The first section is always here, also while it is private: it says what
+    /// the place is.
     pub overview: Vec<Shown>,
     pub people: Vec<Related>,
     pub places: Vec<Related>,
     pub events: Vec<EventRow>,
     /// Links that belong in no other tab.
     pub other: Vec<Related>,
-    /// What the campaign says or adds here. Empty when looking at the world.
+    /// What the campaign says or adds here. Empty when looking at the world,
+    /// and when the whole record is the campaign's.
     pub campaign_notes: Vec<Shown>,
     /// Private sections. Players never receive any.
     pub secrets: Vec<Shown>,
@@ -107,8 +111,52 @@ impl View<'_> {
         })
     }
 
+    /// Whether a page is that of a place: by its template, by a pin or map, or
+    /// because something is or lives there.
+    fn is_place(&self, page: &Page, links: &[Related]) -> Result<bool> {
+        if let Body::Record {
+            template: Some(template),
+            ..
+        } = &page.record.body
+        {
+            match self.key(template)?.as_str() {
+                "settlement" => return Ok(true),
+                // Such as a guild with a house of its own.
+                "" | "organization" => {}
+                _ => return Ok(false),
+            }
+        }
+        for link in links.iter().filter(|l| l.inverse) {
+            if matches!(
+                self.key(&link.relation)?.as_str(),
+                "located_in" | "lives_in"
+            ) {
+                return Ok(true);
+            }
+        }
+        if !page.maps.is_empty() {
+            return Ok(true);
+        }
+        let pins = self.store.pointing_to("pin", &page.record.id)?;
+        Ok(!self.shown(pins)?.is_empty())
+    }
+
+    /// Sorts a page into tabs, if it is that of a place.
+    pub fn as_place(&self, page: Page) -> Result<std::result::Result<PlacePage, Page>> {
+        let links = self.links(&page.record.id)?;
+        if !self.is_place(&page, &links)? {
+            return Ok(Err(page));
+        }
+        self.sorted(page, links).map(Ok)
+    }
+
     pub fn place(&self, record: &str) -> Result<PlacePage> {
         let page = self.page(record)?;
+        let links = self.links(record)?;
+        self.sorted(page, links)
+    }
+
+    fn sorted(&self, page: Page, links: Vec<Related>) -> Result<PlacePage> {
         let mut place = PlacePage {
             parents: vec![],
             overview: vec![],
@@ -121,7 +169,7 @@ impl View<'_> {
             page,
         };
         let mut events = vec![];
-        for link in self.links(record)? {
+        for link in links {
             let template = match self.item(&link.record)?.map(|r| r.body) {
                 Some(Body::Record {
                     template: Some(t), ..
@@ -146,15 +194,23 @@ impl View<'_> {
             }
         }
         place.events = self.events_among(events.iter())?;
-        for section in &place.page.sections {
+        let own_record = matches!(
+            place.page.record.mark,
+            Mark::CampaignOnly | Mark::NotYetCanon(_)
+        );
+        for (n, section) in place.page.sections.iter().enumerate() {
+            if matches!(&section.body, Body::Section { tab, .. } if !tab.is_empty()) {
+                continue;
+            }
             let of_campaign = self.campaign.is_some()
+                && !own_record
                 && matches!(
                     section.mark,
                     Mark::CampaignOnly | Mark::NotYetCanon(_) | Mark::Differs
                 );
             let tab = if of_campaign {
                 &mut place.campaign_notes
-            } else if section.body.visibility() == Some(Visibility::Private) {
+            } else if n > 0 && section.body.visibility() == Some(Visibility::Private) {
                 &mut place.secrets
             } else {
                 &mut place.overview

@@ -18,8 +18,8 @@ use details::Details;
 use google::{Account, Addresses, Google, Link, Vault};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::http::{Response, StatusCode};
 use tauri::ipc::{InvokeBody, Request};
@@ -28,8 +28,8 @@ use update::{Check, Updates};
 use view::{Named, Overview, PageView, Sent};
 use world_builder_core::{
     Body, CampaignMode, Choice, Content, DriveTransport, Error, FieldKind, FolderTransport, Home,
-    Id, Month, Outcome, Period, PinOpens, Progress, Scope, Store, SystemClock, Transport, Truth,
-    Viewer, Visibility, When, Writing, new_section,
+    Id, Joined, Month, Outcome, Period, PinOpens, Progress, Scope, Store, SystemClock, Transport,
+    Truth, Viewer, Visibility, When, Writing, new_section,
 };
 
 type Answer<T> = Result<T, String>;
@@ -38,6 +38,8 @@ const LONGEST_FAREWELL: Duration = Duration::from_secs(8);
 
 struct App {
     data: Data,
+    /// The last two records that were made one, for undoing it.
+    joined: Mutex<Option<Joined>>,
     background: Background,
     google: Arc<Google>,
     updates: Updates,
@@ -101,6 +103,7 @@ impl App {
         Ok(App {
             updates,
             data: Data::new(store, open()?)?,
+            joined: Mutex::new(None),
             background,
             google,
             closing: AtomicBool::new(false),
@@ -718,6 +721,34 @@ fn delete_note(app: State<App>, note: Id) -> Answer<()> {
     write(&app, |s| s.delete(&note))
 }
 
+/// Pairs of records that may be the same thing.
+#[tauri::command(async)]
+fn similar(app: State<App>, place: Id) -> Answer<Vec<[view::Named; 2]>> {
+    read(&app, |s| {
+        let pairs = s.view(s.scope_of(&place)?, Viewer::Owner)?.similar()?;
+        let pairs = pairs.into_iter().map(|(a, b)| [a.into(), b.into()]);
+        Ok(pairs.collect())
+    })
+}
+
+/// Moves everything of `gone` to `keep`.
+#[tauri::command(async)]
+fn join_records(app: State<App>, place: Id, keep: Id, gone: Id) -> Answer<()> {
+    let joined = write(&app, |s| s.join(&place, &keep, &gone))?;
+    *app.joined.lock().map_err(|e| e.to_string())? = Some(joined);
+    Ok(())
+}
+
+/// Undoes the last joining.
+#[tauri::command(async)]
+fn separate_records(app: State<App>) -> Answer<()> {
+    let joined = app.joined.lock().map_err(|e| e.to_string())?.take();
+    match joined {
+        Some(joined) => write(&app, |s| s.separate(&joined)),
+        None => Ok(()),
+    }
+}
+
 #[tauri::command(async)]
 fn gaps(app: State<App>, place: Id) -> Answer<Vec<view::GapView>> {
     read(&app, |s| {
@@ -926,6 +957,21 @@ fn rename_section(app: State<App>, place: Id, section: Id, title: String) -> Ans
         change(s, s.scope_of(&place)?, &section, |body| match body {
             Body::Section { title: now, .. } => {
                 *now = title.trim().into();
+                true
+            }
+            _ => false,
+        })
+    })
+}
+
+/// Shows a section under a tab of the user's own. Without a name it goes back to
+/// where it is by itself.
+#[tauri::command(async)]
+fn set_tab(app: State<App>, place: Id, section: Id, tab: String) -> Answer<()> {
+    write(&app, |s| {
+        change(s, s.scope_of(&place)?, &section, |body| match body {
+            Body::Section { tab: now, .. } => {
+                *now = tab.trim().into();
                 true
             }
             _ => false,
@@ -1624,6 +1670,9 @@ fn main() {
             add_note,
             file_note,
             delete_note,
+            similar,
+            join_records,
+            separate_records,
             gaps,
             page,
             save_text,
@@ -1641,6 +1690,7 @@ fn main() {
             export,
             add_section,
             rename_section,
+            set_tab,
             move_part,
             delete_part,
             save_name,

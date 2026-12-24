@@ -478,6 +478,35 @@ impl Body {
         }
     }
 
+    pub fn visibility(&self) -> Option<Visibility> {
+        match self {
+            Body::Name { visibility, .. }
+            | Body::Section { visibility, .. }
+            | Body::Link { visibility, .. }
+            | Body::Event { visibility, .. }
+            | Body::Map { visibility, .. }
+            | Body::Picture { visibility, .. }
+            | Body::Pin { visibility, .. } => Some(*visibility),
+            _ => None,
+        }
+    }
+
+    pub fn position(&self) -> Option<i64> {
+        self.clone().position_mut().copied()
+    }
+
+    pub(crate) fn position_mut(&mut self) -> Option<&mut i64> {
+        match self {
+            Body::Category { position, .. }
+            | Body::Template { position, .. }
+            | Body::Field { position, .. }
+            | Body::Section { position, .. }
+            | Body::Map { position, .. }
+            | Body::Picture { position, .. } => Some(position),
+            _ => None,
+        }
+    }
+
     pub fn image(&self) -> Option<&str> {
         match self {
             Body::Map { image, .. } | Body::Picture { image, .. } => Some(image),

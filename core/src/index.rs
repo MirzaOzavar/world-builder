@@ -1,0 +1,249 @@
+//! Tables that are made from the items and can be made again at any time: words
+//! for search, and which item points to which.
+
+use crate::Result;
+use crate::model::{Body, Change, Content, Id, Item};
+use crate::store::Store;
+use crate::turkish;
+use rusqlite::{Connection, params};
+use std::collections::BTreeSet;
+
+/// Raise this when the tables or the rules for words change. They are then
+/// made again when the application opens.
+const VERSION: &str = "1";
+
+const TABLES: &str = "
+DROP TABLE IF EXISTS fts;
+DROP TABLE IF EXISTS word;
+DROP TABLE IF EXISTS stem;
+DROP TABLE IF EXISTS reference;
+-- Names of records have a column of their own, because they are looked up while
+-- the user types.
+CREATE VIRTUAL TABLE fts USING fts5(names, words, tokenize = 'unicode61 remove_diacritics 0');
+CREATE TABLE word (word TEXT PRIMARY KEY) WITHOUT ROWID;
+CREATE TABLE stem (stem TEXT, word TEXT, PRIMARY KEY (stem, word)) WITHOUT ROWID;
+-- `n` is the number of the item that points to `target`.
+CREATE TABLE reference (
+    n INTEGER NOT NULL,
+    target TEXT NOT NULL,
+    PRIMARY KEY (n, target)
+) WITHOUT ROWID;
+CREATE INDEX reference_target ON reference (target);
+";
+
+impl Store {
+    pub(crate) fn prepare_index(&mut self) -> Result<()> {
+        if self.meta("index_version")?.as_deref() == Some(VERSION) {
+            return Ok(());
+        }
+        self.atomically(|s| {
+            s.db.execute_batch(TABLES)?;
+            for item in s.items("SELECT id, body, deleted, at, device FROM item", &[])? {
+                let n =
+                    s.db.prepare_cached("SELECT n FROM item WHERE id = ?1")?
+                        .query_row([&item.id], |r| r.get(0))?;
+                update(&s.db, n, &item)?;
+            }
+            s.set_meta("index_version", VERSION)
+        })
+    }
+
+    /// Items of a kind that point to `target`, the trash left out.
+    pub fn pointing_to(&self, kind: &str, target: &str) -> Result<Vec<Item>> {
+        self.items(
+            // CROSS JOIN fixes the order: from the few references to their items.
+            "SELECT id, body, deleted, at, device FROM reference CROSS JOIN item USING (n)
+             WHERE target = ?2 AND kind = ?1 AND NOT deleted ORDER BY n",
+            &[&kind, &target],
+        )
+    }
+}
+
+/// Runs in the same transaction as the change of the item.
+pub(crate) fn update(db: &Connection, n: i64, item: &Item) -> Result<()> {
+    db.prepare_cached("DELETE FROM fts WHERE rowid = ?1")?
+        .execute([n])?;
+    db.prepare_cached("DELETE FROM reference WHERE n = ?1")?
+        .execute([n])?;
+    if item.deleted {
+        return Ok(());
+    }
+    let mut targets: BTreeSet<Id> = item
+        .body
+        .refs()
+        .into_iter()
+        .map(|(id, _)| id.clone())
+        .collect();
+    targets.extend(mentions(&item.body));
+    for target in targets {
+        db.prepare_cached("INSERT INTO reference VALUES (?1, ?2)")?
+            .execute(params![n, target])?;
+    }
+    let Some(text) = searchable(&item.body) else {
+        return Ok(());
+    };
+    let words = turkish::words(&without_link_targets(&text));
+    let column = if is_name(&item.body) {
+        "INSERT INTO fts (rowid, names) VALUES (?1, ?2)"
+    } else {
+        "INSERT INTO fts (rowid, words) VALUES (?1, ?2)"
+    };
+    db.prepare_cached(column)?
+        .execute(params![n, words.join(" ")])?;
+    for word in words.iter().collect::<BTreeSet<_>>() {
+        if db
+            .prepare_cached("INSERT OR IGNORE INTO word VALUES (?1)")?
+            .execute([word])?
+            == 1
+        {
+            for stem in turkish::stems(word) {
+                db.prepare_cached("INSERT OR IGNORE INTO stem VALUES (?1, ?2)")?
+                    .execute([&stem, word])?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn is_name(body: &Body) -> bool {
+    match body {
+        Body::Record { .. } | Body::Name { .. } => true,
+        Body::Difference {
+            change: Change::Instead(body),
+            ..
+        } => is_name(body),
+        _ => false,
+    }
+}
+
+/// The text a search looks at.
+pub(crate) fn searchable(body: &Body) -> Option<String> {
+    Some(match body {
+        Body::Record { name, .. } => name.clone(),
+        Body::Name { name, note, .. } => format!("{name}\n{note}"),
+        Body::Section {
+            title,
+            content,
+            believed_by,
+            ..
+        } => {
+            let content = match content {
+                Content::Text(text) | Content::Number(text) => text,
+                Content::Date(when) => &when.words,
+                Content::YesNo(_) => "",
+            };
+            [title, content, believed_by].join("\n").trim().to_string()
+        }
+        Body::Link { note, .. } if !note.is_empty() => note.clone(),
+        Body::Map { name, .. } => name.clone(),
+        Body::Picture { caption, .. } if !caption.is_empty() => caption.clone(),
+        Body::Pin { title, note, .. } => format!("{title}\n{note}").trim().to_string(),
+        Body::Difference {
+            change: Change::Instead(body),
+            ..
+        } => return searchable(body),
+        _ => return None,
+    })
+}
+
+const LINK: &str = "](record:";
+
+/// Records mentioned in a text with `[Name](record:identity)`.
+pub(crate) fn mentions(body: &Body) -> Vec<Id> {
+    match body {
+        Body::Section {
+            content: Content::Text(text),
+            ..
+        }
+        | Body::Note { text, .. } => text
+            .split(LINK)
+            .skip(1)
+            .filter_map(|part| Some(part.split_once(')')?.0.to_string()))
+            .collect(),
+        Body::Difference {
+            change: Change::Instead(body),
+            ..
+        } => mentions(body),
+        _ => vec![],
+    }
+}
+
+/// Only the name in a link should be found, not the identity behind it.
+fn without_link_targets(text: &str) -> String {
+    let mut parts = text.split(LINK);
+    let mut result = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        result.push(' ');
+        result.push_str(part.split_once(')').map_or(part, |(_, rest)| rest));
+    }
+    result
+}
+
+/// Rewrites the name in each link to a record. `name_of` gives the name to
+/// show, or nothing to leave it as it was written.
+pub(crate) fn with_names(
+    text: &str,
+    mut name_of: impl FnMut(&str) -> Result<Option<String>>,
+) -> Result<String> {
+    let mut parts = text.split(LINK);
+    let mut result = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        let name = match part.split_once(')') {
+            Some((id, _)) => name_of(id)?,
+            None => None,
+        };
+        if let Some(name) = name
+            && let Some(start) = opening_bracket(&result)
+        {
+            result.truncate(start + 1);
+            for c in name.chars() {
+                if matches!(c, '[' | ']' | '\\') {
+                    result.push('\\');
+                }
+                result.push(c);
+            }
+        }
+        result.push_str(LINK);
+        result.push_str(part);
+    }
+    Ok(result)
+}
+
+/// The last `[` that is not written as `\[`.
+fn opening_bracket(text: &str) -> Option<usize> {
+    text.rmatch_indices('[').map(|(i, _)| i).find(|i| {
+        let before = &text.as_bytes()[..*i];
+        before.iter().rev().take_while(|b| **b == b'\\').count() % 2 == 0
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn renamed(text: &str) -> String {
+        with_names(text, |id| {
+            Ok((id == "known").then(|| "New [name]".to_string()))
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn names_in_links_are_replaced_only_when_known() {
+        assert_eq!(
+            renamed("See [Old](record:known)'nin and [Other](record:gone)."),
+            r"See [New \[name\]](record:known)'nin and [Other](record:gone)."
+        );
+        assert_eq!(
+            renamed(r"[a \[b\]](record:known)"),
+            r"[New \[name\]](record:known)"
+        );
+    }
+
+    #[test]
+    fn odd_text_stays_as_it_is() {
+        for text in ["", "](record:known)", "[x](record:known", "plain [text]"] {
+            assert_eq!(renamed(text), text);
+        }
+    }
+}

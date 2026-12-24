@@ -342,6 +342,7 @@ fn random_work(seed: u64) {
     merge_and_check(&mut s.pc, &s.mac, &s.cloud, seed);
     merge_and_check(&mut s.mac, &s.pc, &s.cloud, seed);
     s.sync_both();
+    assert_search_matches(&s);
 }
 
 fn merge_and_check(store: &mut Store, other: &Store, cloud: &FolderTransport, seed: u64) {
@@ -422,4 +423,23 @@ impl Transport for Late<'_> {
     fn put_image(&self, name: &str, bytes: &[u8]) -> Result<()> {
         self.cloud.put_image(name, bytes)
     }
+}
+
+/// The search index must follow what synchronization writes.
+fn assert_search_matches(s: &Setup) {
+    let world = s.pc.all("world").unwrap()[0].id.clone();
+    let find = |store: &Store| {
+        let view = store.view(Scope::World(&world), Viewer::Owner).unwrap();
+        let hits = view.search("text", 1000).unwrap();
+        let mut ids: Vec<_> = hits.into_iter().filter_map(|h| h.item).collect();
+        ids.sort();
+        ids
+    };
+    // Every section has "text" in its title; those of deleted records are out.
+    let mut there: Vec<_> = s.pc.all("section").unwrap();
+    there.retain(|section| s.pc.get(section.body.refs()[0].0).is_ok());
+    let mut there: Vec<_> = there.into_iter().map(|section| section.id).collect();
+    there.sort();
+    assert_eq!(find(&s.pc), there);
+    assert_eq!(find(&s.mac), there);
 }

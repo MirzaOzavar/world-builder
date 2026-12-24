@@ -6,6 +6,7 @@ that do not depend on a screen. It grew out of the [prototype](../prototype/READ
 ```
 cd core
 cargo test
+cargo run --release --example measure     # speed with 50,000 sections
 ```
 
 | File | What it does |
@@ -13,6 +14,10 @@ cargo test
 | `model.rs` | The saved kinds of data. An item is the unit of merging. |
 | `store.rs` | SQLite database, change log, history, trash, images |
 | `upgrade.rs` | Brings data of earlier versions up to date |
+| `defaults.rs` | What a new world starts with: categories, types of links, templates, calendar |
+| `structure.rs` | Categories, order, filing quick notes |
+| `view.rs` | Everything a screen reads. Decides what belongs where and what a player may see. |
+| `index.rs`, `search.rs`, `turkish.rs` | Search, names offered after `@`, backlinks |
 | `backup.rs` | Full backup, backups before a choice or an upgrade, restoring |
 | `sync.rs` | Sending, receiving, the choice screen's question, merging |
 | `transport.rs` | The few operations needed from the cloud, and a folder that stands in for it |

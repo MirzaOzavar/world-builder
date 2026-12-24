@@ -12,6 +12,8 @@ does so to be registered. The user registers it once, for themselves.
 2. Accept the new project. It is the box that holds the settings.
 3. Choose **Desktop app** as the application type, leave the box about AI agents empty, accept the terms and continue.
 4. Choose **Download JSON** before closing the window. Google does not show the file again.
+   The page of the registration had no "Client secrets" section when this was tried on 24 December 2026, so a lost
+   file cannot be fetched there. Make a new registration instead.
 5. Open the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com), check that the
    same project is chosen at the top, and choose **Enable**.
 

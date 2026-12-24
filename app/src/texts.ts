@@ -76,6 +76,7 @@ export const texts = {
     other_computer: "Other computer before a choice",
     before_return: "Before going back",
   },
+  returning: "Going back…",
   returnTitle: (date: string) => `Go back to ${date}?`,
   returnText:
     "All worlds become as they were then, also on your other computer. What is here now is saved first and appears in the list of backups.",

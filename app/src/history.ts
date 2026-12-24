@@ -43,9 +43,14 @@ export async function showBackups(run: (work: Promise<unknown>) => void, returne
     const what = make("span", texts.backupKinds[backup.kind]);
     what.append(make("small", date.format(backup.at)));
     const back = async () => {
-      close();
-      await backend.returnToBackup(backup.name);
-      await returned();
+      // Stays until it is done, so that nobody writes into what is replaced.
+      ask(texts.returning, "", []);
+      try {
+        await backend.returnToBackup(backup.name);
+        await returned();
+      } finally {
+        close();
+      }
     };
     const confirm = () =>
       ask(texts.returnTitle(date.format(backup.at)), texts.returnText, [

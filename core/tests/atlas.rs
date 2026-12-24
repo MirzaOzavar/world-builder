@@ -1,0 +1,223 @@
+//! Maps, pins and the page of a place.
+
+mod common;
+use common::*;
+use world_builder_core::*;
+
+struct Sample {
+    s: Setup,
+    world: Id,
+    town: Id,
+    map: Id,
+}
+
+fn pin(map: &str, record: Option<&Id>, title: &str) -> Body {
+    Body::Pin {
+        map: map.into(),
+        record: record.cloned(),
+        title: title.into(),
+        note: "Smugglers land here.".into(),
+        x: 250_000,
+        y: 750_000,
+        icon: "anchor".into(),
+        color: String::new(),
+        from_zoom: 100,
+        visibility: Visibility::Private,
+        home: Home::World,
+    }
+}
+
+fn sample() -> Sample {
+    let mut s = setup();
+    let world = s.pc.create_world("Sample World").unwrap();
+    let coast = s.pc.add_record(&world, "The coast").unwrap();
+    let town = with_template(&mut s, &world, "Akçakale", "settlement");
+    let map = s.pc.add_map(&coast, "Coast", b"first drawing").unwrap();
+    Sample {
+        s,
+        world,
+        town,
+        map,
+    }
+}
+
+fn with_template(s: &mut Setup, world: &str, name: &str, template: &str) -> Id {
+    let mut body = record(world, name);
+    if let Body::Record { template: t, .. } = &mut body {
+        *t = Some(template_id(world, template));
+    }
+    s.pc.add(body).unwrap()
+}
+
+impl Sample {
+    fn link(&mut self, from: &str, relation: &str, to: &str) {
+        let body = Body::Link {
+            from: from.into(),
+            to: to.into(),
+            relation: relation_id(&self.world, relation),
+            note: String::new(),
+            period: Period::default(),
+            visibility: Visibility::Private,
+            truth: Truth::True,
+            home: Home::World,
+        };
+        self.s.pc.add(body).unwrap();
+    }
+    fn owner(&self) -> View<'_> {
+        let scope = Scope::World(&self.world);
+        self.s.pc.view(scope, Viewer::Owner).unwrap()
+    }
+}
+
+#[test]
+fn the_same_place_shows_the_same_page_from_any_map() {
+    let mut x = sample();
+    let second = x.s.pc.add_map(&x.town, "Harbour", b"plan").unwrap();
+    for map in [&x.map, &second] {
+        x.s.pc.add(pin(map, Some(&x.town), "")).unwrap();
+    }
+    let view = x.owner();
+    let pins = [view.map(&x.map).unwrap(), view.map(&second).unwrap()];
+    for map in &pins {
+        assert_eq!(map.pins[0].label, "Akçakale");
+        let settlement = template_id(&x.world, "settlement");
+        assert_eq!(map.pins[0].template, Some(settlement));
+    }
+}
+
+#[test]
+fn a_places_tabs_fill_themselves_from_links() {
+    let mut x = sample();
+    let town = x.town.clone();
+    let realm = x.s.pc.add_record(&x.world, "Kuzey").unwrap();
+    let smith = with_template(&mut x.s, &x.world, "Ferhat", "character");
+    let keeper = x.s.pc.add_record(&x.world, "Lighthouse keeper").unwrap();
+    let guild = with_template(&mut x.s, &x.world, "Salt Guild", "organization");
+    let inn = x.s.pc.add_record(&x.world, "The Lantern").unwrap();
+    let ally = x.s.pc.add_record(&x.world, "Demirtepe").unwrap();
+    x.link(&town, "located_in", &realm);
+    x.link(&smith, "governs", &town);
+    x.link(&keeper, "lives_in", &town);
+    x.link(&guild, "owns", &town);
+    x.link(&inn, "located_in", &town);
+    x.link(&town, "allied_with", &ally);
+    for (name, year) in [("Flood", 256), ("Founding", 12)] {
+        let record = x.s.pc.add_record(&x.world, name).unwrap();
+        x.link(&record, "happened_in", &town);
+        let event = Body::Event {
+            record,
+            when: When {
+                from: Some(Date {
+                    year,
+                    month: None,
+                    day: None,
+                }),
+                ..When::default()
+            },
+            progress: Progress::Happened,
+            truth: Truth::True,
+            visibility: Visibility::Private,
+            home: Home::World,
+        };
+        x.s.pc.add(event).unwrap();
+    }
+    let open = x.s.pc.add_section(&town, "About", "A harbour.").unwrap();
+    x.s.pc.open_up(&open).unwrap();
+    x.s.pc
+        .add_section(&town, "Tunnel", "Under the inn.")
+        .unwrap();
+    x.s.pc.add_map(&town, "Harbour", b"plan").unwrap();
+
+    let place = x.owner().place(&town).unwrap();
+    let names = |links: &[Related]| -> Vec<String> {
+        let mut names: Vec<_> = links.iter().map(|l| l.name.clone()).collect();
+        names.sort();
+        names
+    };
+    assert_eq!(place.parents[0].name, "Kuzey");
+    assert_eq!(names(&place.people), ["Ferhat", "Lighthouse keeper"]);
+    assert_eq!(names(&place.places), ["Salt Guild", "The Lantern"]);
+    assert_eq!(names(&place.other), ["Demirtepe"]);
+    let events: Vec<_> = place.events.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(events, ["Founding", "Flood"]);
+    assert_eq!((place.overview.len(), place.secrets.len()), (1, 1));
+    assert_eq!(place.page.maps.len(), 1);
+    assert!(place.campaign_notes.is_empty());
+
+    // A campaign's notes have a tab of their own, for that campaign only.
+    let keep = CampaignMode::KeepDifferences;
+    let main = x.s.pc.create_campaign(&x.world, "Main", keep).unwrap();
+    let other = x.s.pc.create_campaign(&x.world, "Other", keep).unwrap();
+    let note = section(&town, "Session 3", "They burned the inn.");
+    x.s.pc.create(Scope::Campaign(&main), note, true).unwrap();
+    let notes = |c: &str| {
+        let view = x.s.pc.view(Scope::Campaign(c), Viewer::Owner).unwrap();
+        view.place(&town).unwrap().campaign_notes.len()
+    };
+    assert_eq!((notes(&main), notes(&other)), (1, 0));
+    // Players get the open part only.
+    let player = x.s.pc.view(Scope::World(&x.world), Viewer::Player).unwrap();
+    let place = player.place(&town).unwrap();
+    assert_eq!((place.overview.len(), place.secrets.len()), (1, 0));
+    assert!(place.people.is_empty() && place.events.is_empty() && place.parents.is_empty());
+}
+
+#[test]
+fn a_pin_can_become_a_record_later() {
+    let mut x = sample();
+    let alone = x.s.pc.add(pin(&x.map, None, "Cove")).unwrap();
+    assert_eq!(x.owner().map(&x.map).unwrap().pins[0].label, "Cove");
+    let world = x.world.clone();
+    let scope = Scope::World(&world);
+    let cove = x.s.pc.give_pin_a_record(scope, &alone, None).unwrap();
+    let page = x.owner().page(&cove).unwrap();
+    assert_eq!(text_of(&page.sections[0].body), "Smugglers land here.");
+    let row = &x.owner().map(&x.map).unwrap().pins[0];
+    assert!(matches!(&row.pin.body, Body::Pin { record: Some(r), .. } if *r == cove));
+    assert!(x.s.pc.give_pin_a_record(scope, &alone, None).is_err());
+}
+
+#[test]
+fn a_campaigns_pin_and_its_record_stay_in_the_campaign() {
+    let mut x = sample();
+    let keep = CampaignMode::KeepDifferences;
+    let main = x.s.pc.create_campaign(&x.world, "Main", keep).unwrap();
+    let scope = Scope::Campaign(&main);
+    let plan = pin(&x.map, None, "Ambush");
+    let plan = x.s.pc.create(scope, plan, true).unwrap();
+    let ambush = x.s.pc.give_pin_a_record(scope, &plan, None).unwrap();
+    assert!(x.owner().map(&x.map).unwrap().pins.is_empty());
+    assert!(x.owner().item(&ambush).unwrap().is_none());
+    assert!(x.s.pc.proposals(&main).unwrap().is_empty());
+    let view = x.s.pc.view(scope, Viewer::Owner).unwrap();
+    assert_eq!(view.map(&x.map).unwrap().pins[0].label, "Ambush");
+}
+
+#[test]
+fn a_new_drawing_keeps_the_pins_and_the_old_one_can_come_back() {
+    let mut x = sample();
+    x.s.pc.add(pin(&x.map, Some(&x.town), "")).unwrap();
+    let before = x.owner().map(&x.map).unwrap().pins;
+    let world = x.world.clone();
+    x.s.pc
+        .replace_map_image(Scope::World(&world), &x.map, b"better drawing")
+        .unwrap();
+    let after = x.owner().map(&x.map).unwrap();
+    assert_eq!(after.pins, before);
+    let image = |body: &Body| x.s.pc.image(body.image().unwrap()).unwrap();
+    assert_eq!(image(&after.map.body), b"better drawing");
+    let history = x.s.pc.history(&x.map).unwrap();
+    assert_eq!(image(&history.last().unwrap().body), b"first drawing");
+}
+
+#[test]
+fn a_deleted_place_takes_its_pin_along_and_brings_it_back() {
+    let mut x = sample();
+    x.s.pc.add(pin(&x.map, Some(&x.town), "")).unwrap();
+    let count = |x: &Sample| x.owner().map(&x.map).unwrap().pins.len();
+    let town = x.town.clone();
+    x.s.pc.delete(&town).unwrap();
+    assert_eq!(count(&x), 0);
+    x.s.pc.restore_from_trash(&town).unwrap();
+    assert_eq!(count(&x), 1);
+}

@@ -1,0 +1,207 @@
+//! Maps, their pins, and the page a pin opens (design document, 6.2).
+
+use crate::model::{Body, Id};
+use crate::store::Store;
+use crate::structure::new_section;
+use crate::timeline::EventRow;
+use crate::view::{Mark, Named, Page, Related, Scope, Shown, View, Viewer};
+use crate::{Content, Error, Home, Result, Visibility};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MapPage {
+    pub map: Shown,
+    pub pins: Vec<PinRow>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PinRow {
+    pub pin: Shown,
+    /// The name of its record, or the pin's own title.
+    pub label: String,
+    /// The template of its record, for showing pins of one type only.
+    pub template: Option<Id>,
+}
+
+/// A record as a place, sorted into the tabs of a pin. Empty ones are for the
+/// screen to hide. Tabs the user added are `tab` on the sections.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlacePage {
+    /// Fields, names, pictures and maps; the last are the sub-map tab.
+    pub page: Page,
+    /// Where it is.
+    pub parents: Vec<Named>,
+    pub overview: Vec<Shown>,
+    pub people: Vec<Related>,
+    pub places: Vec<Related>,
+    pub events: Vec<EventRow>,
+    /// Links that belong in no other tab.
+    pub other: Vec<Related>,
+    /// What the campaign says or adds here. Empty when looking at the world.
+    pub campaign_notes: Vec<Shown>,
+    /// Private sections. Players never receive any.
+    pub secrets: Vec<Shown>,
+}
+
+impl View<'_> {
+    pub fn map(&self, id: &str) -> Result<MapPage> {
+        let map = self.need(id)?;
+        if !matches!(map.body, Body::Map { .. }) {
+            return Err(Error::NotFound(format!("map {id}")));
+        }
+        let mut pins = vec![];
+        for pin in self.parts("pin", id)? {
+            let Body::Pin { record, title, .. } = &pin.body else {
+                continue;
+            };
+            let of = match record {
+                Some(record) => self.item(record)?.map(|r| r.body),
+                None => None,
+            };
+            let (label, template) = match of {
+                Some(Body::Record { name, template, .. }) => (name, template),
+                _ => (title.clone(), None),
+            };
+            pins.push(PinRow {
+                label,
+                template,
+                pin,
+            });
+        }
+        Ok(MapPage { map, pins })
+    }
+
+    /// The key of a ready template or default type of link.
+    fn key(&self, id: &str) -> Result<String> {
+        Ok(match self.store.get_any(id)?.map(|i| i.body) {
+            Some(Body::Template { key, .. } | Body::Relation { key, .. }) => {
+                key.unwrap_or_default()
+            }
+            _ => String::new(),
+        })
+    }
+
+    pub fn place(&self, record: &str) -> Result<PlacePage> {
+        let page = self.page(record)?;
+        let mut place = PlacePage {
+            parents: vec![],
+            overview: vec![],
+            people: vec![],
+            places: vec![],
+            events: vec![],
+            other: vec![],
+            campaign_notes: vec![],
+            secrets: vec![],
+            page,
+        };
+        let mut events = vec![];
+        for link in self.links(record)? {
+            let template = match self.item(&link.record)?.map(|r| r.body) {
+                Some(Body::Record {
+                    template: Some(t), ..
+                }) => self.key(&t)?,
+                _ => String::new(),
+            };
+            let relation = self.key(&link.relation)?;
+            let inside = matches!(relation.as_str(), "located_in" | "part_of");
+            if inside && !link.inverse {
+                place.parents.push(Named {
+                    id: link.record,
+                    name: link.name,
+                });
+            } else if !self.store.children("event", &link.record)?.is_empty() {
+                events.push(link.record);
+            } else if template == "character" || (relation == "lives_in" && link.inverse) {
+                place.people.push(link);
+            } else if inside || matches!(template.as_str(), "settlement" | "organization") {
+                place.places.push(link);
+            } else {
+                place.other.push(link);
+            }
+        }
+        place.events = self.events_among(events.iter())?;
+        for section in &place.page.sections {
+            let of_campaign = self.campaign.is_some()
+                && matches!(
+                    section.mark,
+                    Mark::CampaignOnly | Mark::NotYetCanon(_) | Mark::Differs
+                );
+            let tab = if of_campaign {
+                &mut place.campaign_notes
+            } else if section.body.visibility() == Some(Visibility::Private) {
+                &mut place.secrets
+            } else {
+                &mut place.overview
+            };
+            tab.push(section.clone());
+        }
+        Ok(place)
+    }
+}
+
+impl Store {
+    /// Turns a pin that stands alone into one with a record. The pin's title
+    /// becomes the name and its note the first section.
+    pub fn give_pin_a_record(
+        &mut self,
+        scope: Scope,
+        pin: &str,
+        template: Option<Id>,
+    ) -> Result<Id> {
+        self.atomically(|s| {
+            let (world, seen) = {
+                let view = s.view(scope, Viewer::Owner)?;
+                (view.world.clone(), view.need(pin)?.body)
+            };
+            let Body::Pin {
+                record: None,
+                title,
+                note,
+                home,
+                ..
+            } = &seen
+            else {
+                return Err(Error::NotAllowed("this pin has a record already".into()));
+            };
+            let only_here = matches!(
+                home,
+                Home::Campaign {
+                    standing: crate::Standing::Own,
+                    ..
+                }
+            );
+            let body = Body::Record {
+                world,
+                name: title.clone(),
+                template,
+                home: Home::World,
+                copy_of: None,
+                created: 0,
+            };
+            let new = s.create(scope, body, only_here)?;
+            if !note.trim().is_empty() {
+                let section = new_section(&new, "", Content::Text(note.clone()));
+                s.create(scope, section, only_here)?;
+            }
+            let mut linked = seen.clone();
+            if let Body::Pin { record, note, .. } = &mut linked {
+                *record = Some(new.clone());
+                note.clear();
+            }
+            s.edit(scope, pin, &seen, &linked)?;
+            Ok(new)
+        })
+    }
+
+    /// Shows a new drawing on a map. Pins keep their place, because it is
+    /// stored relative to the image.
+    pub fn replace_map_image(&mut self, scope: Scope, map: &str, bytes: &[u8]) -> Result<()> {
+        let image = self.save_image(bytes)?;
+        let seen = self.view(scope, Viewer::Owner)?.need(map)?.body;
+        let mut new = seen.clone();
+        match &mut new {
+            Body::Map { image: old, .. } => *old = image,
+            _ => return Err(Error::NotFound(format!("map {map}"))),
+        }
+        self.edit(scope, map, &seen, &new)
+    }
+}

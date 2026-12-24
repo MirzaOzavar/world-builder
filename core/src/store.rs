@@ -1,6 +1,7 @@
 //! Local storage: one SQLite database per computer, image files beside it.
 
 use crate::model::{self, Body, Id, Item, Month, PIN_RANGE};
+use crate::timeline::check_dates;
 use crate::{DATA_VERSION, Error, KEEP_MS, Result, index, upgrade};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::fs;
@@ -392,6 +393,9 @@ impl Store {
                 no("a name is needed")
             }
             Body::Calendar { months, .. } => check_months(months),
+            Body::Event { .. } | Body::Section { .. } | Body::Name { .. } | Body::Link { .. } => {
+                check_dates(body)
+            }
             Body::Pin { x, y, .. } if *x > PIN_RANGE || *y > PIN_RANGE => {
                 no("a pin must be on the map")
             }

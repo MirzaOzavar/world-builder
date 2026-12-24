@@ -3,6 +3,7 @@
 //!
 //! It knows nothing about windows or buttons.
 
+mod atlas;
 pub mod backup;
 pub mod campaign;
 mod defaults;
@@ -12,11 +13,13 @@ pub mod search;
 pub mod store;
 mod structure;
 pub mod sync;
+mod timeline;
 pub mod transport;
 pub mod turkish;
 mod upgrade;
 pub mod view;
 
+pub use atlas::{MapPage, PinRow, PlacePage};
 pub use campaign::{CampaignLabel, Proposal, Proposed, SessionPage};
 pub use defaults::{category_id, relation_id, template_id};
 pub use model::{
@@ -27,8 +30,9 @@ pub use search::Hit;
 pub use store::{Clock, Store, SystemClock};
 pub use structure::new_section;
 pub use sync::{Choice, Outcome, Question, Side, SyncStatus};
+pub use timeline::EventRow;
 pub use transport::{FolderTransport, Transport};
-pub use view::{Gap, GapKind, Mark, Named, Page, Scope, Shown, View, Viewer};
+pub use view::{Gap, GapKind, Mark, Named, Page, Related, Scope, Shown, View, Viewer};
 
 /// Version of the stored and synchronized data. A computer that meets a higher
 /// number stops writing until the application is updated.

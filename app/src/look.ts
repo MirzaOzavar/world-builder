@@ -73,7 +73,7 @@ export const isSign = (sign: string): sign is Sign => Object.hasOwn(SIGNS, sign)
 export type Look = { color: string; sign: Sign };
 const look = (color: string, sign: Sign): Look => ({ color, sign });
 
-const PLAIN = look("soft", "page");
+const PLAIN = look("plain", "page");
 
 /** The main categories of a new world and a new campaign. They keep their look
  * when the user gives them another name. */

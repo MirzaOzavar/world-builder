@@ -40,8 +40,8 @@ header button { display: flex; gap: 7px; align-items: center; height: 34px; whit
 #search { flex: 0 1 480px; min-width: 120px; height: 36px; padding: 0 14px; border-color: transparent; }
 #status { flex: 1 1 0; min-width: 0; overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--soft); }
 #status.error { color: var(--error); }
-#world { width: calc(var(--list) - 24px); padding: 0 8px; background: none; font: 600 18px var(--writing); }
-#world:not(:empty)::after { content: "▾"; color: var(--soft); font: 14px var(--interface); }
+#world { display: block; min-width: calc(var(--list) - 24px); max-width: 380px; overflow: hidden; text-align: left; text-overflow: ellipsis; padding: 0 8px; background: none; font: 600 18px var(--writing); }
+#world:not(:empty)::after { content: " ▾"; color: var(--soft); font: 14px var(--interface); }
 
 /* ---- the list on the left ---- */
 nav { display: flex; flex-direction: column; min-height: 0; padding: 10px 12px 8px; overflow: auto; }
@@ -97,7 +97,7 @@ body[data-page] #map-area { --free: calc(var(--page) + var(--gap)); }
 body[data-wide] #panel { width: var(--page-wide); }
 #cast { left: calc(var(--free) + var(--gap)); width: auto; right: var(--gap); overflow: auto; }
 body[data-wide] #cast { display: none; }
-#page-area { height: 100%; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#page-area { container-type: inline-size; height: 100%; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 #page-controls { position: absolute; z-index: 1; top: 14px; right: 18px; display: flex; gap: 8px; }
 #page-controls button { display: grid; place-content: center; width: 34px; height: 34px; padding: 0; border-color: transparent; border-radius: 9px; background: color-mix(in srgb, var(--back) 82%, transparent); }
 #map-bar { position: absolute; z-index: 1000; top: var(--gap); right: var(--gap); left: calc(var(--free) + var(--gap)); display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; pointer-events: none; }
@@ -121,11 +121,10 @@ body[data-page][data-wide] :is(#map-bar, #map-foot) { visibility: hidden; }
 
 /* ---- a page ---- */
 /* A line of text stays comfortable to read on a wide page. */
-#page { --edge: 34px; padding: 24px 0 32px; }
-#page > * { max-width: calc(780px + 2 * var(--edge)); margin-inline: auto; padding-inline: var(--edge); }
+#page { --edge: 34px; max-width: calc(780px + 2 * var(--edge)); margin: 0 auto; padding: 24px var(--edge) 32px; }
 #page h1 { margin-block: 0 12px; font: 600 27px/1.2 var(--writing); }
 /* The buttons of the panel are beside it. */
-#page > h1:first-child, #page > .head:first-child, #page > p:first-child { padding-right: calc(var(--edge) + 80px); }
+#page > h1:first-child, #page > .head:first-child, #page > p:first-child { padding-right: 80px; }
 .head { display: flex; flex-wrap: wrap; gap: 6px; align-items: start; margin-bottom: 4px; }
 #page .head { flex-wrap: nowrap; }
 #page .head h1 { flex: 1; min-width: 40%; margin: 0; font-size: 36px; line-height: 1.15; letter-spacing: -0.01em; color: var(--topic); overflow-wrap: anywhere; }
@@ -148,7 +147,6 @@ body[data-page][data-wide] :is(#map-bar, #map-foot) { visibility: hidden; }
 body[data-campaign] header { box-shadow: inset 0 -3px var(--campaign); }
 body[data-campaign] #world { color: var(--campaign); }
 .timeline { list-style: none; margin: 16px 0; padding: 0 0 0 14px; border-left: 2px solid var(--line); }
-#page > .timeline { width: calc(100% - 2 * var(--edge)); max-width: 780px; padding: 0 0 0 14px; }
 .timeline h2 { margin: 18px 0 4px; font: 600 16px var(--writing); color: var(--event); }
 .timeline li { position: relative; display: flex; gap: 4px; align-items: center; padding: 4px 0; content-visibility: auto; contain-intrinsic-size: auto 54px; }
 .timeline li > div { flex: 1; min-width: 0; padding-left: 12px; border-left: 4px solid var(--event); }
@@ -294,7 +292,7 @@ article:not(:hover, :focus-within) > .aside > button { opacity: 0; }
 .suggestions .chosen { background: var(--accent); color: var(--on-accent); }
 .results button { background: var(--field); border-color: transparent; padding: 8px 12px; display: grid; width: 100%; text-align: left; margin-bottom: 6px; }
 .tabs { display: flex; flex-wrap: wrap; gap: 0 22px; margin: 0 0 18px; }
-#page > .tabs { margin-top: 12px; }
+#page > .tabs { margin-top: 10px; }
 .tabs button { padding: 7px 0; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; font-weight: 500; color: var(--topic); }
 .tabs [aria-selected="true"] { border-bottom-color: var(--topic); font-weight: 650; }
 .tabs small { margin-left: 5px; opacity: 0.75; }
@@ -307,7 +305,7 @@ article:not(:hover, :focus-within) > .aside > button { opacity: 0; }
 #cast form input { flex: 1; min-width: 0; }
 #cast .card { padding: 10px 16px; margin-bottom: 10px; }
 #cast .card h3 { margin: 0 0 6px; }
-#cast .card h3 button { border: 0; background: none; padding: 0; color: var(--accent); font-weight: 600; }
+#cast .card h3 button { border: 0; background: none; padding: 0; color: var(--topic, var(--accent)); font-weight: 600; }
 #cast .card p { margin: 4px 0; color: inherit; }
 #cast article { margin-bottom: 8px; }
 #cast .field { grid-template-columns: 110px minmax(0, 1fr); }
@@ -352,9 +350,9 @@ article:not(:hover, :focus-within) > .aside > button { opacity: 0; }
 .adds .icon { color: var(--soft); }
 .adds .field { display: contents; }
 .adds .field > h2 { display: none; }
-.adds .field:has(.chip, form) { display: grid; flex: 1 0 100%; order: -1; margin: 0; }
-.adds .field:has(.chip, form) > h2 { display: block; }
-.adds .field > button { justify-self: start; }
+.adds .field:has(.chip, form) { display: block; flex: 1 0 100%; order: -1; margin: 0; }
+.adds .field:has(.chip, form) > h2 { display: block; padding: 0 0 6px; }
+.adds .field:has(.chip, form) > :is(button, form) { margin-top: 8px; }
 /* The fields of a template, side by side where there is room. */
 .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 12px 26px; margin-bottom: 24px; }
 .facts .field { display: block; margin: 0; min-width: 0; }
@@ -368,7 +366,8 @@ article:not(:hover, :focus-within) > .aside > button { opacity: 0; }
 .facts .field:not(:focus-within) form > button { visibility: hidden; }
 .facts .field .tiptap { margin: 0 -7px; padding: 0 7px; font: 550 15px/1.5 var(--interface); }
 .facts .field .tiptap p { margin: 2px 0; }
-#page > .banner { position: relative; max-width: none; margin: -24px 0 22px; padding: 0; }
+/* From edge to edge, however wide the page is. */
+#page > .banner { position: relative; width: 100cqw; margin: -24px calc(50% - 50cqw) 22px; }
 .banner > button { display: block; width: 100%; height: 230px; padding: 0; border: 0; border-radius: 0; overflow: hidden; background: var(--back); }
 body[data-wide] .banner > button { height: 320px; }
 .banner img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
@@ -417,6 +416,7 @@ dialog h2 { margin: 0 0 8px; font: 600 20px var(--writing); }
 textarea { font: inherit; color: inherit; width: 100%; resize: vertical; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); }
 dialog form { display: grid; gap: 8px; }
 dialog label { display: grid; gap: 4px; color: var(--soft); }
+.results strong { color: var(--topic, var(--text)); }
 .results .undecided { color: var(--accent); }
 /* Covers everything, since players look at it. */
 #players { position: fixed; inset: 0; z-index: 1200; display: grid; grid-template: auto minmax(0, 1fr) / clamp(200px, 16vw, 300px) minmax(0, 1fr) minmax(0, 1fr); background: var(--back); }
@@ -433,7 +433,9 @@ dialog label { display: grid; gap: 4px; color: var(--soft); }
 #players .page h1 { font: 600 32px var(--writing); }
 #players .beside { display: grid; grid-template-rows: auto minmax(0, 1fr); border-left: 1px solid var(--line); }
 #players .beside select { margin: 8px 12px; }
-.text .tiptap { border: 0; padding: 0; min-height: 0; }
+.text .tiptap, .field .text .tiptap { margin: 0; padding: 0; min-height: 0; }
+.field .text .tiptap { font: inherit; }
+.text .tiptap:is(:hover, :focus) { background: none; }
 dialog p { margin: 8px 0; }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .main { background: var(--accent); color: var(--on-accent); border-color: transparent; }

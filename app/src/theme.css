@@ -72,6 +72,8 @@
   --war: #ef7272;
   --life: #a5d96a;
   --archive: #9fb0cc;
+  /* What is in no category yet. */
+  --plain: #c9d4ea;
 
   --writing: "Literata", Georgia, serif;
   --interface: "Figtree", system-ui, sans-serif;

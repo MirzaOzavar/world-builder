@@ -737,6 +737,7 @@ async function search(query: string) {
       $<HTMLInputElement>("search").value = "";
       run(open(hit.record));
     });
+    paint(entry, lookOf(hit.record));
     entry.append(make("strong", hit.name), make("span", text));
     const item = make("li");
     item.append(entry);

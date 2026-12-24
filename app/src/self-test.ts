@@ -485,7 +485,6 @@ export async function run() {
     change(year, "256");
     change(field("Founded").querySelector("select")!, "3");
     change(day, "14");
-    await wait(300);
     await openRecord("Akçakale");
     await openRecord("Orhun");
     const shown = [...field("Founded").querySelectorAll<HTMLInputElement>("input, select")].map((i) => i.value);

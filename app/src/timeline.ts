@@ -55,11 +55,8 @@ export function eventLine(page: Page, options: FieldsOptions): HTMLElement {
   // Saved without opening the page anew, so that the next part can be typed.
   lines.onchange = () => {
     const [when, progress] = [inputs.read(), state.value as Progress];
-    options.onState("saving");
-    backend.saveEvent(page.id, event.id, when, progress).then(() => {
-      Object.assign(event, { when, progress });
-      options.onState("saved");
-    }, options.onError);
+    const saving = backend.saveEvent(page.id, event.id, when, progress);
+    options.keep(saving.then(() => Object.assign(event, { when, progress })));
   };
   const aside = make("div", "", "aside");
   aside.append(

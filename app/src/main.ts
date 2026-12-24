@@ -410,7 +410,16 @@ async function showOverview() {
 async function closeEditors() {
   const closing = editors;
   editors = [];
-  await Promise.all(closing.map((editor) => editor.close()));
+  await Promise.all([...closing.map((editor) => editor.close()), ...kept]);
+}
+
+/** What is being saved from fields other than texts. */
+const kept = new Set<Promise<void>>();
+
+function keep(saving: Promise<unknown>, saved: () => void) {
+  showStatus("saving");
+  const done = saving.then(saved, showError).finally(() => kept.delete(done));
+  kept.add(done);
 }
 
 export async function open(record: string) {
@@ -420,7 +429,7 @@ export async function open(record: string) {
   let [page] = await Promise.all([read(), readOverview()]);
   if (turn !== opening) return;
   // The page before it stays until this one is here, so that nothing flickers.
-  const written = editors.some((e) => e.waiting);
+  const written = kept.size > 0 || editors.some((e) => e.waiting);
   await closeEditors();
   if (written) page = await read();
   if (turn !== opening) return;
@@ -439,6 +448,7 @@ export async function open(record: string) {
     recordAdded: () => run(refresh()),
     onState: (state) => (state === "saved" ? run(saved(page.id, options)) : showStatus(state)),
     onError: showError,
+    keep: (saving) => keep(saving, () => options.onState("saved")),
     change: (work) => run(changePage(page.id, work)),
   };
   const ofTemplate = fields(page, options);
@@ -816,7 +826,7 @@ function showChoice(question: Question) {
   const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeStyle: "short" });
   const option = (choice: Choice, title: string, text: string) => {
     const choose = async () => {
-      await Promise.all(editors.map((editor) => editor.save()));
+      await saveAll();
       await backend.answer(choice);
       dialog.close();
     };
@@ -922,7 +932,7 @@ function setUp() {
   document.addEventListener("input", () => (lastInput = Date.now()), true);
 }
 
-const saveAll = async () => void (await Promise.all(editors.map((editor) => editor.save())));
+const saveAll = async () => void (await Promise.all([...editors.map((editor) => editor.save()), ...kept]));
 
 async function start() {
   const now = await backend.start();

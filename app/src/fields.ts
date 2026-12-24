@@ -11,6 +11,8 @@ import { texts } from "./texts";
 
 export type FieldsOptions = EditorOptions & {
   overview: () => Overview;
+  /** Shows that something is being saved. The page does not close before it is. */
+  keep: (saving: Promise<unknown>) => void;
   /** Runs a change to what the page consists of, then opens it anew. */
   change: (work: () => Promise<unknown>) => void;
 };
@@ -113,10 +115,7 @@ function holds(page: Page, field: Field, options: FieldsOptions, editors: Sectio
       editors.push(editor);
       return withMarks(editor.element);
     }
-    const input = control(field, content, (content) => {
-      options.onState("saving");
-      save(content).then(() => options.onState("saved"), options.onError);
-    }, options);
+    const input = control(field, content, (content) => options.keep(save(content)), options);
     return withMarks(input);
   });
 }

@@ -1,9 +1,11 @@
 // A page for reading only: in the player view, and beside a session.
 import type { Calendar, Named, Page } from "./backend";
 import { button, make } from "./dom";
+import { detailsLine, detailsText } from "./details";
 import { ReadOnlyText } from "./editor";
 import { whenText } from "./dates";
 import { asText } from "./fields";
+import { readOnlyGallery } from "./pictures";
 import { texts } from "./texts";
 
 /** What there is around the page. Links lead only to these records. */
@@ -26,6 +28,8 @@ export class Reading {
         const chip = make("span", "", "chip");
         if (labels) chip.append(make("small", link.label));
         chip.append(button(link.name, () => open(link.record)));
+        const said = detailsText(link.details, all.calendar);
+        if (said) chip.append(make("small", said));
         line.append(chip);
       }
       return line;
@@ -35,23 +39,33 @@ export class Reading {
       const row = make("div", "", "field");
       row.append(make("h2", field.name));
       if (field.links.length) row.append(links(field.links, false));
-      for (const { content } of field.values) {
+      for (const value of field.values) {
+        const { content } = value;
         row.append(content.type === "text" ? written(content.value) : make("span", asText(content, all)));
+        row.append(...detailsLine(value, all));
       }
       return row;
     });
     const sections = page.sections
       .filter((s) => asText(s.content, all))
-      .map(({ title, content }) => {
+      .map((one) => {
+        const { title, content } = one;
         const section = make("article");
         const inside = content.type === "text" ? written(content.value) : make("p", asText(content, all));
-        section.append(make("h2", title), inside);
+        section.append(make("h2", title), ...detailsLine(one, all), inside);
         return section;
       });
     const rest = page.links.length ? [make("div", "", "field")] : [];
     rest[0]?.append(make("h2", texts.links), links(page.links, true));
     const when = page.event && whenText(page.event.when, all.calendar);
-    return [...(when ? [make("p", when, "when-text")] : []), ...fields, ...sections, ...rest];
+    const truth = page.event && detailsText(page.event.details, all.calendar);
+    const dated = when ? [make("p", [when, truth].filter(Boolean).join(", "), "when-text")] : [];
+    const names = page.names.map(({ name, details }) => {
+      const said = detailsText(details, all.calendar);
+      return said ? `${name} (${said})` : name;
+    });
+    const also = names.length ? [make("p", `${texts.alsoCalled}: ${names.join("; ")}`, "when-text")] : [];
+    return [...also, ...dated, ...readOnlyGallery(page.pictures), ...fields, ...sections, ...rest];
   }
 
   close() {

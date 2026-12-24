@@ -1,6 +1,7 @@
 //! What the window receives.
 
 use crate::campaigns::{self, CampaignView, SessionView};
+use crate::details::Details;
 use crate::timeline::{self, EventView};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -151,6 +152,13 @@ pub struct PinView {
     /// The record it opens.
     pub record: Option<Id>,
     pub label: String,
+    /// The template of its record.
+    pub template: Option<Id>,
+    pub note: String,
+    pub icon: String,
+    pub color: String,
+    /// Zoom, in percent of the fitted map, from which it is shown.
+    pub from_zoom: u32,
     pub x: u32,
     pub y: u32,
 }
@@ -178,6 +186,9 @@ pub struct PageView {
     pub event: Option<EventView>,
     pub template: Option<Id>,
     pub categories: Vec<Id>,
+    /// What else it is or was called.
+    pub names: Vec<NameView>,
+    pub pictures: Vec<PictureView>,
     pub fields: Vec<FieldView>,
     pub sections: Vec<SectionView>,
     /// Links that no field shows.
@@ -186,7 +197,7 @@ pub struct PageView {
 }
 
 /// What the owner said about a text, link, map or pin.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Marks {
     /// Whether players may see it.
     pub open: bool,
@@ -194,6 +205,25 @@ pub struct Marks {
     pub undecided: bool,
     /// The campaign says something else than the world here.
     pub differs: bool,
+    pub details: Details,
+}
+
+/// Another name of a record.
+#[derive(Debug, Serialize)]
+pub struct NameView {
+    pub id: Id,
+    #[serde(flatten)]
+    pub marks: Marks,
+    pub name: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PictureView {
+    pub id: Id,
+    #[serde(flatten)]
+    pub marks: Marks,
+    pub image: String,
+    pub caption: String,
 }
 
 pub fn marks(shown: &Shown) -> Marks {
@@ -203,6 +233,7 @@ pub fn marks(shown: &Shown) -> Marks {
         open: body.visibility() == Some(Visibility::Open),
         undecided: matches!(body, Body::Section { writing, .. } if undecided(writing)),
         differs: shown.mark == Mark::Differs,
+        details: Details::of(body),
     }
 }
 
@@ -401,6 +432,10 @@ fn name_in_trash(store: &Store, view: &View, body: &Body) -> Result<Option<Strin
             Some(record) => format!("{record}, {title}"),
             None => return Ok(None),
         },
+        Body::Name { record, .. } | Body::Picture { record, .. } => match view.name(record)? {
+            Some(record) => format!("{record}, {}", name_of(body)),
+            None => return Ok(None),
+        },
         Body::Pin {
             map, record, title, ..
         } => {
@@ -540,7 +575,17 @@ pub fn overview(store: &Store, place: &str, revision: String) -> Result<Overview
 
 fn pin_view(row: PinRow) -> Option<PinView> {
     let open = marks(&row.pin).open;
-    let Body::Pin { x, y, record, .. } = row.pin.body else {
+    let Body::Pin {
+        x,
+        y,
+        record,
+        note,
+        icon,
+        color,
+        from_zoom,
+        ..
+    } = row.pin.body
+    else {
         return None;
     };
     Some(PinView {
@@ -548,6 +593,11 @@ fn pin_view(row: PinRow) -> Option<PinView> {
         record,
         id: row.pin.id,
         label: row.label,
+        template: row.template,
+        note,
+        icon,
+        color,
+        from_zoom,
         x,
         y,
     })
@@ -563,6 +613,29 @@ pub fn page(store: &Store, view: &View, record: &str) -> Result<PageView> {
                 marks,
                 title,
                 content,
+            }),
+            _ => None,
+        }
+    });
+    let names = page.names.into_iter().filter_map(|n| {
+        let marks = marks(&n);
+        match n.body {
+            Body::Name { name, .. } => Some(NameView {
+                id: n.id,
+                marks,
+                name,
+            }),
+            _ => None,
+        }
+    });
+    let pictures = page.pictures.into_iter().filter_map(|p| {
+        let marks = marks(&p);
+        match p.body {
+            Body::Picture { image, caption, .. } => Some(PictureView {
+                id: p.id,
+                marks,
+                image,
+                caption,
             }),
             _ => None,
         }
@@ -598,6 +671,8 @@ pub fn page(store: &Store, view: &View, record: &str) -> Result<PageView> {
         event: page.event.and_then(timeline::event),
         template,
         categories: page.categories,
+        names: names.collect(),
+        pictures: pictures.collect(),
         fields: fields.collect(),
         links: page.links.into_iter().map(LinkView::from).collect(),
         id: record.into(),
@@ -837,6 +912,7 @@ pub fn name_of(body: &Body) -> String {
         | Body::Category { name, .. }
         | Body::Template { name, .. } => name.clone(),
         Body::Section { title, .. } | Body::Pin { title, .. } => title.clone(),
+        Body::Picture { caption, .. } => caption.clone(),
         _ => String::new(),
     }
 }

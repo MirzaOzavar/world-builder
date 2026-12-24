@@ -190,6 +190,33 @@ impl Store {
         }
     }
 
+    /// Reads everything in `work` from one moment, whatever is written meanwhile.
+    pub fn at_one_moment<T>(&self, work: impl FnOnce(&Store) -> Result<T>) -> Result<T> {
+        if !self.db.is_autocommit() {
+            return work(self);
+        }
+        let moment = self.db.unchecked_transaction()?;
+        let result = work(self);
+        moment.rollback()?;
+        result
+    }
+
+    /// New changes stand in a log next to the database. After this, a change made
+    /// here never stops to bring that log in; somebody else has to call
+    /// [`Store::bring_in_the_log`] now and then.
+    pub fn leave_the_log(&self) -> Result<()> {
+        self.db.pragma_update(None, "wal_autocheckpoint", 0)?;
+        Ok(())
+    }
+
+    /// Brings the log of changes into the database, as far as possible without
+    /// anybody waiting for it.
+    pub fn bring_in_the_log(&self) -> Result<()> {
+        self.db
+            .query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |_| Ok(()))?;
+        Ok(())
+    }
+
     /// The version another computer requires, if this one is too old to write.
     pub fn needs_update(&self) -> Result<Option<u32>> {
         Ok(self

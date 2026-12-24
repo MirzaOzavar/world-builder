@@ -75,6 +75,8 @@ export class SectionEditor {
   private stored: string;
   /** One at a time, so that a first save has given the identity to the next. */
   private saving: Promise<void> = Promise.resolve();
+  /** How many saves are on their way. */
+  private writing = 0;
 
   constructor(
     private readonly section: Written,
@@ -140,6 +142,7 @@ export class SectionEditor {
     clearTimeout(this.timer);
     this.timer = undefined;
     const text = this.editor.getMarkdown().trimEnd();
+    this.writing++;
     this.saving = this.saving.then(() => this.store(text));
     return this.saving;
   }
@@ -150,15 +153,17 @@ export class SectionEditor {
       if (kind.save) section.id = await kind.save(text);
       else await backend.saveText(section.id!, text);
       this.stored = text;
-      if (this.timer === undefined) this.options.onState("saved");
+      this.writing--;
+      if (!this.waiting) this.options.onState("saved");
     } catch (error) {
+      this.writing--;
       this.options.onError(error);
     }
   }
 
   /** Whether something is not stored yet. */
   get waiting() {
-    return this.timer !== undefined;
+    return this.timer !== undefined || this.writing > 0;
   }
 
   get id() {
@@ -168,7 +173,7 @@ export class SectionEditor {
   /** Shows a text that came from the other computer, leaving the cursor where it
    * is. What the user is writing at this moment is newer and stays. */
   receive(text: string) {
-    if (text === this.stored || this.timer !== undefined) return;
+    if (text === this.stored || this.waiting) return;
     this.stored = text;
     const { from, to } = this.editor.state.selection;
     this.editor.commands.setContent(text, { contentType: "markdown", emitUpdate: false });

@@ -1,9 +1,9 @@
 # World Builder — Application Design Document
 
-> Repository copy of ADD v0.8.0. Names and examples from the creator's own world and campaign are replaced with neutral
+> Repository copy of ADD v0.9.0. Names and examples from the creator's own world and campaign are replaced with neutral
 > ones. The decisions are unchanged.
 
-**Document version:** v0.8.0
+**Document version:** v0.9.0
 
 **Date:** 24 December 2026
 
@@ -229,6 +229,12 @@ These features work across the applicable world and campaign workspaces.
 
 - **Kinds of links:** the user can add, rename and delete types of links. Each has a name for both sides.
 
+- **Other names:** a record can have titles, former names and names that strangers use, each with a period, a remark and its own visibility. Search finds the record by any of them.
+
+- **What is only believed:** a text, field value, link or date can be marked as a rumor or as not true. Texts also say who believes them. Texts and links can have a period in which they are valid, and a remark. Players see "not true" as a rumor and never who believes it.
+
+- **Pictures:** a page can have pictures with a caption, in an order the user gives them, each private until it is opened.
+
 - **Saving as files:** everything can be saved as files that can be read without the application: pages as text, the pictures, and the complete data.
 
 ## 6.2 Interactive Atlas
@@ -258,6 +264,8 @@ Empty tabs are hidden. People, places and events fill themselves from links. Eac
 **Removing a pin** takes it off the map and leaves its record as it is. It can be undone at once.
 
 Pin positions are stored relative to the map image, so pins stay in place when a new drawing with the same framing replaces the old one.
+
+**How pins look.** A pin can have a sign such as a castle or a harbour, a color and a note. It can wait until the map is seen from closer by, so that a full map stays readable. The pins of a map can be filtered by the template of their records or by their sign.
 
 **Political maps over one geographic map (later release).** The borders of the land are set once. Several political maps can then be painted over the same drawing from a color palette. Only land is painted, never the sea, pins or labels. The user switches between them, and all of them share the same pins.
 
@@ -445,7 +453,7 @@ The first release contains the core only:
 
 The relationship graph, AI integration, party economy and sharing with players come in later releases. The rules in Section 6.7 prepare the data for them.
 
-**Progress on 24 December 2026.** The window has all points of this scope. Not in the window yet, although the data core stores them: periods and other names of records, whether something is true or only believed, pictures on pages, the tabs of a place and the icons, colors and filters of pins. Suggestions to merge similar records are not built. The look of the screens is still to be designed with the creator.
+**Progress on 24 December 2026.** The window has all points of this scope, and what the data core stores for them, except the tabs of a place. Suggestions to merge similar records are not built. The look of the screens is still to be designed with the creator.
 
 # 9. Open Design Decisions
 

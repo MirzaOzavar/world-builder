@@ -16,6 +16,12 @@ export const button = (text: string, onclick: () => void, className = "") => {
   return element;
 };
 
+export const labelled = (text: string, element: HTMLElement) => {
+  const label = make("label", text);
+  label.append(element);
+  return label;
+};
+
 /** Asks in the window for small questions. */
 export function ask(title: string, text: string, content: HTMLElement[]) {
   const dialog = $<HTMLDialogElement>("ask");

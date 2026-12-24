@@ -10,6 +10,7 @@ import {
   type Named,
   type Opens,
   type Overview,
+  type PinLook,
   type Page,
   type Question,
   type Sync,
@@ -24,7 +25,10 @@ import { WorldMap } from "./map";
 import { plainText, showBackups, showHistory } from "./history";
 import { eye, marks, markState } from "./marks";
 import { Navigation } from "./nav";
+import { namesLine } from "./names";
 import { gapsPage, showNotes } from "./notes";
+import { addPictureButton, gallery } from "./pictures";
+import { askPinLook, filterOptions, passes } from "./pins";
 import { showPlayerView } from "./players";
 import { sections } from "./sections";
 import { templatesPage } from "./templates";
@@ -34,6 +38,8 @@ import { updateFirst } from "./updates";
 
 /** The choice screen does not open over somebody who is writing. */
 const STILL_WRITING = 5000;
+/** How long a search waits for the last words to be saved. */
+const SAVED_BY_THEN = 500;
 
 const byName = new Intl.Collator("tr");
 /** Capitals do not make another name. */
@@ -147,7 +153,10 @@ async function showReceived() {
   if (!isThere(place)) return findWorlds();
   await refresh();
   if (!openPage || $<HTMLInputElement>("search").value) return;
+  const before = saves;
   const page = await backend.page(openPage).catch(() => undefined);
+  // It may be from before the user's own last words, which it must not undo.
+  if (saves !== before) return showReceived();
   if (!page || !shownPage || parts(page) !== parts(shownPage)) {
     // Opening it anew takes the cursor away, so it waits for a pause.
     const pause = STILL_WRITING - (Date.now() - lastInput);
@@ -167,12 +176,14 @@ async function showReceived() {
 }
 
 /** What a page consists of, without the text that editors can take over. */
-function parts({ template, categories, fields, sections, links, session, event, standing }: Page): string {
-  const text = ({ id, content, open, undecided, differs }: Marks & { id: string; content: Content }) =>
-    [id, open, undecided, differs, content.type === "text" ? "" : content];
+function parts({ template, categories, names, pictures, fields, sections, links, session, event, standing }: Page): string {
+  const text = ({ id, content, ...now }: Marks & { id: string; content: Content }) =>
+    [id, markState(now), content.type === "text" ? "" : content];
   return JSON.stringify([
     template,
     categories,
+    names,
+    pictures,
     fields.map((f) => [f.id, f.name, f.expects, f.links, f.expects.type === "text" ? f.values.map(text) : f.values]),
     sections.map((s) => [s.title, text(s)]),
     links,
@@ -404,19 +415,33 @@ async function showOverview() {
 async function closeEditors() {
   const closing = editors;
   editors = [];
-  await Promise.all(closing.map((editor) => editor.close()));
+  await Promise.all([...closing.map((editor) => editor.close()), ...kept]);
+}
+
+/** Grows with everything saved on the open page. Reading does not wait for
+ * writing, so what was read meanwhile can be older than what was saved. */
+let saves = 0;
+
+/** What is being saved from fields other than texts. */
+const kept = new Set<Promise<void>>();
+
+function keep(saving: Promise<unknown>, saved: () => void) {
+  showStatus("saving");
+  const done = saving.then(saved, showError).finally(() => kept.delete(done));
+  kept.add(done);
 }
 
 export async function open(record: string) {
   const turn = ++opening;
   await saveAll();
+  const before = saves;
   const read = () => backend.page(record).catch(() => undefined);
   let [page] = await Promise.all([read(), readOverview()]);
   if (turn !== opening) return;
   // The page before it stays until this one is here, so that nothing flickers.
-  const written = editors.some((e) => e.waiting);
+  const waiting = kept.size > 0 || editors.some((e) => e.waiting);
   await closeEditors();
-  if (written) page = await read();
+  if (waiting || saves !== before) page = await read();
   if (turn !== opening) return;
   openPage = page?.id;
   shownPage = page;
@@ -431,8 +456,13 @@ export async function open(record: string) {
     records: () => overview.records,
     openRecord: (id) => run(open(id)),
     recordAdded: () => run(refresh()),
-    onState: (state) => (state === "saved" ? run(saved(page.id, options)) : showStatus(state)),
+    onState: (state) => {
+      if (state === "saving") return showStatus(state);
+      saves++;
+      run(saved(page.id, options));
+    },
     onError: showError,
+    keep: (saving) => keep(saving, () => options.onState("saved")),
     change: (work) => run(changePage(page.id, work)),
   };
   const ofTemplate = fields(page, options);
@@ -442,10 +472,13 @@ export async function open(record: string) {
     pageHead(page),
     ...standingLine(page, overview, options),
     ...sessionLine(page, options),
+    namesLine(page, options),
     categoriesAndTemplate(page, options),
+    ...gallery(page, options),
     ...(page.event ? [eventLine(page, options)] : []),
     ...ofTemplate.elements,
     ...free.elements,
+    addPictureButton(page, options),
     otherLinks(page, options),
     ...(page.event || page.session ? [] : [eventLine(page, options)]),
   );
@@ -473,7 +506,7 @@ async function saved(id: string, options: FieldsOptions) {
   for (const { name, now } of written) {
     const shown = document.querySelector<HTMLElement>(`[data-marks="${now.id}"]`);
     if (shown?.dataset.state === markState(now)) continue;
-    shown?.replaceWith(marks(name, now, async () => now.id, options.change));
+    shown?.replaceWith(marks(name, now, async () => now.id, options));
   }
 }
 
@@ -604,7 +637,9 @@ const showProposals = (): Promise<void> =>
 async function search(query: string) {
   if (!query.trim()) return openPage ? open(openPage) : undefined;
   const turn = ++opening;
-  await closeEditors();
+  // What was just written should be found too, but saving it may have to wait
+  // for a large synchronization, and then the search goes first.
+  await Promise.race([closeEditors(), new Promise((done) => setTimeout(done, SAVED_BY_THEN))]);
   const found = await backend.search(query);
   if (turn !== opening) return;
   const list = make("ul", "", "results");
@@ -650,7 +685,14 @@ async function showMap() {
       });
     }
   }
+  const filter = $<HTMLSelectElement>("pin-filter");
+  const offered = filterOptions(view?.pins ?? [], overview.templates);
+  // What was chosen may not be on this map.
+  if (!offered.some((o) => o.value === filter.value)) filter.value = "";
+  filter.replaceChildren(...offered.map((o) => new Option(o.text, o.value, false, o.value === filter.value)));
+  filter.hidden = offered.length < 2;
   await map?.ready;
+  map?.filter((pin) => passes(pin, filter.value));
   const pins = JSON.stringify(view?.pins);
   if (pins !== shownPins) {
     shownPins = pins;
@@ -690,8 +732,17 @@ function showPinFoot(pin: string) {
     await refresh();
     showPinFoot(pin);
   };
+  const now = pinOf(pin);
+  const look = async (look: PinLook) => {
+    await backend.changePin(pin, look);
+    await refresh();
+    map?.mark(pin);
+    showPinFoot(pin);
+  };
   showMapFoot(
     make("strong", labelOf(pin)),
+    ...(now?.note ? [make("span", now.note, "pin-note")] : []),
+    ...(now ? [button(texts.changePin, () => askPinLook(now, (to) => run(look(to))))] : []),
     button(open ? texts.hidePin : texts.showPin, () => run(change())),
     button(texts.removePin, () => run(removePin(pin))),
   );
@@ -791,7 +842,7 @@ function showChoice(question: Question) {
   const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeStyle: "short" });
   const option = (choice: Choice, title: string, text: string) => {
     const choose = async () => {
-      await Promise.all(editors.map((editor) => editor.save()));
+      await saveAll();
       await backend.answer(choice);
       dialog.close();
     };
@@ -871,6 +922,8 @@ function setUp() {
     if (!busy) openNotes();
   });
   $("maps").setAttribute("aria-label", texts.mapName);
+  $("pin-filter").setAttribute("aria-label", texts.whichPins);
+  $("pin-filter").onchange = () => run(showMap());
   let timer: number | undefined;
   input.oninput = () => {
     clearTimeout(timer);
@@ -895,7 +948,7 @@ function setUp() {
   document.addEventListener("input", () => (lastInput = Date.now()), true);
 }
 
-const saveAll = async () => void (await Promise.all(editors.map((editor) => editor.save())));
+const saveAll = async () => void (await Promise.all([...editors.map((editor) => editor.save()), ...kept]));
 
 async function start() {
   const now = await backend.start();

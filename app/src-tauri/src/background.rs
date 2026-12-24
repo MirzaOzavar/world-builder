@@ -193,6 +193,8 @@ impl Worker {
                 }),
             }
             self.back_up();
+            // The window leaves this to us. If it does not work, the next time will.
+            let _ = self.store.bring_in_the_log();
             let pause = self.pace.regular * 2u32.pow(self.failures.min(8));
             due = Instant::now() + pause.min(LONGEST_PAUSE);
         }

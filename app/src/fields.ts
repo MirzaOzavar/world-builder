@@ -2,14 +2,17 @@
 // template, the fields of the template, and links that no field shows.
 import { backend, type Content, type Field, type LinkRow, type Overview, type Page } from "./backend";
 import { dateInput, NO_DATE, whenText } from "./dates";
+import { detailsLine, detailsText } from "./details";
 import { $, ask, button, make } from "./dom";
 import { SectionEditor, type EditorOptions } from "./editor";
-import { eye, marks } from "./marks";
+import { detailsMark, eye, marks } from "./marks";
 import { relationChoices } from "./templates";
 import { texts } from "./texts";
 
 export type FieldsOptions = EditorOptions & {
   overview: () => Overview;
+  /** Shows that something is being saved. The page does not close before it is. */
+  keep: (saving: Promise<unknown>) => void;
   /** Runs a change to what the page consists of, then opens it anew. */
   change: (work: () => Promise<unknown>) => void;
 };
@@ -99,7 +102,8 @@ function holds(page: Page, field: Field, options: FieldsOptions, editors: Sectio
     const identity = async () => kept.id ?? (await save({ type: "text", value: "" }));
     const withMarks = (element: HTMLElement) => {
       const line = make("div", "", "value");
-      line.append(element, marks(field.name, kept.id ? kept : undefined, identity, options.change));
+      line.append(element, marks(field.name, kept.id ? kept : undefined, identity, options));
+      if (kept.id) line.append(...detailsLine(kept, options.overview()));
       return line;
     };
     if (field.expects.type === "text" && (!content || content.type === "text")) {
@@ -111,10 +115,7 @@ function holds(page: Page, field: Field, options: FieldsOptions, editors: Sectio
       editors.push(editor);
       return withMarks(editor.element);
     }
-    const input = control(field, content, (content) => {
-      options.onState("saving");
-      save(content).then(() => options.onState("saved"), options.onError);
-    }, options);
+    const input = control(field, content, (content) => options.keep(save(content)), options);
     return withMarks(input);
   });
 }
@@ -194,7 +195,10 @@ function linkList(links: LinkRow[], options: FieldsOptions, withLabel = false): 
         texts.removeLink(link.name),
         () => options.change(() => backend.removeLink(link.id)),
       );
-      element.lastElementChild!.before(
+      const said = detailsText(link.details, options.overview().calendar);
+      if (said) element.append(make("small", said));
+      element.children[1].before(
+        detailsMark(link.name, link, options),
         eye(link.name, link.open, (open) => options.change(() => backend.setOpen(link.id, open))),
       );
       if (withLabel) element.prepend(make("small", link.label));

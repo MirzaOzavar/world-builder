@@ -717,7 +717,10 @@ async function speed() {
     await timed("making the world", 60_000, async () => {
       large = await backend.largeWorld("Large", RECORDS, image);
     });
-    await until("the first synchronization", () => state().sync.phase === "done");
+    // In the background, so it may take longer than what the user waits for.
+    await timed("sending all of it", 20_000, async () => {
+      while (state().sync.phase !== "done" || (await backend.sent()).unsent) await wait(50);
+    });
   });
   await check("opening it", async () => {
     await timed("opening the world", 4000, async () => {

@@ -3,10 +3,10 @@
 //! What may be found is decided by [`View`], so a screen cannot show a hidden
 //! section by mistake.
 
-use crate::index::searchable;
+use crate::index::{self, searchable};
 use crate::model::{Body, Id};
 use crate::store::Store;
-use crate::view::{Mark, Shown, View, Viewer};
+use crate::view::{Shown, View};
 use crate::{Result, turkish};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -78,7 +78,7 @@ impl View<'_> {
                 expression = format!("names : ({expression})");
             }
             let mut statement = self.store.db.prepare_cached(
-                "SELECT item.id, item.body, coalesce(fts.names, fts.words), bm25(fts)
+                "SELECT item.id, item.body, bm25(fts)
                  FROM fts CROSS JOIN item ON item.n = fts.rowid
                  WHERE fts MATCH ?1 ORDER BY fts.names IS NULL, bm25(fts), item.id",
             )?;
@@ -98,16 +98,9 @@ impl View<'_> {
                 let Some(shown) = self.item(&id)? else {
                     continue;
                 };
-                // The index knows the world's full text. What this viewer sees
-                // can be something else, and only that may be found.
-                let words = if shown.mark == Mark::Differs || self.viewer() == Viewer::Player {
-                    turkish::words(&searchable(&shown.body).unwrap_or_default())
-                } else {
-                    row.get::<_, String>(2)?
-                        .split(' ')
-                        .map(String::from)
-                        .collect()
-                };
+                // The index knows the world's full text and every campaign's.
+                // Only what this viewer sees here may be found.
+                let words = index::words(&shown.body);
                 let Some(distance) = distance(&terms, &words) else {
                     continue;
                 };
@@ -118,7 +111,7 @@ impl View<'_> {
                 // "sınır" before "sinir" when the letters were typed in full.
                 let written = turkish::lower(&hit.text);
                 let other_letters = !as_typed.iter().all(|w| written.contains(w.as_str()));
-                let rank: f64 = row.get(3)?;
+                let rank: f64 = row.get(2)?;
                 hits.push(((distance, hit.item.is_some(), other_letters), rank, hit));
             }
         }

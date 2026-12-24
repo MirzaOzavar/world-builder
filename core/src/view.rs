@@ -493,26 +493,38 @@ impl View<'_> {
 
     /// Records of a category, also of its subcategories if asked, by name.
     pub fn records_in(&self, category: &str, with_subcategories: bool) -> Result<Vec<Shown>> {
-        let mut open = vec![category.to_string()];
-        let mut categories = BTreeSet::new();
-        while let Some(id) = open.pop() {
-            if self.placed(&id)?.is_none() || !categories.insert(id.clone()) {
-                continue;
-            }
-            if with_subcategories {
-                for below in self.store.pointing_to("category", &id)? {
-                    if matches!(&below.body, Body::Category { parent: Some(p), .. } if *p == id) {
-                        open.push(below.id);
+        let of_world = matches!(
+            self.placed(category)?.map(|c| c.body),
+            Some(Body::Category { campaign: None, .. })
+        );
+        let categories = self.with_below(category, with_subcategories)?;
+        let mut look_in = categories.clone();
+        if of_world {
+            // Records that a campaign's category brings here.
+            for category in &categories {
+                for other in self.store.pointing_to("category", category)? {
+                    if matches!(&other.body, Body::Category { maps_to: Some(to), .. } if to == category)
+                    {
+                        look_in.extend(self.with_below(&other.id, true)?);
                     }
                 }
             }
         }
         let mut records = BTreeMap::new();
-        for category in &categories {
+        for category in &look_in {
             for membership in self.store.pointing_to("membership", category)? {
-                if let Body::Membership { record, .. } = &membership.body
-                    && let Some(shown) = self.item(record)?
+                let Body::Membership { record, .. } = &membership.body else {
+                    continue;
+                };
+                if of_world
+                    && !self
+                        .world_categories(record)?
+                        .iter()
+                        .any(|c| categories.contains(c))
                 {
+                    continue;
+                }
+                if let Some(shown) = self.item(record)? {
                     records.insert(record.clone(), shown);
                 }
             }
@@ -520,6 +532,25 @@ impl View<'_> {
         let mut records: Vec<_> = records.into_values().collect();
         sort_by_name(&mut records);
         Ok(records)
+    }
+
+    /// A category and, if asked, everything below it, the trash left out.
+    fn with_below(&self, category: &str, below: bool) -> Result<BTreeSet<Id>> {
+        let mut found = BTreeSet::new();
+        let mut open = vec![category.to_string()];
+        while let Some(id) = open.pop() {
+            if self.store.get_any(&id)?.is_none_or(|c| c.deleted) || !found.insert(id.clone()) {
+                continue;
+            }
+            if below {
+                for sub in self.store.pointing_to("category", &id)? {
+                    if matches!(&sub.body, Body::Category { parent: Some(p), .. } if *p == id) {
+                        open.push(sub.id);
+                    }
+                }
+            }
+        }
+        Ok(found)
     }
 
     /// Categories of a record that can be reached from the list.
@@ -535,14 +566,13 @@ impl View<'_> {
     }
 
     fn categories_among(&self, record: &str, reachable: &BTreeSet<&Id>) -> Result<BTreeSet<Id>> {
-        let mut found = BTreeSet::new();
+        let mut found: BTreeSet<Id> = self.world_categories(record)?.into_iter().collect();
         for membership in self.store.children("membership", record)? {
-            if let Body::Membership { category, .. } = membership.body
-                && reachable.contains(&category)
-            {
+            if let Body::Membership { category, .. } = membership.body {
                 found.insert(category);
             }
         }
+        found.retain(|category| reachable.contains(category));
         Ok(found)
     }
 

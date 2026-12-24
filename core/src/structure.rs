@@ -2,6 +2,7 @@
 
 use crate::model::{Body, Content, Home, Id, Period, Truth, Visibility, Writing, id_for};
 use crate::store::Store;
+use crate::view::Scope;
 use crate::{Error, Result};
 
 /// Room between neighbours, so that moving one item rarely changes others.
@@ -149,25 +150,22 @@ impl Store {
 
     /// Files a quick note as a section of a record. The note is then gone from
     /// the list, and can still be found in the trash.
-    pub fn file_note(&mut self, note: &str, record: &str, title: &str, home: Home) -> Result<Id> {
+    pub fn file_note(&mut self, scope: Scope, note: &str, record: &str, title: &str) -> Result<Id> {
         self.atomically(|s| {
             let Body::Note { text, .. } = s.get(note)?.body else {
                 return Err(Error::NotFound(format!("note {note}")));
             };
-            let mut section = new_section(record, title, Content::Text(text), home);
-            let place = s.next_position(&section)?;
-            if let Some(position) = section.position_mut() {
-                *position = place;
-            }
-            let id = s.add(section)?;
+            let section = new_section(record, title, Content::Text(text));
+            let id = s.create(scope, section, false)?;
             s.delete(note)?;
             Ok(id)
         })
     }
 }
 
-/// A section as it starts: private, a draft, always valid.
-pub fn new_section(record: &str, title: &str, content: Content, home: Home) -> Body {
+/// A section as it starts: private, a draft, always valid. [`Store::create`]
+/// decides whether it belongs to the world or to a campaign.
+pub fn new_section(record: &str, title: &str, content: Content) -> Body {
     Body::Section {
         record: record.into(),
         field: None,
@@ -180,6 +178,6 @@ pub fn new_section(record: &str, title: &str, content: Content, home: Home) -> B
         truth: Truth::default(),
         believed_by: String::new(),
         writing: Writing::default(),
-        home,
+        home: Home::World,
     }
 }

@@ -322,7 +322,7 @@ fn a_quick_note_is_filed_as_a_section() {
     x.s.pc.add_section(&town, "First", "text").unwrap();
     let filed =
         x.s.pc
-            .file_note(&note, &town, "Legend", Home::World)
+            .file_note(Scope::World(&x.world), &note, &town, "Legend")
             .unwrap();
     assert!(x.owner().quick_notes().unwrap().is_empty());
     let page = x.owner().page(&town).unwrap();

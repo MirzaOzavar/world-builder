@@ -1,13 +1,13 @@
 # World Builder — Application Design Document
 
-> Repository copy of ADD v0.5.0. Names and examples from the creator's own world and campaign are replaced with neutral
+> Repository copy of ADD v0.6.0. Names and examples from the creator's own world and campaign are replaced with neutral
 > ones. The decisions are unchanged.
 
-**Document version:** v0.5.0
+**Document version:** v0.6.0
 
 **Date:** 24 December 2026
 
-**Status:** Core design decisions recorded, data model approved, first release scope settled, technical architecture chosen but not yet tested; subject to iterative development
+**Status:** Core design decisions recorded, data model approved, first release scope settled; the architecture has been tested in a prototype and the data core of the first release is built, without screens; subject to iterative development
 
 **Application name:** World Builder (working title)
 
@@ -169,7 +169,7 @@ When relevant world-level content is created within a linked campaign, it must a
 
 ## 5.3 Category Mapping and Provenance
 
-The mapping must preserve the relevant source hierarchy, including user-defined subcategories. When a campaign category has a differently named world counterpart, it must map to the appropriate world category (for example, Campaign Locations to World Atlas). The desired outcome is correct automatic placement. Mapping configuration, duplicate detection and ambiguous cases require further design.
+The mapping must preserve the relevant source hierarchy, including user-defined subcategories. When a campaign category has a differently named world counterpart, it must map to the appropriate world category. By default, Characters & NPCs maps to Characters and Campaign Locations maps to World Atlas; other mappings can be added.
 
 A role such as "side character" describes a character's part in one campaign, not the character. It is stored on the link between the character and the campaign, and the world shows it as a label. The same character can have a different role in another campaign. Campaign roles therefore do not create new subcategories in the world.
 
@@ -189,9 +189,13 @@ A campaign may need to change existing world lore. How that change affects the w
 
 Working assumption: in the recommended mode, a new record created in a campaign appears in the world marked "campaign origin, not yet canon" until the user approves it.
 
-Because lore is often written in a campaign first, the user must be able to approve several campaign records for the world at once (proposed). A record that began in a campaign can become the world's own record while the campaign stays linked to it.
+Because lore is often written in a campaign first, the user can approve several campaign records for the world at once. A record that began in a campaign can become the world's own record while the campaign stays linked to it.
 
-Whether the mode can be changed after creation, and what happens to a campaign's differences when the campaign or a shared record is deleted, remain open.
+**Approval and other campaigns.** An approved change also reaches every other campaign that follows the world and has no text of its own there. The approval step names those campaigns, and any of them can keep the old version. It also warns when the world's text was edited after the campaign wrote its own. A record is not removed from the world by approval while another campaign wants to keep it.
+
+**Approval and players.** A campaign's own text starts private, even where the world's section is open. Approving never opens anything to players: if a private campaign text replaces an open world section, that section becomes private until the user opens it again.
+
+In the first release a campaign's mode cannot be changed after creation, and a whole campaign cannot be deleted. What should happen to its differences and records in those cases remains open.
 
 # 6. Global Features
 
@@ -209,7 +213,7 @@ These features work across the applicable world and campaign workspaces.
 
 - **Linking while typing:** typing @ and choosing a name links to that record. If the record does not exist, it can be created on the spot.
 
-- **Ready templates:** starting fields for characters, settlements, organizations, deities and encounters. The user can change them.
+- **Ready templates:** starting fields for characters, settlements, organizations, deities and encounters. The user can change them. A new world also starts with a set of relationship types, such as governs, member of and parent of. The user reviews both sets once they can be seen on screen.
 
 - **Quick Note:** one keyboard shortcut captures an idea, which can be filed in the right place later.
 
@@ -249,7 +253,7 @@ The application must provide an interactive, Obsidian-inspired relationship view
 
 The timeline represents historical events, world eras and campaign events. It must support an independently configurable in-world calendar, exact dates, estimated dates and date ranges. Entities and relevant events should be linkable to the timeline. Historical changes in affiliations, names, ownership, political borders and relationships are part of the intended scope; Section 7.1 defines how these periods and dates are stored.
 
-In the first release each world has one calendar. Month names and lengths can be changed.
+In the first release each world has one calendar. It starts with twelve months of 30 days; month names and lengths can be changed. When a changed calendar no longer contains a date in use, the date is kept and listed.
 
 ## 6.5 AI Integration
 
@@ -281,7 +285,7 @@ These rules apply from the first release, so that the relationship graph and AI 
 
 World and campaign information must be independent of application code and recoverable even if the application is redesigned. Planned data capabilities include import, export, backup, restore and schema migration. Backups must include the linked data and relevant assets so that relationships, maps and provenance can be restored. Git version control protects application source code and design documentation; a separate world-data backup strategy protects user content.
 
-**Record history.** Every record keeps its changes for 30 days and can be returned to an earlier state within that time. Older changes are deleted.
+**Record history.** Every record keeps its changes for 30 days and can be returned to an earlier state within that time. Older changes are deleted, with one exception: the last version the other computer knows is kept until that computer has synchronized, because the two could not be compared without it. The automatic saves of one sitting form one entry.
 
 **Backups.** One full backup containing all data always exists and is not deleted by age. A new full backup replaces it only after the new file has been written completely and checked. Any other backup is deleted after 30 days. Cloud synchronization does not replace backups.
 
@@ -293,11 +297,15 @@ World and campaign information must be independent of application code and recov
 
 - Merge both: additions from both are kept, and where the same section was changed on both, the most recent change wins
 
-A backup is taken before any of the three is applied, so the version not chosen can be restored. Merging compares sections, not whole pages. A record deleted on one computer and edited on the other is kept. The application measures the difference between each computer's clock and the server time and corrects for it, so a wrong clock cannot make old text win.
+Backups of both versions are taken before any of the three is applied, so the version not chosen can be restored. Merging compares sections, not whole pages. A record deleted on one computer and edited on the other is kept. The application measures the difference between each computer's clock and the server time and corrects for it, so a wrong clock cannot make old text win.
+
+Each change file says what its sender had already received. That, and not whether changes were still unsent, decides whether both computers changed something, so two computers that upload at the same moment are noticed too.
+
+Restoring a backup is recorded as a normal edit, so both computers follow it. A computer that lost its data joins as a new one.
 
 ## 7.1 Data Model
 
-The user approved this model on 24 December 2026. It was checked on paper against examples from the two reference notebooks and has not been tested in a prototype.
+The user approved this model on 24 December 2026. It was checked on paper against examples from the two reference notebooks, then used in the prototype and in the core of the first release, with invented data only.
 
 - **Record:** one thing in the world, such as a person, place, organization or object. It has a permanent identity that does not depend on its name, so links survive renaming and two people can share a name. Maps and images are records too.
 
@@ -323,7 +331,7 @@ Additional rules:
 
 - Only a name is required to create a record. Everything else is optional.
 
-- The application suggests merging records that look alike; the user decides.
+- The application suggests merging records that look alike; the user decides. This comes after the screens of the first release.
 
 ## 7.2 Importing the Existing Notebooks
 
@@ -333,39 +341,43 @@ Proposed: the two notebooks are converted once and imported, instead of adding a
 
 ## 7.3 Source Code and Releases
 
-The application will be developed through Git-based version control, with GitHub as the proposed repository host. The proposed branch model is a stable main branch, a develop branch for integration, feature branches for isolated development and release tags for known working versions. Releases will use semantic version numbering (MAJOR.MINOR.PATCH). Every significant update should be tested before replacing a stable release. The exact release, migration and rollback procedures will be defined during technical design.
+The application is developed through Git-based version control, in a private GitHub repository. Each piece of work has its own branch and enters the stable main branch only after its tests pass on Windows, macOS and Linux. There is no separate develop branch. Release tags mark known working versions. Releases will use semantic version numbering (MAJOR.MINOR.PATCH). Every change to the stored data needs a migration and a test that opens data saved in the earlier formats. The exact release and rollback procedures are still to be defined.
 
 ## 7.4 Technical Architecture
 
-These are technical choices made on recommendation. The user can change them, and the prototype below may change them too.
+These are technical choices made on recommendation. The prototype found nothing against them. The user can still change them, and the choice of Tauri is final only after the user has tried the prototype on both computers.
 
 - **Application:** Tauri 2, with the interface in TypeScript and the core in Rust. One code base produces the Windows and macOS applications.
 
 - **Storage:** all records in one SQLite database on each computer. Maps and images are separate files beside it.
 
-- **Synchronization:** through the user's own Google Drive. The application can access only the files it created there. Each computer writes its own changes as small files and reads the other's. The database file itself is never copied to the cloud.
+- **Synchronization:** through the user's own Google Drive, in a visible folder named World Builder. The application can access only the files it created there. Each computer writes its own changes as small files and reads the other's. The database file itself is never copied to the cloud.
+
+- **Short cloud folder:** when 200 change files have reached every computer, one file with the current state of everything replaces them. A new computer starts from that file. If the folder is emptied by mistake, the computers fill it again.
+
+- **Computers no longer used:** the user removes such a computer from a list, so that the others stop waiting for it. If it comes back, it is treated as usual and nothing is lost.
 
 - **Sync status:** the application shows whether all changes have been sent and received, so the user knows when it is safe to switch computers.
 
 - **Version safety:** if one computer runs an older version of the application than the data requires, it stops writing and asks for an update.
 
-- **Encryption (proposed):** files are encrypted before upload. If the password is lost, the copy in Drive cannot be opened; the data on the computers is not affected.
+- **Encryption:** files are not encrypted by the application before upload. It can be added later if needed.
 
-- **Export:** complete data as JSON and readable text as Markdown.
+- **Export:** complete data as JSON, which can be read back into an empty application, and readable text as Markdown.
 
 **Windows and macOS.** The target computers are a Windows PC and a MacBook Air M4 with macOS Tahoe 26.7.3, so the macOS version is built for Apple processors only. The two systems draw the interface with different browser engines, so small differences are possible. Every release must be built for both and tested on both. The macOS version can be built on the MacBook or on a hosted Mac build service. Without a paid Apple developer account, macOS asks the user to allow the application in its security settings.
 
-Before full development, a small prototype must answer five questions:
+A small prototype was built to answer five questions. The answers so far come from automatic tests with simulated computers and a simulated cloud folder. The real computers and the real Google Drive have not been tried yet.
 
-- Does a change made on Windows reach the MacBook, and the reverse, including maps and images?
+- Does a change made on Windows reach the MacBook, and the reverse, including maps and images? Yes, also after a dropped connection or a damaged file.
 
-- If the same section is changed on both computers while offline, does the choice screen appear, does merging keep the most recent text, and can the other version be restored?
+- If the same section is changed on both computers while offline, does the choice screen appear, does merging keep the most recent text, and can the other version be restored? Yes. The most recent text wins as a whole section; two edits in different paragraphs of one section are not combined.
 
-- When a campaign difference is approved for the world, are other campaigns affected correctly?
+- When a campaign difference is approved for the world, are other campaigns affected correctly? Yes, with the approval rules now in Section 5.4.
 
-- Does search handle Turkish letters (İ/ı) and word endings correctly?
+- Does search handle Turkish letters (İ/ı) and word endings correctly? Letters and the usual endings of nouns, yes. Verbs, irregular words and typing mistakes are not matched.
 
-- Do the text editor and the map work equally well on both systems?
+- Do the text editor and the map work equally well on both systems? In automatic tests, yes. The user's trial on both computers is still needed.
 
 # 8. Development Approach
 
@@ -407,6 +419,8 @@ The first release contains the core only:
 
 The relationship graph, AI integration, party economy and sharing with players come in later releases. The rules in Section 6.7 prepare the data for them.
 
+**Progress on 24 December 2026.** The data core for this scope is built and tested, except for suggestions to merge similar records. The screens, the Google sign-in and the connection to the real Google Drive are still to come.
+
 # 9. Open Design Decisions
 
 - Final application name, distribution model, and the later form of phone access.
@@ -415,15 +429,15 @@ The relationship graph, AI integration, party economy and sharing with players c
 
 - Exact UI layout, navigation and representation of each default category.
 
-- Campaign creation templates, category mapping details, duplicate detection, changing the interaction mode later, and deletion of whole campaigns.
+- Campaign creation templates, changing the interaction mode later, and deletion of whole campaigns.
 
 - Several calendars in one world, and map layer formats.
 
 - AI model/provider, API or MCP integration, retrieval mechanism, permissions, usage cost and which content may leave the device.
 
-- Encryption before upload, backup location, migration and rollback procedure, and the later sharing model.
+- Whether encryption before upload is ever needed, backup location, rollback procedure, and the later sharing model.
 
-- Contradictions found in the notebooks, testing criteria, order of later releases and repository configuration.
+- Contradictions found in the notebooks, testing criteria and order of later releases.
 
 # 10. Design References
 
@@ -464,5 +478,21 @@ All decisions below were made on 24 December 2026.
 - **First release additions:** six additions, and all three campaign modes stay (Section 8.1).
 
 - **Interface language:** English first (Section 1.2).
+
+- **Encryption:** not in the first release; it may be added later or not at all (Section 7.4).
+
+- **Campaign text and players:** a campaign's own text starts private, and approval never opens anything (Section 5.4).
+
+- **Approval and other campaigns:** they are named and can keep the old version; a record another campaign wants to keep is not removed (Section 5.4).
+
+- **Campaigns:** no deletion of a whole campaign and no later change of its mode for now (Section 5.4).
+
+- **Category mapping:** two default mappings (Section 5.3).
+
+- **Cloud folder:** visible in Google Drive, shortened automatically; unused computers are removed by hand (Section 7.4).
+
+- **Similar records:** the application will suggest merging them, after the screens (Section 7.1).
+
+- **Source code:** no separate develop branch (Section 7.3).
 
 Chosen on recommendation, open to change by the user: Tauri 2 and SQLite, synchronization through Google Drive, phones after the first release (Section 7.4), the pin tabs (Section 6.2), one calendar per world (Section 6.4), and the trash, clock and version safety rules (Sections 6.1, 7 and 7.4).

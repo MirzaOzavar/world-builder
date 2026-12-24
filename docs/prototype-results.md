@@ -65,12 +65,13 @@ from using the window on the two real computers.
   different words look like inflections (*kan* → *kanun*); they are found, but after the word itself. The word
   lists in `tests/search.rs` were chosen for this test, so they show what is handled, not a success rate on real
   text.
-- **Cloud folder:** old change files are never removed yet. The application needs a way to shorten them.
+- **Cloud folder:** the prototype never removes old change files. The data core in `core` does (design document, 7.4).
 - **Three computers:** a replacement computer can join, but only two in regular use were tested.
 
 ## Open questions
 
 - A campaign's own text is visible to players when the world's section is. Should it start as private instead?
+  *(Answered on 24 December 2026: it starts private. The data core does this; the prototype does not.)*
 
 ## Speed
 

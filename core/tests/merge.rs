@@ -276,10 +276,12 @@ fn history_is_kept_30_days_but_never_what_the_other_computer_still_needs() {
 /// item from the side the rules name.
 #[test]
 fn random_work_always_ends_equal() {
+    // The rules do not depend on the system, and files are slow on the others.
+    let runs = if cfg!(target_os = "linux") { 200 } else { 60 };
     // Four parts at a time, because each works with real files.
     std::thread::scope(|scope| {
         for part in 0..4 {
-            scope.spawn(move || (part..200).step_by(4).for_each(random_work));
+            scope.spawn(move || (part..runs).step_by(4).for_each(random_work));
         }
     });
 }
@@ -289,6 +291,11 @@ fn random_work(seed: u64) {
     let mut s = setup();
     s.pc.do_not_wait_for_disk().unwrap();
     s.mac.do_not_wait_for_disk().unwrap();
+    // Half of them also shorten the folder all the time.
+    if seed.is_multiple_of(2) {
+        s.pc.shorten_at(2);
+        s.mac.shorten_at(3);
+    }
     let world = s.pc.add_world("Sample World").unwrap();
     let mut sections = vec![];
     for r in 0..3 {
@@ -343,9 +350,19 @@ fn random_work(seed: u64) {
     merge_and_check(&mut s.mac, &s.pc, &s.cloud, seed);
     s.sync_both();
     assert_search_matches(&s);
+
+    let third = s.dir.path().join("third");
+    let mut third = Store::open(&third, "Third", s.pc_clock.clone()).unwrap();
+    third.do_not_wait_for_disk().unwrap();
+    done(third.sync(&s.cloud));
+    assert_eq!(
+        third.content().unwrap(),
+        s.pc.content().unwrap(),
+        "seed {seed}: a new computer differs"
+    );
 }
 
-fn merge_and_check(store: &mut Store, other: &Store, cloud: &FolderTransport, seed: u64) {
+fn merge_and_check(store: &mut Store, other: &Store, cloud: &Cloud, seed: u64) {
     let Outcome::Ask(q) = store.sync(cloud).unwrap() else {
         return;
     };
@@ -386,7 +403,7 @@ fn merge_and_check(store: &mut Store, other: &Store, cloud: &FolderTransport, se
 
 /// A cloud that may not list the newest file of each computer yet.
 struct Late<'a> {
-    cloud: &'a FolderTransport,
+    cloud: &'a Cloud,
     hide: bool,
 }
 
@@ -394,34 +411,29 @@ impl Transport for Late<'_> {
     fn server_time(&self) -> Result<i64> {
         self.cloud.server_time()
     }
-    fn list_batches(&self) -> Result<Vec<(String, i64)>> {
-        let mut all = self.cloud.list_batches()?;
-        if self.hide {
+    fn list(&self, kind: FileKind) -> Result<Vec<String>> {
+        let mut all = self.cloud.names(kind);
+        if self.hide && kind == FileKind::Batch {
+            let number = |name: &str| name.split_once('_').unwrap().1.parse::<i64>().unwrap();
             let complete = all.clone();
-            all.retain(|(d, n)| complete.contains(&(d.clone(), n + 1)));
+            all.retain(|name| {
+                let mut others = complete.iter().filter(|o| o[..36] == name[..36]);
+                others.any(|o| number(o) > number(name))
+            });
         }
         Ok(all)
     }
-    fn get_batch(&self, device: &str, seq: i64) -> Result<Vec<u8>> {
-        self.cloud.get_batch(device, seq)
+    fn has(&self, kind: FileKind, name: &str) -> Result<bool> {
+        self.cloud.has(kind, name)
     }
-    fn put_batch(&self, device: &str, seq: i64, bytes: &[u8]) -> Result<()> {
-        self.cloud.put_batch(device, seq, bytes)
+    fn get(&self, kind: FileKind, name: &str) -> Result<Vec<u8>> {
+        self.cloud.get(kind, name)
     }
-    fn statuses(&self) -> Result<Vec<Vec<u8>>> {
-        self.cloud.statuses()
+    fn put(&self, kind: FileKind, name: &str, bytes: &[u8]) -> Result<()> {
+        self.cloud.put(kind, name, bytes)
     }
-    fn put_status(&self, device: &str, bytes: &[u8]) -> Result<()> {
-        self.cloud.put_status(device, bytes)
-    }
-    fn has_image(&self, name: &str) -> Result<bool> {
-        self.cloud.has_image(name)
-    }
-    fn get_image(&self, name: &str) -> Result<Vec<u8>> {
-        self.cloud.get_image(name)
-    }
-    fn put_image(&self, name: &str, bytes: &[u8]) -> Result<()> {
-        self.cloud.put_image(name, bytes)
+    fn remove(&self, kind: FileKind, name: &str) -> Result<()> {
+        self.cloud.remove(kind, name)
     }
 }
 

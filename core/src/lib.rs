@@ -7,6 +7,7 @@ mod atlas;
 pub mod backup;
 pub mod campaign;
 mod defaults;
+pub mod drive;
 mod export;
 mod index;
 pub mod model;
@@ -23,6 +24,7 @@ pub mod view;
 pub use atlas::{MapPage, PinRow, PlacePage};
 pub use campaign::{CampaignLabel, Proposal, Proposed, SessionPage};
 pub use defaults::{category_id, relation_id, template_id};
+pub use drive::{Connection, DriveTransport, Request, Response};
 pub use model::{
     Body, CampaignMode, Certainty, Change, Content, Date, FieldKind, Home, Id, Item, Month, Period,
     Progress, Standing, Truth, Visibility, When, Writing,
@@ -30,9 +32,9 @@ pub use model::{
 pub use search::Hit;
 pub use store::{Clock, Store, SystemClock};
 pub use structure::new_section;
-pub use sync::{Choice, Outcome, Question, Side, SyncStatus};
+pub use sync::{Choice, Computer, Outcome, Question, Side, SyncStatus};
 pub use timeline::EventRow;
-pub use transport::{FolderTransport, Transport};
+pub use transport::{FileKind, FolderTransport, Transport};
 pub use view::{Gap, GapKind, Mark, Named, Page, Related, Scope, Shown, View, Viewer};
 
 /// Version of the stored and synchronized data. A computer that meets a higher
@@ -53,6 +55,12 @@ pub enum Error {
     Json(#[from] serde_json::Error),
     #[error("the sync storage could not be reached: {0}")]
     Offline(String),
+    #[error("signing in to the sync storage is needed again")]
+    SignIn,
+    #[error("the sync storage is full")]
+    CloudFull,
+    #[error("the sync storage refused with {status}: {message}")]
+    Refused { status: u16, message: String },
     #[error("a file is damaged: {0}")]
     Damaged(String),
     #[error("this data needs application data version {needed}; this is version {DATA_VERSION}")]

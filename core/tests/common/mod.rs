@@ -1,6 +1,8 @@
 #![allow(dead_code)]
 //! Two simulated computers and a simulated cloud. All content is invented.
 
+pub mod drive;
+
 use std::cell::Cell;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -30,12 +32,58 @@ impl Clock for TestClock {
     }
 }
 
+/// A folder, or a simulated Google Drive in the tests of `drive.rs`.
+pub struct Cloud(Box<dyn Transport>);
+
+impl Cloud {
+    fn new(folder: &std::path::Path, server: Arc<TestClock>) -> Cloud {
+        if env!("CARGO_CRATE_NAME") == "drive" {
+            Cloud(Box::new(drive::simulated(server)))
+        } else {
+            Cloud(Box::new(FolderTransport::new(folder, server).unwrap()))
+        }
+    }
+
+    /// Puts other content in place of a file, as no computer would.
+    pub fn tamper(&self, kind: FileKind, name: &str, bytes: &[u8]) {
+        self.remove(kind, name).unwrap();
+        self.put(kind, name, bytes).unwrap();
+    }
+
+    pub fn names(&self, kind: FileKind) -> Vec<String> {
+        let mut names = self.list(kind).unwrap();
+        names.sort();
+        names
+    }
+}
+
+impl Transport for Cloud {
+    fn server_time(&self) -> Result<i64> {
+        self.0.server_time()
+    }
+    fn list(&self, kind: FileKind) -> Result<Vec<String>> {
+        self.0.list(kind)
+    }
+    fn has(&self, kind: FileKind, name: &str) -> Result<bool> {
+        self.0.has(kind, name)
+    }
+    fn get(&self, kind: FileKind, name: &str) -> Result<Vec<u8>> {
+        self.0.get(kind, name)
+    }
+    fn put(&self, kind: FileKind, name: &str, bytes: &[u8]) -> Result<()> {
+        self.0.put(kind, name, bytes)
+    }
+    fn remove(&self, kind: FileKind, name: &str) -> Result<()> {
+        self.0.remove(kind, name)
+    }
+}
+
 pub struct Setup {
     pub dir: TempDir,
     pub server: Arc<TestClock>,
     pub pc_clock: Arc<TestClock>,
     pub mac_clock: Arc<TestClock>,
-    pub cloud: FolderTransport,
+    pub cloud: Cloud,
     pub pc: Store,
     pub mac: Store,
 }
@@ -48,7 +96,7 @@ pub fn setup() -> Setup {
         TestClock::at(START),
     );
     Setup {
-        cloud: FolderTransport::new(&dir.path().join("cloud"), server.clone()).unwrap(),
+        cloud: Cloud::new(&dir.path().join("cloud"), server.clone()),
         pc: Store::open(&dir.path().join("pc"), "Windows PC", pc_clock.clone()).unwrap(),
         mac: Store::open(&dir.path().join("mac"), "MacBook", mac_clock.clone()).unwrap(),
         dir,
@@ -197,7 +245,7 @@ impl Quick for Store {
 
 /// A connection that drops after a number of operations.
 pub struct Flaky<'a> {
-    pub cloud: &'a FolderTransport,
+    pub cloud: &'a Cloud,
     pub left: Cell<usize>,
     /// The operation reaches the server, but the answer is lost.
     pub lose_answer: bool,
@@ -221,28 +269,19 @@ impl Transport for Flaky<'_> {
     fn server_time(&self) -> Result<i64> {
         self.step(|| self.cloud.server_time())
     }
-    fn list_batches(&self) -> Result<Vec<(String, i64)>> {
-        self.step(|| self.cloud.list_batches())
+    fn list(&self, kind: FileKind) -> Result<Vec<String>> {
+        self.step(|| self.cloud.list(kind))
     }
-    fn get_batch(&self, device: &str, seq: i64) -> Result<Vec<u8>> {
-        self.step(|| self.cloud.get_batch(device, seq))
+    fn has(&self, kind: FileKind, name: &str) -> Result<bool> {
+        self.step(|| self.cloud.has(kind, name))
     }
-    fn put_batch(&self, device: &str, seq: i64, bytes: &[u8]) -> Result<()> {
-        self.step(|| self.cloud.put_batch(device, seq, bytes))
+    fn get(&self, kind: FileKind, name: &str) -> Result<Vec<u8>> {
+        self.step(|| self.cloud.get(kind, name))
     }
-    fn statuses(&self) -> Result<Vec<Vec<u8>>> {
-        self.step(|| self.cloud.statuses())
+    fn put(&self, kind: FileKind, name: &str, bytes: &[u8]) -> Result<()> {
+        self.step(|| self.cloud.put(kind, name, bytes))
     }
-    fn put_status(&self, device: &str, bytes: &[u8]) -> Result<()> {
-        self.step(|| self.cloud.put_status(device, bytes))
-    }
-    fn has_image(&self, name: &str) -> Result<bool> {
-        self.step(|| self.cloud.has_image(name))
-    }
-    fn get_image(&self, name: &str) -> Result<Vec<u8>> {
-        self.step(|| self.cloud.get_image(name))
-    }
-    fn put_image(&self, name: &str, bytes: &[u8]) -> Result<()> {
-        self.step(|| self.cloud.put_image(name, bytes))
+    fn remove(&self, kind: FileKind, name: &str) -> Result<()> {
+        self.step(|| self.cloud.remove(kind, name))
     }
 }

@@ -1,6 +1,7 @@
 //! Local storage: one SQLite database per computer, image files beside it.
 
 use crate::model::{self, Body, Id, Item, Month, PIN_RANGE};
+use crate::sync::SHORTEN_AT;
 use crate::timeline::check_dates;
 use crate::{DATA_VERSION, Error, KEEP_MS, Result, index, upgrade};
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -28,6 +29,7 @@ pub struct Store {
     pub(crate) dir: PathBuf,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) device: String,
+    pub(crate) shorten_at: usize,
 }
 
 const MINUTE: i64 = 60_000;
@@ -110,6 +112,7 @@ impl Store {
             dir: dir.to_path_buf(),
             clock,
             device: String::new(),
+            shorten_at: SHORTEN_AT,
         };
         if version > 0 && version < DATA_VERSION {
             store.backup_before_upgrade(version)?;
@@ -132,6 +135,11 @@ impl Store {
     pub fn do_not_wait_for_disk(&self) -> Result<()> {
         self.db.execute_batch("PRAGMA synchronous = OFF")?;
         Ok(())
+    }
+
+    /// For tests: shortens the cloud folder at another number of old files.
+    pub fn shorten_at(&mut self, files: usize) {
+        self.shorten_at = files;
     }
 
     pub fn device_id(&self) -> &str {

@@ -1,7 +1,7 @@
 //! Question 1 of the design document: do changes, maps and images travel both
 //! ways, also when the connection or a file is bad?
 
-mod common;
+pub mod common;
 use common::*;
 use std::cell::Cell;
 use std::fs;
@@ -126,14 +126,13 @@ fn a_damaged_file_is_refused_and_changes_nothing() {
     let coast = s.pc.add_record(&world, "The coast").unwrap();
     s.pc.add_map(&coast, "Coast", b"picture").unwrap();
     done(s.pc.sync(&s.cloud));
-    for folder in ["batches", "images"] {
-        let dir = s.dir.path().join("cloud").join(folder);
-        let file = fs::read_dir(dir).unwrap().next().unwrap().unwrap().path();
-        let good = fs::read(&file).unwrap();
-        fs::write(&file, &good[..good.len() - 2]).unwrap();
+    for kind in [FileKind::Batch, FileKind::Image] {
+        let name = s.cloud.names(kind).remove(0);
+        let good = s.cloud.get(kind, &name).unwrap();
+        s.cloud.tamper(kind, &name, &good[..good.len() - 2]);
         assert!(matches!(s.mac.sync(&s.cloud), Err(Error::Damaged(_))));
         assert!(s.mac.content().unwrap().is_empty());
-        fs::write(&file, &good).unwrap();
+        s.cloud.tamper(kind, &name, &good);
     }
     s.sync_both();
 }
@@ -145,17 +144,12 @@ fn a_batch_that_arrives_before_an_earlier_one_waits() {
     done(s.pc.sync(&s.cloud));
     s.pc.add_record(&world, "Second").unwrap();
     done(s.pc.sync(&s.cloud));
-    let dir = s.dir.path().join("cloud/batches");
-    let mut files: Vec<_> = fs::read_dir(dir)
-        .unwrap()
-        .map(|f| f.unwrap().path())
-        .collect();
-    files.sort();
-    let hidden = s.dir.path().join("not-listed-yet");
-    fs::rename(&files[0], &hidden).unwrap();
+    let first = s.cloud.names(FileKind::Batch).remove(0);
+    let hidden = s.cloud.get(FileKind::Batch, &first).unwrap();
+    s.cloud.remove(FileKind::Batch, &first).unwrap();
     done(s.mac.sync(&s.cloud));
     assert!(s.mac.content().unwrap().is_empty());
-    fs::rename(&hidden, &files[0]).unwrap();
+    s.cloud.put(FileKind::Batch, &first, &hidden).unwrap();
     s.sync_both();
     assert_eq!(s.mac.all("record").unwrap().len(), 1);
 }
@@ -167,7 +161,11 @@ fn an_older_application_stops_writing() {
     s.sync_both();
     // A newer version of the application has been at work elsewhere.
     s.cloud
-        .put_status("newer", br#"{"data_version": 999, "something": "unknown"}"#)
+        .put(
+            FileKind::Status,
+            "newer",
+            br#"{"data_version": 999, "something": "unknown"}"#,
+        )
         .unwrap();
     assert!(matches!(
         s.pc.sync(&s.cloud),
@@ -205,16 +203,16 @@ fn a_batch_that_arrived_before_an_update_is_not_a_problem() {
     s.pc.add_world("Sample World").unwrap();
     let broken = Flaky {
         cloud: &s.cloud,
-        left: Cell::new(3),
+        left: Cell::new(4),
         lose_answer: true,
     };
     assert!(s.pc.sync(&broken).is_err());
-    let dir = s.dir.path().join("cloud/batches");
-    let file = fs::read_dir(dir).unwrap().next().unwrap().unwrap().path();
-    let text = fs::read_to_string(&file).unwrap();
+    let name = s.cloud.names(FileKind::Batch).remove(0);
+    let text = String::from_utf8(s.cloud.get(FileKind::Batch, &name).unwrap()).unwrap();
     let json = text.split_once('\n').unwrap().1.replacen('{', "{ ", 1);
     let sum = world_builder_core::model::sha256(json.as_bytes());
-    fs::write(&file, format!("{sum}\n{json}")).unwrap();
+    s.cloud
+        .tamper(FileKind::Batch, &name, format!("{sum}\n{json}").as_bytes());
     s.sync_both();
     assert_eq!(s.mac.all("world").unwrap().len(), 1);
 }

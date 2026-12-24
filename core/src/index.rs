@@ -79,10 +79,10 @@ pub(crate) fn update(db: &Connection, n: i64, item: &Item) -> Result<()> {
         db.prepare_cached("INSERT INTO reference VALUES (?1, ?2)")?
             .execute(params![n, target])?;
     }
-    let Some(text) = searchable(&item.body) else {
+    let words = words(&item.body);
+    if words.is_empty() {
         return Ok(());
-    };
-    let words = turkish::words(&without_link_targets(&text));
+    }
     let column = if is_name(&item.body) {
         "INSERT INTO fts (rowid, names) VALUES (?1, ?2)"
     } else {
@@ -103,6 +103,12 @@ pub(crate) fn update(db: &Connection, n: i64, item: &Item) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// The words of an item in the form in which they are compared.
+pub(crate) fn words(body: &Body) -> Vec<String> {
+    let text = searchable(body).unwrap_or_default();
+    turkish::words(&without_link_targets(&text))
 }
 
 fn is_name(body: &Body) -> bool {
@@ -207,6 +213,24 @@ pub(crate) fn with_names(
         result.push_str(part);
     }
     Ok(result)
+}
+
+/// Rewrites which record each link leads to, where `target_of` knows another.
+pub(crate) fn with_targets(text: &str, target_of: impl Fn(&str) -> Option<Id>) -> String {
+    let mut parts = text.split(LINK);
+    let mut result = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        result.push_str(LINK);
+        match part.split_once(')') {
+            Some((id, rest)) => {
+                result.push_str(target_of(id).as_deref().unwrap_or(id));
+                result.push(')');
+                result.push_str(rest);
+            }
+            None => result.push_str(part),
+        }
+    }
+    result
 }
 
 /// The last `[` that is not written as `\[`.

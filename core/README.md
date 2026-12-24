@@ -16,6 +16,7 @@ cargo run --release --example measure     # speed with 50,000 sections
 | `upgrade.rs` | Brings data of earlier versions up to date |
 | `defaults.rs` | What a new world starts with: categories, types of links, templates, calendar |
 | `structure.rs` | Categories, order, filing quick notes |
+| `campaign.rs` | The three campaign modes, differences, approval, separate copies, roles, sessions |
 | `view.rs` | Everything a screen reads. Decides what belongs where and what a player may see. |
 | `index.rs`, `search.rs`, `turkish.rs` | Search, names offered after `@`, backlinks |
 | `backup.rs` | Full backup, backups before a choice or an upgrade, restoring |

@@ -4,7 +4,7 @@
 //! It knows nothing about windows or buttons.
 
 pub mod backup;
-mod campaign;
+pub mod campaign;
 mod defaults;
 mod index;
 pub mod model;
@@ -17,6 +17,7 @@ pub mod turkish;
 mod upgrade;
 pub mod view;
 
+pub use campaign::{CampaignLabel, Proposal, Proposed, SessionPage};
 pub use defaults::{category_id, relation_id, template_id};
 pub use model::{
     Body, CampaignMode, Certainty, Change, Content, Date, FieldKind, Home, Id, Item, Month, Period,
@@ -27,7 +28,7 @@ pub use store::{Clock, Store, SystemClock};
 pub use structure::new_section;
 pub use sync::{Choice, Outcome, Question, Side, SyncStatus};
 pub use transport::{FolderTransport, Transport};
-pub use view::{Gap, GapKind, Mark, Page, Scope, Shown, View, Viewer};
+pub use view::{Gap, GapKind, Mark, Named, Page, Scope, Shown, View, Viewer};
 
 /// Version of the stored and synchronized data. A computer that meets a higher
 /// number stops writing until the application is updated.

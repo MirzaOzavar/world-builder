@@ -238,6 +238,12 @@ impl Store {
     /// brings back its links, pins and campaign notes too.
     pub fn delete(&mut self, id: &str) -> Result<()> {
         let item = self.get(id)?;
+        if matches!(item.body, Body::Campaign { .. }) {
+            // What happens to its differences and records is still undecided.
+            return Err(Error::NotAllowed(
+                "a whole campaign cannot be deleted yet".into(),
+            ));
+        }
         self.write(id, &item.body, true)
     }
 
@@ -262,6 +268,12 @@ impl Store {
             let at = s.clock.now();
             s.write_at(id, body, deleted, at, false)
         })
+    }
+
+    /// The time, as far as known without the mistake of this computer's clock.
+    pub(crate) fn corrected_now(&self) -> Result<i64> {
+        let offset = self.meta("clock_offset")?;
+        Ok(self.clock.now() + offset.and_then(|o| o.parse().ok()).unwrap_or(0))
     }
 
     fn is_current(&self, id: &str, body: &Body, deleted: bool) -> Result<bool> {
@@ -346,6 +358,14 @@ impl Store {
             && old.body.kind() != body.kind()
         {
             return no("an item cannot become another kind of item");
+        }
+        if let Some(Item {
+            body: Body::Campaign { world, mode, .. },
+            ..
+        }) = self.get_any(id)?
+            && !matches!(body, Body::Campaign { world: w, mode: m, .. } if *w == world && *m == mode)
+        {
+            return no("the world and the mode of a campaign stay as they were chosen");
         }
         for (target, kind) in body.refs() {
             match self.get_any(target)? {

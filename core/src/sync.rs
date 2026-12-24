@@ -530,11 +530,7 @@ impl Store {
             Choice::Merge => self.kept_because_used(touched)?,
             _ => BTreeSet::new(),
         };
-        let offset: i64 = self
-            .meta("clock_offset")?
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(0);
-        let now = self.clock.now() + offset;
+        let now = self.corrected_now()?;
         self.atomically(|s| {
             for batch in incoming {
                 s.db.execute(

@@ -30,6 +30,23 @@ pub(crate) const CATEGORIES: [(&str, &[&str]); 16] = [
     ("Worldbuilder's Archive", &["Hidden Truths & World Secrets", "Unresolved Lore Questions", "Ideas & Concepts", "Worldbuilding Research", "Retcons & Continuity Notes", "Development Log", "Unused Concepts"]),
 ];
 
+/// The workspace of a campaign (section 4): name, the world category that shows
+/// its records, subcategories. Only the counterparts the design document names
+/// are set; the user can choose others.
+#[rustfmt::skip]
+pub(crate) const CAMPAIGN_CATEGORIES: [(&str, Option<&str>, &[&str]); 10] = [
+    ("Storyline & DM Dashboard", None, &[]),
+    ("Party Management", None, &[]),
+    ("Campaign Chronicle", None, &["Acts", "Chapters", "Sessions", "Story Recaps"]),
+    ("Quests & Objectives", None, &["Main Quests", "Side Quests", "Potential Quests"]),
+    ("Characters & NPCs", Some("characters"), &[]),
+    ("Campaign Locations", Some("world_atlas"), &["Nations", "Regions", "Settlements", "Buildings", "Points of Interest"]),
+    ("Chronological Timeline", None, &[]),
+    ("Party Investigations", None, &["Ongoing Investigations", "Clues", "Discoveries", "Unresolved Mysteries"]),
+    ("DM Workshop", None, &["Ideas & Concepts", "Homebrew Mechanics", "Encounters", "Dungeons", "Puzzles"]),
+    ("Campaign Archive", None, &["Detailed Lore", "Antagonists' Plans", "Secrets", "Artifacts"]),
+];
+
 /// Key, name, and the name seen from the other side.
 #[rustfmt::skip]
 const RELATIONS: [(&str, &str, &str); 22] = [

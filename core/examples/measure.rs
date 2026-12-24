@@ -18,7 +18,7 @@ fn record(world: &str, name: String) -> Body {
 }
 
 fn text(record: &str, text: String) -> Body {
-    new_section(record, "Text", Content::Text(text), Home::World)
+    new_section(record, "Text", Content::Text(text))
 }
 
 const SECTIONS: usize = 10;

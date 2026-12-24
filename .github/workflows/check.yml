@@ -26,7 +26,12 @@ jobs:
         working-directory: prototype/core
     steps:
       - uses: actions/checkout@v7
+      # The tests make thousands of small files; the virus scanner would open each.
+      - if: matrix.os == 'windows-latest'
+        run: Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE, $env:TEMP, ([IO.Path]::GetTempPath())
       - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
       - run: cargo test --locked --no-fail-fast
+      - name: speed on this system, to compare
+        run: cargo run --locked --example measure -- 200
       - if: matrix.os == 'ubuntu-latest'
         run: cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings

@@ -341,7 +341,8 @@ impl Store {
     /// `only_here` keeps it in the campaign: it is never proposed to the world.
     pub fn create(&mut self, scope: Scope, mut body: Body, only_here: bool) -> Result<Id> {
         self.atomically(|s| {
-            let home = s.home_for_new(scope, &body, only_here)?;
+            let (world, home) = s.home_for_new(scope, &body, only_here)?;
+            s.check_calendar(&world, None, &body)?;
             match home_of(&mut body) {
                 Some(place) => *place = home,
                 None => {
@@ -362,7 +363,7 @@ impl Store {
         })
     }
 
-    fn home_for_new(&self, scope: Scope, body: &Body, only_here: bool) -> Result<Home> {
+    fn home_for_new(&self, scope: Scope, body: &Body, only_here: bool) -> Result<(Id, Home)> {
         let view = self.view(scope, Viewer::Owner)?;
         let mut home = match &view.campaign {
             None => Home::World,
@@ -413,7 +414,7 @@ impl Store {
                 }
             }
         }
-        Ok(home)
+        Ok((view.world, home))
     }
 
     /// Changes an item from inside a world or campaign, the way the campaign's
@@ -452,6 +453,7 @@ impl Store {
                     ));
                 }
                 let target = overlay(&now.body, seen, new)?;
+                s.check_calendar(&view.world, Some(&now.body), &target)?;
                 (now, target, view.keeps_difference(id)?)
             };
             let Some(campaign) = campaign else {

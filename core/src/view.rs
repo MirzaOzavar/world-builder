@@ -209,14 +209,14 @@ impl View<'_> {
             return Ok(None);
         };
         let is_record = matches!(item.body, Body::Record { .. });
-        let shown = self.place(item)?;
+        let shown = self.fit_in(item)?;
         if is_record {
             self.records.borrow_mut().insert(id.into(), shown.clone());
         }
         Ok(shown)
     }
 
-    fn place(&self, item: Item) -> Result<Option<Shown>> {
+    fn fit_in(&self, item: Item) -> Result<Option<Shown>> {
         let own = self.campaign.as_ref().map(|(id, _)| id);
         let here = |id: &Id| Ok::<_, Error>(self.placed(id)?.is_some());
         let mut shown = Shown {

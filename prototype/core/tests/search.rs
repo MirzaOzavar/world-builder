@@ -299,3 +299,22 @@ fn deleted_records_are_not_found() {
         1
     );
 }
+
+#[test]
+fn a_link_is_found_by_its_name_only() {
+    let mut s = setup();
+    let world = s.pc.add_world("Sample World").unwrap();
+    let ship = s.pc.add_record(&world, "Heron").unwrap();
+    s.pc.add_section(
+        &ship,
+        "",
+        "Sails to [Akçakale](record:abcdef-123) in spring.",
+    )
+    .unwrap();
+    let count = |q: &str| {
+        let hits = s.pc.search(q, Scope::World(&world), Viewer::Owner);
+        hits.unwrap().len()
+    };
+    assert_eq!((count("akçakale"), count("spring")), (1, 1));
+    assert_eq!((count("abcdef"), count("record")), (0, 0));
+}

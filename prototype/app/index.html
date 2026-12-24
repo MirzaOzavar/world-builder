@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>World Builder Prototype</title>
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <header>
+      <strong id="world"></strong>
+      <div class="switch" role="group" id="devices"></div>
+      <input id="search" type="search" />
+      <span id="status" role="status"></span>
+      <button id="sync"></button>
+    </header>
+    <nav>
+      <ul id="records"></ul>
+      <form id="new-record"><input id="new-name" /><button id="add-record"></button></form>
+    </nav>
+    <main>
+      <section id="page"></section>
+      <section id="map-area"><div id="map"></div><p id="map-help"></p></section>
+    </main>
+    <dialog id="choice"></dialog>
+    <dialog id="ask-name"></dialog>
+  </body>
+</html>

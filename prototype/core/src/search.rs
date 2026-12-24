@@ -48,7 +48,7 @@ pub(crate) fn index(db: &Connection, n: i64, item: &Item) -> Result<()> {
     if item.deleted {
         return Ok(());
     }
-    let words = turkish::words(&text);
+    let words = turkish::words(&without_link_targets(&text));
     db.prepare_cached("INSERT INTO fts (rowid, words) VALUES (?1, ?2)")?
         .execute(params![n, words.join(" ")])?;
     for word in words.iter().collect::<BTreeSet<_>>() {
@@ -64,6 +64,18 @@ pub(crate) fn index(db: &Connection, n: i64, item: &Item) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Text is stored as Markdown, and a link to a record holds its identity:
+/// `[Name](record:…)`. Only the name should be found.
+fn without_link_targets(text: &str) -> String {
+    let mut parts = text.split("](record:");
+    let mut result = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        result.push(' ');
+        result.push_str(part.split_once(')').map_or(part, |(_, rest)| rest));
+    }
+    result
 }
 
 impl Store {

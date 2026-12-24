@@ -1,0 +1,75 @@
+name: app
+
+# Builds the prototype window and runs its self-test in the real window of each
+# system. Kept apart from `check` because it takes longer.
+on:
+  pull_request:
+    paths: ["prototype/app/**", ".github/workflows/app.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  window:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+        working-directory: prototype/app
+    env:
+      SELF_TEST_REPORT: self-test.txt
+    steps:
+      - uses: actions/checkout@v7
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libwebkit2gtk-4.1-dev librsvg2-dev xvfb
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      - run: npm ci
+      - if: runner.os == 'Linux'
+        run: npm run build && cd src-tauri && cargo fmt --check && cargo clippy --locked -- -D warnings
+      - run: npx tauri build ${{ runner.os == 'Linux' && '--no-bundle' || '' }} -- --locked
+      - name: self-test in the real window
+        timeout-minutes: 3
+        run: |
+          status=0
+          ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1280x900x24"' || '' }} src-tauri/target/release/world-builder-prototype --self-test || status=$?
+          cat self-test.txt
+          exit $status
+      - name: picture of the window (Windows)
+        if: runner.os == 'Windows' && !cancelled()
+        shell: pwsh
+        run: |
+          $app = Start-Process src-tauri/target/release/world-builder-prototype.exe -PassThru
+          Start-Sleep 8
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $picture = New-Object System.Drawing.Bitmap $size.Width, $size.Height
+          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
+          $picture.Save("$PWD/window.png")
+          Stop-Process $app
+      - name: picture of the window (macOS)
+        if: runner.os == 'macOS' && !cancelled()
+        run: |
+          src-tauri/target/release/world-builder-prototype & app=$!
+          sleep 8
+          screencapture -x window.png || true
+          kill $app
+      - uses: actions/upload-artifact@v7
+        if: runner.os != 'Linux' && !cancelled()
+        with:
+          name: prototype-${{ runner.os }}
+          retention-days: 14
+          path: |
+            prototype/app/self-test.txt
+            prototype/app/window.png
+            prototype/app/src-tauri/target/release/bundle/nsis/*.exe
+            prototype/app/src-tauri/target/release/bundle/dmg/*.dmg

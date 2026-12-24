@@ -75,6 +75,34 @@ export const texts = {
   heading: "Heading",
   list: "List",
 
+  // New versions
+  version: (version: string) => `Version ${version}`,
+  versionSetUp: (version: string) => `Version ${version}: set up updates`,
+  versionFailed: (version: string) => `Version ${version}: update did not work`,
+  updates: "Updates",
+  lookingForUpdate: "Looking for a new version…",
+  updating: (version: string) => `Installing version ${version}…`,
+  updatingText: "World Builder closes for a moment and opens again by itself.",
+  upToDate: "You have the newest version. World Builder looks for a new one every time it opens.",
+  updateOffline: (why: string) => `Could not look for a new version: ${why}`,
+  updateFailed: (version: string) =>
+    `Version ${version} could not be installed. World Builder works on as it is.`,
+  updateReady: (version: string) => `Version ${version} is ready.`,
+  tryAgain: "Try again",
+  updateNow: "Update now",
+  accessText:
+    "World Builder can update itself. Its new versions are in your private GitHub repository, so this computer needs a token that can only read them.",
+  accessRefused: "GitHub did not accept the token. Make a new one, for the repository world-builder.",
+  accessSteps: [
+    "Open the page on GitHub. Its name and permission are filled in.",
+    "Under “Repository access” choose “Only select repositories”, then world-builder.",
+    "Choose “Generate token” at the bottom, and copy the token.",
+    "Paste it here. It is kept in the password store of this computer.",
+  ],
+  openTokenPage: "Open the page on GitHub",
+  token: "Token",
+  saveToken: "Save",
+
   // Starting
   welcome: "Welcome to World Builder",
   newWorld: "Start a new world",

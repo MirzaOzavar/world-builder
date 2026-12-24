@@ -69,7 +69,14 @@ export type Sync = {
   question: Question | null;
   received: number;
 };
-export type Start = { worlds: Named[]; deleted_worlds: Named[]; google: Account; sync: Sync; self_test: boolean };
+export type Start = { worlds: Named[]; deleted_worlds: Named[]; google: Account; sync: Sync; self_test: boolean; version: string };
+export type Check =
+  | "current"
+  | "no_access"
+  | "access_refused"
+  | { found: string }
+  | { failed: string }
+  | { offline: string };
 export type Opens = { record: string } | { choose: Named[] } | "nothing";
 export type Choice = "this" | "other" | "merge";
 
@@ -82,6 +89,12 @@ const call = <T>(command: string, args: object = {}) => invoke<T>(command, { wor
 
 export const backend = {
   start: () => invoke<Start>("start"),
+  checkForUpdate: () => invoke<Check>("check_for_update"),
+  installUpdate: (again: boolean) => invoke<void>("install_update", { again }),
+  onUpdateProgress: (tell: (percent: number) => void) =>
+    listen<number>("update-progress", (event) => tell(event.payload)),
+  openTokenPage: () => invoke<void>("open_token_page"),
+  saveUpdateToken: (token: string) => invoke<Check>("save_update_token", { token }),
   createWorld: (name: string) => invoke<string>("create_world", { name }),
   deleteWorld: (id: string) => invoke<void>("delete_world", { id }),
   renameWorld: (id: string, name: string) => invoke<void>("rename_world", { id, name }),

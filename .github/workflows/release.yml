@@ -1,0 +1,47 @@
+name: release
+
+# Publishes what was merged as a release, from which installed applications
+# update themselves. It builds nothing: it takes the files that the `window`
+# workflow built and tested for the pull request, if they come from exactly the
+# files that are now in the default branch.
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", "core/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          version=$(jq -r .version app/src-tauri/tauri.conf.json)
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "::notice::Version $version is released already. Raise it to release this change."
+            exit 0
+          fi
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[0].head.sha // empty')
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/window.yml/runs?head_sha=${head:-$GITHUB_SHA}&status=success" --jq '.workflow_runs[0].id // empty')
+          if [ -z "$run" ]; then echo "::error::No finished build of this change."; exit 1; fi
+          gh run download "$run" --dir built
+          tree=$(git rev-parse "HEAD^{tree}")
+          for file in built/*/tree.txt; do
+            [ "$(cat "$file")" = "$tree" ] || { echo "::error::$file is of other files than those merged."; exit 1; }
+          done
+          mapfile -t files < <(find built -name '*-setup.exe' -o -name '*.dmg' -o -name '*.app.tar.gz')
+          printf '%s\n' "${files[@]}"
+          [ "${#files[@]}" = 3 ] || { echo "::error::Three files are expected."; exit 1; }
+          title=$(git log -1 --format=%s)
+          gh release create "v$version" "${files[@]}" --target "$GITHUB_SHA" --title "World Builder $version" --notes "$title"

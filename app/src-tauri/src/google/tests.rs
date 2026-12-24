@@ -142,6 +142,15 @@ fn signing_in_keeps_the_sign_in_for_the_next_start() {
     assert_eq!(parameter(&address, "code_challenge"), challenge);
     assert!((43..=128).contains(&proof.len()));
 
+    // The access to new versions is kept beside it, and stays without Google.
+    google.keep_update_token(Some("read-only".into())).unwrap();
+    assert!(google.account().signed_in);
+    let other = server.google(&dir.path().join("other"));
+    other.keep_update_token(Some("read-only".into())).unwrap();
+    other.register(FILE).unwrap();
+    other.sign_out().unwrap();
+    assert_eq!(other.update_token().as_deref(), Some("read-only"));
+
     // The next start: a token is fetched once and used until it is refused.
     let again = Link(server.google(&file));
     assert!(again.0.account().signed_in);

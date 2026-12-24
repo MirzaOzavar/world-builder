@@ -52,6 +52,15 @@ jobs:
           ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1280x900x24"' || '' }} src-tauri/target/release/world-builder --self-test || status=$?
           cat self-test.txt
           exit $status
+      - name: the application as macOS updates it
+        if: runner.os == 'macOS'
+        run: cd src-tauri/target/release/bundle/macos && COPYFILE_DISABLE=1 tar -czf "World Builder.app.tar.gz" "World Builder.app"
+      - name: an installed version replaces itself
+        if: runner.os != 'Linux'
+        timeout-minutes: 4
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} update-test.py
+      # A release is made from these files if they come from what was merged.
+      - run: git rev-parse "HEAD^{tree}" > tree.txt
       - name: picture of the window (Windows)
         if: runner.os == 'Windows' && !cancelled()
         shell: pwsh
@@ -78,6 +87,8 @@ jobs:
           retention-days: 14
           path: |
             app/self-test.txt
+            app/tree.txt
             app/window.png
             app/src-tauri/target/release/bundle/nsis/*.exe
             app/src-tauri/target/release/bundle/dmg/*.dmg
+            app/src-tauri/target/release/bundle/macos/*.app.tar.gz

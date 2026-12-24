@@ -89,6 +89,10 @@ struct Kept {
     refresh_token: Option<String>,
     /// The address of the account, to show which one it is.
     account: String,
+    /// Opens the application's own new versions. It is kept here because macOS
+    /// asks about each entry in its password store after an update.
+    #[serde(default)]
+    update_token: Option<String>,
 }
 
 struct Access {
@@ -174,6 +178,17 @@ impl Google {
         Ok(())
     }
 
+    pub fn update_token(&self) -> Option<String> {
+        self.kept().update_token
+    }
+
+    pub fn keep_update_token(&self, token: Option<String>) -> Result<(), String> {
+        self.keep(Kept {
+            update_token: token,
+            ..self.kept()
+        })
+    }
+
     pub fn account(&self) -> Account {
         let kept = self.kept();
         Account {
@@ -194,6 +209,7 @@ impl Google {
         self.keep(Kept {
             client_id: client.client_id,
             client_secret: client.client_secret,
+            update_token: self.update_token(),
             ..Kept::default()
         })
     }

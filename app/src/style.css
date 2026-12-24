@@ -39,7 +39,7 @@ header {
   padding: 10px 16px;
   border-bottom: 1px solid var(--line);
 }
-[hidden] { display: none; }
+[hidden] { display: none !important; }
 .attention { background: light-dark(#8a4b00, #f0b45c); border-color: transparent; color: var(--paper); font-weight: 600; }
 #search { flex: 1; min-width: 120px; }
 #status { color: var(--soft); }
@@ -68,7 +68,14 @@ main { display: grid; grid-template-columns: 1fr 1fr; min-height: 0; }
 .head { display: flex; flex-wrap: wrap; gap: 6px; align-items: start; margin-bottom: 12px; }
 #page .head h1 { flex: 1; min-width: 60%; margin: 0; overflow-wrap: anywhere; }
 .head button { padding: 1px 8px; font-size: 13px; margin-top: 8px; }
-#trash { width: 100%; }
+#trash, #version { width: 100%; }
+#version { margin-top: 6px; border-color: transparent; background: none; font-size: 13px; color: var(--soft); }
+#updating { position: fixed; inset: 0; z-index: 3000; display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center; background: var(--back); }
+#updating h1 { margin: 0; font-size: 22px; }
+#updating p { margin: 0; color: var(--soft); }
+#updating progress { width: 320px; accent-color: var(--accent); }
+dialog ol { padding-left: 20px; }
+dialog li { margin: 6px 0; }
 .about, .links { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .about { margin-bottom: 16px; }
 .about select { max-width: 200px; padding: 2px 6px; font-size: 13px; }

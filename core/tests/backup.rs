@@ -160,3 +160,32 @@ fn an_image_that_only_the_history_knows_is_in_the_backup() {
         b"old drawing"
     );
 }
+
+/// Both wrote the same without knowing of each other, so nobody was asked and
+/// nobody had to send an answer.
+#[test]
+fn a_third_computer_does_not_wait_when_the_others_agree() {
+    let mut s = setup();
+    let world = s.pc.add_world("Sample World").unwrap();
+    let coast = s.pc.add_record(&world, "The coast").unwrap();
+    let text = s.pc.add_section(&coast, "Text", "start").unwrap();
+    s.sync_both();
+    let early = FolderTransport::new(&s.dir.path().join("early"), s.server.clone()).unwrap();
+    for store in [&mut s.pc, &mut s.mac] {
+        store.set_text(&text, "the same").unwrap();
+    }
+    for name in s.cloud.names(FileKind::Batch) {
+        let bytes = s.cloud.get(FileKind::Batch, &name).unwrap();
+        early.put(FileKind::Batch, &name, &bytes).unwrap();
+    }
+    done(s.pc.sync(&early));
+    done(s.mac.sync(&s.cloud));
+    for name in early.list(FileKind::Batch).unwrap() {
+        let bytes = early.get(FileKind::Batch, &name).unwrap();
+        s.cloud.put(FileKind::Batch, &name, &bytes).unwrap();
+    }
+    s.sync_both();
+    let mut third = Store::open(&s.dir.path().join("third"), "Third", s.pc_clock.clone()).unwrap();
+    done(third.sync(&s.cloud));
+    assert_eq!(third.content().unwrap(), s.pc.content().unwrap());
+}

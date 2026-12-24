@@ -115,6 +115,18 @@ fn main() -> Result<()> {
             t.elapsed()
         );
     }
+    pc.shorten_at(1);
+    let t = Instant::now();
+    pc.sync(&cloud)?;
+    println!("write a snapshot: {:?}", t.elapsed());
+    let t = Instant::now();
+    pc.sync(&cloud)?;
+    println!("read it back, remove old files: {:?}", t.elapsed());
+    let mut third = Store::open(&dir.join("third"), "Third", Arc::new(SystemClock))?;
+    let t = Instant::now();
+    third.sync(&cloud)?;
+    println!("a new computer from the snapshot: {:?}", t.elapsed());
+    drop(third);
     let t = Instant::now();
     pc.full_backup()?;
     println!("full backup, checked: {:?}", t.elapsed());

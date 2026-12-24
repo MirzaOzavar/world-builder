@@ -103,3 +103,21 @@ fn change_files_of_every_version_can_be_received() {
         assert_eq!(s.mac.content().unwrap(), expected(version));
     }
 }
+
+#[test]
+fn a_new_computer_starts_from_snapshots_of_every_version() {
+    for version in 1..=DATA_VERSION {
+        let mut s = setup();
+        let folder = s.dir.path().join("short-cloud");
+        let sample = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/formats")
+            .join(format!("short-cloud-v{version}"));
+        copy_folder(&sample, &folder);
+        let cloud = FolderTransport::new(&folder, s.server.clone()).unwrap();
+        assert_eq!(cloud.list(FileKind::Snapshot).unwrap().len(), 1);
+        assert_eq!(cloud.list(FileKind::Batch).unwrap().len(), 1);
+        done(s.mac.sync(&cloud));
+        assert_eq!(s.mac.content().unwrap(), expected(version));
+        images_are_there(&s.mac);
+    }
+}

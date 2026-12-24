@@ -11,7 +11,7 @@
 
 use crate::model::{Body, Id, Item};
 use crate::store::Store;
-use crate::transport::Transport;
+use crate::transport::{FileKind, Transport};
 use crate::{DATA_VERSION, DAY_MS, Error, KEEP_MS, Result, model, upgrade};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
@@ -20,6 +20,16 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 /// Highest batch number known, per device.
 type Seen = BTreeMap<String, i64>;
 
+/// Batches that every computer has are replaced by a snapshot when there are
+/// this many.
+pub(crate) const SHORTEN_AT: usize = 200;
+/// A file that is missing longer than this was removed. Before that, the list
+/// is probably only late.
+const MISSING_MS: i64 = 10 * 60 * 1000;
+
+/// The content of a batch file. A snapshot is one too: its changes are the
+/// current state of every item, and it replaces all batches in `seen` together
+/// with its sender's own up to `seq`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Batch {
     data_version: u32,
@@ -36,6 +46,9 @@ struct Change {
     body: Body,
     deleted: bool,
     at: i64,
+    /// Who wrote it, if not the sender of the file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    device: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -92,6 +105,16 @@ pub enum Outcome {
     WaitForOthers,
 }
 
+/// One that takes part in the synchronization.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Computer {
+    pub id: String,
+    pub name: String,
+    pub this: bool,
+    /// Whether it has received all changes sent from this computer.
+    pub has_everything: bool,
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct SyncStatus {
     /// Changes on this computer that have not been sent.
@@ -108,6 +131,23 @@ struct Version {
     deleted: bool,
     at: i64,
     device: String,
+}
+
+impl Batch {
+    /// Unlike a batch, a computer can write several with the same number, each
+    /// with more from the others. A new one never takes the place of an old one.
+    fn snapshot_name(&self) -> String {
+        let mut seen = self.seen.clone();
+        seen.insert(self.device.clone(), self.seq);
+        let total: i64 = seen.values().sum();
+        format!("{}_{total:08}", file_name(&self.device, self.seq))
+    }
+
+    /// The text with its checksum in front.
+    fn to_file(&self) -> Result<Vec<u8>> {
+        let json = serde_json::to_string(self)?;
+        Ok(format!("{}\n{json}", model::sha256(json.as_bytes())).into_bytes())
+    }
 }
 
 impl Version {
@@ -170,9 +210,11 @@ impl Store {
         answer: Option<(&Question, Choice)>,
     ) -> Result<Outcome> {
         self.fix_clock(cloud.server_time()?)?;
-        self.check_versions(cloud)?;
-        let incoming = self.download(cloud)?;
-        if self.others_disagree(&incoming)? {
+        let sent_before = self.last_sent()?;
+        let statuses = self.read_statuses(cloud)?;
+        let listed = numbered(cloud.list(FileKind::Batch)?);
+        let incoming = self.download(cloud, &listed, &statuses)?;
+        if self.others_disagree(&incoming, &statuses)? {
             return Ok(Outcome::WaitForOthers);
         }
         let received = incoming.iter().map(|b| b.changes.len()).sum();
@@ -200,7 +242,8 @@ impl Store {
         }
 
         let sent = self.upload(cloud)?;
-        self.publish_status(cloud)?;
+        self.publish_status(cloud, &statuses)?;
+        self.shorten(cloud, sent_before, &listed, &statuses)?;
         self.forget_old_history()?;
         Ok(Outcome::Done { sent, received })
     }
@@ -242,20 +285,28 @@ impl Store {
         })
     }
 
-    fn check_versions(&mut self, cloud: &dyn Transport) -> Result<()> {
-        let mut received: Option<i64> = None;
-        for bytes in cloud.statuses()? {
+    /// Reads what every computer has, and notes how much of this one's work the
+    /// others received.
+    fn read_statuses(&self, cloud: &dyn Transport) -> Result<Vec<Status>> {
+        let mut statuses = vec![];
+        for device in cloud.list(FileKind::Status)? {
+            let bytes = match cloud.get(FileKind::Status, &device) {
+                // Just retired by another computer.
+                Err(Error::NotFound(_)) => continue,
+                other => other?,
+            };
             self.require_version(serde_json::from_slice::<VersionOnly>(&bytes)?.data_version)?;
-            let status: Status = serde_json::from_slice(&bytes)?;
-            if status.device != self.device {
-                let n = status.seen.get(&self.device).copied().unwrap_or(0);
-                received = Some(received.map_or(n, |m| m.min(n)));
-            }
+            statuses.push(serde_json::from_slice::<Status>(&bytes)?);
         }
+        let received = statuses
+            .iter()
+            .filter(|s| s.device != self.device)
+            .map(|s| number(&s.seen, &self.device))
+            .min();
         if let Some(n) = received {
             self.set_meta("received_by_all", &n.to_string())?;
         }
-        Ok(())
+        Ok(statuses)
     }
 
     fn require_version(&self, needed: u32) -> Result<()> {
@@ -264,6 +315,14 @@ impl Store {
             return Err(Error::UpdateRequired { needed });
         }
         Ok(())
+    }
+
+    fn last_sent(&self) -> Result<i64> {
+        Ok(self.db.query_row(
+            "SELECT coalesce(max(seq), 0) FROM batch WHERE device = ?1 AND sent",
+            [&self.device],
+            |r| r.get(0),
+        )?)
     }
 
     /// Highest own batch that all other computers have, if there are any.
@@ -286,26 +345,35 @@ impl Store {
     /// Fetches unknown batches, in an order where each comes after those its
     /// sender had seen. A batch that arrives before an earlier one is left for
     /// next time.
-    fn download(&self, cloud: &dyn Transport) -> Result<Vec<Batch>> {
+    fn download(
+        &self,
+        cloud: &dyn Transport,
+        listed: &[(String, i64)],
+        statuses: &[Status],
+    ) -> Result<Vec<Batch>> {
         let mut seen = self.seen()?;
-        let own_last = seen.get(&self.device).copied().unwrap_or(0);
-        let mut listed: Vec<(String, i64)> = cloud.list_batches()?;
-        listed.sort();
+        let own_last = number(&seen, &self.device);
+        let known_there = statuses.iter().map(|s| number(&s.seen, &self.device));
+        let there = listed.iter().filter(|(d, _)| *d == self.device);
+        if known_there
+            .chain(there.map(|(_, n)| *n))
+            .any(|n| n > own_last)
+        {
+            return Err(old_copy());
+        }
+        let snapshot = self.needed_snapshot(cloud, &seen, listed, statuses)?;
+        if let Some(snapshot) = &snapshot {
+            cover(&mut seen, &snapshot.seen);
+        }
         let mut waiting = vec![];
         for (device, seq) in listed {
-            if device == self.device {
-                if seq > own_last {
-                    return Err(Error::NotAllowed(
-                        "the cloud has newer changes from this same computer; \
-                         an old copy of the database must be opened as a new computer"
-                            .into(),
-                    ));
-                }
-            } else if seq > seen.get(&device).copied().unwrap_or(0) {
-                waiting.push(self.open_batch(&cloud.get_batch(&device, seq)?, &device, seq)?);
+            if *device != self.device && *seq > number(&seen, device) {
+                let name = file_name(device, *seq);
+                let bytes = arrived(cloud.get(FileKind::Batch, &name))?;
+                waiting.push(self.open_batch(&bytes, device, *seq)?);
             }
         }
-        let mut ready = vec![];
+        let mut ready: Vec<Batch> = snapshot.into_iter().collect();
         while let Some(i) = waiting.iter().position(|b| {
             b.seq == seen.get(&b.device).copied().unwrap_or(0) + 1
                 && b.seen
@@ -322,7 +390,7 @@ impl Store {
             .flat_map(|c| c.body.images())
         {
             if !self.has_image(image) {
-                let bytes = cloud.get_image(image)?;
+                let bytes = arrived(cloud.get(FileKind::Image, image))?;
                 if model::sha256(&bytes) != image {
                     return Err(Error::Damaged(format!("image {image}")));
                 }
@@ -358,7 +426,7 @@ impl Store {
 
     /// Whether two other computers changed things without knowing of each other
     /// and nobody has settled it yet.
-    fn others_disagree(&self, incoming: &[Batch]) -> Result<bool> {
+    fn others_disagree(&self, incoming: &[Batch], statuses: &[Status]) -> Result<bool> {
         if incoming.is_empty() {
             return Ok(false);
         }
@@ -391,6 +459,14 @@ impl Store {
                 *n = (*n).max(*seq);
             }
         }
+        // Two that wrote the same had nothing to settle, so no batch tells it.
+        // Their status does, unless it speaks of a batch that is not here yet.
+        let has_all = |seen: &Seen| {
+            let mut others = seen.iter().filter(|(d, _)| **d != self.device);
+            others.all(|(d, n)| number(&latest, d) >= *n)
+        };
+        let agreed = statuses.iter().map(|s| s.seen.clone()).filter(has_all);
+        knowledge.extend(agreed);
         // Settled when somebody has seen the latest of everyone.
         Ok(!knowledge
             .iter()
@@ -434,7 +510,7 @@ impl Store {
                         body: c.body.clone(),
                         deleted: c.deleted,
                         at: c.at,
-                        device: batch.device.clone(),
+                        device: c.device.as_ref().unwrap_or(&batch.device).clone(),
                     },
                 );
             }
@@ -447,14 +523,7 @@ impl Store {
                 // What the other computer has, if it did not touch the item:
                 // the last version here that it knows about.
                 let base = if touched_here {
-                    self.items(
-                        "SELECT item, body, deleted, at, device FROM change
-                         WHERE item = ?1 AND NOT (device = ?2 AND (batch IS NULL OR batch > ?3))
-                         ORDER BY n DESC LIMIT 1",
-                        &[id, &self.device, &known],
-                    )?
-                    .pop()
-                    .map(version)
+                    self.version_known_to_others(id, known)?
                 } else {
                     mine.clone()
                 };
@@ -469,6 +538,16 @@ impl Store {
                 })
             })
             .collect()
+    }
+
+    fn version_known_to_others(&self, id: &str, known: i64) -> Result<Option<Version>> {
+        let mut found = self.items(
+            "SELECT item, body, deleted, at, device FROM change
+             WHERE item = ?1 AND NOT (device = ?2 AND (batch IS NULL OR batch > ?3))
+             ORDER BY n DESC LIMIT 1",
+            &[&id, &self.device, &known],
+        )?;
+        Ok(found.pop().map(version))
     }
 
     fn question(&self, touched: &[Touched], incoming: &[Batch]) -> Result<Question> {
@@ -534,16 +613,27 @@ impl Store {
         self.atomically(|s| {
             for batch in incoming {
                 s.db.execute(
-                    "INSERT INTO batch VALUES (?1, ?2, ?3, 1)",
+                    "INSERT INTO batch VALUES (?1, ?2, ?3, 1)
+                     ON CONFLICT DO UPDATE SET seen = ?3",
                     params![batch.device, batch.seq, serde_json::to_string(&batch.seen)?],
                 )?;
+                // A snapshot brings the work of several computers at once.
+                let before = s.seen()?;
+                for (device, seq) in &batch.seen {
+                    if *device != s.device && *seq > number(&before, device) {
+                        s.db.execute(
+                            "INSERT INTO batch VALUES (?1, ?2, '{}', 1)",
+                            params![device, seq],
+                        )?;
+                    }
+                }
                 for c in &batch.changes {
                     let item = Item {
                         id: c.item.clone(),
                         body: c.body.clone(),
                         deleted: c.deleted,
                         at: c.at,
-                        device: batch.device.clone(),
+                        device: c.device.as_ref().unwrap_or(&batch.device).clone(),
                     };
                     s.record_change(&item, Some(batch.seq), true)?;
                 }
@@ -667,12 +757,13 @@ impl Store {
                     body: i.body,
                     deleted: i.deleted,
                     at: i.at,
+                    device: None,
                 })
                 .collect();
             // Images first, so nobody reads about an image that is not there.
             for image in changes.iter().flat_map(|c| c.body.images()) {
-                if !cloud.has_image(image)? {
-                    cloud.put_image(image, &self.image(image)?)?;
+                if !cloud.has(FileKind::Image, image)? {
+                    cloud.put(FileKind::Image, image, &self.image(image)?)?;
                 }
             }
             let batch = Batch {
@@ -683,9 +774,8 @@ impl Store {
                 seen: serde_json::from_str(&seen)?,
                 changes,
             };
-            let json = serde_json::to_string(&batch)?;
-            let file = format!("{}\n{json}", model::sha256(json.as_bytes()));
-            match cloud.put_batch(&self.device, seq, file.as_bytes()) {
+            let name = file_name(&self.device, seq);
+            match cloud.put(FileKind::Batch, &name, &batch.to_file()?) {
                 Err(Error::NotAllowed(why)) if !self.arrived_before(cloud, &batch)? => {
                     return Err(Error::NotAllowed(why));
                 }
@@ -708,7 +798,7 @@ impl Store {
     /// Whether this batch is already there, only written by an earlier version of
     /// the application: its answer was lost, and then came the update.
     fn arrived_before(&self, cloud: &dyn Transport, batch: &Batch) -> Result<bool> {
-        let there = cloud.get_batch(&self.device, batch.seq)?;
+        let there = cloud.get(FileKind::Batch, &file_name(&self.device, batch.seq))?;
         let there = self.open_batch(&there, &self.device, batch.seq)?;
         Ok(there.changes == batch.changes && there.seen == batch.seen)
     }
@@ -742,17 +832,264 @@ impl Store {
         })
     }
 
-    fn publish_status(&self, cloud: &dyn Transport) -> Result<()> {
+    fn publish_status(&self, cloud: &dyn Transport, there: &[Status]) -> Result<()> {
+        let listed = there.iter().any(|s| s.device == self.device);
         let status = serde_json::to_string(&Status {
             data_version: DATA_VERSION,
             device: self.device.clone(),
             device_name: self.device_name()?,
             seen: self.seen()?,
         })?;
-        if self.meta("status")?.as_deref() != Some(&status) {
-            cloud.put_status(&self.device, status.as_bytes())?;
+        if !listed || self.meta("status")?.as_deref() != Some(&status) {
+            cloud.put(FileKind::Status, &self.device, status.as_bytes())?;
             self.set_meta("status", &status)?;
         }
+        Ok(())
+    }
+
+    // ---- keeping the cloud folder short ----------------------------------------
+
+    fn snapshots(&self, cloud: &dyn Transport) -> Result<Vec<Batch>> {
+        let mut found = vec![];
+        for name in cloud.list(FileKind::Snapshot)? {
+            let mut parts = name.split('_');
+            let (Some(device), Some(Ok(seq))) = (parts.next(), parts.next().map(str::parse)) else {
+                continue;
+            };
+            match cloud.get(FileKind::Snapshot, &name) {
+                // Another computer is just replacing it.
+                Err(Error::NotFound(_)) => {}
+                bytes => match self.open_batch(&bytes?, device, seq) {
+                    // The others do not depend on it, and a good one replaces it.
+                    Err(Error::Damaged(_)) => {}
+                    snapshot => found.push(snapshot?),
+                },
+            }
+        }
+        for snapshot in &mut found {
+            snapshot.seen.insert(snapshot.device.clone(), snapshot.seq);
+        }
+        Ok(found)
+    }
+
+    /// The snapshot to start from when batches are missing that this computer
+    /// does not have: on a new computer, or one that was retired or set back.
+    /// Its changes are reduced to those that are new here.
+    fn needed_snapshot(
+        &self,
+        cloud: &dyn Transport,
+        seen: &Seen,
+        listed: &[(String, i64)],
+        statuses: &[Status],
+    ) -> Result<Option<Batch>> {
+        let next_is_missing = |device: &String, last: i64| {
+            let next = number(seen, device) + 1;
+            *device != self.device && last >= next && !listed.contains(&(device.clone(), next))
+        };
+        let known = statuses.iter().flat_map(|s| &s.seen);
+        if !known
+            .chain(listed.iter().map(|(d, n)| (d, n)))
+            .any(|(d, n)| next_is_missing(d, *n))
+        {
+            return Ok(None);
+        }
+        let mut best: Option<Batch> = None;
+        for snapshot in self.snapshots(cloud)? {
+            if number(&snapshot.seen, &self.device) > number(seen, &self.device) {
+                return Err(old_copy());
+            }
+            // One that lacks something already known here would undo it.
+            let has_all = seen
+                .iter()
+                .all(|(d, n)| *d == self.device || number(&snapshot.seen, d) >= *n);
+            let has_more = snapshot.seen.iter().any(|(d, n)| *n > number(seen, d));
+            let total = |b: &Batch| b.seen.values().sum::<i64>();
+            if has_all && has_more && best.as_ref().is_none_or(|b| total(b) < total(&snapshot)) {
+                best = Some(snapshot);
+            }
+        }
+        let Some(mut snapshot) = best else {
+            return Ok(None);
+        };
+        let known = number(&snapshot.seen, &self.device);
+        let mut new = vec![];
+        for mut change in snapshot.changes {
+            change.device = change.device.filter(|d| *d != self.device);
+            let here = self.version_known_to_others(&change.item, known)?;
+            if here.is_none_or(|v| v.body != change.body || v.deleted != change.deleted) {
+                new.push(change);
+            }
+        }
+        snapshot.changes = new;
+        Ok(Some(snapshot))
+    }
+
+    /// Replaces old batches by one snapshot, once every computer has them. A
+    /// batch is removed only when a snapshot that contains it has been read
+    /// back, so a computer that nobody knew of can still start from there.
+    ///
+    /// If somebody removed files by hand, a snapshot takes their place too.
+    fn shorten(
+        &mut self,
+        cloud: &dyn Transport,
+        sent_before: i64,
+        listed: &[(String, i64)],
+        statuses: &[Status],
+    ) -> Result<()> {
+        let seen = self.seen()?;
+        let received = |device: &str| {
+            let known = statuses.iter().map(|s| number(&s.seen, device)).min();
+            known.unwrap_or(0).min(number(&seen, device))
+        };
+        // The last batch of each computer always stays. If this one's is gone,
+        // or one the others still need, somebody removed it.
+        let old: Vec<_> = listed
+            .iter()
+            .filter(|(d, n)| *n <= received(d) && *n < number(&seen, d))
+            .collect();
+        let is_there = |n| listed.contains(&(self.device.clone(), n));
+        let first_needed = (received(&self.device) + 1).min(sent_before).max(1);
+        let gone = !(first_needed..=sent_before).all(is_there);
+        if self.is_missing_long(gone)? && !self.snapshot_has(cloud, sent_before)? {
+            return self.write_snapshot(cloud);
+        }
+        if old.len() < self.shorten_at {
+            return Ok(());
+        }
+        let names = cloud.list(FileKind::Snapshot)?;
+        let snapshots = self.snapshots(cloud)?;
+        let newest = snapshots.iter().find(|s| {
+            old.iter().all(|(d, n)| number(&s.seen, d) >= *n)
+                && snapshots.iter().all(|other| {
+                    let mut has = other.seen.iter();
+                    has.all(|(d, n)| number(&s.seen, d) >= *n)
+                })
+        });
+        let Some(newest) = newest else {
+            // The next synchronization reads it back and removes the batches.
+            return self.write_snapshot(cloud);
+        };
+        for (device, seq) in old {
+            cloud.remove(FileKind::Batch, &file_name(device, *seq))?;
+        }
+        for name in names {
+            if name != newest.snapshot_name() {
+                cloud.remove(FileKind::Snapshot, &name)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn is_missing_long(&self, gone: bool) -> Result<bool> {
+        if !gone {
+            self.db
+                .execute("DELETE FROM meta WHERE key = 'missing_since'", [])?;
+            return Ok(false);
+        }
+        let now = self.corrected_now()?;
+        let since = self.meta("missing_since")?.and_then(|t| t.parse().ok());
+        if since.is_none() {
+            self.set_meta("missing_since", &now.to_string())?;
+        }
+        Ok(now - since.unwrap_or(now) >= MISSING_MS)
+    }
+
+    /// Whether a snapshot holds this computer's work up to `seq`. The answer is
+    /// remembered by name, so that a long one is not read every time.
+    fn snapshot_has(&self, cloud: &dyn Transport, seq: i64) -> Result<bool> {
+        let names = cloud.list(FileKind::Snapshot)?;
+        if let Some(known) = self.meta("snapshot")?
+            && let Some((n, name)) = known.split_once(' ')
+            && n.parse().is_ok_and(|n: i64| n >= seq)
+            && names.iter().any(|listed| listed == name)
+        {
+            return Ok(true);
+        }
+        for snapshot in self.snapshots(cloud)? {
+            let n = number(&snapshot.seen, &self.device);
+            if n >= seq {
+                let name = snapshot.snapshot_name();
+                self.set_meta("snapshot", &format!("{n} {name}"))?;
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Sends the current state of everything. It is only called when all own
+    /// changes have been sent, so the state is exactly that of the batches seen.
+    fn write_snapshot(&self, cloud: &dyn Transport) -> Result<()> {
+        let seen = self.seen()?;
+        let changes: Vec<Change> = self
+            .items(
+                "SELECT id, body, deleted, at, device FROM item ORDER BY n",
+                &[],
+            )?
+            .into_iter()
+            .map(|i| Change {
+                item: i.id,
+                body: i.body,
+                deleted: i.deleted,
+                at: i.at,
+                device: Some(i.device),
+            })
+            .collect();
+        let there: BTreeSet<String> = cloud.list(FileKind::Image)?.into_iter().collect();
+        let used: BTreeSet<&str> = changes.iter().flat_map(|c| c.body.images()).collect();
+        for image in used.into_iter().filter(|i| !there.contains(*i)) {
+            cloud.put(FileKind::Image, image, &self.image(image)?)?;
+        }
+        let snapshot = Batch {
+            data_version: DATA_VERSION,
+            device: self.device.clone(),
+            device_name: self.device_name()?,
+            seq: number(&seen, &self.device),
+            seen,
+            changes,
+        };
+        let name = snapshot.snapshot_name();
+        match cloud.put(FileKind::Snapshot, &name, &snapshot.to_file()?) {
+            // The same state, written before this computer got another name, or
+            // a damaged file. Only that one may be replaced.
+            Err(Error::NotAllowed(_)) => {
+                let there = cloud.get(FileKind::Snapshot, &name)?;
+                match self.open_batch(&there, &self.device, snapshot.seq) {
+                    Err(Error::Damaged(_)) => {
+                        cloud.remove(FileKind::Snapshot, &name)?;
+                        cloud.put(FileKind::Snapshot, &name, &snapshot.to_file()?)
+                    }
+                    other => other.map(drop),
+                }
+            }
+            other => other,
+        }
+    }
+
+    // ---- computers ---------------------------------------------------------------
+
+    /// The computers that take part in the synchronization.
+    pub fn computers(&self, cloud: &dyn Transport) -> Result<Vec<Computer>> {
+        let own = number(&self.seen()?, &self.device);
+        let computers = self.read_statuses(cloud)?.into_iter().map(|s| Computer {
+            this: s.device == self.device,
+            has_everything: number(&s.seen, &self.device) >= own,
+            name: s.device_name,
+            id: s.device,
+        });
+        Ok(computers.collect())
+    }
+
+    /// Stops waiting for a computer that is no longer used. Until then, history
+    /// and change files it has not received are kept. Its work stays, and it may
+    /// come back: it then starts from the snapshot and asks if both changed.
+    pub fn retire_computer(&mut self, cloud: &dyn Transport, id: &str) -> Result<()> {
+        if id == self.device {
+            return Err(Error::NotAllowed("this is the computer in use".into()));
+        }
+        cloud.remove(FileKind::Status, id)?;
+        self.db
+            .execute("DELETE FROM meta WHERE key = 'received_by_all'", [])?;
+        self.read_statuses(cloud)?;
         Ok(())
     }
 
@@ -778,6 +1115,47 @@ impl Store {
         self.set_meta("history_from", &format!("{cutoff}/{received}"))?;
         Ok(removed)
     }
+}
+
+fn number(seen: &Seen, device: &str) -> i64 {
+    seen.get(device).copied().unwrap_or(0)
+}
+
+fn cover(seen: &mut Seen, more: &Seen) {
+    for (device, n) in more {
+        let known = seen.entry(device.clone()).or_default();
+        *known = (*known).max(*n);
+    }
+}
+
+fn file_name(device: &str, seq: i64) -> String {
+    format!("{device}_{seq:08}")
+}
+
+/// Device and number of batches, in order and without repeats.
+fn numbered(names: Vec<String>) -> Vec<(String, i64)> {
+    let parsed = names.iter().filter_map(|name| {
+        let (device, seq) = name.split_once('_')?;
+        Some((device.to_string(), seq.parse().ok()?))
+    });
+    parsed.collect::<BTreeSet<_>>().into_iter().collect()
+}
+
+/// The list can be ahead of the files or behind them. What is missing now is
+/// there at the next synchronization.
+fn arrived(file: Result<Vec<u8>>) -> Result<Vec<u8>> {
+    file.map_err(|e| match e {
+        Error::NotFound(name) => Error::Offline(format!("{name} has not arrived there yet")),
+        other => other,
+    })
+}
+
+fn old_copy() -> Error {
+    Error::NotAllowed(
+        "the cloud has newer changes from this same computer; \
+         an old copy of the database must be opened as a new computer"
+            .into(),
+    )
 }
 
 fn targets(body: &Body) -> Vec<Id> {

@@ -25,6 +25,7 @@ cargo run --release --example measure     # speed with 50,000 sections
 | `backup.rs` | Full backup, backups before a choice or an upgrade, restoring |
 | `sync.rs` | Sending, receiving, the choice screen's question, merging |
 | `transport.rs` | The few operations needed from the cloud, and a folder that stands in for it |
+| `drive.rs` | Those operations with the user's own Google Drive. The application still has to provide the internet connection and the sign-in; so far it has only been tested against a simulated Drive (`tests/common/drive.rs`). |
 
 **Changing the saved data:** raise `DATA_VERSION`, add a step to `upgrade.rs`, run
 `cargo run --example format_sample` once for the new version, and never touch the samples in `tests/formats` that are

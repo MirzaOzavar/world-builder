@@ -19,7 +19,8 @@ fn main() -> Result<()> {
     let formats = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/formats");
     let target = formats.join(format!("v{DATA_VERSION}"));
     let export = formats.join(format!("export-v{DATA_VERSION}"));
-    if target.exists() && export.exists() {
+    let short = formats.join(format!("short-cloud-v{DATA_VERSION}"));
+    if target.exists() && export.exists() && short.exists() {
         return Err(Error::NotAllowed(
             "the samples exist and must not change".into(),
         ));
@@ -36,6 +37,20 @@ fn main() -> Result<()> {
         // The pages are for people. Only the data is read back.
         std::fs::remove_dir_all(export.join("text"))?;
         println!("written: {}", export.display());
+    }
+    if !short.exists() {
+        // A cloud folder after old batches were replaced by a snapshot.
+        let cloud = FolderTransport::new(&short, Arc::new(Noon))?;
+        let mut store = Store::open(&work.join("short"), "Windows PC", Arc::new(Noon))?;
+        store.shorten_at(1);
+        store.restore_backup(&target.join("backup"))?;
+        store.sync(&cloud)?;
+        let note = store.all("note")?.remove(0);
+        store.delete(&note.id)?;
+        store.sync(&cloud)?;
+        store.restore_from_trash(&note.id)?;
+        store.sync(&cloud)?;
+        println!("written: {}", short.display());
     }
     std::fs::remove_dir_all(work)?;
     Ok(())

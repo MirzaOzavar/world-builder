@@ -7,6 +7,7 @@ mod atlas;
 pub mod backup;
 pub mod campaign;
 mod defaults;
+mod export;
 mod index;
 pub mod model;
 pub mod search;

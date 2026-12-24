@@ -2,7 +2,7 @@
 //! data of every earlier version. All content is invented.
 //!
 //! Run it once, when a data version is new: `cargo run --example format_sample`.
-//! It refuses to replace a sample that exists.
+//! It never replaces a sample that exists.
 
 use std::sync::Arc;
 use world_builder_core::*;
@@ -16,17 +16,34 @@ impl Clock for Noon {
 }
 
 fn main() -> Result<()> {
-    let target = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/formats")
-        .join(format!("v{DATA_VERSION}"));
-    if target.exists() {
+    let formats = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/formats");
+    let target = formats.join(format!("v{DATA_VERSION}"));
+    let export = formats.join(format!("export-v{DATA_VERSION}"));
+    if target.exists() && export.exists() {
         return Err(Error::NotAllowed(
-            "this sample exists and must not change".into(),
+            "the samples exist and must not change".into(),
         ));
     }
     let work = std::env::temp_dir().join(format!("format-sample-{}", std::process::id()));
+    if !target.exists() {
+        write_sample(&target, &work.join("new"))?;
+        println!("written: {}", target.display());
+    }
+    if !export.exists() {
+        let mut store = Store::open(&work.join("export"), "Windows PC", Arc::new(Noon))?;
+        store.restore_backup(&target.join("backup"))?;
+        store.export(&export)?;
+        // The pages are for people. Only the data is read back.
+        std::fs::remove_dir_all(export.join("text"))?;
+        println!("written: {}", export.display());
+    }
+    std::fs::remove_dir_all(work)?;
+    Ok(())
+}
+
+fn write_sample(target: &std::path::Path, work: &std::path::Path) -> Result<()> {
     let cloud = FolderTransport::new(&target.join("cloud"), Arc::new(Noon))?;
-    let mut store = Store::open(&work, "Windows PC", Arc::new(Noon))?;
+    let mut store = Store::open(work, "Windows PC", Arc::new(Noon))?;
     store.atomically(fill)?;
     store.sync(&cloud)?;
     // A change that was not sent when the application was updated.
@@ -43,9 +60,6 @@ fn main() -> Result<()> {
     std::fs::rename(backup, target.join("backup"))?;
     let content = serde_json::to_string_pretty(&store.content()?)?;
     std::fs::write(target.join("content.json"), content + "\n")?;
-    drop(store);
-    std::fs::remove_dir_all(work)?;
-    println!("written: {}", target.display());
     Ok(())
 }
 

@@ -3,8 +3,8 @@
 use serde::Serialize;
 use std::collections::HashMap;
 use world_builder_core::{
-    Body, Content, FieldKind, Id, Item, Month, PinRow, Question, Related, Result, Scope, Shown,
-    Side, Store, View, Viewer,
+    BackupKind, Body, Content, FieldKind, Id, Item, Month, PinRow, Question, Related, Result,
+    Scope, Shown, Side, Store, View, Viewer,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -136,6 +136,23 @@ impl From<Related> for LinkView {
             name: r.name,
         }
     }
+}
+
+/// An earlier text of a section or field.
+#[derive(Debug, Serialize)]
+pub struct Version {
+    pub section: Id,
+    pub title: String,
+    pub content: Content,
+    pub at: i64,
+    pub here: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct BackupView {
+    pub name: String,
+    pub kind: &'static str,
+    pub at: i64,
 }
 
 #[derive(Debug, Serialize)]
@@ -358,6 +375,69 @@ fn value(section: Shown) -> Option<ValueView> {
         }),
         _ => None,
     }
+}
+
+/// Saves this close together are one piece of work.
+const ONE_SITTING: i64 = 10 * 60 * 1000;
+
+/// Earlier texts of a page from the last 30 days, newest first. Of what was
+/// written in one sitting, only the end is listed, and what was there before
+/// the user went back to an earlier text.
+pub fn versions(store: &Store, view: &View, record: &str) -> Result<Vec<Version>> {
+    let page = view.page(record)?;
+    let mut parts: Vec<(Id, String)> = vec![];
+    for field in page.fields {
+        let values = field.values.into_iter();
+        parts.extend(values.map(|v| (v.id, field.name.clone())));
+    }
+    for section in page.sections {
+        parts.push((section.id, name_of(&section.body)));
+    }
+    let mut found = vec![];
+    for (id, title) in parts {
+        let history = store.history(&id)?;
+        for (n, pair) in history.windows(2).enumerate() {
+            let [newer, version] = pair else { continue };
+            let (Body::Section { content, .. }, Body::Section { content: after, .. }) =
+                (&version.body, &newer.body)
+            else {
+                continue;
+            };
+            let went_back = history[n + 2..]
+                .iter()
+                .any(|v| matches!(&v.body, Body::Section { content, .. } if content == after));
+            let together =
+                newer.device == version.device && newer.at - version.at < ONE_SITTING && !went_back;
+            let empty = matches!(content, Content::Text(t) if t.trim().is_empty());
+            if !together && !empty && content != after {
+                found.push(Version {
+                    section: id.clone(),
+                    title: title.clone(),
+                    content: content.clone(),
+                    at: version.at,
+                    here: version.device == store.device_id(),
+                });
+            }
+        }
+    }
+    found.sort_by_key(|v| -v.at);
+    Ok(found)
+}
+
+pub fn backups(store: &Store) -> Result<Vec<BackupView>> {
+    let all = store.all_backups()?.into_iter();
+    Ok(all
+        .map(|b| BackupView {
+            name: b.name,
+            kind: match b.kind {
+                BackupKind::Full => "full",
+                BackupKind::ThisComputer => "this_computer",
+                BackupKind::OtherComputer => "other_computer",
+                BackupKind::BeforeReturn => "before_return",
+            },
+            at: b.at,
+        })
+        .collect())
 }
 
 pub fn question_view(store: &Store, question: &Question) -> Result<QuestionView> {

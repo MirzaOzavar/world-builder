@@ -58,6 +58,28 @@ export const texts = {
   addLink: "Add a link",
   kindOfLink: "Kind of link",
 
+  // Earlier versions and backups
+  history: "Earlier texts",
+  historyText: "Kept for 30 days. What is on the page now stays in this list when you go back.",
+  historyEmpty: "There is no earlier text of this page from the last 30 days.",
+  thisComputer: "this computer",
+  otherComputer: "other computer",
+  goBack: "Go back to this",
+  backups: "Backups",
+  backupsText:
+    "A full backup is made every day and replaces the one before it. The others are kept for 30 days.",
+  backupsEmpty: "There is no backup yet. The first one is made by itself on the first day.",
+  backUpNow: "Back up now",
+  backupKinds: {
+    full: "Full backup",
+    this_computer: "This computer before a choice",
+    other_computer: "Other computer before a choice",
+    before_return: "Before going back",
+  },
+  returnTitle: (date: string) => `Go back to ${date}?`,
+  returnText:
+    "All worlds become as they were then, also on your other computer. What is here now is saved first and appears in the list of backups.",
+
   // Sections
   newSection: "New section",
   newSectionName: "Heading of the new section",

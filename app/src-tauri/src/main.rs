@@ -418,6 +418,45 @@ fn remove_link(app: State<App>, world: Id, link: Id) -> Answer<()> {
     write(&app, |s| s.remove(Scope::World(&world), &link))
 }
 
+// ---- earlier versions and backups ------------------------------------------------------
+
+#[tauri::command(async)]
+fn versions(app: State<App>, world: Id, record: Id) -> Answer<Vec<view::Version>> {
+    read(&app, |s| {
+        view::versions(s, &s.view(Scope::World(&world), Viewer::Owner)?, &record)
+    })
+}
+
+/// Gives a section an earlier text. It is a new change, so what was there
+/// before it is an earlier version too.
+#[tauri::command(async)]
+fn use_version(app: State<App>, world: Id, section: Id, content: Content) -> Answer<()> {
+    write(&app, |s| {
+        let seen = s.get(&section)?.body;
+        let mut new = seen.clone();
+        match &mut new {
+            Body::Section { content: now, .. } => *now = content,
+            _ => return Err(Error::NotFound(section)),
+        }
+        s.edit(Scope::World(&world), &section, &seen, &new)
+    })
+}
+
+#[tauri::command(async)]
+fn backups(app: State<App>) -> Answer<Vec<view::BackupView>> {
+    read(&app, view::backups)
+}
+
+#[tauri::command(async)]
+fn back_up_now(app: State<App>) -> Answer<()> {
+    write(&app, |s| s.full_backup().map(|_| ()))
+}
+
+#[tauri::command(async)]
+fn return_to_backup(app: State<App>, name: String) -> Answer<()> {
+    write(&app, |s| s.return_to(&name).map(|_| ()))
+}
+
 // ---- sections ------------------------------------------------------------------------
 
 #[tauri::command(async)]
@@ -957,6 +996,11 @@ fn main() {
             link_in_field,
             add_link,
             remove_link,
+            versions,
+            use_version,
+            backups,
+            back_up_now,
+            return_to_backup,
             add_section,
             rename_section,
             move_section,

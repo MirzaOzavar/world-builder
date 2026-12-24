@@ -167,6 +167,9 @@ article > button, .former button, #add-section, #add-link { padding: 1px 8px; fo
 .row > :first-child { flex: 1; text-align: left; overflow-wrap: anywhere; }
 .row > span:first-child { padding: 5px 11px; }
 .row small { display: block; color: var(--soft); }
+.version p { margin: 2px 0 0; max-height: 4.5em; overflow: hidden; white-space: pre-line; }
+.version small { display: block; color: var(--soft); }
+.version button { align-self: start; white-space: nowrap; }
 #ask button + button { margin-left: 8px; }
 #ask .row button + button { margin-left: 0; }
 #ask form { margin: 12px 0; }

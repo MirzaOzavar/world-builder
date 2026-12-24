@@ -18,6 +18,7 @@ import { showDrive } from "./drive";
 import type { SectionEditor } from "./editor";
 import { categoriesAndTemplate, fields, otherLinks, recordChoices, type FieldsOptions } from "./fields";
 import { WorldMap } from "./map";
+import { plainText, showBackups, showHistory } from "./history";
 import { Navigation } from "./nav";
 import { sections } from "./sections";
 import { texts } from "./texts";
@@ -217,7 +218,21 @@ function showWorlds() {
     dialog.close();
     run(createWorld(name));
   });
-  ask(texts.worlds, "", [...rows, form, message, ...deletedRows(), button(texts.close, () => dialog.close())]);
+  const backups = async () => {
+    await saveAll();
+    await showBackups(run, async () => {
+      await closeEditors();
+      await findWorlds();
+    });
+  };
+  ask(texts.worlds, "", [
+    ...rows,
+    form,
+    message,
+    ...deletedRows(),
+    button(texts.backups, () => run(backups())),
+    button(texts.close, () => dialog.close()),
+  ]);
 }
 
 const deletedRows = (): HTMLElement[] => {
@@ -411,7 +426,7 @@ async function changePage(id: string, work: () => Promise<unknown>) {
 }
 
 /** The name of the open page, and what can be done with the record. */
-function pageHead(page: Named) {
+function pageHead(page: Page) {
   const head = make("div", "", "head");
   const rename = async (name: string) => {
     await saveAll();
@@ -421,6 +436,9 @@ function pageHead(page: Named) {
   head.append(
     make("h1", page.name),
     button(texts.rename, () => askName(texts.newNameFor(page.name), texts.rename, page.name, (name) => run(rename(name)))),
+    button(texts.history, () =>
+      run(saveAll().then(() => showHistory(page, overview, (work) => run(changePage(page.id, work))))),
+    ),
     button(texts.delete, () => deleteRecord(page)),
   );
   return head;
@@ -487,8 +505,7 @@ async function search(query: string) {
   if (turn !== opening) return;
   const list = make("ul", "", "results");
   for (const hit of found) {
-    // Shown as text; the marks of the stored form are left out.
-    const text = hit.text.replace(/\]\(record:[^)]*\)|[[*#]/g, "").slice(0, 160);
+    const text = plainText(hit.text).slice(0, 160);
     const entry = button("", () => {
       $<HTMLInputElement>("search").value = "";
       run(open(hit.record));

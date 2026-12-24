@@ -89,6 +89,10 @@ const atEnd = () => {
   editor.view.focus();
   return editor;
 };
+/** Waits until the other computer received a text. */
+const otherHas = async (record: string, text: string) => {
+  for (let i = 0; i < 40 && (await backend.otherComputer(record)) !== text; i++) await wait(250);
+};
 const fill = (selector: string, value: string) => {
   const input = document.querySelector<HTMLInputElement>(selector)!;
   input.value = value;
@@ -619,7 +623,7 @@ export async function run() {
     const editor = atEnd();
     await type("Written here.");
     await saved();
-    for (let i = 0; i < 40 && (await backend.otherComputer("Akçakale")) !== "Written here."; i++) await wait(250);
+    await otherHas("Akçakale", "Written here.");
     editor.commands.setTextSelection(4);
     await until("quiet", () => state().overview.others_have_everything && state().sync.phase === "done");
     await backend.otherComputer("Akçakale", "Written here. And there.");
@@ -628,12 +632,29 @@ export async function run() {
     equal(await stored("Akçakale"), "Written here. And there.", "stored text");
   });
 
+  await check("an earlier text of a page can be taken back, and that too", async () => {
+    const goBackTo = async (text: string) => {
+      click(".head button", texts.history);
+      const row = await until(`version "${text}"`, () =>
+        [...document.querySelectorAll<HTMLElement>("#ask .version")].find((r) => r.querySelector("p")!.textContent === text),
+      );
+      row.querySelector("button")!.click();
+      await until("the text on the page", () => titled("Description")?.textContent === text);
+    };
+    await goBackTo("Written here.");
+    equal(await stored("Akçakale"), "Written here.", "stored text");
+    await otherHas("Akçakale", "Written here.");
+    await goBackTo("Written here. And there.");
+    equal(await stored("Akçakale"), "Written here. And there.", "stored text");
+    await otherHas("Akçakale", "Written here. And there.");
+  });
+
   await check("the open world is deleted on the other computer", async () => {
     const first = world();
     click("#world");
     click("#ask .row button", "Trial");
     await opened("Trial Keep");
-    for (let i = 0; i < 40 && (await backend.otherComputer("Trial Keep")) !== "Another one."; i++) await wait(250);
+    await otherHas("Trial Keep", "Another one.");
     await until("quiet", () => state().overview.others_have_everything && state().sync.phase === "done");
     await backend.otherComputer("Trial Keep", undefined, "Trial");
     await until("another world", () => world() === first);
@@ -660,6 +681,39 @@ export async function run() {
     click('#choice [data-choice="other"]');
     await until("their text", () => titled("Description")?.textContent === "Theirs.");
     await until("no question", () => !state().sync.question && !dialog("choice").open);
+  });
+
+  await check("everything goes back to a backup, and that too", async () => {
+    const backups = async () => {
+      click("#world");
+      click("#ask button", texts.backups);
+      await until("backups", () => dialog("ask").textContent?.includes(texts.backUpNow));
+    };
+    const goBackTo = async (kind: string) => {
+      const row = await until(kind, () =>
+        [...document.querySelectorAll<HTMLElement>("#ask .row")].find((r) => r.textContent?.includes(kind)),
+      );
+      row.querySelector("button")!.click();
+      click("#ask button", texts.goBack);
+      await until("the page after going back", () => !dialog("ask").open && state().editors.length);
+      await openRecord("Akçakale");
+    };
+    await backups();
+    const before = document.querySelector("#ask .row");
+    click("#ask button", texts.backUpNow);
+    await until("a new backup", () => document.querySelector("#ask .row") !== before);
+    click("#ask button", texts.close);
+    atEnd();
+    await type(" After the backup.");
+    await saved();
+    await backups();
+    await goBackTo(texts.backupKinds.full);
+    equal(titled("Description")?.textContent, "Theirs.", "text of the backup");
+    await backups();
+    await goBackTo(texts.backupKinds.before_return);
+    equal(titled("Description")?.textContent, "Theirs. After the backup.", "text from before going back");
+    await until("quiet", () => state().sync.phase === "done");
+    equal(state().sync.question, null, "question");
   });
 
   await speed();

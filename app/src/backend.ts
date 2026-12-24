@@ -35,6 +35,9 @@ export type Content =
   | { type: "yes_no"; value: boolean }
   | { type: "date"; value: When };
 export type Section = { id: string; title: string; content: Content };
+/** An earlier text. `here` means it was written on this computer. */
+export type Version = { section: string; title: string; content: Content; at: number; here: boolean };
+export type Backup = { name: string; kind: "full" | "this_computer" | "other_computer" | "before_return"; at: number };
 export type LinkRow = Named & { label: string; record: string };
 export type Field = Named & {
   expects: { type: "text" | "number" | "yes_no" | "date" | "records" } | { type: "choice"; options: string[] };
@@ -121,6 +124,11 @@ export const backend = {
   renameSection: (section: string, title: string) => call<void>("rename_section", { section, title }),
   moveSection: (section: string, after: string | null) => call<void>("move_section", { section, after }),
   deleteSection: (section: string) => call<void>("delete_section", { section }),
+  versions: (record: string) => call<Version[]>("versions", { record }),
+  useVersion: (section: string, content: Content) => call<void>("use_version", { section, content }),
+  backups: () => invoke<Backup[]>("backups"),
+  backUpNow: () => invoke<void>("back_up_now"),
+  returnToBackup: (name: string) => invoke<void>("return_to_backup", { name }),
   removeLink: (link: string) => call<void>("remove_link", { link }),
   setCategory: (record: string, category: string, member: boolean) =>
     call<void>("set_category", { record, category, member }),

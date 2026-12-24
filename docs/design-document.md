@@ -1,0 +1,468 @@
+# World Builder — Application Design Document
+
+> Repository copy of ADD v0.5.0. Names and examples from the creator's own world and campaign are replaced with neutral
+> ones. The decisions are unchanged.
+
+**Document version:** v0.5.0
+
+**Date:** 24 December 2026
+
+**Status:** Core design decisions recorded, data model approved, first release scope settled, technical architecture chosen but not yet tested; subject to iterative development
+
+**Application name:** World Builder (working title)
+
+# 1. Product Vision and Scope
+
+World Builder is a genre-independent application for creating, organizing, exploring and maintaining fictional worlds and their associated stories. It combines a structured knowledge base with interactive maps, timelines, semantic relationships and campaign management. It must support fantasy, science fiction and realistic or entirely original settings without imposing any particular game system, cosmology or genre.
+
+The application is built around three complementary layers: **Worldbuilding System** (the primary world workspace), **Campaign Management System** (supporting workspaces linked to a world), and **Global Features** (shared tools and infrastructure). This document establishes the overall scope, not a fixed implementation specification or a commitment to deliver every feature in the first release.
+
+## 1.1 Design Principles
+
+- **Genre independence.** Default categories provide a starting point; the user defines the contents, rules and structure of each world.
+
+- **One Entity, Multiple Views.** A shared entity is recorded once and can appear in maps, timelines, campaign workspaces, search results and relationship graphs.
+
+- **Bidirectional integration.** A world and its linked campaigns can access relevant information from each other while preserving context, provenance and visibility.
+
+- **Data independence.** World data must remain portable and recoverable independently of the application and its version.
+
+- **AI readiness.** The architecture must allow AI systems to access and interact with authorized world information, without tying the application to one provider.
+
+- **Iterative development.** Add features through versioned updates while preserving a known working release and existing world data.
+
+## 1.2 Audience and Platform
+
+The application is built first for its creator's own use, with the creator's existing world as the first real world. It must be designed so that it can be shared with others later. Sharing with players is outside the first release.
+
+It is a desktop application for Windows and macOS that works without an internet connection. Its main purpose in the first release is continuity between the creator's own computers: work done on the Windows PC appears on the MacBook, and work done on the MacBook appears on the Windows PC. Online access or editing by other people is out of scope for now. Phone access is left until after the first release.
+
+The interface is in English first. Interface texts are kept outside the code so that Turkish can be added later. The user's own content can be in any language.
+
+# 2. Workspace Structure
+
+The application supports multiple independent worlds. Each world has its own lore, maps, calendar, categories, relationships and linked campaigns or stories. Creating a new world initializes the default empty Worldbuilding workspace in Section 3, with no prewritten lore or fictional entities. The user can create a campaign from the Campaigns & Stories area and link it to the relevant world.
+
+The default workspace is a configurable template, not a fixed limitation. Users must be able to add, rename, reorder, hide or delete categories and subcategories; define their own data types, fields and page templates; and save customized structures as reusable world templates.
+
+**Categories are views, not folders.** A record exists once and can appear in several categories; a merchant guild, for example, can be listed under both Economy & Technology and Organizations & Factions. Deleting a category never deletes its records. Records left without a category are collected in a separate list.
+
+# 3. Core Features — Worldbuilding System
+
+The following sixteen default tabs and their subcategories form the approved starting structure. They represent functional coverage; a subcategory may eventually be represented by a page, data type, template, filter or interactive tool rather than a separate screen.
+
+## 3.1 World Overview
+
+- Introduction; World at a Glance; Fundamental World Rules; World Status; Glossary.
+
+## 3.2 World Atlas
+
+- World Maps; Regional Maps; Local Maps; Settlements & Locations; Points of Interest; Map Layers; Routes & Connections.
+
+## 3.3 Cosmology & Universe
+
+- Origin of the Universe; Structure of the Universe; Celestial Bodies & Systems; Dimensions & Realms; Interdimensional Travel; Cosmic Phenomena.
+
+## 3.4 Geography & Environment
+
+- Continents & Regions; Oceans & Water Bodies; Terrain & Landforms; Climate & Weather; Biomes & Ecosystems; Natural Resources; Natural Wonders & Anomalies.
+
+## 3.5 Nations & Politics
+
+- Nations & Sovereignties; Governments & Leadership; Political Boundaries; Diplomacy & Alliances; International Conflicts; Territorial Claims; Laws & Justice Systems.
+
+## 3.6 History & Chronology
+
+- Historical Ages & Eras; World Timeline; Calendars & Timekeeping; Ancient Civilizations; Rise & Fall of Nations; Major Wars & Catastrophes; Historical Figures; Historical Mysteries.
+
+## 3.7 Species & Peoples
+
+- Species & Lineages; Origins & Evolution; Population Distribution; Ethnic & Cultural Groups; Migration & Diasporas; Interspecies Relations; Languages & Naming Traditions.
+
+## 3.8 Characters
+
+- Character Directory; Biographies; Character Relationships; Families & Genealogies; Titles & Occupations; Affiliations; Character History.
+
+- User-defined organizational subcategories (e.g., Important Characters, Side Characters) may be created and used for linked campaign content. The listed functional subcategories remain available.
+
+## 3.9 Society & Cultures
+
+- Social Structures; Family & Community; Customs & Traditions; Festivals & Holidays; Food & Cuisine; Art, Music & Literature; Education & Scholarship; Architecture & Fashion; Social Issues & Taboos.
+
+## 3.10 Beliefs & Mythology
+
+- Religions & Belief Systems; Deities & Divine Entities; Religious Institutions; Practices & Rituals; Sacred Sites & Relics; Religious Orders & Sects; Myths & Legends; Philosophies & Ideologies; Supernatural Events.
+
+## 3.11 World Systems & Phenomena
+
+- Natural Laws; Extraordinary Abilities & Powers; Origins & Sources of Power; Schools & Traditions; Rules & Limitations; Special Materials & Artifacts; Research & Institutions; Restricted Practices; Unexplained Phenomena.
+
+- The same category can support magic, psionics, superhuman abilities, alternative physical laws or other setting-specific systems.
+
+## 3.12 Economy & Technology
+
+- Currencies & Monetary Systems; Trade Routes & Commerce; Agriculture & Industry; Guilds & Corporations; Transportation & Communication; Science & Research; Technology & Engineering; Energy & Infrastructure; Economic Inequality & Resources.
+
+## 3.13 Military & Warfare
+
+- Military Organizations; Ranks & Command Structures; Military Doctrines; Weapons & Equipment; Defensive Structures; Land, Naval, Aerial & Space Warfare; Military Technology; Historical Military Campaigns.
+
+## 3.14 Organizations & Factions
+
+- Political Organizations; Guilds & Trade Associations; Scientific & Academic Institutions; Religious Organizations; Criminal Organizations; Secret Societies; Independent Groups; Faction Relationships.
+
+## 3.15 Life & Ecology
+
+- Fauna; Flora; Habitats; Extinct Species; Intelligent Life; Legendary & Extraordinary Creatures; Ecological Threats.
+
+## 3.16 Worldbuilder's Archive
+
+- Hidden Truths & World Secrets; Unresolved Lore Questions; Ideas & Concepts; Worldbuilding Research; Retcons & Continuity Notes; Development Log; Unused Concepts.
+
+# 4. Supporting Features — Campaign Management System
+
+Campaigns & Stories is a separate workspace area. A world may have multiple linked campaigns or narrative projects. While tabletop RPG campaigns are a primary use case, the application must not require D&D or any other particular ruleset. The supporting modules may be adapted to novels, scripts and game narratives.
+
+**Creating a campaign.** Before a campaign can be opened, the user must choose how it interacts with its world (Section 5.4). If more than one world exists, the user must also choose which world is its base.
+
+- **Storyline & DM Dashboard:** Session preparation, session details, encounter tracking and ongoing notes. A session page shows the preparation notes beside the characters, places and encounters of that session.
+
+- **Party Management:** Parties, headquarters, properties, personnel, assignments, resources, inventory, treasury, income and expenses.
+
+- **Campaign Chronicle:** Acts, chapters, sessions, story recaps and temporary narrative notes.
+
+- **Quests & Objectives:** Main quests, side quests, potential quests, progress and planned operations.
+
+- **Characters & NPCs:** Characters, biographies, affiliations, relationships and campaign-specific character categories.
+
+- **Campaign Locations:** Nations, regions, settlements, buildings, visited or planned locations and points of interest.
+
+- **Chronological Timeline:** Campaign events with dates, links to relevant entities and chronological ordering.
+
+- **Party Investigations:** Ongoing investigations, clues, discoveries and unresolved mysteries.
+
+- **DM Workshop:** Ideas, concepts, homebrew mechanics, encounters, dungeons and puzzles.
+
+- **Campaign Archive:** Detailed campaign lore, antagonists' plans, secrets, artifacts and background information.
+
+Campaign-specific content must be distinguishable from world-level content, even when both reference the same entity.
+
+# 5. Bidirectional World–Campaign Integration
+
+## 5.1 World to Campaign
+
+A campaign must recognize its linked world and access existing world entities, lore, maps, locations, factions, deities, calendars and events without duplicating their information. A world entity can be selected, referenced and displayed within the campaign. For example, a campaign can reference an existing deity from its world and use the current authorized information.
+
+## 5.2 Campaign to World
+
+When relevant world-level content is created within a linked campaign, it must automatically be represented in the corresponding category of the world, as the campaign's interaction mode allows (Section 5.4). This applies to characters, locations, organizations, beliefs, events and other mapped content types, not only characters. Campaign-private information and purely campaign-specific working notes must remain distinguishable and must respect visibility controls.
+
+**Illustrative workflow:**
+
+1\. A user creates a character in a campaign named Example Campaign under Characters \> Side Characters.
+
+2\. The character automatically appears in the linked world under Characters, labelled "Example Campaign: side character".
+
+3\. The world displays the character's name, source campaign and source category/subcategory.
+
+4\. An expand/collapse control reveals or hides the character's details without leaving the list.
+
+## 5.3 Category Mapping and Provenance
+
+The mapping must preserve the relevant source hierarchy, including user-defined subcategories. When a campaign category has a differently named world counterpart, it must map to the appropriate world category (for example, Campaign Locations to World Atlas). The desired outcome is correct automatic placement. Mapping configuration, duplicate detection and ambiguous cases require further design.
+
+A role such as "side character" describes a character's part in one campaign, not the character. It is stored on the link between the character and the campaign, and the world shows it as a label. The same character can have a different role in another campaign. Campaign roles therefore do not create new subcategories in the world.
+
+Every campaign-origin entry must show its source campaign and original category/subcategory. Creation and last-modified dates are proposed additional provenance fields. References should remain valid when an entity or category is renamed.
+
+## 5.4 Shared Entities and Continuity
+
+The default design is a single shared entity referenced from multiple views, with campaign-specific context stored separately rather than producing independent duplicate records. A world and its campaigns must know which entities they share and which information belongs only to a specific campaign.
+
+A campaign may need to change existing world lore. How that change affects the world is a required choice made when the campaign is created:
+
+- **Keep differences only (recommended).** The campaign cannot change world data directly. It stores only what differs from the world, so a king can be dead in one campaign and alive in another. When the user wants a change to become part of the world, the application asks for approval and then applies it to the world record.
+
+- **Change the world directly.** Changes are written to the world without an approval step. Other campaigns based on the same world are affected, and the choice screen must say so.
+
+- **Separate copy.** The campaign starts from the world as it is at that moment and develops independently. Later changes to the world do not reach it automatically.
+
+Working assumption: in the recommended mode, a new record created in a campaign appears in the world marked "campaign origin, not yet canon" until the user approves it.
+
+Because lore is often written in a campaign first, the user must be able to approve several campaign records for the world at once (proposed). A record that began in a campaign can become the world's own record while the campaign stays linked to it.
+
+Whether the mode can be changed after creation, and what happens to a campaign's differences when the campaign or a shared record is deleted, remain open.
+
+# 6. Global Features
+
+These features work across the applicable world and campaign workspaces.
+
+## 6.1 Navigation and Content
+
+- **Global Search:** A central search facility for quickly finding lore, characters, events, locations and other accessible records across categories and linked campaigns.
+
+- **Rich Text Editor:** Structured and formatted written content with links to entities.
+
+- **Custom Templates & Fields:** User-defined entity types, page layouts and structured fields.
+
+- **Cross-Referencing & Backlinks:** Link one record to another and show the records that reference it.
+
+- **Linking while typing:** typing @ and choosing a name links to that record. If the record does not exist, it can be created on the spot.
+
+- **Ready templates:** starting fields for characters, settlements, organizations, deities and encounters. The user can change them.
+
+- **Quick Note:** one keyboard shortcut captures an idea, which can be filed in the right place later.
+
+- **List of gaps:** collects fields marked "not decided yet" and parts left empty.
+
+- **Trash:** a deleted record goes to the trash first and can be restored with its links, pins and campaign notes.
+
+## 6.2 Interactive Atlas
+
+Users can add their own maps, navigate between world, regional and local maps, zoom and pan, and create editable map pins at selected locations. A pin links a point on the map to a record. Map layers, routes, political boundaries and related entities must be supported as part of the planned atlas scope. The precise map format, coordinates, layer editing and map hierarchy are open design topics.
+
+**Pin contents.** Information is stored in the linked record, not in the pin, so the same place shows the same page from any map or list. The page opens with these tabs, and the user can add more:
+
+- **Overview:** type, description, image and parent place
+
+- **People:** characters who live or work there
+
+- **Places and organizations:** shops, inns, temples and factions
+
+- **Events:** what happened there, in date order
+
+- **Campaign notes:** notes of the selected campaign only
+
+- **Secrets:** sections only the user can see
+
+- **Sub-map:** the map of the city or building, if there is one
+
+Empty tabs are hidden. People, places and events fill themselves from links. A pin can also exist without a record, with only a title and a short note, and be turned into a record later. Each pin has an icon, a color and a zoom level at which it appears, and pins can be filtered by type.
+
+Pin positions are stored relative to the map image, so pins stay in place when a new drawing with the same framing replaces the old one.
+
+## 6.3 Semantic Relationship Graph
+
+The application must provide an interactive, Obsidian-inspired relationship view, showing entities as nodes and their connections as edges. Unlike a graph that only displays page links, connections must be able to carry meaning (e.g., belongs to, governs, located in, allied with, parent of). Every connection must store its type, its direction and the period in which it is valid (Section 6.7). The graph must support navigation to linked entities and planned filtering by entity type, relationship type and historical period. This shared semantic model supports political, personal, familial and other relationships.
+
+## 6.4 Timeline and Calendar
+
+The timeline represents historical events, world eras and campaign events. It must support an independently configurable in-world calendar, exact dates, estimated dates and date ranges. Entities and relevant events should be linkable to the timeline. Historical changes in affiliations, names, ownership, political borders and relationships are part of the intended scope; Section 7.1 defines how these periods and dates are stored.
+
+In the first release each world has one calendar. Month names and lengths can be changed.
+
+## 6.5 AI Integration
+
+The application must be designed to allow authorized AI tools and agents to access structured world and campaign data and its relationships. Intended capabilities include answering lore-based questions, finding inconsistencies, suggesting relationships, generating ideas and proposing new content or edits for user approval.
+
+- AI must respect the selected world, campaign context and information visibility.
+
+- AI-generated suggestions must not silently overwrite established canon. They go through the same approval step as campaign changes. Proposed: they always need approval, even in a campaign that changes the world directly.
+
+- Potential integration mechanisms include APIs, Model Context Protocol (MCP) and semantic search; no protocol, model or provider is selected yet.
+
+## 6.6 Information Visibility and Authority
+
+The system must support private/worldbuilder-only or DM-only information and player-visible or shareable information. It must distinguish established canon, drafts, rumors and unconfirmed information. Search, map pins, relationship views and AI access must honor the relevant information visibility. Visibility is marked section by section within a page, so a deity's page can be open while a secret on it stays hidden. New content is private until the user opens it. Three questions are recorded separately: whether the information is true in the world, whether its writing is finished, and who may see it. A false but widely believed rumor can therefore be recorded as such. Access-control implementation and multi-user sharing are not yet defined.
+
+**Player view.** The user can switch the screen to a view that hides private sections, for showing it at the table. It gives nobody else access.
+
+## 6.7 Mandatory Core Rules
+
+These rules apply from the first release, so that the relationship graph and AI can be added later without re-entering data.
+
+- **Meaningful links.** Every link between records stores the relationship type, its direction and its period of validity.
+
+- **Visibility in the data layer.** Visibility rules are enforced where data is read, not only on screen. Search, maps, the graph and AI cannot reach hidden sections without permission.
+
+- **One approval step.** Campaign changes that require approval and AI suggestions use the same approval mechanism before they alter the world.
+
+# 7. Data Management and Version Control
+
+World and campaign information must be independent of application code and recoverable even if the application is redesigned. Planned data capabilities include import, export, backup, restore and schema migration. Backups must include the linked data and relevant assets so that relationships, maps and provenance can be restored. Git version control protects application source code and design documentation; a separate world-data backup strategy protects user content.
+
+**Record history.** Every record keeps its changes for 30 days and can be returned to an earlier state within that time. Older changes are deleted.
+
+**Backups.** One full backup containing all data always exists and is not deleted by age. A new full backup replaces it only after the new file has been written completely and checked. Any other backup is deleted after 30 days. Cloud synchronization does not replace backups.
+
+**Changes on both computers.** If only one computer has new changes, the other is updated without a question. If both changed while offline, the application asks how to continue when it is online again. Each choice shows the device and the date of its last update:
+
+- Continue with the Windows version
+
+- Continue with the MacBook version
+
+- Merge both: additions from both are kept, and where the same section was changed on both, the most recent change wins
+
+A backup is taken before any of the three is applied, so the version not chosen can be restored. Merging compares sections, not whole pages. A record deleted on one computer and edited on the other is kept. The application measures the difference between each computer's clock and the server time and corrects for it, so a wrong clock cannot make old text win.
+
+## 7.1 Data Model
+
+The user approved this model on 24 December 2026. It was checked on paper against examples from the two reference notebooks and has not been tested in a prototype.
+
+- **Record:** one thing in the world, such as a person, place, organization or object. It has a permanent identity that does not depend on its name, so links survive renaming and two people can share a name. Maps and images are records too.
+
+- **Section:** a piece of content inside a record, as small as a single list item. It carries its own visibility, truth and writing status.
+
+- **Link:** a typed, directed relationship between two records, with a period of validity.
+
+- **Event:** a development with participants and a date. It is marked as planned, happened or cancelled, so a session plan is not mistaken for history.
+
+- **Category:** a view that lists records. A record can be in several.
+
+- **Campaign difference:** the point where one campaign departs from the world record. The interaction mode decides whether it needs approval.
+
+Additional rules:
+
+- A date stores a range, a degree of certainty and an order number, so events known only as "early in the year 100" still appear in the right order. Time that passes differently on another plane is recorded beside the world date.
+
+- Names, titles, affiliations and life status are kept by period. A character can die and return, and a renamed place keeps its former name.
+
+- Whether information is true and who believes it are separate. In the first release, a short note is enough for the second.
+
+- A field can be marked "not decided yet", which is different from empty.
+
+- Only a name is required to create a record. Everything else is optional.
+
+- The application suggests merging records that look alike; the user decides.
+
+## 7.2 Importing the Existing Notebooks
+
+The world notebook contains headings only, and most world lore is in the campaign notebook. General lore, such as nations, deities and ancient history, goes to the world. The party's story stays in the campaign. A split is proposed for each record and the user has the final say.
+
+Proposed: the two notebooks are converted once and imported, instead of adding a general PDF reader to the application. Nothing imported becomes canon before the user has reviewed it. When a name is spelled in several ways, the most frequent spelling is used. Similar names of different things are never merged: an organization and a business it runs can have names that differ by one word.
+
+## 7.3 Source Code and Releases
+
+The application will be developed through Git-based version control, with GitHub as the proposed repository host. The proposed branch model is a stable main branch, a develop branch for integration, feature branches for isolated development and release tags for known working versions. Releases will use semantic version numbering (MAJOR.MINOR.PATCH). Every significant update should be tested before replacing a stable release. The exact release, migration and rollback procedures will be defined during technical design.
+
+## 7.4 Technical Architecture
+
+These are technical choices made on recommendation. The user can change them, and the prototype below may change them too.
+
+- **Application:** Tauri 2, with the interface in TypeScript and the core in Rust. One code base produces the Windows and macOS applications.
+
+- **Storage:** all records in one SQLite database on each computer. Maps and images are separate files beside it.
+
+- **Synchronization:** through the user's own Google Drive. The application can access only the files it created there. Each computer writes its own changes as small files and reads the other's. The database file itself is never copied to the cloud.
+
+- **Sync status:** the application shows whether all changes have been sent and received, so the user knows when it is safe to switch computers.
+
+- **Version safety:** if one computer runs an older version of the application than the data requires, it stops writing and asks for an update.
+
+- **Encryption (proposed):** files are encrypted before upload. If the password is lost, the copy in Drive cannot be opened; the data on the computers is not affected.
+
+- **Export:** complete data as JSON and readable text as Markdown.
+
+**Windows and macOS.** The target computers are a Windows PC and a MacBook Air M4 with macOS Tahoe 26.7.3, so the macOS version is built for Apple processors only. The two systems draw the interface with different browser engines, so small differences are possible. Every release must be built for both and tested on both. The macOS version can be built on the MacBook or on a hosted Mac build service. Without a paid Apple developer account, macOS asks the user to allow the application in its security settings.
+
+Before full development, a small prototype must answer five questions:
+
+- Does a change made on Windows reach the MacBook, and the reverse, including maps and images?
+
+- If the same section is changed on both computers while offline, does the choice screen appear, does merging keep the most recent text, and can the other version be restored?
+
+- When a campaign difference is approved for the world, are other campaigns affected correctly?
+
+- Does search handle Turkish letters (İ/ı) and word endings correctly?
+
+- Do the text editor and the map work equally well on both systems?
+
+# 8. Development Approach
+
+1\. **Vision & Concept:** Establish scope and the approved feature structure (this ADD).
+
+2\. **Feature Design:** Detail workflows, relationships, data requirements and acceptance criteria for each module.
+
+3\. **UI/UX Design:** Define navigation, visual identity, map and graph interfaces, page sheets, editors and workspace interactions.
+
+4\. **Technical Architecture:** Select the application platform, storage model, frameworks, integration interfaces and migration approach.
+
+5\. **Prototype & Development:** Establish a working core, implement features incrementally and maintain versioned releases.
+
+6\. **Testing & Expansion:** Validate against real world/campaign data, refine usability and expand capabilities over time.
+
+No phase deadlines have been established.
+
+## 8.1 First Release Scope
+
+The first release contains the core only:
+
+- Records, custom fields, links and backlinks
+
+- The sixteen default categories and search
+
+- Maps with pins linked to records
+
+- A simple timeline
+
+- Campaigns linked to a world, with the required choice of base world and interaction mode; all three modes are included
+
+- Section-level visibility
+
+- Cloud synchronization, record history, backup and export
+
+- Linking while typing, ready templates, quick note and the list of gaps
+
+- Session page and player view
+
+The relationship graph, AI integration, party economy and sharing with players come in later releases. The rules in Section 6.7 prepare the data for them.
+
+# 9. Open Design Decisions
+
+- Final application name, distribution model, and the later form of phone access.
+
+- Whether to use a paid Apple developer account.
+
+- Exact UI layout, navigation and representation of each default category.
+
+- Campaign creation templates, category mapping details, duplicate detection, changing the interaction mode later, and deletion of whole campaigns.
+
+- Several calendars in one world, and map layer formats.
+
+- AI model/provider, API or MCP integration, retrieval mechanism, permissions, usage cost and which content may leave the device.
+
+- Encryption before upload, backup location, migration and rollback procedure, and the later sharing model.
+
+- Contradictions found in the notebooks, testing criteria, order of later releases and repository configuration.
+
+# 10. Design References
+
+- **World notebook** — the creator's worldbuilding notebook, pp. 1–101; original 14 categories and 101 headings shaped the approved, expanded genre-neutral default workspace.
+
+- **Campaign notebook** — the creator's campaign notebook, pp. 1–137; supporting campaign functionality and real-world project test scenarios.
+
+- **Project design discussions** — Global tools, data independence, Git-based iteration, genre-neutral default workspace and bidirectional integration requirements.
+
+The campaign notebook describes a D&D campaign set in the world of the first notebook. Both serve as design references and future test data, not preinstalled world content or constraints on other users' worlds. Neither notebook is stored in this repository.
+
+# 11. Decision Log
+
+All decisions below were made on 24 December 2026.
+
+- **Audience:** for the creator first, shareable later (Section 1.2).
+
+- **Platform:** desktop with cloud synchronization, for the creator's own Windows PC and MacBook in both directions; no access for other people for now (Section 1.2).
+
+- **Campaign and world:** a required choice for each campaign; the recommended mode does not change the world directly (Section 5.4).
+
+- **Categories:** one record, several categories (Section 2).
+
+- **Visibility:** marked section by section (Section 6.6).
+
+- **First release:** core only, with three mandatory rules (Sections 6.7 and 8.1).
+
+- **Notebook import:** general lore to the world, the party's story to the campaign (Section 7.2).
+
+- **Data model:** approved (Section 7.1).
+
+- **Spelling:** the most frequent spelling is correct; distinct names are never merged (Section 7.2).
+
+- **Offline changes:** a choice screen with device and last update date; merging is a third choice, and the most recent change wins (Section 7).
+
+- **History and backups:** 30 days of record history; one full backup that is never removed by age (Section 7).
+
+- **First release additions:** six additions, and all three campaign modes stay (Section 8.1).
+
+- **Interface language:** English first (Section 1.2).
+
+Chosen on recommendation, open to change by the user: Tauri 2 and SQLite, synchronization through Google Drive, phones after the first release (Section 7.4), the pin tabs (Section 6.2), one calendar per world (Section 6.4), and the trash, clock and version safety rules (Sections 6.1, 7 and 7.4).

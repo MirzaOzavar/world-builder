@@ -189,3 +189,39 @@ fn a_third_computer_does_not_wait_when_the_others_agree() {
     done(third.sync(&s.cloud));
     assert_eq!(third.content().unwrap(), s.pc.content().unwrap());
 }
+
+#[test]
+fn going_back_can_be_undone_and_lists_what_there_is() {
+    let mut s = setup();
+    let world = s.pc.add_world("Sample World").unwrap();
+    let town = s.pc.add_record(&world, "Akçakale").unwrap();
+    let about = s.pc.add_section(&town, "Description", "Original.").unwrap();
+    s.sync_both();
+    s.pc.full_backup().unwrap();
+    s.pass(HOUR);
+    s.pc.set_text(&about, "Newer.").unwrap();
+    s.sync_both();
+    let newer = s.pc.content().unwrap();
+
+    let list = s.pc.all_backups().unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].kind, BackupKind::Full);
+    assert_eq!(s.pc.return_to(&list[0].name).unwrap(), 1);
+    s.sync_both();
+    assert_eq!(s.mac.text(&about).unwrap(), "Original.");
+
+    // Twice in the same moment: each keeps what was there.
+    let list = s.pc.all_backups().unwrap();
+    assert_eq!(list[0].kind, BackupKind::BeforeReturn);
+    s.pc.return_to(&list[0].name).unwrap();
+    s.sync_both();
+    assert_eq!(s.pc.content().unwrap(), newer);
+    assert_eq!(s.mac.content().unwrap(), newer);
+    assert_eq!(s.pc.all_backups().unwrap().len(), 3);
+    assert!(s.pc.return_to("../elsewhere").is_err());
+
+    // Only the full one stays for good.
+    s.pass(31 * DAY_MS);
+    s.pc.full_backup().unwrap();
+    assert_eq!(s.pc.all_backups().unwrap().len(), 1);
+}

@@ -2,8 +2,10 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 export type Named = { id: string; name: string };
-export type Pin = { id: string; label: string; x: number; y: number };
-export type MapView = Named & { record: string; image: string; pins: Pin[] };
+/** Whether players may see it, and whether it is marked "not decided yet". */
+export type Marks = { open: boolean; undecided: boolean };
+export type Pin = { id: string; label: string; x: number; y: number; open: boolean; record: string | null };
+export type MapView = Named & { record: string; image: string; open: boolean; pins: Pin[] };
 /** `records` are those directly in it. Categories come in the order of the tree. */
 export type Category = Named & { parent: string | null; depth: number; records: string[] };
 /** Whether the other computers have what was written here. */
@@ -18,9 +20,15 @@ export type Overview = Sent & {
   templates: Named[];
   /** Types of links; `inverse` is the name from the other side. */
   relations: (Named & { inverse: string })[];
-  calendar: { name: string; days: number }[];
+  calendar: Calendar;
+  /** How many quick notes wait to be filed. */
+  notes: number;
 };
-export type Deleted = Named & { kind: "record" | "section" | "category" | "pin"; at: number };
+export type Calendar = { name: string; days: number }[];
+export type ForPlayers = { records: Named[]; maps: MapView[]; calendar: Calendar };
+export type Note = { id: string; text: string; at: number };
+export type Gap = { record: string; name: string; undecided: string[]; empty: string[]; only_a_name: boolean };
+export type Deleted = Named & { kind: "record" | "section" | "category" | "pin" | "note"; at: number };
 export type When = {
   from: { year: number; month: number | null; day: number | null } | null;
   to: When["from"];
@@ -34,11 +42,14 @@ export type Content =
   | { type: "number"; value: string }
   | { type: "yes_no"; value: boolean }
   | { type: "date"; value: When };
-export type Section = { id: string; title: string; content: Content };
-export type LinkRow = Named & { label: string; record: string };
+export type Section = Marks & { id: string; title: string; content: Content };
+/** An earlier text. `here` means it was written on this computer. */
+export type Version = { section: string; title: string; content: Content; at: number; here: boolean };
+export type Backup = { name: string; kind: "full" | "this_computer" | "other_computer" | "before_return"; at: number };
+export type LinkRow = Named & Marks & { label: string; record: string };
 export type Field = Named & {
   expects: { type: "text" | "number" | "yes_no" | "date" | "records" } | { type: "choice"; options: string[] };
-  values: { id: string; content: Content }[];
+  values: (Marks & { id: string; content: Content })[];
   links: LinkRow[];
 };
 export type Page = Named & {
@@ -107,7 +118,16 @@ export const backend = {
   /** Nothing if it is still the one that was seen. */
   overview: (seen?: string) => call<Overview | null>("overview", { seen: seen ?? null }),
   sent: () => invoke<Sent>("sent"),
-  page: (record: string) => call<Page>("page", { record }),
+  page: (record: string, forPlayers = false) => call<Page>("page", { record, forPlayers }),
+  forPlayers: () => call<ForPlayers>("for_players"),
+  setOpen: (item: string, open: boolean, withPins = false) => call<void>("set_open", { item, open, withPins }),
+  setUndecided: (section: string, undecided: boolean) => call<void>("set_undecided", { section, undecided }),
+  notes: () => call<Note[]>("notes"),
+  addNote: (text: string) => call<string>("add_note", { text }),
+  fileNote: (note: string, record: string, title: string) =>
+    call<string>("file_note", { note, record, title }),
+  deleteNote: (note: string) => invoke<void>("delete_note", { note }),
+  gaps: () => call<Gap[]>("gaps"),
   saveText: (section: string, text: string) => call<void>("save_text", { section, text }),
   addRecord: (name: string, template: string | null = null, category: string | null = null) =>
     call<string>("add_record", { name, template, category }),
@@ -121,6 +141,11 @@ export const backend = {
   renameSection: (section: string, title: string) => call<void>("rename_section", { section, title }),
   moveSection: (section: string, after: string | null) => call<void>("move_section", { section, after }),
   deleteSection: (section: string) => call<void>("delete_section", { section }),
+  versions: (record: string) => call<Version[]>("versions", { record }),
+  useVersion: (section: string, content: Content) => call<void>("use_version", { section, content }),
+  backups: () => invoke<Backup[]>("backups"),
+  backUpNow: () => invoke<void>("back_up_now"),
+  returnToBackup: (name: string) => invoke<void>("return_to_backup", { name }),
   removeLink: (link: string) => call<void>("remove_link", { link }),
   setCategory: (record: string, category: string, member: boolean) =>
     call<void>("set_category", { record, category, member }),
@@ -131,7 +156,7 @@ export const backend = {
   renameRecord: (record: string, name: string) => call<void>("rename_record", { record, name }),
   deleteRecord: (record: string) => call<void>("delete_record", { record }),
   trash: () => call<Deleted[]>("trash"),
-  search: (query: string) => call<Found[]>("search", { query }),
+  search: (query: string, forPlayers = false) => call<Found[]>("search", { query, forPlayers }),
 
   addMap: (name: string, image: ArrayBuffer) =>
     invoke<string>("add_map", image, { headers: { world, name: encodeURIComponent(name) } }),

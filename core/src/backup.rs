@@ -13,6 +13,28 @@ const FULL: &str = "full-";
 const THIS: &str = "choice-this-";
 const OTHER: &str = "choice-other-";
 const BEFORE_UPGRADE: &str = "before-upgrade-";
+const BEFORE_RETURN: &str = "before-return-";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BackupKind {
+    /// The one that is always there.
+    Full,
+    /// This computer's version from before a choice screen.
+    ThisComputer,
+    /// The other computer's version from before a choice screen.
+    OtherComputer,
+    /// What was there before going back to a backup.
+    BeforeReturn,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Backup {
+    /// The name of its folder.
+    pub name: String,
+    pub kind: BackupKind,
+    /// When it was made, in milliseconds since 1970.
+    pub at: i64,
+}
 
 impl Store {
     fn backups(&self) -> PathBuf {
@@ -49,6 +71,48 @@ impl Store {
             .named(FULL)?
             .into_iter()
             .rfind(|p| p.extension().is_none()))
+    }
+
+    /// Every backup that can be gone back to, newest first.
+    pub fn all_backups(&self) -> Result<Vec<Backup>> {
+        let mut found = vec![];
+        for (prefix, kind) in [
+            (FULL, BackupKind::Full),
+            (THIS, BackupKind::ThisComputer),
+            (OTHER, BackupKind::OtherComputer),
+            (BEFORE_RETURN, BackupKind::BeforeReturn),
+        ] {
+            for dir in self.named(prefix)? {
+                let name = dir.file_name().unwrap_or_default().to_string_lossy();
+                // An unfinished one has another ending than its time.
+                if let Ok(at) = name[prefix.len()..].parse() {
+                    found.push(Backup {
+                        name: name.into_owned(),
+                        kind,
+                        at,
+                    });
+                }
+            }
+        }
+        found.sort_by_key(|b| -b.at);
+        Ok(found)
+    }
+
+    /// Goes back to a backup of [`Store::all_backups`], after saving what is
+    /// there now, so that this can be undone in the same way.
+    pub fn return_to(&mut self, name: &str) -> Result<usize> {
+        if !self.all_backups()?.iter().any(|b| b.name == name) {
+            return Err(Error::NotFound(format!("backup {name}")));
+        }
+        let mut at = self.clock.now();
+        let mut before = self.backups().join(format!("{BEFORE_RETURN}{at:015}"));
+        while before.exists() {
+            at += 1;
+            before = self.backups().join(format!("{BEFORE_RETURN}{at:015}"));
+        }
+        fs::create_dir_all(&before)?;
+        self.copy_database(&before.join("world.db"))?;
+        self.restore_backup(&self.backups().join(name))
     }
 
     /// The two versions from before the last choice screen: this computer's
@@ -216,7 +280,7 @@ impl Store {
 
     fn remove_old_backups(&self) -> Result<()> {
         let oldest = self.clock.now() - KEEP_MS;
-        for prefix in [THIS, OTHER, BEFORE_UPGRADE] {
+        for prefix in [THIS, OTHER, BEFORE_UPGRADE, BEFORE_RETURN] {
             for dir in self.named(prefix)? {
                 let name = dir.file_name().unwrap_or_default().to_string_lossy();
                 let made: Option<i64> = name[prefix.len()..].parse().ok();

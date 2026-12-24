@@ -27,6 +27,45 @@ type Kind = {
 
 type Entry = { id: string | null; name: string };
 
+const withLinks = StarterKit.configure({
+  link: {
+    openOnClick: false,
+    autolink: false,
+    protocols: ["record"],
+    isAllowedUri: (url, context) => url.startsWith("record:") || context.defaultValidate(url),
+  },
+});
+
+/** Opens the record whose link was clicked. */
+function followLink(event: MouseEvent, openRecord: (id: string) => void): boolean {
+  const target = (event.target as HTMLElement).closest("a")?.getAttribute("href") ?? "";
+  if (!target.startsWith("record:")) return false;
+  openRecord(target.slice("record:".length));
+  return true;
+}
+
+/** A text to look at, drawn as the editor draws it. */
+export class ReadOnlyText {
+  readonly element = document.createElement("div");
+  private readonly editor: Editor;
+
+  constructor(text: string, openRecord: (id: string) => void) {
+    this.element.className = "text";
+    this.editor = new Editor({
+      element: this.element,
+      editable: false,
+      extensions: [withLinks, Markdown],
+      content: text,
+      contentType: "markdown",
+      editorProps: { handleClick: (_view, _pos, event) => followLink(event, openRecord) },
+    });
+  }
+
+  close() {
+    this.editor.destroy();
+  }
+}
+
 /** One section of a page: a small toolbar and the text. Saves by itself. */
 export class SectionEditor {
   readonly editor: Editor;
@@ -55,14 +94,7 @@ export class SectionEditor {
     this.editor = new Editor({
       element: text,
       extensions: [
-        StarterKit.configure({
-          link: {
-            openOnClick: false,
-            autolink: false,
-            protocols: ["record"],
-            isAllowedUri: (url, context) => url.startsWith("record:") || context.defaultValidate(url),
-          },
-        }),
+        withLinks,
         Markdown,
         recordLinks(options),
       ],
@@ -70,13 +102,7 @@ export class SectionEditor {
       contentType: "markdown",
       editorProps: {
         attributes: { role: "textbox", "aria-label": section.title, spellcheck: "false" },
-        handleClick: (_view, _pos, event) => {
-          const link = (event.target as HTMLElement).closest("a");
-          const target = link?.getAttribute("href") ?? "";
-          if (!target.startsWith("record:")) return false;
-          options.openRecord(target.slice("record:".length));
-          return true;
-        },
+        handleClick: (_view, _pos, event) => followLink(event, options.openRecord),
       },
       onUpdate: () => {
         options.onState("saving");

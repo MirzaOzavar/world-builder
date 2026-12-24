@@ -29,7 +29,7 @@ export const texts = {
   trash: "Trash",
   trashText: "Whatever you bring back returns with its text, links, pins and maps.",
   trashEmpty: "The trash is empty.",
-  kinds: { record: "Record", section: "Section", category: "Category", pin: "Pin" },
+  kinds: { record: "Record", section: "Section", category: "Category", pin: "Pin", note: "Note" },
   allRecords: "All records",
 
   // Categories
@@ -57,6 +57,29 @@ export const texts = {
   links: "Links",
   addLink: "Add a link",
   kindOfLink: "Kind of link",
+
+  // Earlier versions and backups
+  history: "Earlier texts",
+  historyText: "Kept for 30 days. What is on the page now stays in this list when you go back.",
+  historyEmpty: "There is no earlier text of this page from the last 30 days.",
+  thisComputer: "this computer",
+  otherComputer: "other computer",
+  goBack: "Go back to this",
+  backups: "Backups",
+  backupsText:
+    "A full backup is made every day and replaces the one before it. The others are kept for 30 days.",
+  backupsEmpty: "There is no backup yet. The first one is made by itself on the first day.",
+  backUpNow: "Back up now",
+  backupKinds: {
+    full: "Full backup",
+    this_computer: "This computer before a choice",
+    other_computer: "Other computer before a choice",
+    before_return: "Before going back",
+  },
+  returning: "Going back…",
+  returnTitle: (date: string) => `Go back to ${date}?`,
+  returnText:
+    "All worlds become as they were then, also on your other computer. What is here now is saved first and appears in the list of backups.",
 
   // Sections
   newSection: "New section",
@@ -102,6 +125,44 @@ export const texts = {
   openTokenPage: "Open the page on GitHub",
   token: "Token",
   saveToken: "Save",
+
+  // Who may see what
+  playersSee: (what: string) => `Players can see “${what}”. Hide it.`,
+  playersDoNotSee: (what: string) => `Only you can see “${what}”. Show it to players.`,
+  markUndecided: (what: string) => `Mark “${what}” as not decided yet`,
+  undecided: (what: string) => `“${what}” is not decided yet. Take the mark away.`,
+  playerView: "Player view",
+  playerViewHelp: "Shows only what players may see",
+  leavePlayerView: "Back to writing",
+  nothingOpen: "Nothing is open yet",
+  nothingOpenText: "Everything is private until you open it with the eye beside a text, link, map or pin.",
+  openMapTitle: (map: string) => `Show “${map}” to players?`,
+  openMapText: (pins: number) =>
+    `It has ${pins} ${pins === 1 ? "pin" : "pins"}. A pin that players see also shows them the name of its record.`,
+  openWithPins: "The map with all pins",
+  openWithoutPins: "Only the map",
+  showPin: "Show to players",
+  hidePin: "Hide from players",
+
+  // Quick notes and gaps
+  quickNote: "Quick note",
+  quickNotes: (waiting: number) => (waiting ? `Quick notes (${waiting})` : "Quick note"),
+  quickNoteKeys: "Ctrl or ⌘ + Shift + N",
+  noteHelp: "An idea to keep. You can put it in the right place later.",
+  keepNote: "Keep",
+  file: "Put in a record",
+  fileNote: "Put the note in a record",
+  fileUnder: "Name of the record",
+  noteHeading: "Heading",
+  noteTitle: "Note",
+  gaps: "Gaps",
+  gapsText: "What you marked as not decided comes first, then what is empty.",
+  gapsSome: (shown: number, all: number) =>
+    `What you marked as not decided comes first, then what is empty. The first ${shown} of ${all} records are shown.`,
+  noGaps: "Nothing is missing.",
+  gapUndecided: (what: string) => `Not decided: ${what}`,
+  gapEmpty: (what: string) => `Empty: ${what}`,
+  onlyAName: "Only a name so far",
 
   // Starting
   welcome: "Welcome to World Builder",

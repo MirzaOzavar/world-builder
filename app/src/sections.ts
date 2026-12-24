@@ -2,6 +2,7 @@
 import { backend, type Page, type Section } from "./backend";
 import { $, ask, askName, button, make } from "./dom";
 import { SectionEditor } from "./editor";
+import { marks } from "./marks";
 import { asText, type FieldsOptions } from "./fields";
 import { texts } from "./texts";
 
@@ -11,15 +12,17 @@ export function sections(page: Page, options: FieldsOptions): { elements: HTMLEl
     const { id, title, content } = section;
     const change = button(texts.edit, () => editSection(page, section, options));
     change.setAttribute("aria-label", `${texts.edit}: ${title}`);
+    const aside = make("div", "", "aside");
+    aside.append(marks(title, section, async () => id, options.change), change);
     if (content.type === "text") {
       const editor = new SectionEditor({ id, title, text: content.value }, options);
-      editor.element.prepend(change);
+      editor.element.prepend(aside);
       editors.push(editor);
       return editor.element;
     }
     // The value of a field that the template of this record does not have.
     const row = make("div", "", "field former");
-    row.append(make("h2", title), make("span", asText(content, options.overview())), change);
+    row.append(make("h2", title), make("span", asText(content, options.overview())), aside);
     return row;
   });
   const add = button(texts.newSection, () =>

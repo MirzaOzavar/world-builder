@@ -6,6 +6,7 @@ import {
   type Choice,
   type Content,
   type MapView,
+  type Marks,
   type Named,
   type Opens,
   type Overview,
@@ -18,7 +19,11 @@ import { showDrive } from "./drive";
 import type { SectionEditor } from "./editor";
 import { categoriesAndTemplate, fields, otherLinks, recordChoices, type FieldsOptions } from "./fields";
 import { WorldMap } from "./map";
+import { plainText, showBackups, showHistory } from "./history";
+import { eye } from "./marks";
 import { Navigation } from "./nav";
+import { gapsPage, showNotes } from "./notes";
+import { showPlayerView } from "./players";
 import { sections } from "./sections";
 import { texts } from "./texts";
 import { updateFirst } from "./updates";
@@ -117,7 +122,9 @@ async function onSync(now: Sync) {
   if (!now.question) {
     if (now.phase !== "working") choice.close();
   } else if (JSON.stringify(now.question) !== JSON.stringify(before.question)) {
-    if (choice.open || Date.now() - lastInput > STILL_WRITING) showChoice(now.question);
+    // Its names of records are not for players.
+    const free = $("players").hidden && Date.now() - lastInput > STILL_WRITING;
+    if (choice.open || free) showChoice(now.question);
   }
   if (now.phase === "done" && before.phase === "working" && world) await refreshStatus();
 }
@@ -154,8 +161,8 @@ async function showReceived() {
 
 /** What a page consists of, without the text that editors can take over. */
 function parts({ template, categories, fields, sections, links }: Page): string {
-  const text = ({ id, content }: { id: string; content: Content }) =>
-    content.type === "text" ? id : [id, content];
+  const text = ({ id, content, open, undecided }: Marks & { id: string; content: Content }) =>
+    [id, open, undecided, content.type === "text" ? "" : content];
   return JSON.stringify([
     template,
     categories,
@@ -217,7 +224,21 @@ function showWorlds() {
     dialog.close();
     run(createWorld(name));
   });
-  ask(texts.worlds, "", [...rows, form, message, ...deletedRows(), button(texts.close, () => dialog.close())]);
+  const backups = async () => {
+    await saveAll();
+    await showBackups(run, async () => {
+      await closeEditors();
+      await findWorlds();
+    });
+  };
+  ask(texts.worlds, "", [
+    ...rows,
+    form,
+    message,
+    ...deletedRows(),
+    button(texts.backups, () => run(backups())),
+    button(texts.close, () => dialog.close()),
+  ]);
 }
 
 const deletedRows = (): HTMLElement[] => {
@@ -336,6 +357,7 @@ async function refreshStatus(state?: "saved") {
 /** Shows everything around the page. */
 async function showOverview() {
   $("world").textContent = overview.name;
+  $("notes").textContent = texts.quickNotes(overview.notes);
   navigation.show(overview, openPage);
   const template = $<HTMLSelectElement>("new-template");
   const chosen = template.value;
@@ -411,7 +433,7 @@ async function changePage(id: string, work: () => Promise<unknown>) {
 }
 
 /** The name of the open page, and what can be done with the record. */
-function pageHead(page: Named) {
+function pageHead(page: Page) {
   const head = make("div", "", "head");
   const rename = async (name: string) => {
     await saveAll();
@@ -421,6 +443,9 @@ function pageHead(page: Named) {
   head.append(
     make("h1", page.name),
     button(texts.rename, () => askName(texts.newNameFor(page.name), texts.rename, page.name, (name) => run(rename(name)))),
+    button(texts.history, () =>
+      run(saveAll().then(() => showHistory(page, overview, (work) => run(changePage(page.id, work))))),
+    ),
     button(texts.delete, () => deleteRecord(page)),
   );
   return head;
@@ -479,6 +504,27 @@ async function showTrash() {
   ]);
 }
 
+const openNotes = () =>
+  run(
+    showNotes({
+      records: () => overview.records,
+      openRecord: (id) => run(open(id)),
+      change: (work) => run(work().then(refresh)),
+      onError: showError,
+    }),
+  );
+
+async function showGaps() {
+  await saveAll();
+  const turn = ++opening;
+  const content = await gapsPage((id) => run(open(id)));
+  if (turn !== opening) return;
+  await closeEditors();
+  openPage = undefined;
+  $("page").replaceChildren(...content);
+  await showOverview();
+}
+
 async function search(query: string) {
   if (!query.trim()) return openPage ? open(openPage) : undefined;
   const turn = ++opening;
@@ -487,8 +533,7 @@ async function search(query: string) {
   if (turn !== opening) return;
   const list = make("ul", "", "results");
   for (const hit of found) {
-    // Shown as text; the marks of the stored form are left out.
-    const text = hit.text.replace(/\]\(record:[^)]*\)|[[*#]/g, "").slice(0, 160);
+    const text = plainText(hit.text).slice(0, 160);
     const entry = button("", () => {
       $<HTMLInputElement>("search").value = "";
       run(open(hit.record));
@@ -513,6 +558,7 @@ async function showMap() {
   const select = $<HTMLSelectElement>("maps");
   select.hidden = !maps.length;
   select.replaceChildren(...maps.map((m) => new Option(m.name, m.id, false, m.id === view?.id)));
+  $("map-mark").replaceChildren(...(view ? [eye(view.name, view.open, (open) => openMap(view, open))] : []));
   const key = view && view.id + view.image;
   if (key !== shownMap) {
     shownMap = key;
@@ -536,8 +582,23 @@ async function showMap() {
   }
 }
 
-const labelOf = (pin: string) =>
-  overview.maps.flatMap((m) => m.pins).find((p) => p.id === pin)?.label ?? "";
+const pinOf = (pin: string) => overview.maps.flatMap((m) => m.pins).find((p) => p.id === pin);
+const labelOf = (pin: string) => pinOf(pin)?.label ?? "";
+
+/** Shows a map to players, and asks about its pins; or hides it from them. */
+function openMap(map: MapView, open: boolean) {
+  const dialog = $<HTMLDialogElement>("ask");
+  const set = (withPins: boolean) => () => {
+    dialog.close();
+    run(backend.setOpen(map.id, open, withPins).then(refresh));
+  };
+  if (!open || !map.pins.length) return set(false)();
+  ask(texts.openMapTitle(map.name), texts.openMapText(map.pins.length), [
+    button(texts.openWithPins, set(true), "main"),
+    button(texts.openWithoutPins, set(false)),
+    button(texts.cancel, () => dialog.close()),
+  ]);
+}
 
 /** The line under the map: help, or what can be done with the clicked pin. */
 function showMapFoot(...content: HTMLElement[]) {
@@ -546,9 +607,23 @@ function showMapFoot(...content: HTMLElement[]) {
   $("map-foot").replaceChildren(...(content.length ? content : [help]));
 }
 
+function showPinFoot(pin: string) {
+  const open = pinOf(pin)?.open ?? false;
+  const change = async () => {
+    await backend.setOpen(pin, !open);
+    await refresh();
+    showPinFoot(pin);
+  };
+  showMapFoot(
+    make("strong", labelOf(pin)),
+    button(open ? texts.hidePin : texts.showPin, () => run(change())),
+    button(texts.removePin, () => run(removePin(pin))),
+  );
+}
+
 async function openPin(pin: string) {
   map?.mark(pin);
-  showMapFoot(make("strong", labelOf(pin)), button(texts.removePin, () => run(removePin(pin))));
+  showPinFoot(pin);
   await follow(pin, await backend.openPin(pin));
 }
 
@@ -698,6 +773,19 @@ function setUp() {
   $("trash").textContent = texts.trash;
   $("trash").onclick = () => run(showTrash());
   $("world").onclick = showWorlds;
+  $("notes").onclick = openNotes;
+  $("notes").title = texts.quickNoteKeys;
+  $("gaps").textContent = texts.gaps;
+  $("gaps").onclick = () => run(showGaps());
+  $("player-view").textContent = texts.playerView;
+  $("player-view").title = texts.playerViewHelp;
+  $("player-view").onclick = () => run(saveAll().then(() => showPlayerView(overview.name, showError)));
+  document.addEventListener("keydown", (event) => {
+    if (!event.shiftKey || !(event.ctrlKey || event.metaKey) || event.code !== "KeyN") return;
+    event.preventDefault();
+    const busy = document.querySelector("dialog[open]") || !$("players").hidden || !world;
+    if (!busy) openNotes();
+  });
   $("maps").setAttribute("aria-label", texts.mapName);
   let timer: number | undefined;
   input.oninput = () => {
@@ -744,7 +832,7 @@ async function start() {
   return now.self_test;
 }
 
-export const state = () => ({ overview, editors, map, sync });
+export const state = () => ({ worlds, overview, editors, map, sync });
 
 // Not awaited at the top level: the self-test imports this module, and would wait
 // for it for ever in Chromium (WebView2 on Windows). WebKit does not mind.

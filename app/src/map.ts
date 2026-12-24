@@ -4,8 +4,9 @@ import { imageUrl, type MapView, type Pin } from "./backend";
 
 type Options = {
   openPin: (id: string) => void;
-  movePin: (id: string, x: number, y: number) => void;
-  addPin: (x: number, y: number) => void;
+  /** Without these two the map is only looked at. */
+  movePin?: (id: string, x: number, y: number) => void;
+  addPin?: (x: number, y: number) => void;
 };
 
 /** Pins are stored as parts of the image, 0 to 1000000, so that they stay in
@@ -44,7 +45,7 @@ export class WorldMap {
         this.show(view.pins);
         this.map.on("dblclick", (e) => {
           const { x, y } = this.parts(e.latlng);
-          options.addPin(x, y);
+          options.addPin?.(x, y);
         });
         resolve();
       };
@@ -60,11 +61,11 @@ export class WorldMap {
       const label = document.createElement("span");
       label.textContent = pin.label;
       const icon = L.divIcon({ className: "pin", html: label, iconSize: [22, 22] });
-      const marker = L.marker(this.place(pin.x, pin.y), { icon, draggable: true, title: pin.label });
+      const marker = L.marker(this.place(pin.x, pin.y), { icon, draggable: !!this.options.movePin, title: pin.label });
       marker.on("dragend", () => {
         const { x, y } = this.parts(marker.getLatLng());
         marker.setLatLng(this.place(x, y));
-        this.options.movePin(pin.id, x, y);
+        this.options.movePin?.(pin.id, x, y);
       });
       marker.on("click", () => this.options.openPin(pin.id));
       marker.addTo(this.map);

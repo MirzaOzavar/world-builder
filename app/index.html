@@ -14,6 +14,7 @@
       <button id="attention" class="attention" hidden></button>
       <button id="sync"></button>
       <button id="drive"></button>
+      <button id="player-view"></button>
     </header>
     <nav>
       <form id="new-record"><input id="new-name" /><button id="add-record"></button><select id="new-template"></select></form>
@@ -21,17 +22,20 @@
       <div id="category"></div>
       <ul id="categories"></ul>
       <ul id="records"></ul>
+      <button id="notes"></button>
+      <button id="gaps"></button>
       <button id="trash"></button>
       <button id="version"></button>
     </nav>
     <main>
       <section id="page-area"><div id="page"></div></section>
       <section id="map-area">
-        <div id="map-bar"><select id="maps" hidden></select><button id="add-map"></button></div>
+        <div id="map-bar"><select id="maps" hidden></select><span id="map-mark"></span><button id="add-map"></button></div>
         <div id="map"></div>
         <div id="map-foot"></div>
       </section>
     </main>
+    <section id="players" hidden></section>
     <section id="welcome" hidden></section>
     <section id="updating" hidden></section>
     <dialog id="choice"></dialog>

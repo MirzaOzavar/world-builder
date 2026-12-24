@@ -1,7 +1,7 @@
 // Small marks on a text, link, map or pin: who may see it, and whether it is
 // decided.
 import { backend, type Marks } from "./backend";
-import { make } from "./dom";
+import { $, ask, button, make } from "./dom";
 import { texts } from "./texts";
 
 const EYE = "M1.5 8S4 3.5 8 3.5 14.500 8 14.500 8 12 12.500 8 12.500 1.500 8 1.500 8Z M8 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z";
@@ -28,14 +28,45 @@ export function eye(name: string, open: boolean, change: (open: boolean) => void
   return mark(open ? texts.playersSee(name) : texts.playersDoNotSee(name), open, svg, () => change(!open));
 }
 
-/** Both marks of a text. One that is still empty gets its identity first. */
+/** The campaign's own text is lost with it, so it asks first. */
+export function followWorld(
+  name: string,
+  identity: () => Promise<string>,
+  change: (work: () => Promise<unknown>) => void,
+) {
+  const dialog = $<HTMLDialogElement>("ask");
+  ask(texts.followTitle(name), texts.followText, [
+    button(
+      texts.follow,
+      () => {
+        dialog.close();
+        change(async () => backend.followWorld(await identity()));
+      },
+      "main",
+    ),
+    button(texts.cancel, () => dialog.close()),
+  ]);
+}
+
+/** To see whether the marks of a text are still right. */
+export const markState = ({ open, undecided, differs }: Marks) => [open, undecided, differs].join();
+
+/** The marks of a text. One that is still empty gets its identity first. */
 export function marks(
   name: string,
-  now: Marks | undefined,
+  now: (Marks & { id: string }) | undefined,
   identity: () => Promise<string>,
   change: (work: () => Promise<unknown>) => void,
 ): HTMLElement {
   const both = make("span", "", "marks");
+  if (now) {
+    both.dataset.marks = now.id;
+    both.dataset.state = markState(now);
+  }
+  if (now?.differs) {
+    const same = document.createTextNode("≠");
+    both.append(mark(texts.differsHere(name), true, same, () => followWorld(name, identity, change)));
+  }
   const undecided = now?.undecided ?? false;
   const question = document.createTextNode("?");
   both.append(

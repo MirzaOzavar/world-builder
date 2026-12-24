@@ -1,9 +1,11 @@
 // What stands between the name of a record and its text: its categories, its
 // template, the fields of the template, and links that no field shows.
-import { backend, type Content, type Field, type LinkRow, type Overview, type Page, type When } from "./backend";
+import { backend, type Content, type Field, type LinkRow, type Overview, type Page } from "./backend";
+import { dateInput, NO_DATE, whenText } from "./dates";
 import { $, ask, button, make } from "./dom";
 import { SectionEditor, type EditorOptions } from "./editor";
 import { eye, marks } from "./marks";
+import { relationChoices } from "./templates";
 import { texts } from "./texts";
 
 export type FieldsOptions = EditorOptions & {
@@ -25,13 +27,17 @@ export function categoriesAndTemplate(page: Page, options: FieldsOptions): HTMLE
   );
   template.onchange = () => options.change(() => backend.setTemplate(page.id, template.value || null));
 
+  // A campaign puts what belongs to the world in its own categories only.
+  const allowed = (id: string) => page.in_world_categories || categories.some((c) => c.id === id && c.own);
   const chips = page.categories.map((id) => {
     const category = categories.find((c) => c.id === id);
     const above = categories.find((c) => c.id === category?.parent);
     const name = [above?.name, category?.name].filter(Boolean).join(" › ");
-    return chip(make("span", name), texts.takeOut(name), () =>
+    const element = chip(make("span", name), texts.takeOut(name), () =>
       options.change(() => backend.setCategory(page.id, id, false)),
     );
+    if (!allowed(id)) element.lastElementChild!.remove();
+    return element;
   });
 
   const add = make("select");
@@ -40,7 +46,7 @@ export function categoriesAndTemplate(page: Page, options: FieldsOptions): HTMLE
   add.append(
     new Option(texts.addToCategory, "", true, true),
     ...categories
-      .filter((c) => !page.categories.includes(c.id))
+      .filter((c) => !page.categories.includes(c.id) && allowed(c.id))
       .map((c) => new Option("\u2003".repeat(c.depth) + c.name, c.id)),
   );
   add.onchange = () => options.change(() => backend.setCategory(page.id, add.value, true));
@@ -135,7 +141,7 @@ function control(
     box.onchange = () => save({ type: "yes_no", value: box.checked });
     return labelled(box, field.name);
   }
-  if (expects.type === "date") return dateInput(field.name, content, save, options);
+  if (expects.type === "date") return dateField(field.name, content, save, options);
   const input = make("input");
   input.value = content ? asText(content, options.overview()) : "";
   if (expects.type === "number") input.inputMode = "decimal";
@@ -146,53 +152,20 @@ function control(
   return labelled(input, field.name);
 }
 
-const NO_DATE: When = { from: null, to: null, certainty: "unknown", order: 0, words: "", elsewhere: "" };
-
 /** Year, month and day, as far as they are known. */
-function dateInput(
+function dateField(
   name: string,
   content: Content | undefined,
   save: (content: Content) => void,
   options: FieldsOptions,
 ): HTMLElement {
   const when = content?.type === "date" ? content.value : NO_DATE;
-  const line = make("div", "", "date");
-  const number = (label: string, value: number | null | undefined) => {
-    const input = make("input");
-    input.type = "number";
-    input.step = "1";
-    input.placeholder = label;
-    input.value = value?.toString() ?? "";
-    return labelled(input, `${name}: ${label}`);
-  };
-  const year = number(texts.year, when.from?.year);
-  const month = labelled(make("select"), `${name}: ${texts.month}`);
-  month.append(
-    new Option(texts.month, ""),
-    ...options.overview().calendar.map((m, i) => new Option(m.name, String(i + 1), false, when.from?.month === i + 1)),
-  );
-  const day = number(texts.day, when.from?.day);
-  day.min = "1";
-  const changed = () => {
-    // A month is of a year, and a day of a month.
-    month.disabled = !year.value;
-    day.disabled = !year.value || !month.value;
-    const from = year.value
-      ? {
-          year: Number(year.value),
-          month: month.value ? Number(month.value) : null,
-          day: month.value && day.value ? Number(day.value) : null,
-        }
-      : null;
-    return from;
-  };
-  changed();
-  line.onchange = () => {
-    const from = changed();
+  const { element, read } = dateInput(name, when.from, options.overview().calendar);
+  element.onchange = () => {
+    const from = read();
     save({ type: "date", value: { ...when, from, certainty: from ? "exact" : "unknown" } });
   };
-  line.append(year, month, day);
-  return line;
+  return element;
 }
 
 const labelled = <T extends HTMLElement>(element: T, label: string): T => {
@@ -203,11 +176,7 @@ const labelled = <T extends HTMLElement>(element: T, label: string): T => {
 /** For what has no editor of its own on this page. */
 export function asText(content: Content, overview: Pick<Overview, "calendar">): string {
   if (content.type === "yes_no") return content.value ? texts.yes : texts.no;
-  if (content.type !== "date") return content.value;
-  const { from, words } = content.value;
-  if (!from) return words;
-  const month = from.month && (overview.calendar[from.month - 1]?.name ?? String(from.month));
-  return [from.day, month, from.year].filter((p) => p !== null && p !== undefined).join(" ");
+  return content.type === "date" ? whenText(content.value, overview.calendar) : content.value;
 }
 
 function chip(inside: HTMLElement, label: string, remove: () => void): HTMLElement {
@@ -251,11 +220,7 @@ export function otherLinks(page: Page, options: FieldsOptions): HTMLElement {
 
 function newLink(page: Page, options: FieldsOptions): HTMLElement {
   const kind = labelled(make("select"), texts.kindOfLink);
-  const choices = options.overview().relations.flatMap(({ id, name, inverse }) => {
-    const there = { id, name, inverse: false };
-    return name === inverse ? [there] : [there, { id, name: inverse, inverse: true }];
-  });
-  choices.sort((a, b) => a.name.localeCompare(b.name));
+  const choices = relationChoices(options.overview());
   kind.append(...choices.map((c, i) => new Option(c.name, String(i))));
   const link = (to: string) => {
     const { id, inverse } = choices[Number(kind.value)];

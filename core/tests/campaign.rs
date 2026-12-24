@@ -669,3 +669,62 @@ fn approving_here_while_the_world_is_edited_there_is_a_conflict() {
     let q = asked(x.s.mac.sync(&x.s.cloud));
     assert_eq!(q.changed_on_both, [fate]);
 }
+
+/// What a campaign arranges or takes out stays in the campaign, and what it
+/// wrote comes back with what it took out.
+#[test]
+fn a_campaign_arranges_its_own_pages_and_brings_things_back() {
+    let mut t = sample();
+    let campaign = t.main.clone();
+    let scope = Scope::Campaign(&campaign);
+    let world = t.world.clone();
+    let inn = t.s.pc.add(record(&world, "Grey Inn")).unwrap();
+    let sections: Vec<Id> = ["One", "Two", "Three"]
+        .into_iter()
+        .map(|title| {
+            let body = new_section(&inn, title, Content::Text(title.into()));
+            t.s.pc.create(Scope::World(&world), body, false).unwrap()
+        })
+        .collect();
+    let order = |t: &Sample, scope: Scope| -> Vec<Id> {
+        let view = t.s.pc.view(scope, Viewer::Owner).unwrap();
+        let parts = view.parts("section", &inn).unwrap();
+        parts.into_iter().map(|p| p.id).collect()
+    };
+    t.s.pc.arrange(scope, &sections[2], None).unwrap();
+    let [one, two, three] = [&sections[0], &sections[1], &sections[2]].map(Id::clone);
+    assert_eq!(order(&t, scope), [three.clone(), one.clone(), two.clone()]);
+    assert_eq!(order(&t, Scope::World(&world)), sections);
+    // The world is arranged as before.
+    let world_scope = Scope::World(&world);
+    t.s.pc.arrange(world_scope, &one, Some(&two)).unwrap();
+    assert_eq!(order(&t, world_scope), [two.clone(), one, three]);
+
+    t.write(&campaign, &two, "The campaign's words");
+    t.s.pc.remove(scope, &two).unwrap();
+    assert!(!t.sees(&campaign, &two));
+    assert_eq!(order(&t, world_scope).len(), 3);
+    t.s.pc.bring_back(scope, &two).unwrap();
+    let view = t.s.pc.view(scope, Viewer::Owner).unwrap();
+    let Body::Section { content, .. } = view.item(&two).unwrap().unwrap().body else {
+        panic!("not a section");
+    };
+    assert_eq!(content, Content::Text("The campaign's words".into()));
+}
+
+#[test]
+fn a_campaign_has_categories_of_its_own() {
+    let mut t = sample();
+    let campaign = t.main.clone();
+    let world = t.world.clone();
+    let scope = t.s.pc.scope_of(&campaign).unwrap();
+    assert_eq!(scope, Scope::Campaign(&campaign));
+    let own = t.s.pc.add_category(scope, None, "Rumors").unwrap();
+    let below = t.s.pc.add_category(scope, Some(&own), "At sea").unwrap();
+    assert!(t.sees(&campaign, &own) && t.sees(&campaign, &below));
+    let of_world = t.s.pc.view(Scope::World(&world), Viewer::Owner).unwrap();
+    assert!(of_world.item(&own).unwrap().is_none());
+    drop(of_world);
+    let atlas = category_id(&world, "world_atlas");
+    assert!(t.s.pc.add_category(scope, Some(&atlas), "Harbors").is_err());
+}

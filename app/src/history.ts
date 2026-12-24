@@ -61,5 +61,24 @@ export async function showBackups(run: (work: Promise<unknown>) => void, returne
     return row;
   });
   const now = button(texts.backUpNow, () => run(backend.backUpNow().then(() => showBackups(run, returned))));
-  ask(texts.backups, rows.length ? texts.backupsText : texts.backupsEmpty, [...rows, now, button(texts.close, close)]);
+  const save = async () => {
+    ask(texts.exporting, "", []);
+    try {
+      const now = new Date();
+      const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString();
+      const folder = await backend.export(local.slice(0, 19).replace("T", " ").replaceAll(":", "."));
+      ask(texts.exported, folder, [button(texts.close, close)]);
+    } catch (error) {
+      close();
+      throw error;
+    }
+  };
+  const files = make("p", texts.exportText);
+  ask(texts.backups, rows.length ? texts.backupsText : texts.backupsEmpty, [
+    ...rows,
+    now,
+    files,
+    button(texts.exportNow, () => run(save())),
+    button(texts.close, close),
+  ]);
 }

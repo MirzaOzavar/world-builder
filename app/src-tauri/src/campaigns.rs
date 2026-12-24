@@ -1,0 +1,390 @@
+//! What the window shows of a campaign: how it differs from its world, what it
+//! could make part of the world, and its sessions.
+
+use crate::timeline::in_words;
+use crate::view::{Named, name_of};
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+use std::collections::HashSet;
+use world_builder_core::{
+    Body, CampaignMode, Change, Content, Error, Home, Id, Mark, Month, Progress, Proposal,
+    Proposed, Result, Scope, Store, View, Viewer, relation_id,
+};
+
+/// The campaign that is open.
+#[derive(Debug, Serialize)]
+pub struct CampaignView {
+    pub world: Named,
+    pub mode: CampaignMode,
+    /// The type of link that puts something in a session.
+    pub session_link: Option<Id>,
+    /// The latest first.
+    pub sessions: Vec<SessionRow>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SessionRow {
+    /// Its record, which is its page.
+    pub record: Id,
+    pub name: String,
+    #[serde(flatten)]
+    pub session: SessionView,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SessionView {
+    pub id: Id,
+    pub number: i64,
+    pub played_on: Option<String>,
+    pub progress: Progress,
+}
+
+/// Something a campaign could make part of its world.
+#[derive(Debug, Serialize)]
+pub struct ProposalView {
+    /// Changes when the proposal does, so that only what was seen is approved.
+    pub seal: String,
+    pub record: Named,
+    pub change: &'static str,
+    pub kind: &'static str,
+    pub title: String,
+    pub before: String,
+    pub after: String,
+    /// The world was edited after the campaign wrote this.
+    pub world_changed_since: bool,
+    /// Campaigns that would see the change too.
+    pub also_changes: Vec<Named>,
+}
+
+pub fn campaign(view: &View, store: &Store) -> Result<Option<CampaignView>> {
+    let Some(id) = view.campaign() else {
+        return Ok(None);
+    };
+    let Body::Campaign { world, mode, .. } = store.get(id)?.body else {
+        return Err(Error::NotFound(id.into()));
+    };
+    let mut sessions = vec![];
+    for item in store.all("session")? {
+        let Some(session) = view.item(&item.id)?.and_then(|s| session(s.id, s.body)) else {
+            continue;
+        };
+        if let Body::Session { record, .. } = item.body {
+            sessions.push(SessionRow {
+                name: view.name(&record)?.unwrap_or_default(),
+                record,
+                session,
+            });
+        }
+    }
+    sessions.sort_by_key(|s| -s.session.number);
+    let name = name_of(&store.get(&world)?.body);
+    // The user may have deleted the usual one.
+    let usual = relation_id(&world, "related_to");
+    let session_link = match view.item(&usual)? {
+        Some(_) => Some(usual),
+        None => view
+            .parts("relation", &world)?
+            .into_iter()
+            .next()
+            .map(|r| r.id),
+    };
+    Ok(Some(CampaignView {
+        world: Named { id: world, name },
+        mode,
+        session_link,
+        sessions,
+    }))
+}
+
+pub fn session(id: Id, body: Body) -> Option<SessionView> {
+    match body {
+        Body::Session {
+            number,
+            played_on,
+            progress,
+            ..
+        } => Some(SessionView {
+            id,
+            number,
+            played_on,
+            progress,
+        }),
+        _ => None,
+    }
+}
+
+/// Records about which a campaign says something else than the world.
+pub fn differing(view: &View, store: &Store) -> Result<HashSet<Id>> {
+    let mut found = HashSet::new();
+    let Some(campaign) = view.campaign() else {
+        return Ok(found);
+    };
+    for item in store.children("difference", campaign)? {
+        let Body::Difference {
+            item,
+            world_version,
+            ..
+        } = &item.body
+        else {
+            continue;
+        };
+        found.insert(item.clone());
+        for (id, kind) in world_version.refs() {
+            if kind == "record" {
+                found.insert(id.clone());
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// Whether a record may be put in categories of the world from here. A campaign
+/// that does not change its world may do it only with its own records.
+pub fn may_arrange_world(view: &View, store: &Store, record: &Body) -> Result<bool> {
+    let Some(own) = view.campaign() else {
+        return Ok(true);
+    };
+    let direct = matches!(
+        store.get(own)?.body,
+        Body::Campaign {
+            mode: CampaignMode::ChangeWorld,
+            ..
+        }
+    );
+    Ok(direct || matches!(record.home(), Some(Home::Campaign { campaign, .. }) if campaign == own))
+}
+
+/// How something stands between a campaign and its world, if there is more to
+/// say than that it is of the world.
+pub fn standing(mark: &Mark, in_campaign: bool) -> Option<&'static str> {
+    match mark {
+        Mark::World => None,
+        Mark::From(_) => (!in_campaign).then_some("from"),
+        Mark::NotYetCanon(_) => Some("not_yet"),
+        Mark::CampaignOnly => Some("own"),
+        Mark::Differs => Some("differs"),
+    }
+}
+
+/// Items of the world that the campaign took out, with their names, and when.
+pub fn taken_out(store: &Store, campaign: &str, world: &View) -> Result<Vec<(Id, Body, i64)>> {
+    let mut found = vec![];
+    for difference in store.children("difference", campaign)? {
+        if let Body::Difference {
+            item,
+            change: Change::Removed,
+            ..
+        } = &difference.body
+            && let Some(shown) = world.item(item)?
+        {
+            found.push((shown.id, shown.body, difference.at));
+        }
+    }
+    Ok(found)
+}
+
+pub fn proposals(store: &Store, campaign: &str) -> Result<Vec<ProposalView>> {
+    let own = store.view(Scope::Campaign(campaign), Viewer::Owner)?;
+    let world = store.view(Scope::World(own.world()), Viewer::Owner)?;
+    let calendar = store.calendar(own.world())?;
+    let mut found = vec![];
+    for proposal in store.proposals(campaign)? {
+        let (change, body, before, after) = match &proposal.change {
+            Proposed::New { body, parts } => {
+                let mut text = vec![describe(&own, body, &calendar)?];
+                for part in parts {
+                    if let Some(part) = own.item(part)? {
+                        let said = describe(&own, &part.body, &calendar)?;
+                        let title = name_of(&part.body);
+                        if !said.is_empty() {
+                            text.push([title, said].join(": "));
+                        }
+                    }
+                }
+                ("new", body, String::new(), text.join("\n"))
+            }
+            Proposed::Edit { before, after } => {
+                let then = describe(&world, before, &calendar)?;
+                ("edit", after, then, describe(&own, after, &calendar)?)
+            }
+            Proposed::Remove { body } => (
+                "remove",
+                body,
+                describe(&world, body, &calendar)?,
+                String::new(),
+            ),
+        };
+        let mut also_changes = vec![];
+        for id in &proposal.also_changes {
+            also_changes.push(Named {
+                name: name_of(&store.get(id)?.body),
+                id: id.clone(),
+            });
+        }
+        found.push(ProposalView {
+            seal: seal(&proposal),
+            title: name_of(body),
+            kind: body.kind(),
+            record: proposal.about.into(),
+            world_changed_since: proposal.world_changed_since,
+            change,
+            before,
+            after,
+            also_changes,
+        });
+    }
+    // What is about one record stands together, the record itself first.
+    found.sort_by(|a, b| {
+        (&a.record.name, &a.record.id, a.kind != "record").cmp(&(
+            &b.record.name,
+            &b.record.id,
+            b.kind != "record",
+        ))
+    });
+    Ok(found)
+}
+
+fn seal(proposal: &Proposal) -> String {
+    let digest = Sha256::digest(format!("{proposal:?}"));
+    digest.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// What an item says, in one text.
+fn describe(view: &View, body: &Body, calendar: &[Month]) -> Result<String> {
+    Ok(match body {
+        Body::Section { content, .. } => match content {
+            Content::Text(text) | Content::Number(text) => text.clone(),
+            Content::YesNo(yes) => if *yes { "Yes" } else { "No" }.into(),
+            Content::Date(when) => in_words(when, calendar),
+        },
+        Body::Event { when, progress, .. } => {
+            let state = match progress {
+                Progress::Planned => " (planned)",
+                Progress::Happened => "",
+                Progress::Cancelled => " (cancelled)",
+            };
+            in_words(when, calendar) + state
+        }
+        Body::Link {
+            from, to, relation, ..
+        } => {
+            let relation = match view.item(relation)?.map(|r| r.body) {
+                Some(Body::Relation { name, .. }) => name,
+                _ => String::new(),
+            };
+            let end = |id: &Id| view.name(id).map(Option::unwrap_or_default);
+            format!("{} {relation} {}", end(from)?, end(to)?)
+        }
+        Body::Pin {
+            map,
+            record,
+            title,
+            x,
+            y,
+            ..
+        } => {
+            let map = view.item(map)?.map(|m| name_of(&m.body));
+            let name = match record {
+                Some(record) => view.name(record)?,
+                None => None,
+            };
+            // Its place in percent of the picture, so that a moved pin differs.
+            let place = |v: &u32| f64::from(*v) / 10_000.0;
+            format!(
+                "{}, {} ({:.1}, {:.1})",
+                name.unwrap_or_else(|| title.clone()),
+                map.unwrap_or_default(),
+                place(x),
+                place(y)
+            )
+        }
+        other => name_of(other),
+    })
+}
+
+/// Applies what was shown under these seals, all or none.
+pub fn approve(store: &mut Store, campaign: &str, seals: &[String], keep: &[Id]) -> Result<()> {
+    let mut chosen = store.proposals(campaign)?;
+    chosen.retain(|p| seals.contains(&seal(p)));
+    if chosen.len() != seals.len() {
+        return Err(Error::NotAllowed(
+            "this changed after it was shown; look at it again".into(),
+        ));
+    }
+    store.approve(campaign, &chosen, keep)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::view::{trash, versions};
+    use std::sync::Arc;
+    use world_builder_core::{SystemClock, new_section};
+
+    fn section(store: &Store, scope: Scope, id: &str) -> Body {
+        let view = store.view(scope, Viewer::Owner).unwrap();
+        view.item(id).unwrap().unwrap().body
+    }
+
+    fn write(store: &mut Store, scope: Scope, id: &str, text: &str) {
+        let seen = section(store, scope, id);
+        let mut new = seen.clone();
+        if let Body::Section { content, .. } = &mut new {
+            *content = Content::Text(text.into());
+        }
+        store.edit(scope, id, &seen, &new).unwrap();
+    }
+
+    #[test]
+    fn a_campaign_lists_its_own_earlier_texts_and_what_it_took_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open(dir.path(), "PC", Arc::new(SystemClock)).unwrap();
+        let world = store.create_world("Sample World").unwrap();
+        let of_world = Scope::World(&world);
+        let record = Body::Record {
+            world: world.clone(),
+            name: "Grey Inn".into(),
+            template: None,
+            home: Home::World,
+            copy_of: None,
+            created: 0,
+        };
+        let inn = store.create(of_world, record, false).unwrap();
+        let text = new_section(&inn, "Description", Content::Text("It stands.".into()));
+        let text = store.create(of_world, text, false).unwrap();
+        let campaign = store
+            .create_campaign(&world, "The Long Road", CampaignMode::KeepDifferences)
+            .unwrap();
+        let here = Scope::Campaign(&campaign);
+        write(&mut store, here, &text, "It burned down.");
+
+        let earlier = |store: &Store, scope: Scope| -> Vec<Content> {
+            let view = store.view(scope, Viewer::Owner).unwrap();
+            let found = versions(store, &view, &inn).unwrap();
+            found.into_iter().map(|v| v.content).collect()
+        };
+        // The world has no earlier text, and does not know the campaign's.
+        assert!(earlier(&store, of_world).is_empty());
+        store.follow_world(&campaign, &text).unwrap();
+        let own = Content::Text("It burned down.".into());
+        assert!(earlier(&store, here).contains(&own));
+
+        let offered = proposals(&store, &campaign).unwrap();
+        assert!(offered.is_empty(), "{offered:?}");
+        store.remove(here, &text).unwrap();
+        let names = |store: &Store, place: &str| -> Vec<String> {
+            let found = trash(store, place).unwrap();
+            found.into_iter().map(|d| d.name).collect()
+        };
+        assert_eq!(names(&store, &campaign), ["Grey Inn, Description"]);
+        assert!(names(&store, &world).is_empty());
+
+        // What was seen is approved, and nothing else.
+        let offered = proposals(&store, &campaign).unwrap();
+        assert_eq!(offered[0].change, "remove");
+        assert!(approve(&mut store, &campaign, &["another".into()], &[]).is_err());
+        let seals = [offered[0].seal.clone()];
+        approve(&mut store, &campaign, &seals, &[]).unwrap();
+        assert_eq!(names(&store, &world), ["Grey Inn, Description"]);
+    }
+}

@@ -714,6 +714,10 @@ export async function run() {
     equal(titled("Description")?.textContent, "Theirs. After the backup.", "text from before going back");
     await until("quiet", () => state().sync.phase === "done");
     equal(state().sync.question, null, "question");
+    await backups();
+    click("#ask button", texts.exportNow);
+    await until("the files", () => dialog("ask").textContent?.includes(texts.exported));
+    click("#ask button", texts.close);
   });
 
   // Apart from the others, because it adds to pages.
@@ -778,6 +782,191 @@ export async function run() {
     click("#players button", texts.leavePlayerView);
     equal(players.childElementCount, 0, "left behind");
     equal(heading(), "Grey Inn", "page");
+  });
+
+  await check("a template gets new fields, and what was written in a deleted one stays", async () => {
+    const card = () => [...document.querySelectorAll(".template")].find((c) => c.textContent?.includes("Inn sign"));
+    const names = () => [...(card()?.querySelectorAll("li > span") ?? [])].map((e) => e.firstChild!.textContent);
+    const has = (...expected: string[]) =>
+      until(`the fields ${expected}`, () => JSON.stringify(names()) === JSON.stringify(expected));
+    const inCard = (text: string, row?: string) => {
+      const rows = [...card()!.querySelectorAll("li")];
+      const area = row ? rows.find((r) => r.textContent?.includes(row))! : card()!.querySelector(".buttons")!;
+      [...area.querySelectorAll("button")].find((b) => (b.ariaLabel ?? b.textContent)?.includes(text))!.click();
+    };
+    const select = (label: string, value: string) => {
+      const field = [...document.querySelectorAll("#ask label")].find((l) => l.textContent?.startsWith(label))!;
+      const input = field.querySelector("select")!;
+      input.value = value;
+      input.dispatchEvent(new Event("change"));
+    };
+    click("#templates");
+    await until("the templates", () => heading() === texts.templates);
+    click("#page > button", texts.newTemplate);
+    fill("#ask form input", "Inn sign");
+    submit("#ask form");
+    await until("the new template", card);
+    inCard(texts.newField);
+    fill("#ask form input", "Motto");
+    submit("#ask form");
+    await has("Motto");
+    inCard(texts.newField);
+    fill("#ask form input", "Shape");
+    select(texts.fieldHolds, "choice");
+    document.querySelector<HTMLTextAreaElement>("#ask textarea")!.value = "Round\n\nSquare\nRound";
+    submit("#ask form");
+    await has("Motto", "Shape");
+    inCard(texts.moveUp, "Shape");
+    await has("Shape", "Motto");
+
+    const template = state().overview.templates.find((t) => t.name === "Inn sign")!.id;
+    await openRecord("Grey Inn");
+    await backend.setTemplate(recordId("Grey Inn"), template);
+    await openRecord("The Hooded Guest");
+    await openRecord("Grey Inn");
+    const shape = document.querySelector<HTMLSelectElement>('#page select[aria-label="Shape"]')!;
+    equal([...shape.options].map((o) => o.text), [texts.notChosen, "Round", "Square"], "choices");
+    shape.value = "Square";
+    shape.dispatchEvent(new Event("change", { bubbles: true }));
+    await wait(300);
+
+    click("#templates");
+    await until("the templates", () => heading() === texts.templates);
+    inCard(texts.delete, "Shape");
+    await has("Motto");
+    await openRecord("Grey Inn");
+    if (!document.getElementById("page")!.innerText.includes("Square")) throw new Error("the value is gone");
+    // The trash of this world has the field.
+    click("#trash");
+    await until("the field in the trash", () => document.body.innerText.includes("Inn sign, Shape"));
+  });
+
+  const table = state().worlds.find((w) => w.name === "Table")!.id;
+  const inn = recordId("Grey Inn");
+  const described = async () => (await backend.page(inn)).sections.find((s) => s.title === "Description")!;
+  const says = (text: string) => ({ type: "text", value: text });
+
+  await check("a campaign asks how it deals with its world, and opens", async () => {
+    click("#world");
+    click("#ask button", texts.newCampaign);
+    fill("#ask form input", "The Long Road");
+    submit("#ask form");
+    equal(document.querySelector("#ask .message")?.textContent, texts.chooseMode, "without a mode");
+    document.querySelector<HTMLInputElement>("#ask input[value=keep_differences]")!.checked = true;
+    submit("#ask form");
+    await until("the campaign", () => world() === "Table › The Long Road");
+    await opened("Grey Inn");
+  });
+
+  await check("what is written in a campaign stays there until it is approved", async () => {
+    const before = (await described()).content;
+    const { editor } = state().editors.find((e) => e.id !== null && titled("Description")!.contains(e.editor.view.dom))!;
+    editor.commands.setTextSelection(editor.state.doc.content.size);
+    editor.view.focus();
+    await type(" It burned down.");
+    await saved();
+    const button = `[aria-label="${texts.differsHere("Description")}"]`;
+    await until("the mark", () => document.querySelector(button));
+    if (!document.querySelector(`[aria-label="${texts.playersDoNotSee("Description")}"]`)) {
+      throw new Error("the campaign's own words are open");
+    }
+    if (document.activeElement !== editor.view.dom) throw new Error("the cursor is gone");
+    await openWorld(table);
+    equal((await described()).content, before, "the world");
+
+    await openWorld(state().worlds.find((w) => w.id === table)!.campaigns[0].id);
+    await addRecord("Mira the Smith");
+    click("#for-the-world");
+    await until("the proposals", () => document.querySelectorAll(".proposals > li").length === 2);
+    if (!document.querySelector(".proposals ins")?.textContent?.includes("It burned down.")) throw new Error("no text");
+    if (!document.querySelector<HTMLButtonElement>("#approve")!.disabled) throw new Error("nothing is chosen yet");
+    const box = document.querySelector<HTMLInputElement>(".proposals input")!;
+    box.click();
+    click("#approve");
+    await until("the approval", () => document.querySelectorAll(".proposals > li").length === 1);
+    await openWorld(table);
+    equal((await described()).content, says("Everybody knows this inn. It burned down."), "the world after it");
+    equal(state().overview.records.find((r) => r.name === "Mira the Smith")?.standing, "not_yet", "new record");
+  });
+
+  await check("a session shows its cast beside the plan, and a page taken out comes back", async () => {
+    await openWorld(state().worlds.find((w) => w.id === table)!.campaigns[0].id);
+    click("#sessions");
+    await until("the sessions", () => heading() === texts.sessions);
+    click("#page > button", texts.newSession);
+    fill("#ask form input", "Smoke on the hill");
+    submit("#ask form");
+    await opened("Smoke on the hill");
+    equal([...document.querySelectorAll("article h2")].map((h) => h.textContent), ["Preparation", "What happened"], "parts");
+    fill("#cast form input", "Grey Inn");
+    submit("#cast form");
+    await until("the inn beside it", () => document.querySelector("#cast .card")?.textContent?.includes("It burned down."));
+    const played = document.querySelector<HTMLInputElement>(".session input")!;
+    played.value = "2026-05-02";
+    played.dispatchEvent(new Event("change"));
+    await until("the day", () => state().overview.campaign?.sessions[0].played_on === "2026-05-02");
+
+    await openRecord("Grey Inn");
+    equal(document.getElementById("cast")!.hidden, true, "the panel");
+    click(".head button", texts.delete);
+    await until("the inn is out", () => !state().overview.records.some((r) => r.id === inn));
+    click("#page > button", texts.undo);
+    await opened("Grey Inn");
+    await openWorld(table);
+    if (state().overview.records.some((r) => r.name === "Smoke on the hill")) throw new Error("a session is in the world");
+    if (document.body.hasAttribute("data-campaign")) throw new Error("it still looks like a campaign");
+  });
+
+  await check("events stand in the order of the world's own calendar", async () => {
+    click("#timeline");
+    await until("the timeline", () => heading() === texts.timeline);
+    const names = () => [...document.querySelectorAll(".timeline .name")].map((e) => e.textContent);
+    const add = async (name: string, year: number, month?: number) => {
+      click("#page .buttons button", texts.newEvent);
+      fill("#ask form input", name);
+      const from = document.querySelector("#ask .date")!;
+      const [years, months] = [from.querySelector("input")!, from.querySelector("select")!];
+      years.value = String(year);
+      years.dispatchEvent(new Event("input", { bubbles: true }));
+      equal(months.disabled, false, "a year opens the months");
+      if (month) months.value = String(month);
+      submit("#ask form");
+      await until(name, () => names().includes(name));
+    };
+    await add("The flood", 256, 3);
+    await add("The founding", -40);
+    await add("The long winter", 256, 3);
+    equal(names(), ["The founding", "The flood", "The long winter"], "order");
+    click(`[aria-label="${texts.moveUp}: The long winter"]`);
+    await until("the new order", () => names()[1] === "The long winter");
+
+    click("#page .buttons button", texts.calendar);
+    const months = [...document.querySelectorAll<HTMLInputElement>("#ask li input:first-child")];
+    equal(months.length, 12, "months");
+    months[2].value = "Rainmoon";
+    submit("#ask form");
+    await until("the new name", () => document.querySelector(".timeline")!.textContent?.includes("Rainmoon 256"));
+
+    await openRecord("The flood");
+    const year = document.querySelector<HTMLInputElement>(".event .date input")!;
+    if (year.value !== "256" || year.clientWidth < 60) throw new Error("the year cannot be read");
+    const words = document.querySelector<HTMLInputElement>(`[placeholder="${texts.whenWordsExample}"]`)!;
+    words.value = "after the thaw";
+    words.dispatchEvent(new Event("change", { bubbles: true }));
+    await until("the words", () => document.getElementById("status")!.textContent?.includes(texts.saved));
+    click(".event .aside button", texts.removeDate);
+    await until("no date", () => document.getElementById("add-date"));
+    click("#timeline");
+    await until("two events", () => names().length === 2);
+    click("#trash");
+    const row = await until("the date in the trash", () =>
+      [...document.querySelectorAll<HTMLElement>("#ask .row")].find((r) => r.textContent?.includes(texts.kinds.event)),
+    );
+    row.querySelector("button")!.click();
+    await until("it is back", () => state().overview && !row.isConnected);
+    click("#ask button", texts.close);
+    click("#timeline");
+    await until("the words on it", () => document.querySelector(".timeline")?.textContent?.includes("(after the thaw)"));
   });
 
   await openWorld(state().worlds.find((w) => w.name === "Sample World")!.id);

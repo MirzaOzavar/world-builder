@@ -25,12 +25,17 @@ impl Store {
         }
     }
 
-    /// Adds a category at the end of those of the world, or under `parent`.
-    pub fn add_category(&mut self, world: &str, parent: Option<&str>, name: &str) -> Result<Id> {
+    /// Adds a main category to the world or to the campaign's own workspace, or
+    /// a category under `parent`.
+    pub fn add_category(&mut self, scope: Scope, parent: Option<&str>, name: &str) -> Result<Id> {
         self.atomically(|s| {
+            let (world, own) = {
+                let view = s.view(scope, Viewer::Owner)?;
+                (view.world.clone(), view.campaign().map(String::from))
+            };
             let mut body = Body::Category {
-                world: world.into(),
-                campaign: None,
+                world: world.clone(),
+                campaign: own,
                 parent: None,
                 name: name.into(),
                 key: None,
@@ -57,6 +62,11 @@ impl Store {
                 };
                 if w != world {
                     return Err(Error::NotAllowed("this is another world".into()));
+                }
+                if campaign.is_some() && of.is_none() {
+                    return Err(Error::NotAllowed(
+                        "the structure of the world is changed in the world".into(),
+                    ));
                 }
                 *campaign = of;
                 *up = Some(parent.into());
@@ -141,6 +151,47 @@ impl Store {
         self.put(id, &body)
     }
 
+    /// Moves a section or other part of a record to just after `after`, or to
+    /// the start, as the campaign's mode requires: the world keeps its order.
+    pub fn arrange(&mut self, scope: Scope, id: &str, after: Option<&str>) -> Result<()> {
+        self.atomically(|s| {
+            let (item, row) = {
+                let view = s.view(scope, Viewer::Owner)?;
+                let item = view.need(id)?;
+                let refs = item.body.refs();
+                let (whole, _) = refs
+                    .first()
+                    .ok_or(Error::NotAllowed("nothing is beside this".into()))?;
+                let row = view.parts(item.body.kind(), whole)?;
+                (item, row)
+            };
+            let mut order: Vec<_> = row.iter().filter(|p| p.id != id).collect();
+            let index = match after {
+                None => 0,
+                Some(after) => {
+                    1 + order
+                        .iter()
+                        .position(|p| p.id == after)
+                        .ok_or(Error::NotFound(format!("{after} beside {id}")))?
+                }
+            };
+            let place = |i: usize| order.get(i).and_then(|p| p.body.position());
+            let to = between(index.checked_sub(1).and_then(place), place(index));
+            order.insert(index, &item);
+            for (i, part) in order.into_iter().enumerate() {
+                let to = match to {
+                    Some(_) if part.id != id => continue,
+                    Some(place) => place,
+                    None => i as i64 * STEP,
+                };
+                let mut new = part.body.clone();
+                new.position_mut().into_iter().for_each(|p| *p = to);
+                s.edit(scope, &part.id, &part.body, &new)?;
+            }
+            Ok(())
+        })
+    }
+
     /// Moves an item to just after `after`, or to the start. Works for
     /// everything that has a position; both must be parts of the same thing.
     pub fn move_after(&mut self, id: &str, after: Option<&str>) -> Result<()> {
@@ -159,14 +210,7 @@ impl Store {
             };
             let before = index.checked_sub(1).map(|i| row[i].1);
             let next = row.get(index).map(|(_, position)| *position);
-            let place = match (before, next) {
-                (None, None) => Some(0),
-                (Some(b), None) => b.checked_add(STEP),
-                (None, Some(n)) => n.checked_sub(STEP),
-                (Some(b), Some(n)) if n - b > 1 => Some(b + (n - b) / 2),
-                _ => None,
-            };
-            if let Some(place) = place {
+            if let Some(place) = between(before, next) {
                 return s.set_position(id, place);
             }
             row.insert(index, (id.to_string(), 0));
@@ -237,6 +281,17 @@ impl Store {
             s.delete(note)?;
             Ok(id)
         })
+    }
+}
+
+/// A position between two others, if there is room.
+fn between(before: Option<i64>, next: Option<i64>) -> Option<i64> {
+    match (before, next) {
+        (None, None) => Some(0),
+        (Some(b), None) => b.checked_add(STEP),
+        (None, Some(n)) => n.checked_sub(STEP),
+        (Some(b), Some(n)) if n - b > 1 => Some(b + (n - b) / 2),
+        _ => None,
     }
 }
 

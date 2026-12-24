@@ -1,13 +1,13 @@
 # World Builder — Application Design Document
 
-> Repository copy of ADD v0.7.0. Names and examples from the creator's own world and campaign are replaced with neutral
+> Repository copy of ADD v0.8.0. Names and examples from the creator's own world and campaign are replaced with neutral
 > ones. The decisions are unchanged.
 
-**Document version:** v0.7.0
+**Document version:** v0.8.0
 
 **Date:** 24 December 2026
 
-**Status:** Core design decisions recorded, data model approved, first release scope settled; the data core of the first release and a first window with automatic synchronization are built, the final screens are not; subject to iterative development
+**Status:** Core design decisions recorded, data model approved; the first release scope is built in the window, apart from the points listed in Section 8.1; the look of the screens is still open; subject to iterative development
 
 **Application name:** World Builder (working title)
 
@@ -30,6 +30,8 @@ The application is built around three complementary layers: **Worldbuilding Syst
 - **AI readiness.** The architecture must allow AI systems to access and interact with authorized world information, without tying the application to one provider.
 
 - **Iterative development.** Add features through versioned updates while preserving a known working release and existing world data.
+
+- **Runs well on every system.** The application must do its work without performance problems on every system it runs on, also with a world far larger than a notebook. Every version is measured on Windows, macOS and Linux with an invented world of 3,000 records, and a version that is clearly slower is not published.
 
 ## 1.2 Audience and Platform
 
@@ -195,6 +197,8 @@ Because lore is often written in a campaign first, the user can approve several 
 
 **Approval and players.** A campaign's own text starts private, even where the world's section is open. Approving never opens anything to players: if a private campaign text replaces an open world section, that section becomes private until the user opens it again.
 
+**How it is shown.** A campaign looks different from its world on the screen, so that the two are not confused. Records and texts that are new in the campaign, belong to it alone, or differ from the world are marked. One page lists everything the campaign could give to the world, with the text before and after; nothing is chosen beforehand. A campaign can follow the world again for a single text, and what it took out can be brought back.
+
 In the first release a campaign's mode cannot be changed after creation, and a whole campaign cannot be deleted. What should happen to its differences and records in those cases remains open.
 
 # 6. Global Features
@@ -220,6 +224,12 @@ These features work across the applicable world and campaign workspaces.
 - **List of gaps:** collects fields marked "not decided yet" and parts left empty.
 
 - **Trash:** a deleted record goes to the trash first and can be restored with its links, pins and campaign notes.
+
+- **Earlier texts:** a page lists what was written on it in the last 30 days, with the date and the computer. Going back to a text keeps the one it replaces in the list.
+
+- **Kinds of links:** the user can add, rename and delete types of links. Each has a name for both sides.
+
+- **Saving as files:** everything can be saved as files that can be read without the application: pages as text, the pictures, and the complete data.
 
 ## 6.2 Interactive Atlas
 
@@ -249,6 +259,10 @@ Empty tabs are hidden. People, places and events fill themselves from links. Eac
 
 Pin positions are stored relative to the map image, so pins stay in place when a new drawing with the same framing replaces the old one.
 
+**Political maps over one geographic map (later release).** The borders of the land are set once. Several political maps can then be painted over the same drawing from a color palette. Only land is painted, never the sea, pins or labels. The user switches between them, and all of them share the same pins.
+
+**3D view of a map (later release).** A map can be shown as a landscape with the same pins. A trial was made; the view must stay fluid on ordinary computers.
+
 ## 6.3 Semantic Relationship Graph
 
 The application must provide an interactive, Obsidian-inspired relationship view, showing entities as nodes and their connections as edges. Unlike a graph that only displays page links, connections must be able to carry meaning (e.g., belongs to, governs, located in, allied with, parent of). Every connection must store its type, its direction and the period in which it is valid (Section 6.7). The graph must support navigation to linked entities and planned filtering by entity type, relationship type and historical period. This shared semantic model supports political, personal, familial and other relationships.
@@ -258,6 +272,8 @@ The application must provide an interactive, Obsidian-inspired relationship view
 The timeline represents historical events, world eras and campaign events. It must support an independently configurable in-world calendar, exact dates, estimated dates and date ranges. Entities and relevant events should be linkable to the timeline. Historical changes in affiliations, names, ownership, political borders and relationships are part of the intended scope; Section 7.1 defines how these periods and dates are stored.
 
 In the first release each world has one calendar. It starts with twelve months of 30 days; month names and lengths can be changed. When a changed calendar no longer contains a date in use, the date is kept and listed.
+
+Any record can be put on the timeline with a date or a range. A date can be marked as estimated and can have the user's own words beside it. An event is planned, happened or cancelled. The timeline lists events by year; the user orders those whose dates are the same.
 
 ## 6.5 AI Integration
 
@@ -347,6 +363,8 @@ Proposed: the two notebooks are converted once and imported, instead of adding a
 
 The application is developed through Git-based version control, in a private GitHub repository. Each piece of work has its own branch and enters the stable main branch only after its tests pass on Windows, macOS and Linux. There is no separate develop branch. Release tags mark known working versions. Releases will use semantic version numbering (MAJOR.MINOR.PATCH). Every change to the stored data needs a migration and a test that opens data saved in the earlier formats. The exact release and rollback procedures are still to be defined.
 
+**Updates.** Every merged version is published as a release with installers for Windows and macOS. These are the same files that were tested before the merge. The application looks for a new version when it opens, installs it and opens again. If that fails, it goes on with the version it has. Because the repository is private, each computer keeps a token that can only read the releases. If the application is ever given to others, it needs its own signature and the certificates of Microsoft and Apple.
+
 ## 7.4 Technical Architecture
 
 These are technical choices made on recommendation. The prototype found nothing against them. The user can still change them, and the choice of Tauri is final only after the user has tried the prototype on both computers.
@@ -427,7 +445,7 @@ The first release contains the core only:
 
 The relationship graph, AI integration, party economy and sharing with players come in later releases. The rules in Section 6.7 prepare the data for them.
 
-**Progress on 24 December 2026.** The data core for this scope is built and tested, except for suggestions to merge similar records. A first window has pages, links, search, maps with pins, the Google sign-in and automatic synchronization. The final screens and the parts of the scope that need them are still to come.
+**Progress on 24 December 2026.** The window has all points of this scope. Not in the window yet, although the data core stores them: periods and other names of records, whether something is true or only believed, pictures on pages, the tabs of a place and the icons, colors and filters of pins. Suggestions to merge similar records are not built. The look of the screens is still to be designed with the creator.
 
 # 9. Open Design Decisions
 
@@ -500,6 +518,12 @@ All decisions below were made on 24 December 2026.
 - **Cloud folder:** visible in Google Drive, shortened automatically; unused computers are removed by hand (Section 7.4).
 
 - **Automatic synchronization:** without pressing a button (Section 7.4).
+
+- **Updates:** the application updates itself when it opens (Section 7.3).
+
+- **Performance:** a goal for the whole application, measured with every version (Section 1).
+
+- **Look of the screens:** it may change later, so the screens are kept apart from the data (Section 8.1).
 
 - **Pins:** can be removed from the map, open their record when clicked, and find the record of the same name (Section 6.2).
 

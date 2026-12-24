@@ -1,7 +1,7 @@
 import "./style.css";
 import {
   backend,
-  inWorld,
+  inPlace,
   type Account,
   type Choice,
   type Content,
@@ -13,19 +13,23 @@ import {
   type Page,
   type Question,
   type Sync,
+  type World,
 } from "./backend";
+import { newCampaign, proposalsPage, sessionLine, sessionsPage, showCast, standingLine } from "./campaigns";
 import { $, ask, askName, button, make, nameForm } from "./dom";
 import { showDrive } from "./drive";
 import type { SectionEditor } from "./editor";
 import { categoriesAndTemplate, fields, otherLinks, recordChoices, type FieldsOptions } from "./fields";
 import { WorldMap } from "./map";
 import { plainText, showBackups, showHistory } from "./history";
-import { eye } from "./marks";
+import { eye, marks, markState } from "./marks";
 import { Navigation } from "./nav";
 import { gapsPage, showNotes } from "./notes";
 import { showPlayerView } from "./players";
 import { sections } from "./sections";
+import { templatesPage } from "./templates";
 import { texts } from "./texts";
+import { eventLine, timelinePage } from "./timeline";
 import { updateFirst } from "./updates";
 
 /** The choice screen does not open over somebody who is writing. */
@@ -34,13 +38,16 @@ const STILL_WRITING = 5000;
 const byName = new Intl.Collator("tr");
 /** Capitals do not make another name. */
 const sameName = new Intl.Collator("tr", { sensitivity: "accent" });
-let worlds: Named[] = [];
+let worlds: World[] = [];
 let deletedWorlds: Named[] = [];
-let world: string | undefined;
+/** The world or campaign that is open. */
+let place: string | undefined;
 let account: Account;
 let sync: Sync;
 let overview: Overview;
 let openPage: string | undefined;
+/** The page that is shown when none of a record is. */
+let shownOwn = "";
 /** The open page as this computer last knew it. */
 let shownPage: Page | undefined;
 let navigation: Navigation;
@@ -108,7 +115,7 @@ function openDrive() {
   showDrive(shown, (now) => {
     account = now;
     showStatus();
-    if (!world) showWelcome();
+    if (!place) showWelcome();
   });
 }
 
@@ -117,7 +124,7 @@ async function onSync(now: Sync) {
   sync = now;
   showStatus();
   if (now.received !== before.received) await showReceived();
-  if (!world && now.phase !== before.phase) showWelcome();
+  if (!place && now.phase !== before.phase) showWelcome();
   const choice = $<HTMLDialogElement>("choice");
   if (!now.question) {
     if (now.phase !== "working") choice.close();
@@ -126,18 +133,18 @@ async function onSync(now: Sync) {
     const free = $("players").hidden && Date.now() - lastInput > STILL_WRITING;
     if (choice.open || free) showChoice(now.question);
   }
-  if (now.phase === "done" && before.phase === "working" && world) await refreshStatus();
+  if (now.phase === "done" && before.phase === "working" && place) await refreshStatus();
 }
 
 /** Shows what the other computer sent, without disturbing what is open. */
 async function showReceived() {
-  if (!world) {
+  if (!place) {
     await findWorlds();
     return;
   }
   await readWorlds();
   // The open one may have been deleted on the other computer.
-  if (!worlds.some((w) => w.id === world)) return findWorlds();
+  if (!isThere(place)) return findWorlds();
   await refresh();
   if (!openPage || $<HTMLInputElement>("search").value) return;
   const page = await backend.page(openPage).catch(() => undefined);
@@ -160,61 +167,78 @@ async function showReceived() {
 }
 
 /** What a page consists of, without the text that editors can take over. */
-function parts({ template, categories, fields, sections, links }: Page): string {
-  const text = ({ id, content, open, undecided }: Marks & { id: string; content: Content }) =>
-    [id, open, undecided, content.type === "text" ? "" : content];
+function parts({ template, categories, fields, sections, links, session, event, standing }: Page): string {
+  const text = ({ id, content, open, undecided, differs }: Marks & { id: string; content: Content }) =>
+    [id, open, undecided, differs, content.type === "text" ? "" : content];
   return JSON.stringify([
     template,
     categories,
     fields.map((f) => [f.id, f.name, f.expects, f.links, f.expects.type === "text" ? f.values.map(text) : f.values]),
     sections.map((s) => [s.title, text(s)]),
     links,
+    session,
+    event,
+    standing,
   ]);
 }
 
 // ---- worlds --------------------------------------------------------------------
 
-const LAST_WORLD = "last world";
+const LAST_PLACE = "last world";
+
+const isThere = (id: string | null | undefined) =>
+  worlds.some((w) => w.id === id || w.campaigns.some((c) => c.id === id));
+/** The world that is open, or that of the open campaign. */
+const worldHere = () => worlds.find((w) => w.id === place || w.campaigns.some((c) => c.id === place))?.id;
 
 async function readWorlds() {
   const now = await backend.start();
   worlds = now.worlds.sort((a, b) => byName.compare(a.name, b.name));
+  for (const { campaigns } of worlds) campaigns.sort((a, b) => byName.compare(a.name, b.name));
   deletedWorlds = now.deleted_worlds;
 }
 
-/** Opens the world that was open last, or asks for one. */
+/** Opens the world or campaign that was open last, or asks for a world. */
 async function findWorlds() {
   await readWorlds();
-  const last = worlds.find((w) => w.id === localStorage.getItem(LAST_WORLD)) ?? worlds[0];
-  if (last) return enter(last.id);
+  const last = localStorage.getItem(LAST_PLACE);
+  if (last && isThere(last)) return enter(last);
+  if (worlds[0]) return enter(worlds[0].id);
   await closeEditors();
-  world = undefined;
+  place = undefined;
   showWelcome();
 }
 
-/** The worlds, with ways to open, add, delete and bring back. */
+/** The worlds with their campaigns, and ways to open, add, delete and bring back. */
 function showWorlds() {
   const dialog = $<HTMLDialogElement>("ask");
   const message = make("p", "", "message");
-  const rows = worlds.map((w) => {
+  const row = (item: Named, rename: (name: string) => Promise<void>) => {
     const row = make("div", "", "row");
-    const text = w.id === world ? `${w.name} (${texts.openNow})` : w.name;
-    const openIt = button(text, () => {
+    const here = item.id === place;
+    const openIt = button(here ? `${item.name} (${texts.openNow})` : item.name, () => {
       dialog.close();
-      if (w.id !== world) run(enter(w.id));
+      if (!here) run(enter(item.id));
     });
-    openIt.setAttribute("aria-current", String(w.id === world));
-    const rename = async (name: string) => {
-      await backend.renameWorld(w.id, name);
+    openIt.setAttribute("aria-current", String(here));
+    const renamed = async (name: string) => {
+      await rename(name);
       await readWorlds();
       await refresh();
     };
-    row.append(
-      openIt,
-      button(texts.rename, () => askName(texts.newNameFor(w.name), texts.rename, w.name, (name) => run(rename(name)))),
-      button(texts.delete, () => askToDelete(w)),
-    );
+    const ask = () => askName(texts.newNameFor(item.name), texts.rename, item.name, (name) => run(renamed(name)));
+    row.append(openIt, button(texts.rename, ask));
     return row;
+  };
+  const rows = worlds.flatMap((w) => {
+    const ofWorld = row(w, (name) => backend.renameWorld(w.id, name));
+    ofWorld.append(button(texts.delete, () => askToDelete(w)));
+    const inside = w.campaigns.map((c) => {
+      const ofCampaign = row(c, (name) => backend.renameCampaign(c.id, name));
+      ofCampaign.classList.add("inside");
+      return ofCampaign;
+    });
+    return [ofWorld, ...inside];
   });
   const { form } = nameForm(texts.newWorldName, texts.createWorld, (name) => {
     if (worlds.some((w) => sameName.compare(w.name, name) === 0)) {
@@ -231,8 +255,10 @@ function showWorlds() {
       await findWorlds();
     });
   };
+  const campaign = () => newCampaign(worlds, worldHere(), (id) => run(id.then(openWorld)));
   ask(texts.worlds, "", [
     ...rows,
+    ...(worlds.length ? [button(texts.newCampaign, campaign)] : []),
     form,
     message,
     ...deletedRows(),
@@ -261,7 +287,7 @@ async function createWorld(name: string) {
   await openWorld(await backend.createWorld(name));
 }
 
-/** Opens a world that is not in the list yet. */
+/** Opens a world or campaign that is not in the list yet. */
 export async function openWorld(id: string) {
   await readWorlds();
   await enter(id);
@@ -273,7 +299,7 @@ function askToDelete(w: Named) {
     await saveAll();
     await backend.deleteWorld(w.id);
     $<HTMLDialogElement>("ask").close();
-    if (w.id === world) return findWorlds();
+    if (w.id === worldHere()) return findWorlds();
     await readWorlds();
     showWorlds();
   };
@@ -286,15 +312,16 @@ function askToDelete(w: Named) {
 async function enter(id: string) {
   opening++;
   await closeEditors();
-  world = id;
-  inWorld(id);
+  place = id;
+  inPlace(id);
   navigation.reset();
-  localStorage.setItem(LAST_WORLD, id);
+  localStorage.setItem(LAST_PLACE, id);
   openPage = undefined;
   chosenMap = undefined;
   $("welcome").hidden = true;
   $<HTMLInputElement>("search").value = "";
   $("page").replaceChildren();
+  await showCast(undefined, undefined);
   await readOverview();
   // The page comes before the map, whose picture can be large.
   if (overview.records[0]) await open(overview.records[0].id);
@@ -356,7 +383,12 @@ async function refreshStatus(state?: "saved") {
 
 /** Shows everything around the page. */
 async function showOverview() {
-  $("world").textContent = overview.name;
+  const { campaign } = overview;
+  $("world").textContent = campaign ? `${campaign.world.name} › ${overview.name}` : overview.name;
+  document.body.toggleAttribute("data-campaign", !!campaign);
+  $("sessions").hidden = !campaign;
+  $("templates").hidden = !!campaign;
+  $("for-the-world").hidden = campaign?.mode !== "keep_differences";
   $("notes").textContent = texts.quickNotes(overview.notes);
   navigation.show(overview, openPage);
   const template = $<HTMLSelectElement>("new-template");
@@ -391,6 +423,7 @@ export async function open(record: string) {
   const area = $("page");
   if (!page) {
     area.replaceChildren(make("p", texts.recordGone));
+    await showCast(undefined, undefined);
     return showOverview();
   }
   const options: FieldsOptions = {
@@ -398,7 +431,7 @@ export async function open(record: string) {
     records: () => overview.records,
     openRecord: (id) => run(open(id)),
     recordAdded: () => run(refresh()),
-    onState: (state) => (state === "saved" ? run(refreshStatus("saved")) : showStatus(state)),
+    onState: (state) => (state === "saved" ? run(saved(page.id, options)) : showStatus(state)),
     onError: showError,
     change: (work) => run(changePage(page.id, work)),
   };
@@ -407,17 +440,41 @@ export async function open(record: string) {
   editors = [...ofTemplate.editors, ...free.editors];
   area.replaceChildren(
     pageHead(page),
+    ...standingLine(page, overview, options),
+    ...sessionLine(page, options),
     categoriesAndTemplate(page, options),
+    ...(page.event ? [eventLine(page, options)] : []),
     ...ofTemplate.elements,
     ...free.elements,
     otherLinks(page, options),
+    ...(page.event || page.session ? [] : [eventLine(page, options)]),
   );
   if (page.linked_from.length) {
     const links = make("p", `${texts.linkedFrom}: `, "backlinks");
     links.append(...page.linked_from.map((from) => button(from.name, () => run(open(from.id)))));
     area.append(links);
   }
-  await showOverview();
+  await Promise.all([showOverview(), showCast(page, options)]);
+}
+
+/** A campaign's first own words make a text differ from the world, and private.
+ * The marks beside it follow without taking the cursor away. */
+async function saved(id: string, options: FieldsOptions) {
+  await refreshStatus("saved");
+  if (!overview.campaign || openPage !== id) return;
+  const before = shownPage;
+  const page = await backend.page(id);
+  if (openPage !== id || shownPage !== before) return;
+  shownPage = page;
+  const written = [
+    ...page.sections.map((s) => ({ name: s.title, now: s })),
+    ...page.fields.flatMap((f) => f.values.map((v) => ({ name: f.name, now: v }))),
+  ];
+  for (const { name, now } of written) {
+    const shown = document.querySelector<HTMLElement>(`[data-marks="${now.id}"]`);
+    if (shown?.dataset.state === markState(now)) continue;
+    shown?.replaceWith(marks(name, now, async () => now.id, options.change));
+  }
 }
 
 /** Changes what the open page consists of. The cursor goes back to its field. */
@@ -514,16 +571,35 @@ const openNotes = () =>
     }),
   );
 
-async function showGaps() {
+/** Shows a page that is not of a record. */
+async function showOwn(what: string, read: () => Promise<HTMLElement[]>) {
   await saveAll();
   const turn = ++opening;
-  const content = await gapsPage((id) => run(open(id)));
+  await readOverview();
+  const content = await read();
   if (turn !== opening) return;
   await closeEditors();
+  const area = $("page-area");
+  // A change on the page does not lose the place.
+  const top = shownOwn === what && openPage === undefined ? area.scrollTop : 0;
+  shownOwn = what;
   openPage = undefined;
   $("page").replaceChildren(...content);
-  await showOverview();
+  area.scrollTop = top;
+  await Promise.all([showOverview(), showCast(undefined, undefined)]);
 }
+
+const openRecord = (id: string) => run(open(id));
+const showTemplates = (): Promise<void> =>
+  showOwn("templates", () =>
+    templatesPage({ overview: () => overview, change: (work) => run(work().then(showTemplates)) }),
+  );
+const showGaps = () => showOwn("gaps", () => gapsPage(openRecord));
+const showTimeline = (): Promise<void> =>
+  showOwn("timeline", () => timelinePage(overview, openRecord, (work) => run(work().then(showTimeline))));
+const showSessions = () => showOwn("sessions", async () => sessionsPage(overview, openRecord, run));
+const showProposals = (): Promise<void> =>
+  showOwn("proposals", () => proposalsPage(overview, openRecord, (work) => run(work().then(showProposals))));
 
 async function search(query: string) {
   if (!query.trim()) return openPage ? open(openPage) : undefined;
@@ -775,6 +851,14 @@ function setUp() {
   $("world").onclick = showWorlds;
   $("notes").onclick = openNotes;
   $("notes").title = texts.quickNoteKeys;
+  $("timeline").textContent = texts.timeline;
+  $("timeline").onclick = () => run(showTimeline());
+  $("templates").textContent = texts.templates;
+  $("templates").onclick = () => run(showTemplates());
+  $("sessions").textContent = texts.sessions;
+  $("sessions").onclick = () => run(showSessions());
+  $("for-the-world").textContent = texts.forTheWorld;
+  $("for-the-world").onclick = () => run(showProposals());
   $("gaps").textContent = texts.gaps;
   $("gaps").onclick = () => run(showGaps());
   $("player-view").textContent = texts.playerView;
@@ -783,7 +867,7 @@ function setUp() {
   document.addEventListener("keydown", (event) => {
     if (!event.shiftKey || !(event.ctrlKey || event.metaKey) || event.code !== "KeyN") return;
     event.preventDefault();
-    const busy = document.querySelector("dialog[open]") || !$("players").hidden || !world;
+    const busy = document.querySelector("dialog[open]") || !$("players").hidden || !place;
     if (!busy) openNotes();
   });
   $("maps").setAttribute("aria-label", texts.mapName);
@@ -832,7 +916,7 @@ async function start() {
   return now.self_test;
 }
 
-export const state = () => ({ worlds, overview, editors, map, sync });
+export const state = () => ({ worlds, overview, editors, map, sync, page: openPage });
 
 // Not awaited at the top level: the self-test imports this module, and would wait
 // for it for ever in Chromium (WebView2 on Windows). WebKit does not mind.

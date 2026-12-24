@@ -2,19 +2,58 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 export type Named = { id: string; name: string };
-/** Whether players may see it, and whether it is marked "not decided yet". */
-export type Marks = { open: boolean; undecided: boolean };
+/** Whether players may see it, whether it is marked "not decided yet", and
+ * whether the open campaign says something else than its world. */
+export type Marks = { open: boolean; undecided: boolean; differs: boolean };
+/** How a record stands between a campaign and its world. Nothing is said of what
+ * is simply there. */
+export type Standing = "from" | "not_yet" | "own" | "differs" | null;
+export type RecordRow = Named & { standing: Standing };
+export type World = Named & { campaigns: Named[] };
+export type Mode = "keep_differences" | "change_world" | "separate_copy";
+export type Progress = "planned" | "happened" | "cancelled";
+export type Session = { id: string; number: number; played_on: string | null; progress: Progress };
+export type Campaign = {
+  world: Named;
+  mode: Mode;
+  /** The type of link that puts something in a session. */
+  session_link: string | null;
+  /** The latest first. */
+  sessions: (Session & { record: string; name: string })[];
+};
+/** A record's place on the timeline. */
+export type EventView = Marks & { id: string; when: When; progress: Progress };
+/** In order, those without a date last. `outside` are records with a date that
+ * the calendar does not have. */
+export type Timeline = {
+  events: (EventView & { record: string; name: string; standing: Standing })[];
+  outside: Named[];
+};
+/** Something the campaign could make part of its world. */
+export type Proposal = {
+  seal: string;
+  record: Named;
+  change: "new" | "edit" | "remove";
+  kind: Deleted["kind"];
+  title: string;
+  before: string;
+  after: string;
+  world_changed_since: boolean;
+  also_changes: Named[];
+};
 export type Pin = { id: string; label: string; x: number; y: number; open: boolean; record: string | null };
 export type MapView = Named & { record: string; image: string; open: boolean; pins: Pin[] };
-/** `records` are those directly in it. Categories come in the order of the tree. */
-export type Category = Named & { parent: string | null; depth: number; records: string[] };
+/** `own` ones are of the open campaign. `records` are those directly in it. Categories come in the order of the tree. */
+export type Category = Named & { parent: string | null; depth: number; own: boolean; records: string[] };
 /** Whether the other computers have what was written here. */
 export type Sent = { unsent: number; others_have_everything: boolean };
 export type Overview = Sent & {
   /** The same as long as nothing was written. */
   revision: string;
   name: string;
-  records: Named[];
+  /** Set when a campaign is open and not its world. */
+  campaign: Campaign | null;
+  records: RecordRow[];
   maps: MapView[];
   categories: Category[];
   templates: Named[];
@@ -26,9 +65,16 @@ export type Overview = Sent & {
 };
 export type Calendar = { name: string; days: number }[];
 export type ForPlayers = { records: Named[]; maps: MapView[]; calendar: Calendar };
+export type FieldKind =
+  | { type: "text" | "number" | "yes_no" | "date" }
+  | { type: "choice"; options: string[] }
+  | { type: "records"; relation: string; inverse: boolean };
+export type TemplateField = Named & { expects: FieldKind };
+/** `used` counts the records that have it. */
+export type Template = Named & { fields: TemplateField[]; used: number };
 export type Note = { id: string; text: string; at: number };
 export type Gap = { record: string; name: string; undecided: string[]; empty: string[]; only_a_name: boolean };
-export type Deleted = Named & { kind: "record" | "section" | "category" | "pin" | "note"; at: number };
+export type Deleted = Named & { kind: "record" | "section" | "category" | "pin" | "note" | "template" | "field" | "relation" | "link" | "map" | "name" | "event" | "picture"; at: number };
 export type When = {
   from: { year: number; month: number | null; day: number | null } | null;
   to: When["from"];
@@ -53,6 +99,13 @@ export type Field = Named & {
   links: LinkRow[];
 };
 export type Page = Named & {
+  standing: Standing;
+  /** Its places in campaigns. */
+  roles: string[];
+  /** Whether it may be put in categories of the world from here. */
+  in_world_categories: boolean;
+  session: Session | null;
+  event: EventView | null;
   template: string | null;
   categories: string[];
   fields: Field[];
@@ -82,7 +135,7 @@ export type Sync = {
   question: Question | null;
   received: number;
 };
-export type Start = { worlds: Named[]; deleted_worlds: Named[]; google: Account; sync: Sync; self_test: boolean; version: string };
+export type Start = { worlds: World[]; deleted_worlds: Named[]; google: Account; sync: Sync; self_test: boolean; version: string };
 export type Check =
   | "current"
   | "no_access"
@@ -93,14 +146,16 @@ export type Check =
 export type Opens = { record: string } | { choose: Named[] } | "nothing";
 export type Choice = "this" | "other" | "merge";
 
-let world = "";
-export const inWorld = (id: string) => {
-  world = id;
+/** The world or campaign that is open. */
+let place = "";
+export const inPlace = (id: string) => {
+  place = id;
 };
 
-const call = <T>(command: string, args: object = {}) => invoke<T>(command, { world, ...args });
+const call = <T>(command: string, args: object = {}) => invoke<T>(command, { place, ...args });
 
 export const backend = {
+  openPlace: () => place,
   start: () => invoke<Start>("start"),
   checkForUpdate: () => invoke<Check>("check_for_update"),
   installUpdate: (again: boolean) => invoke<void>("install_update", { again }),
@@ -111,6 +166,9 @@ export const backend = {
   createWorld: (name: string) => invoke<string>("create_world", { name }),
   deleteWorld: (id: string) => invoke<void>("delete_world", { id }),
   renameWorld: (id: string, name: string) => invoke<void>("rename_world", { id, name }),
+  createCampaign: (world: string, name: string, mode: Mode) =>
+    invoke<string>("create_campaign", { world, name, mode }),
+  renameCampaign: (id: string, name: string) => invoke<void>("rename_campaign", { id, name }),
   signIn: (file: string | null) => invoke<Account>("sign_in", { file }),
   cancelSignIn: () => invoke<void>("cancel_sign_in"),
   signOut: () => invoke<Account>("sign_out"),
@@ -122,6 +180,31 @@ export const backend = {
   forPlayers: () => call<ForPlayers>("for_players"),
   setOpen: (item: string, open: boolean, withPins = false) => call<void>("set_open", { item, open, withPins }),
   setUndecided: (section: string, undecided: boolean) => call<void>("set_undecided", { section, undecided }),
+  followWorld: (item: string) => call<void>("follow_world", { item }),
+  proposals: () => call<Proposal[]>("proposals"),
+  approve: (seals: string[], keep: string[]) => call<void>("approve", { seals, keep }),
+  addSession: (name: string) => call<string>("add_session", { name }),
+  saveSession: (session: string, played: string | null, state: Progress) =>
+    call<void>("save_session", { session, played, state }),
+  timeline: () => call<Timeline>("timeline"),
+  addEvent: (name: string, when: When) => call<string>("add_event", { name, when }),
+  saveEvent: (record: string, event: string | null, when: When, state: Progress) =>
+    call<string>("save_event", { record, event, when, state }),
+  removeEvent: (event: string) => call<void>("remove_event", { event }),
+  /** Orders events whose dates are the same. */
+  moveEvent: (event: string, after: string | null) => call<void>("move_event", { event, after }),
+  setCalendar: (world: string, months: Calendar) => invoke<void>("set_calendar", { world, months }),
+  templates: () => call<Template[]>("templates"),
+  addTemplate: (name: string) => call<string>("add_template", { name }),
+  renameTemplate: (template: string, name: string) => invoke<void>("rename_template", { template, name }),
+  addField: (template: string, name: string, expects: FieldKind) =>
+    invoke<string>("add_field", { template, name, expects }),
+  changeField: (field: string, name: string, options: string[] | null) =>
+    invoke<void>("change_field", { field, name, options }),
+  moveField: (field: string, after: string | null) => invoke<void>("move_field", { field, after }),
+  saveRelation: (relation: string | null, name: string, inverse: string) =>
+    call<void>("save_relation", { relation, name, inverse }),
+  deleteKind: (id: string) => invoke<void>("delete_kind", { id }),
   notes: () => call<Note[]>("notes"),
   addNote: (text: string) => call<string>("add_note", { text }),
   fileNote: (note: string, record: string, title: string) =>
@@ -146,6 +229,8 @@ export const backend = {
   backups: () => invoke<Backup[]>("backups"),
   backUpNow: () => invoke<void>("back_up_now"),
   returnToBackup: (name: string) => invoke<void>("return_to_backup", { name }),
+  /** Gives back the folder it made. */
+  export: (time: string) => invoke<string>("export", { time }),
   removeLink: (link: string) => call<void>("remove_link", { link }),
   setCategory: (record: string, category: string, member: boolean) =>
     call<void>("set_category", { record, category, member }),
@@ -159,7 +244,7 @@ export const backend = {
   search: (query: string, forPlayers = false) => call<Found[]>("search", { query, forPlayers }),
 
   addMap: (name: string, image: ArrayBuffer) =>
-    invoke<string>("add_map", image, { headers: { world, name: encodeURIComponent(name) } }),
+    invoke<string>("add_map", image, { headers: { place, name: encodeURIComponent(name) } }),
   addPin: (map: string, title: string, x: number, y: number) =>
     call<{ pin: string; opens: Opens }>("add_pin", { map, title, x, y }),
   openPin: (pin: string) => call<Opens>("open_pin", { pin }),
@@ -167,7 +252,7 @@ export const backend = {
   createRecordForPin: (pin: string) => call<string>("create_record_for_pin", { pin }),
   movePin: (pin: string, x: number, y: number) => call<void>("move_pin", { pin, x, y }),
   removePin: (pin: string) => call<void>("remove_pin", { pin }),
-  bringBack: (id: string) => invoke<void>("bring_back", { id }),
+  bringBack: (id: string) => call<void>("bring_back", { id }),
 
   syncNow: () => invoke<void>("sync_now"),
   answer: (choice: Choice) => invoke<void>("answer", { choice }),

@@ -21,7 +21,7 @@ pub mod turkish;
 mod upgrade;
 pub mod view;
 
-pub use atlas::{MapPage, PinRow, PlacePage};
+pub use atlas::{MapPage, PinOpens, PinRow, PlacePage};
 pub use campaign::{CampaignLabel, Proposal, Proposed, SessionPage};
 pub use defaults::{category_id, relation_id, template_id};
 pub use drive::{Connection, DriveTransport, Request, Response};

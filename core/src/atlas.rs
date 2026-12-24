@@ -4,6 +4,7 @@ use crate::model::{Body, Id};
 use crate::store::Store;
 use crate::structure::new_section;
 use crate::timeline::EventRow;
+use crate::turkish::plain;
 use crate::view::{Mark, Named, Page, Related, Scope, Shown, View, Viewer};
 use crate::{Content, Error, Home, Result, Visibility};
 
@@ -20,6 +21,17 @@ pub struct PinRow {
     pub label: String,
     /// The template of its record, for showing pins of one type only.
     pub template: Option<Id>,
+}
+
+/// What the application opens when the user clicks a pin.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PinOpens {
+    Record(Id),
+    /// Several records have the pin's name. [`Store::connect_pin`] takes the
+    /// one the user chooses.
+    Choose(Vec<Named>),
+    /// No record has this name yet.
+    Nothing,
 }
 
 /// A record as a place, sorted into the tabs of a pin. Empty ones are for the
@@ -68,6 +80,21 @@ impl View<'_> {
             });
         }
         Ok(MapPage { map, pins })
+    }
+
+    /// Records with this name, however its letters are written: KARAKALE and
+    /// Karakale are the same.
+    fn records_named(&self, name: &str) -> Result<Vec<Named>> {
+        let wanted = plain(name.trim());
+        let mut found = vec![];
+        for item in self.store.children("record", &self.world)? {
+            if let Some(name) = self.name(&item.id)?
+                && plain(name.trim()) == wanted
+            {
+                found.push(Named { id: item.id, name });
+            }
+        }
+        Ok(found)
     }
 
     /// The key of a ready template or default type of link.
@@ -139,6 +166,46 @@ impl View<'_> {
 }
 
 impl Store {
+    /// Finds the record of a pin. One that stands alone is connected to the
+    /// record with its name, if there is exactly one.
+    pub fn open_pin(&mut self, scope: Scope, pin: &str) -> Result<PinOpens> {
+        self.atomically(|s| {
+            let mut found = {
+                let view = s.view(scope, Viewer::Owner)?;
+                match view.need(pin)?.body {
+                    Body::Pin {
+                        record: Some(record),
+                        ..
+                    } => return Ok(PinOpens::Record(record)),
+                    Body::Pin { title, .. } => view.records_named(&title)?,
+                    _ => return Err(Error::NotFound(format!("pin {pin}"))),
+                }
+            };
+            Ok(match found.len() {
+                0 => PinOpens::Nothing,
+                1 => {
+                    let record = found.remove(0).id;
+                    s.connect_pin(scope, pin, &record)?;
+                    PinOpens::Record(record)
+                }
+                _ => PinOpens::Choose(found),
+            })
+        })
+    }
+
+    /// Makes a pin open this record. It then shows the record's name.
+    pub fn connect_pin(&mut self, scope: Scope, pin: &str, to: &str) -> Result<()> {
+        self.atomically(|s| {
+            let seen = s.view(scope, Viewer::Owner)?.need(pin)?.body;
+            let mut new = seen.clone();
+            match &mut new {
+                Body::Pin { record, .. } => *record = Some(to.into()),
+                _ => return Err(Error::NotFound(format!("pin {pin}"))),
+            }
+            s.edit(scope, pin, &seen, &new)
+        })
+    }
+
     /// Turns a pin that stands alone into one with a record. The pin's title
     /// becomes the name and its note the first section.
     pub fn give_pin_a_record(

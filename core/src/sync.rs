@@ -8,6 +8,10 @@
 //! It is made for two computers in use. A third may join (a replacement,
 //! for example) and receives everything, but if the first two still have an
 //! open question between them it waits for the answer.
+//!
+//! The user can keep writing meanwhile, through another [`Store`] of the same
+//! folder. No step here holds the database while it waits for the network. Only
+//! one synchronization may run at a time.
 
 use crate::model::{Body, Id, Item};
 use crate::store::Store;
@@ -219,13 +223,16 @@ impl Store {
         }
         let received = incoming.iter().map(|b| b.changes.len()).sum();
 
-        if !incoming.is_empty() {
+        while !incoming.is_empty() {
+            // Also for what was written since the synchronization began.
+            self.fix_clock(self.corrected_now()?)?;
+            let last_change = self.last_change()?;
             let touched = self.compare(&incoming)?;
             let both_changed = touched.iter().any(Touched::changed_here)
                 && touched.iter().any(Touched::changed_there);
             let agree = touched.iter().all(|t| same(&t.mine, &t.theirs));
             let choice = if both_changed && !agree {
-                let question = self.question(&touched, &incoming)?;
+                let question = self.question(&touched, &incoming, last_change)?;
                 match answer {
                     Some((asked, choice)) if asked.situation == question.situation => Some(choice),
                     _ => return Ok(Outcome::Ask(Box::new(question))),
@@ -235,10 +242,20 @@ impl Store {
             };
             if choice.is_some() {
                 self.backup_both_sides(|other| {
-                    other.settle(&incoming, &touched, Some(Choice::OtherComputer))
+                    let last_change = other.last_change()?;
+                    other.settle(
+                        &incoming,
+                        &touched,
+                        Some(Choice::OtherComputer),
+                        last_change,
+                    )?;
+                    Ok(())
                 })?;
             }
-            self.settle(&incoming, &touched, choice)?;
+            // If the user wrote something since, it is compared again.
+            if self.settle(&incoming, &touched, choice, last_change)? {
+                break;
+            }
         }
 
         let sent = self.upload(cloud)?;
@@ -550,7 +567,19 @@ impl Store {
         Ok(found.pop().map(version))
     }
 
-    fn question(&self, touched: &[Touched], incoming: &[Batch]) -> Result<Question> {
+    /// Grows with everything that is written here.
+    fn last_change(&self) -> Result<i64> {
+        Ok(self
+            .db
+            .query_row("SELECT coalesce(max(n), 0) FROM change", [], |r| r.get(0))?)
+    }
+
+    fn question(
+        &self,
+        touched: &[Touched],
+        incoming: &[Batch],
+        last_change: i64,
+    ) -> Result<Question> {
         let side = |name: String, here: bool| {
             let changed = touched.iter().filter(|t| {
                 if here {
@@ -575,9 +604,6 @@ impl Store {
             }
         };
         let last = incoming.last().expect("a question needs incoming changes");
-        let own: i64 = self
-            .db
-            .query_row("SELECT coalesce(max(n), 0) FROM change", [], |r| r.get(0))?;
         let heads: Vec<String> = incoming
             .iter()
             .map(|b| format!("{}:{}", b.device, b.seq))
@@ -590,7 +616,7 @@ impl Store {
                 .filter(|t| t.conflicts())
                 .map(|t| t.id.clone())
                 .collect(),
-            situation: format!("{own}|{}", heads.join(",")),
+            situation: format!("{last_change}|{}", heads.join(",")),
         })
     }
 
@@ -599,18 +625,25 @@ impl Store {
     /// Takes in the other side's batches and writes the agreed result. Without
     /// a choice at most one side changed any given item, or both changed it
     /// alike, so merging loses nothing.
+    ///
+    /// Gives `false` and does nothing if `touched` is out of date, because
+    /// something was written here after `last_change`.
     fn settle(
         &mut self,
         incoming: &[Batch],
         touched: &[Touched],
         choice: Option<Choice>,
-    ) -> Result<()> {
+        last_change: i64,
+    ) -> Result<bool> {
         let kept = match choice.unwrap_or(Choice::Merge) {
             Choice::Merge => self.kept_because_used(touched)?,
             _ => BTreeSet::new(),
         };
         let now = self.corrected_now()?;
         self.atomically(|s| {
+            if s.last_change()? != last_change {
+                return Ok(false);
+            }
             for batch in incoming {
                 s.db.execute(
                     "INSERT INTO batch VALUES (?1, ?2, ?3, 1)
@@ -684,7 +717,7 @@ impl Store {
                 // when the answer changed nothing.
                 s.set_meta("must_send", "1")?;
             }
-            Ok(())
+            Ok(true)
         })
     }
 
@@ -804,12 +837,14 @@ impl Store {
     }
 
     /// Gives new changes a batch number before sending. If the connection drops
-    /// halfway, the same batch is sent again with the same content.
+    /// halfway, the same batch is sent again with the same content. What the user
+    /// wrote after the clock was compared with the server's waits for next time,
+    /// because its time may still be corrected.
     fn pack(&mut self) -> Result<()> {
         let name = self.device_name()?;
         self.atomically(|s| {
             let new: i64 = s.db.query_row(
-                "SELECT count(*) FROM change WHERE device = ?1 AND batch IS NULL",
+                "SELECT count(*) FROM change WHERE device = ?1 AND batch IS NULL AND clock_fixed",
                 [&s.device],
                 |r| r.get(0),
             )?;
@@ -823,7 +858,7 @@ impl Store {
                 params![s.device, seq, serde_json::to_string(&seen)?],
             )?;
             s.db.execute(
-                "UPDATE change SET batch = ?2 WHERE device = ?1 AND batch IS NULL",
+                "UPDATE change SET batch = ?2 WHERE device = ?1 AND batch IS NULL AND clock_fixed",
                 params![s.device, seq],
             )?;
             s.set_meta(&format!("batch_name_{seq}"), &name)?;
@@ -1016,9 +1051,14 @@ impl Store {
         Ok(false)
     }
 
-    /// Sends the current state of everything. It is only called when all own
-    /// changes have been sent, so the state is exactly that of the batches seen.
+    /// Sends the current state of everything. It must be exactly that of the
+    /// batches seen, so while something waits to be sent it is left for later.
     fn write_snapshot(&self, cloud: &dyn Transport) -> Result<()> {
+        // Everything read below is from one moment.
+        let moment = self.db.unchecked_transaction()?;
+        if self.sync_status()?.unsent > 0 {
+            return Ok(());
+        }
         let seen = self.seen()?;
         let changes: Vec<Change> = self
             .items(
@@ -1034,6 +1074,7 @@ impl Store {
                 device: Some(i.device),
             })
             .collect();
+        moment.commit()?;
         let there: BTreeSet<String> = cloud.list(FileKind::Image)?.into_iter().collect();
         let used: BTreeSet<&str> = changes.iter().flat_map(|c| c.body.images()).collect();
         for image in used.into_iter().filter(|i| !there.contains(*i)) {

@@ -221,3 +221,58 @@ fn a_deleted_place_takes_its_pin_along_and_brings_it_back() {
     x.s.pc.restore_from_trash(&town).unwrap();
     assert_eq!(count(&x), 1);
 }
+
+#[test]
+fn a_pin_opens_the_record_with_its_name() {
+    let mut x = sample();
+    let scope = &x.world.clone();
+    let scope = Scope::World(scope);
+    let free = |x: &mut Sample, title: &str| x.s.pc.add(pin(&x.map, None, title)).unwrap();
+
+    // Written another way, and without a record at first.
+    let harbour = free(&mut x, "IŞIK LİMANI ");
+    assert_eq!(x.s.pc.open_pin(scope, &harbour).unwrap(), PinOpens::Nothing);
+    let record = x.s.pc.add_record(&x.world, "Işık Limanı").unwrap();
+    let opens = PinOpens::Record(record.clone());
+    assert_eq!(x.s.pc.open_pin(scope, &harbour).unwrap(), opens);
+
+    // It stays connected when the record gets another name.
+    let mut body = x.s.pc.get(&record).unwrap().body;
+    if let Body::Record { name, .. } = &mut body {
+        *name = "Old Harbour".into();
+    }
+    x.s.pc.put(&record, &body).unwrap();
+    assert_eq!(x.s.pc.open_pin(scope, &harbour).unwrap(), opens);
+    let pins = x.owner().map(&x.map).unwrap().pins;
+    assert_eq!(pins[0].label, "Old Harbour");
+
+    // Removing the pin leaves the record, and the other way round it comes back.
+    x.s.pc.remove(scope, &harbour).unwrap();
+    assert!(x.owner().map(&x.map).unwrap().pins.is_empty());
+    assert!(x.s.pc.get(&record).is_ok());
+}
+
+#[test]
+fn a_pin_whose_name_several_records_have_waits_for_the_users_choice() {
+    let mut x = sample();
+    let world = x.world.clone();
+    let scope = Scope::World(&world);
+    let second = x.s.pc.add_record(&world, "akcakale").unwrap();
+    let elsewhere = x.s.pc.create_world("Another World").unwrap();
+    x.s.pc.add_record(&elsewhere, "Akçakale").unwrap();
+    let place = x.s.pc.add(pin(&x.map, None, "Akçakale")).unwrap();
+    let PinOpens::Choose(found) = x.s.pc.open_pin(scope, &place).unwrap() else {
+        panic!("it should ask")
+    };
+    let mut ids: Vec<Id> = found.into_iter().map(|r| r.id).collect();
+    ids.sort();
+    let mut both = vec![x.town.clone(), second.clone()];
+    both.sort();
+    assert_eq!(ids, both);
+    let unchanged = x.s.pc.get(&place).unwrap().body;
+    assert!(matches!(unchanged, Body::Pin { record: None, .. }));
+
+    x.s.pc.connect_pin(scope, &place, &second).unwrap();
+    let opens = x.s.pc.open_pin(scope, &place).unwrap();
+    assert_eq!(opens, PinOpens::Record(second));
+}

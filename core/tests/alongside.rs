@@ -251,3 +251,27 @@ fn writing_just_before_a_received_text_is_stored_asks_instead_of_overwriting() {
     }
     assert!(asked_at.len() >= 2, "asked at {asked_at:?}");
 }
+
+#[test]
+fn a_long_change_makes_the_other_connection_wait_instead_of_fail() {
+    let dir = tempfile::tempdir().unwrap();
+    let open = || Store::open(dir.path(), "PC", TestClock::at(START)).unwrap();
+    let (mut window, mut synchronization) = (open(), open());
+    let world = window.create_world("Sample World").unwrap();
+    let (started, has_started) = std::sync::mpsc::channel();
+    let id = world.clone();
+    let receiving = std::thread::spawn(move || {
+        synchronization.atomically(|s| {
+            s.add_record(&id, "Received")?;
+            started.send(()).unwrap();
+            // As a very large first download on a slow disk. The database gives
+            // up after 5 seconds if it is not told otherwise.
+            std::thread::sleep(std::time::Duration::from_secs(6));
+            Ok(())
+        })
+    });
+    has_started.recv().unwrap();
+    window.add_record(&world, "Written meanwhile").unwrap();
+    receiving.join().unwrap().unwrap();
+    assert_eq!(window.all("record").unwrap().len(), 2);
+}

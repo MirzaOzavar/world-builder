@@ -6,7 +6,11 @@ export type Pin = { id: string; label: string; x: number; y: number };
 export type MapView = Named & { record: string; image: string; pins: Pin[] };
 /** `records` are those directly in it. Categories come in the order of the tree. */
 export type Category = Named & { parent: string | null; depth: number; records: string[] };
-export type Overview = {
+/** Whether the other computers have what was written here. */
+export type Sent = { unsent: number; others_have_everything: boolean };
+export type Overview = Sent & {
+  /** The same as long as nothing was written. */
+  revision: string;
   name: string;
   records: Named[];
   maps: MapView[];
@@ -15,8 +19,6 @@ export type Overview = {
   /** Types of links; `inverse` is the name from the other side. */
   relations: (Named & { inverse: string })[];
   calendar: { name: string; days: number }[];
-  unsent: number;
-  others_have_everything: boolean;
 };
 export type Deleted = Named & { kind: "record" | "section" | "category" | "pin"; at: number };
 export type When = {
@@ -102,7 +104,9 @@ export const backend = {
   cancelSignIn: () => invoke<void>("cancel_sign_in"),
   signOut: () => invoke<Account>("sign_out"),
 
-  overview: () => call<Overview>("overview"),
+  /** Nothing if it is still the one that was seen. */
+  overview: (seen?: string) => call<Overview | null>("overview", { seen: seen ?? null }),
+  sent: () => invoke<Sent>("sent"),
   page: (record: string) => call<Page>("page", { record }),
   saveText: (section: string, text: string) => call<void>("save_text", { section, text }),
   addRecord: (name: string, template: string | null = null, category: string | null = null) =>
@@ -151,6 +155,9 @@ export const backend = {
     invoke<string>("other_computer", {
       does: { record, text: text ?? null, delete_world: deleteWorld ?? null },
     }),
+  /** In the self-test only. */
+  largeWorld: (name: string, records: number, image: string) =>
+    invoke<string>("large_world", { name, records, image }),
   finishSelfTest: (report: string, passed: boolean) =>
     invoke<void>("finish_self_test", { report, passed }),
 };

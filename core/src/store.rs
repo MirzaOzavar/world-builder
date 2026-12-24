@@ -8,6 +8,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 /// The computer's own clock, which may be wrong.
 pub trait Clock: Send + Sync {
@@ -37,6 +38,9 @@ const MINUTE: i64 = 60_000;
 /// long, or has been writing for `LONGEST_SITTING`.
 const PAUSE: i64 = 10 * MINUTE;
 const LONGEST_SITTING: i64 = 60 * MINUTE;
+/// For the database, while another connection writes. A first download of a very
+/// large world on a slow disk takes some tens of seconds.
+const LONGEST_WAIT: Duration = Duration::from_secs(120);
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -101,6 +105,9 @@ impl Store {
     /// an older one is put with the backups first.
     pub(crate) fn open_db(file: &Path, dir: &Path, clock: Arc<dyn Clock>) -> Result<Store> {
         let db = Connection::open(file)?;
+        // The window and the synchronization each have a connection, and one
+        // waits while the other writes.
+        db.busy_timeout(LONGEST_WAIT)?;
         let version: u32 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         if version > DATA_VERSION {
             return Err(Error::UpdateRequired { needed: version });
@@ -419,6 +426,13 @@ impl Store {
     }
 
     // ---- reading -------------------------------------------------------
+
+    /// Differs from an earlier answer if anything was written since, by this
+    /// or by another connection to the same database.
+    pub fn revision(&self) -> Result<(i64, u64)> {
+        let others = self.db.query_row("PRAGMA data_version", [], |r| r.get(0))?;
+        Ok((others, self.db.total_changes()))
+    }
 
     /// The item, unless it is in the trash.
     pub fn get(&self, id: &str) -> Result<Item> {

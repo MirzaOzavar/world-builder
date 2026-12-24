@@ -3,7 +3,7 @@
 // the page like a user where a script can: clicks, inserted text, drags. A
 // second computer writes in the background, with a folder in place of the cloud.
 import { backend } from "./backend";
-import { state } from "./main";
+import { openWorld, state } from "./main";
 import { texts } from "./texts";
 
 const results: { name: string; error?: string }[] = [];
@@ -662,11 +662,106 @@ export async function run() {
     await until("no question", () => !state().sync.question && !dialog("choice").open);
   });
 
+  await speed();
+
   const failed = results.filter((r) => r.error);
   const report = [
     navigator.userAgent,
     ...results.map((r) => (r.error ? `FAILED ${r.name}: ${r.error}` : `ok ${r.name}`)),
+    ...times,
     `${failed.length} failed`,
   ].join("\n");
   await backend.finishSelfTest(report, failed.length === 0);
+}
+
+// ---- speed ---------------------------------------------------------------------
+
+const RECORDS = 3000;
+const times: string[] = [];
+
+/** Notes how long something takes, and fails when it is clearly too slow. The
+ * test computers are slower than a usual one, so the limits are generous. */
+async function timed(what: string, limit: number, work: () => Promise<unknown>) {
+  const from = performance.now();
+  await work();
+  note(what, performance.now() - from, limit);
+}
+
+function note(what: string, took: number, limit: number) {
+  times.push(`   ${what}: ${Math.round(took)} ms`);
+  if (took > limit) throw new Error(`${what} took ${Math.round(took)} ms, more than ${limit}`);
+}
+
+const drawn = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+
+/** The longest time in which the window could not draw while this went on. */
+async function longestPause(work: () => Promise<unknown>): Promise<number> {
+  let [longest, last, going] = [0, performance.now(), true];
+  const watch = () => {
+    const now = performance.now();
+    longest = Math.max(longest, now - last);
+    last = now;
+    if (going) requestAnimationFrame(watch);
+  };
+  requestAnimationFrame(watch);
+  await work();
+  going = false;
+  return longest;
+}
+
+/** The same work with a world far larger than a notebook. */
+async function speed() {
+  let large = "";
+  await check(`a world of ${RECORDS} records stays quick`, async () => {
+    const image = state().overview.maps[0].image;
+    await timed("making the world", 60_000, async () => {
+      large = await backend.largeWorld("Large", RECORDS, image);
+    });
+    // In the background, so it may take longer than what the user waits for.
+    await timed("sending all of it", 20_000, async () => {
+      while (state().sync.phase !== "done" || (await backend.sent()).unsent) {
+        if (state().sync.detail) throw new Error(state().sync.detail);
+        await wait(50);
+      }
+    });
+  });
+  await check("opening it", async () => {
+    await timed("opening the world", 4000, async () => {
+      void openWorld(large);
+      await until("the large world", () => world() === "Large" && state().editors.length);
+      await drawn();
+    });
+    await timed("showing its map after that", 6000, async () => {
+      await until("the map", () => state().map?.markers.size === 300);
+      await drawn();
+    });
+    equal(state().overview.records.length, RECORDS, "records");
+    await timed("reading the overview", 1500, () => backend.overview());
+  });
+  await check("opening a record of it", async () => {
+    await openRecord("First place");
+    for (const name of [state().overview.records[1500].name, "First place"]) {
+      await timed("opening a record", 1500, async () => {
+        await openRecord(name);
+        await drawn();
+      });
+    }
+  });
+  await check("writing in it", async () => {
+    atEnd();
+    const pause = await longestPause(async () => {
+      for (let i = 0; i < 20; i++) await type("word ");
+      await saved();
+      await wait(1000);
+    });
+    note("longest pause while writing and saving", pause, 700);
+  });
+  await check("searching it", async () => {
+    await timed("searching", 1500, async () => {
+      fill("#search", "rare");
+      await until("the result", () => document.querySelector(".results strong"));
+    });
+    fill("#search", "");
+    await opened("First place");
+  });
 }

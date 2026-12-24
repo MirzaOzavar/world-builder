@@ -133,6 +133,10 @@ pub struct View<'a> {
     viewer: Viewer,
     records: RefCell<HashMap<Id, Option<Shown>>>,
     categories: RefCell<Option<Vec<CategoryRow>>>,
+    /// The world categories of records, which take several steps to find.
+    pub(crate) world_categories: RefCell<HashMap<Id, Vec<Id>>>,
+    /// Categories with those above them.
+    pub(crate) paths: RefCell<HashMap<Id, Vec<Item>>>,
 }
 
 impl Store {
@@ -154,6 +158,8 @@ impl Store {
             viewer,
             records: RefCell::default(),
             categories: RefCell::default(),
+            world_categories: RefCell::default(),
+            paths: RefCell::default(),
         })
     }
 }
@@ -168,9 +174,13 @@ impl View<'_> {
     /// The item as this viewer sees it here, or nothing if it is not theirs to
     /// see. Everything the application shows passes through this.
     pub fn item(&self, id: &str) -> Result<Option<Shown>> {
-        let Some(mut shown) = self.placed(id)? else {
-            return Ok(None);
-        };
+        match self.placed(id)? {
+            Some(shown) => self.for_viewer(shown),
+            None => Ok(None),
+        }
+    }
+
+    fn for_viewer(&self, mut shown: Shown) -> Result<Option<Shown>> {
         if self.viewer == Viewer::Player {
             if !self.open_to_players(&shown)? {
                 return Ok(None);
@@ -205,13 +215,25 @@ impl View<'_> {
         if let Some(known) = self.records.borrow().get(id) {
             return Ok(known.clone());
         }
-        let Some(item) = self.store.get_any(id)?.filter(|i| !i.deleted) else {
+        match self.store.get_any(id)? {
+            Some(item) => self.place_item(item),
+            None => Ok(None),
+        }
+    }
+
+    /// The same for an item that was just read.
+    fn place_item(&self, item: Item) -> Result<Option<Shown>> {
+        if let Some(known) = self.records.borrow().get(&item.id) {
+            return Ok(known.clone());
+        }
+        if item.deleted {
             return Ok(None);
-        };
+        }
+        let id = item.id.clone();
         let is_record = matches!(item.body, Body::Record { .. });
         let shown = self.fit_in(item)?;
         if is_record {
-            self.records.borrow_mut().insert(id.into(), shown.clone());
+            self.records.borrow_mut().insert(id, shown.clone());
         }
         Ok(shown)
     }
@@ -394,7 +416,9 @@ impl View<'_> {
     fn shown(&self, items: Vec<Item>) -> Result<Vec<Shown>> {
         let mut found = vec![];
         for item in items {
-            found.extend(self.item(&item.id)?);
+            if let Some(shown) = self.place_item(item)? {
+                found.extend(self.for_viewer(shown)?);
+            }
         }
         Ok(found)
     }
@@ -411,6 +435,13 @@ impl View<'_> {
         let mut records = self.shown(self.store.children("record", &self.world)?)?;
         sort_by_name(&mut records);
         Ok(records)
+    }
+
+    /// All maps, in the order the user gave those of one record.
+    pub fn maps(&self) -> Result<Vec<Shown>> {
+        let mut maps = self.shown(self.store.all("map")?)?;
+        maps.sort_by_key(|m| m.body.position());
+        Ok(maps)
     }
 
     /// Notes that wait to be filed, newest first. Those of no world are shown

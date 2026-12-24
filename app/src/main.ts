@@ -119,7 +119,7 @@ async function onSync(now: Sync) {
   } else if (JSON.stringify(now.question) !== JSON.stringify(before.question)) {
     if (choice.open || Date.now() - lastInput > STILL_WRITING) showChoice(now.question);
   }
-  if (now.phase === "done" && before.phase === "working" && world) await refresh();
+  if (now.phase === "done" && before.phase === "working" && world) await refreshStatus();
 }
 
 /** Shows what the other computer sent, without disturbing what is open. */
@@ -237,7 +237,11 @@ const deletedRows = (): HTMLElement[] => {
 };
 
 async function createWorld(name: string) {
-  const id = await backend.createWorld(name);
+  await openWorld(await backend.createWorld(name));
+}
+
+/** Opens a world that is not in the list yet. */
+export async function openWorld(id: string) {
   await readWorlds();
   await enter(id);
 }
@@ -270,10 +274,14 @@ async function enter(id: string) {
   $("welcome").hidden = true;
   $<HTMLInputElement>("search").value = "";
   $("page").replaceChildren();
-  await refresh();
-  showMapFoot();
-  if (!overview.records.length) $("page").replaceChildren(make("p", texts.firstRecord));
+  await readOverview();
+  // The page comes before the map, whose picture can be large.
   if (overview.records[0]) await open(overview.records[0].id);
+  else {
+    $("page").replaceChildren(make("p", texts.firstRecord));
+    await showOverview();
+  }
+  showMapFoot();
 }
 
 function showWelcome() {
@@ -306,19 +314,27 @@ const statusOfSearch = () => (sync.phase === "done" ? texts.noWorldYet : statusT
 // ---- the open page ---------------------------------------------------------------
 
 async function readOverview() {
-  const now = await backend.overview();
+  const now = await backend.overview(overview?.revision);
+  if (!now) return;
   // Turkish order: ı comes before i, not after z.
   now.records.sort((a, b) => byName.compare(a.name, b.name));
   overview = now;
 }
 
-async function refresh(state?: "saved") {
+async function refresh() {
   await readOverview();
-  await showOverview(state);
+  await showOverview();
+}
+
+/** What a saved text or a synchronization changes around the page. With a large
+ * world this is much less work than showing everything anew. */
+async function refreshStatus(state?: "saved") {
+  Object.assign(overview, await backend.sent());
+  showStatus(state);
 }
 
 /** Shows everything around the page. */
-async function showOverview(state?: "saved") {
+async function showOverview() {
   $("world").textContent = overview.name;
   navigation.show(overview, openPage);
   const template = $<HTMLSelectElement>("new-template");
@@ -327,7 +343,7 @@ async function showOverview(state?: "saved") {
     new Option(texts.noTemplate, ""),
     ...overview.templates.map((t) => new Option(t.name, t.id, false, t.id === chosen)),
   );
-  showStatus(state);
+  showStatus();
   await showMap();
 }
 
@@ -360,7 +376,7 @@ export async function open(record: string) {
     records: () => overview.records,
     openRecord: (id) => run(open(id)),
     recordAdded: () => run(refresh()),
-    onState: (state) => (state === "saved" ? run(refresh("saved")) : showStatus(state)),
+    onState: (state) => (state === "saved" ? run(refreshStatus("saved")) : showStatus(state)),
     onError: showError,
     change: (work) => run(changePage(page.id, work)),
   };

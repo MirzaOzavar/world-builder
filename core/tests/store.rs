@@ -159,3 +159,19 @@ fn a_database_from_a_newer_application_is_not_opened() {
         Err(Error::UpdateRequired { needed: 999 })
     ));
 }
+
+#[test]
+fn the_revision_changes_with_every_write_and_only_then() {
+    let dir = tempfile::tempdir().unwrap();
+    let open = || Store::open(dir.path(), "PC", TestClock::at(START)).unwrap();
+    let (mut one, mut other) = (open(), open());
+    let before = one.revision().unwrap();
+    one.all("record").unwrap();
+    assert_eq!(one.revision().unwrap(), before);
+    let world = one.create_world("Sample World").unwrap();
+    let own = one.revision().unwrap();
+    assert_ne!(own, before);
+    // The synchronization has the same database open a second time.
+    other.add_record(&world, "A town").unwrap();
+    assert_ne!(one.revision().unwrap(), own);
+}

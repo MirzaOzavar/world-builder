@@ -68,10 +68,10 @@ main { display: grid; grid-template-columns: 1fr 1fr; min-height: 0; }
 #page { max-width: 780px; margin: 0 auto; padding: 16px 24px; }
 #page h1 { margin: 0 0 12px; font-size: 26px; }
 .head { display: flex; flex-wrap: wrap; gap: 6px; align-items: start; margin-bottom: 12px; }
-#page .head h1 { flex: 1; min-width: 60%; margin: 0; overflow-wrap: anywhere; }
+#page .head h1 { flex: 1; min-width: 40%; margin: 0; overflow-wrap: anywhere; }
 .head button { padding: 1px 8px; font-size: 13px; margin-top: 8px; }
-#trash, #version { width: 100%; }
-#version { margin-top: 6px; border-color: transparent; background: none; font-size: 13px; color: var(--soft); }
+#notes, #gaps, #trash, #version { width: 100%; margin-bottom: 6px; }
+#version { border-color: transparent; background: none; font-size: 13px; color: var(--soft); }
 #updating { position: fixed; inset: 0; z-index: 3000; display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center; background: var(--back); }
 #updating h1 { margin: 0; font-size: 22px; }
 #updating p { margin: 0; color: var(--soft); }
@@ -99,11 +99,21 @@ dialog li { margin: 6px 0; }
 #page > .field + article { margin-top: 20px; }
 article { margin-bottom: 24px; }
 article h2 { margin: 0; font-size: 15px; color: var(--soft); }
-article > button { float: right; }
-article > button, .former button, #add-section, #add-link { padding: 1px 8px; font-size: 13px; }
+.aside { display: flex; gap: 6px; align-items: center; }
+article > .aside { float: right; }
+.marks { display: inline-flex; gap: 2px; }
+.mark { display: inline-grid; place-content: center; min-width: 26px; height: 24px; padding: 0 4px; border-color: transparent; background: none; color: var(--soft); font-size: 13px; }
+.mark[aria-pressed="true"] { background: light-dark(#dcebe6, #29433f); color: var(--accent); }
+.mark svg { width: 15px; height: 15px; fill: none; stroke: currentcolor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.chip .mark { min-width: 22px; height: 20px; }
+.value { display: flex; gap: 4px; align-items: start; }
+.value > :first-child { flex: 1; min-width: 0; }
+.value > input[type="checkbox"] { flex: none; margin-right: auto; }
+.value .marks { padding-top: 3px; }
+.aside > button:last-child, .former button, #add-section, #add-link { padding: 1px 8px; font-size: 13px; }
+.field.former > .aside { grid-column: 3; }
 .former { grid-template-columns: 150px minmax(0, 1fr) auto; }
 .former span { padding-top: 4px; }
-.field.former > button { grid-column: 3; }
 #add-section { display: block; margin-bottom: 20px; }
 #add-link { justify-self: start; }
 .toolbar { display: flex; gap: 4px; margin: 4px 0; }
@@ -186,7 +196,25 @@ dialog {
 }
 dialog::backdrop { background: rgb(0 0 0 / 45%); }
 dialog h2 { margin: 0 0 8px; font-size: 19px; }
+textarea { font: inherit; color: inherit; width: 100%; resize: vertical; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); }
 dialog form { display: grid; gap: 8px; }
+dialog label { display: grid; gap: 4px; color: var(--soft); }
+.results .undecided { color: var(--accent); }
+/* Covers everything, since players look at it. */
+#players { position: fixed; inset: 0; z-index: 1200; display: grid; grid-template: auto minmax(0, 1fr) / clamp(200px, 16vw, 300px) minmax(0, 1fr) minmax(0, 1fr); background: var(--back); }
+#players .top { grid-column: 1 / -1; display: flex; gap: 14px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+#players .top input { flex: 1; }
+#players > ul { list-style: none; margin: 0; padding: 12px; overflow: auto; border-right: 1px solid var(--line); }
+#players > ul li { content-visibility: auto; contain-intrinsic-size: auto 34px; }
+#players > ul button { width: 100%; text-align: left; border-color: transparent; background: none; }
+#players > ul button[aria-current="true"] { background: var(--accent); }
+#players .page { overflow: auto; padding: 16px 32px; background: var(--paper); font-size: 17px; }
+#players .page:has(+ .beside[hidden]) { grid-column: 2 / -1; }
+#players .page > * { max-width: 720px; margin-inline: auto; }
+#players .page h1 { font-size: 30px; }
+#players .beside { display: grid; grid-template-rows: auto minmax(0, 1fr); border-left: 1px solid var(--line); }
+#players .beside select { margin: 8px 12px; }
+.text .tiptap { border: 0; padding: 0; min-height: 0; }
 dialog p { margin: 8px 0; }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .main { background: var(--accent); color: var(--paper); border-color: transparent; }

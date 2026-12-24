@@ -424,7 +424,7 @@ export async function run() {
     choose("#template", texts.noTemplate);
     await until("no fields", () => !field("Ruler"));
     equal(titled("Type")?.textContent, "Harbour town and market", "text");
-    equal(field("Population").textContent, `Population1200${texts.edit}`, "number");
+    equal(field("Population").textContent, `Population1200?${texts.edit}`, "number");
     choose("#template", "Settlement");
     await until("fields", () => field("Ruler"));
     equal(field("Population").querySelector("input")!.value, "1200", "number again");
@@ -451,13 +451,13 @@ export async function run() {
     choose("#template", "Character");
     await until("fields", () => field("Status"));
     equal(field("Status").querySelector("select")!.value, "Missing", "choice");
-    equal(field("Founded").textContent, `Founded14 Month 3 256${texts.edit}`, "earlier date");
+    equal(field("Founded").textContent, `Founded14 Month 3 256?${texts.edit}`, "earlier date");
   });
 
   const headings = () => [...document.querySelectorAll("article h2")].map((h) => h.textContent);
   const editSection = (title: string, what: string) => {
     const article = [...document.querySelectorAll("article")].find((a) => a.querySelector("h2")?.textContent === title)!;
-    article.querySelector("button")!.click();
+    article.querySelector<HTMLElement>(".aside > button")!.click();
     click("#ask button", what);
   };
   await check("sections can be added, renamed, moved, deleted and brought back", async () => {
@@ -502,7 +502,7 @@ export async function run() {
     await openRecord("Yelda");
     equal(field(texts.links).textContent!.includes("lives inİnci Koyu"), true, "from the other side");
     const chip = [...document.querySelectorAll('[data-field="links"] .chip')].find((c) => c.textContent!.includes("İnci"))!;
-    chip.querySelectorAll("button")[1].click();
+    [...chip.querySelectorAll("button")].at(-1)!.click();
     await until("removed", () => !field(texts.links)?.textContent!.includes("İnci"));
   });
 
@@ -716,6 +716,71 @@ export async function run() {
     equal(state().sync.question, null, "question");
   });
 
+  // Apart from the others, because it adds to pages.
+  await check("a quick note is kept and becomes part of a record", async () => {
+    await openWorld(await backend.createWorld("Table"));
+    await addRecord("Grey Inn");
+    atEnd();
+    await type("Everybody knows this inn.");
+    await saved();
+    await addRecord("The Hooded Guest");
+    document.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyN", ctrlKey: true, shiftKey: true }));
+    await until("a place to write", () => document.activeElement?.id === "note");
+    fill("#note", "The cellar has a second door.");
+    submit("#ask form");
+    await until("the note in the list", () => dialog("ask").textContent?.includes("second door"));
+    await until("the number of notes", () => document.getElementById("notes")!.textContent === texts.quickNotes(1));
+    click("#ask button", texts.file);
+    fill("#ask form input", "Grey Inn");
+    submit("#ask form");
+    await opened("Grey Inn");
+    equal(titled(texts.noteTitle)?.textContent, "The cellar has a second door.", "section");
+    equal(document.getElementById("notes")!.textContent, texts.quickNotes(0), "notes that wait");
+  });
+
+  await check("gaps list what is not decided first, then what is empty", async () => {
+    click(`[aria-label="${texts.markUndecided(texts.noteTitle)}"]`);
+    await until("the mark", () => document.querySelector(`[aria-label="${texts.undecided(texts.noteTitle)}"]`));
+    click("#gaps");
+    await until("the list", () => heading() === texts.gaps);
+    const rows = [...document.querySelectorAll(".results button")].map((b) => b.textContent);
+    equal(
+      rows,
+      [
+        `Grey Inn${texts.gapUndecided(texts.noteTitle)}`,
+        `The Hooded Guest${texts.gapEmpty("Description")}`,
+      ],
+      "gaps",
+    );
+    click(".results button", "Grey Inn");
+    await opened("Grey Inn");
+  });
+
+  await check("the player view shows only what was opened", async () => {
+    const players = document.getElementById("players")!;
+    const seen = () => players.innerText;
+    click("#player-view");
+    await until("nothing open", () => seen().includes(texts.nothingOpen));
+    if (seen().includes("Grey Inn")) throw new Error("a private record is named");
+    click("#players button", texts.leavePlayerView);
+    click(`[aria-label="${texts.playersDoNotSee("Description")}"]`);
+    await until("the open eye", () => document.querySelector(`[aria-label="${texts.playersSee("Description")}"]`));
+    click("#player-view");
+    await until("the open text", () => seen().includes("Everybody knows this inn."));
+    for (const secret of ["second door", "Hooded", texts.noteTitle]) {
+      if (seen().includes(secret)) throw new Error(`players see "${secret}"`);
+    }
+    fill("#players input", "cellar");
+    await until("no result", () => seen().includes(texts.nothingFound));
+    fill("#players input", "everybody");
+    await until("a result", () => document.querySelector("#players .results button"));
+    if (document.querySelector("#players [contenteditable=true]")) throw new Error("it can be written in");
+    click("#players button", texts.leavePlayerView);
+    equal(players.childElementCount, 0, "left behind");
+    equal(heading(), "Grey Inn", "page");
+  });
+
+  await openWorld(state().worlds.find((w) => w.name === "Sample World")!.id);
   await speed();
 
   const failed = results.filter((r) => r.error);

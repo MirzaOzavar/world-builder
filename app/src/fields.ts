@@ -3,6 +3,7 @@
 import { backend, type Content, type Field, type LinkRow, type Overview, type Page, type When } from "./backend";
 import { $, ask, button, make } from "./dom";
 import { SectionEditor, type EditorOptions } from "./editor";
+import { eye, marks } from "./marks";
 import { texts } from "./texts";
 
 export type FieldsOptions = EditorOptions & {
@@ -66,11 +67,12 @@ function holds(page: Page, field: Field, options: FieldsOptions, editors: Sectio
     return [linkList(field.links, options), recordPicker(field.name, linked, link, options)];
   }
   // Two computers can each have given it a first value. Then both are shown.
-  const values = field.values.length ? field.values : [{ id: null, content: undefined }];
+  const values: Partial<Field["values"][number]>[] = field.values.length ? field.values : [{}];
   return values.map((value) => {
     /** Keeps `field` as the page has it, so that own changes are not taken for
      * those of the other computer. */
-    const kept = value as { id: string | null; content: Content | undefined };
+    const kept = value as Field["values"][number];
+    kept.id ??= null as unknown as string;
     // One at a time, so that the first has given the value its identity.
     let last: Promise<unknown> = Promise.resolve();
     const save = (content: Content) => {
@@ -86,7 +88,14 @@ function holds(page: Page, field: Field, options: FieldsOptions, editors: Sectio
       }
       return kept.id;
     };
-    const { content } = kept;
+    const content = kept.content as Content | undefined;
+    // What is empty cannot be hidden, but it can be marked as not decided.
+    const identity = async () => kept.id ?? (await save({ type: "text", value: "" }));
+    const withMarks = (element: HTMLElement) => {
+      const line = make("div", "", "value");
+      line.append(element, marks(field.name, kept.id ? kept : undefined, identity, options.change));
+      return line;
+    };
     if (field.expects.type === "text" && (!content || content.type === "text")) {
       const text = content?.type === "text" ? content.value : "";
       const editor = new SectionEditor({ id: kept.id, title: field.name, text }, options, {
@@ -94,12 +103,13 @@ function holds(page: Page, field: Field, options: FieldsOptions, editors: Sectio
         save: (text) => save({ type: "text", value: text }),
       });
       editors.push(editor);
-      return editor.element;
+      return withMarks(editor.element);
     }
-    return control(field, content, (content) => {
+    const input = control(field, content, (content) => {
       options.onState("saving");
       save(content).then(() => options.onState("saved"), options.onError);
     }, options);
+    return withMarks(input);
   });
 }
 
@@ -191,7 +201,7 @@ const labelled = <T extends HTMLElement>(element: T, label: string): T => {
 };
 
 /** For what has no editor of its own on this page. */
-export function asText(content: Content, overview: Overview): string {
+export function asText(content: Content, overview: Pick<Overview, "calendar">): string {
   if (content.type === "yes_no") return content.value ? texts.yes : texts.no;
   if (content.type !== "date") return content.value;
   const { from, words } = content.value;
@@ -214,6 +224,9 @@ function linkList(links: LinkRow[], options: FieldsOptions, withLabel = false): 
         button(link.name, () => options.openRecord(link.record)),
         texts.removeLink(link.name),
         () => options.change(() => backend.removeLink(link.id)),
+      );
+      element.lastElementChild!.before(
+        eye(link.name, link.open, (open) => options.change(() => backend.setOpen(link.id, open))),
       );
       if (withLabel) element.prepend(make("small", link.label));
       return element;
@@ -254,11 +267,11 @@ function newLink(page: Page, options: FieldsOptions): HTMLElement {
 }
 
 /** Finds a record by its name, or offers to create it. */
-function recordPicker(
+export function recordPicker(
   label: string,
   without: string[],
   connect: (to: string) => Promise<unknown>,
-  options: FieldsOptions,
+  options: Pick<FieldsOptions, "records" | "change">,
 ): HTMLElement {
   const form = make("form");
   const input = labelled(make("input"), label);

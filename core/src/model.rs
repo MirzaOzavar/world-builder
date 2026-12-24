@@ -491,6 +491,21 @@ impl Body {
         }
     }
 
+    /// Says who may see it, if this is something that can be hidden.
+    pub fn set_visibility(&mut self, to: Visibility) -> bool {
+        match self {
+            Body::Name { visibility, .. }
+            | Body::Section { visibility, .. }
+            | Body::Link { visibility, .. }
+            | Body::Event { visibility, .. }
+            | Body::Map { visibility, .. }
+            | Body::Picture { visibility, .. }
+            | Body::Pin { visibility, .. } => *visibility = to,
+            _ => return false,
+        }
+        true
+    }
+
     pub fn position(&self) -> Option<i64> {
         self.clone().position_mut().copied()
     }

@@ -3,8 +3,8 @@
 use serde::Serialize;
 use std::collections::HashMap;
 use world_builder_core::{
-    BackupKind, Body, Content, FieldKind, Id, Item, Month, PinRow, Question, Related, Result,
-    Scope, Shown, Side, Store, View, Viewer,
+    BackupKind, Body, Content, FieldKind, GapKind, Id, Item, Month, PinRow, Question, Related,
+    Result, Scope, Shown, Side, Store, View, Viewer, Visibility, Writing,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -34,6 +34,8 @@ pub struct Overview {
     pub templates: Vec<Named>,
     pub relations: Vec<RelationView>,
     pub calendar: Vec<Month>,
+    /// Quick notes that wait to be filed.
+    pub notes: usize,
     #[serde(flatten)]
     pub sent: Sent,
 }
@@ -43,6 +45,33 @@ pub struct Overview {
 pub struct Sent {
     pub unsent: usize,
     pub others_have_everything: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ForPlayers {
+    pub records: Vec<Named>,
+    pub maps: Vec<MapView>,
+    pub calendar: Vec<Month>,
+}
+
+/// A quick note, not filed yet.
+#[derive(Debug, Serialize)]
+pub struct NoteView {
+    pub id: Id,
+    pub text: String,
+    pub at: i64,
+}
+
+/// A record in which something is missing.
+#[derive(Debug, Serialize)]
+pub struct GapView {
+    pub record: Id,
+    pub name: String,
+    /// Titles of what is marked "not decided yet".
+    pub undecided: Vec<String>,
+    /// Titles of what is empty.
+    pub empty: Vec<String>,
+    pub only_a_name: bool,
 }
 
 /// A type of link, and what it is called from the other side.
@@ -70,12 +99,16 @@ pub struct MapView {
     pub record: Id,
     pub name: String,
     pub image: String,
+    pub open: bool,
     pub pins: Vec<PinView>,
 }
 
 #[derive(Debug, Serialize)]
 pub struct PinView {
     pub id: Id,
+    pub open: bool,
+    /// The record it opens.
+    pub record: Option<Id>,
     pub label: String,
     pub x: u32,
     pub y: u32,
@@ -103,6 +136,23 @@ pub struct PageView {
     pub linked_from: Vec<Named>,
 }
 
+/// What the owner said about a text, link, map or pin.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Marks {
+    /// Whether players may see it.
+    pub open: bool,
+    /// Marked "not decided yet".
+    pub undecided: bool,
+}
+
+pub fn marks(body: &Body) -> Marks {
+    let undecided = |w: &Writing| *w == Writing::Undecided;
+    Marks {
+        open: body.visibility() == Some(Visibility::Open),
+        undecided: matches!(body, Body::Section { writing, .. } if undecided(writing)),
+    }
+}
+
 /// A field of the record's template.
 #[derive(Debug, Serialize)]
 pub struct FieldView {
@@ -116,12 +166,16 @@ pub struct FieldView {
 #[derive(Debug, Serialize)]
 pub struct ValueView {
     pub id: Id,
+    #[serde(flatten)]
+    pub marks: Marks,
     pub content: Content,
 }
 
 #[derive(Debug, Serialize)]
 pub struct LinkView {
     pub id: Id,
+    #[serde(flatten)]
+    pub marks: Marks,
     pub label: String,
     pub record: Id,
     pub name: String,
@@ -130,6 +184,7 @@ pub struct LinkView {
 impl From<Related> for LinkView {
     fn from(r: Related) -> LinkView {
         LinkView {
+            marks: marks(&r.link.body),
             id: r.link.id,
             label: r.label,
             record: r.record,
@@ -158,6 +213,8 @@ pub struct BackupView {
 #[derive(Debug, Serialize)]
 pub struct SectionView {
     pub id: Id,
+    #[serde(flatten)]
+    pub marks: Marks,
     pub title: String,
     pub content: Content,
 }
@@ -203,6 +260,11 @@ pub fn trash(store: &Store, world: &str) -> Result<Vec<Deleted>> {
                 name,
                 ..
             } if of == world => name.clone(),
+            Body::Note {
+                world: of,
+                campaign: None,
+                text,
+            } if of.as_deref().is_none_or(|w| w == world) => text.chars().take(80).collect(),
             Body::Section { record, title, .. } => {
                 let view = store.view(Scope::World(world), Viewer::Owner)?;
                 match view.name(record)? {
@@ -251,8 +313,7 @@ pub fn sent(store: &Store) -> Result<Sent> {
     })
 }
 
-pub fn overview(store: &Store, world: &str, revision: String) -> Result<Overview> {
-    let view = store.view(Scope::World(world), Viewer::Owner)?;
+fn records_and_maps(view: &View) -> Result<(Vec<Named>, Vec<MapView>)> {
     let mut records = vec![];
     let mut maps = vec![];
     let mut maps_of: HashMap<Id, Vec<Shown>> = HashMap::new();
@@ -265,6 +326,7 @@ pub fn overview(store: &Store, world: &str, revision: String) -> Result<Overview
         for map in maps_of.remove(&record.id).unwrap_or_default() {
             let page = view.map(&map.id)?;
             maps.push(MapView {
+                open: marks(&map.body).open,
                 name: name_of(&map.body),
                 image: map.body.image().unwrap_or_default().into(),
                 pins: page.pins.into_iter().filter_map(pin_view).collect(),
@@ -277,6 +339,23 @@ pub fn overview(store: &Store, world: &str, revision: String) -> Result<Overview
             id: record.id,
         });
     }
+    Ok((records, maps))
+}
+
+/// What players may see of a world.
+pub fn for_players(store: &Store, world: &str) -> Result<ForPlayers> {
+    let view = store.view(Scope::World(world), Viewer::Player)?;
+    let (records, maps) = records_and_maps(&view)?;
+    Ok(ForPlayers {
+        records,
+        maps,
+        calendar: store.calendar(world)?,
+    })
+}
+
+pub fn overview(store: &Store, world: &str, revision: String) -> Result<Overview> {
+    let view = store.view(Scope::World(world), Viewer::Owner)?;
+    let (records, maps) = records_and_maps(&view)?;
     let mut categories: Vec<CategoryView> = vec![];
     // Those above the one at hand, from the main category down.
     let mut above: Vec<Id> = vec![];
@@ -318,15 +397,19 @@ pub fn overview(store: &Store, world: &str, revision: String) -> Result<Overview
             })
             .collect(),
         calendar: store.calendar(world)?,
+        notes: view.quick_notes()?.len(),
         sent: sent(store)?,
     })
 }
 
 fn pin_view(row: PinRow) -> Option<PinView> {
-    let Body::Pin { x, y, .. } = row.pin.body else {
+    let open = marks(&row.pin.body).open;
+    let Body::Pin { x, y, record, .. } = row.pin.body else {
         return None;
     };
     Some(PinView {
+        open,
+        record,
         id: row.pin.id,
         label: row.label,
         x,
@@ -336,13 +419,17 @@ fn pin_view(row: PinRow) -> Option<PinView> {
 
 pub fn page(view: &View, record: &str) -> Result<PageView> {
     let page = view.page(record)?;
-    let sections = page.sections.into_iter().filter_map(|s| match s.body {
-        Body::Section { title, content, .. } => Some(SectionView {
-            id: s.id,
-            title,
-            content,
-        }),
-        _ => None,
+    let sections = page.sections.into_iter().filter_map(|s| {
+        let marks = marks(&s.body);
+        match s.body {
+            Body::Section { title, content, .. } => Some(SectionView {
+                id: s.id,
+                marks,
+                title,
+                content,
+            }),
+            _ => None,
+        }
     });
     let fields = page.fields.into_iter().map(|f| FieldView {
         id: f.field,
@@ -368,9 +455,11 @@ pub fn page(view: &View, record: &str) -> Result<PageView> {
 }
 
 fn value(section: Shown) -> Option<ValueView> {
+    let marks = marks(&section.body);
     match section.body {
         Body::Section { content, .. } => Some(ValueView {
             id: section.id,
+            marks,
             content,
         }),
         _ => None,
@@ -421,6 +510,46 @@ pub fn versions(store: &Store, view: &View, record: &str) -> Result<Vec<Version>
         }
     }
     found.sort_by_key(|v| -v.at);
+    Ok(found)
+}
+
+pub fn notes(view: &View) -> Result<Vec<NoteView>> {
+    let notes = view.quick_notes()?.into_iter();
+    Ok(notes
+        .filter_map(|n| match n.body {
+            Body::Note { text, .. } => Some(NoteView {
+                id: n.id,
+                text,
+                at: n.at,
+            }),
+            _ => None,
+        })
+        .collect())
+}
+
+/// Records with something the owner did not decide first, then the others.
+pub fn gaps(view: &View) -> Result<Vec<GapView>> {
+    let mut found: Vec<GapView> = vec![];
+    for gap in view.gaps()? {
+        if found.last().is_none_or(|f| f.record != gap.record.id) {
+            found.push(GapView {
+                record: gap.record.id,
+                name: gap.record.name,
+                undecided: vec![],
+                empty: vec![],
+                only_a_name: false,
+            });
+        }
+        let Some(row) = found.last_mut() else {
+            continue;
+        };
+        match gap.kind {
+            GapKind::Undecided => row.undecided.push(gap.what),
+            GapKind::Empty => row.empty.push(gap.what),
+            GapKind::NothingWritten => row.only_a_name = true,
+        }
+    }
+    found.sort_by_key(|g| g.undecided.is_empty());
     Ok(found)
 }
 

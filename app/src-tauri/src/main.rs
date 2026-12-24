@@ -22,7 +22,7 @@ use update::{Check, Updates};
 use view::{Named, Overview, PageView, Sent};
 use world_builder_core::{
     Body, Choice, Content, DriveTransport, Error, FieldKind, FolderTransport, Home, Id, Outcome,
-    PinOpens, Scope, Store, SystemClock, Transport, Viewer, Visibility, new_section,
+    PinOpens, Scope, Store, SystemClock, Transport, Viewer, Visibility, Writing, new_section,
 };
 
 type Answer<T> = Result<T, String>;
@@ -279,9 +279,106 @@ fn sent(app: State<App>) -> Answer<Sent> {
 }
 
 #[tauri::command(async)]
-fn page(app: State<App>, world: Id, record: Id) -> Answer<PageView> {
+fn page(app: State<App>, world: Id, record: Id, for_players: bool) -> Answer<PageView> {
     read(&app, |s| {
-        view::page(&s.view(Scope::World(&world), Viewer::Owner)?, &record)
+        view::page(&s.view(Scope::World(&world), viewer(for_players))?, &record)
+    })
+}
+
+fn viewer(for_players: bool) -> Viewer {
+    match for_players {
+        true => Viewer::Player,
+        false => Viewer::Owner,
+    }
+}
+
+// ---- who may see what ------------------------------------------------------------------
+
+/// Shows something to players, or hides it from them; a map if wished with all
+/// its pins.
+#[tauri::command(async)]
+fn set_open(app: State<App>, world: Id, item: Id, open: bool, with_pins: bool) -> Answer<()> {
+    let to = match open {
+        true => Visibility::Open,
+        false => Visibility::Private,
+    };
+    write(&app, |s| {
+        s.atomically(|s| {
+            let mut items = vec![s.get(&item)?];
+            if with_pins {
+                items.extend(s.children("pin", &item)?);
+            }
+            for item in items {
+                let mut new = item.body.clone();
+                if !new.set_visibility(to) {
+                    return Err(Error::NotFound(item.id));
+                }
+                s.edit(Scope::World(&world), &item.id, &item.body, &new)?;
+            }
+            Ok(())
+        })
+    })
+}
+
+/// Marks a text as "not decided yet", or takes the mark away.
+#[tauri::command(async)]
+fn set_undecided(app: State<App>, world: Id, section: Id, undecided: bool) -> Answer<()> {
+    write(&app, |s| {
+        let seen = s.get(&section)?.body;
+        let mut new = seen.clone();
+        let Body::Section { writing, .. } = &mut new else {
+            return Err(Error::NotFound(section));
+        };
+        *writing = match undecided {
+            true => Writing::Undecided,
+            false => Writing::Draft,
+        };
+        s.edit(Scope::World(&world), &section, &seen, &new)
+    })
+}
+
+#[tauri::command(async)]
+fn for_players(app: State<App>, world: Id) -> Answer<view::ForPlayers> {
+    read(&app, |s| view::for_players(s, &world))
+}
+
+// ---- quick notes and gaps ----------------------------------------------------------------
+
+#[tauri::command(async)]
+fn notes(app: State<App>, world: Id) -> Answer<Vec<view::NoteView>> {
+    read(&app, |s| {
+        view::notes(&s.view(Scope::World(&world), Viewer::Owner)?)
+    })
+}
+
+#[tauri::command(async)]
+fn add_note(app: State<App>, world: Id, text: String) -> Answer<Id> {
+    write(&app, |s| {
+        s.add(Body::Note {
+            world: Some(world),
+            campaign: None,
+            text: text.trim().into(),
+        })
+    })
+}
+
+/// Makes the note a section of a record.
+#[tauri::command(async)]
+fn file_note(app: State<App>, world: Id, note: Id, record: Id, title: String) -> Answer<Id> {
+    write(&app, |s| {
+        s.file_note(Scope::World(&world), &note, &record, title.trim())
+    })
+}
+
+#[tauri::command(async)]
+fn delete_note(app: State<App>, note: Id) -> Answer<()> {
+    write(&app, |s| s.delete(&note))
+}
+
+#[tauri::command(async)]
+fn gaps(app: State<App>, world: Id) -> Answer<Vec<view::GapView>> {
+    read(&app, |s| {
+        view::gaps(&s.view(Scope::World(&world), Viewer::Owner)?)
     })
 }
 
@@ -578,9 +675,9 @@ struct Found {
 }
 
 #[tauri::command(async)]
-fn search(app: State<App>, world: Id, query: String) -> Answer<Vec<Found>> {
+fn search(app: State<App>, world: Id, query: String, for_players: bool) -> Answer<Vec<Found>> {
     read(&app, |s| {
-        let view = s.view(Scope::World(&world), Viewer::Owner)?;
+        let view = s.view(Scope::World(&world), viewer(for_players))?;
         let hits = view.search(&query, 30)?;
         Ok(hits
             .into_iter()
@@ -988,6 +1085,14 @@ fn main() {
             sign_out,
             overview,
             sent,
+            set_open,
+            set_undecided,
+            for_players,
+            notes,
+            add_note,
+            file_note,
+            delete_note,
+            gaps,
             page,
             save_text,
             add_record,

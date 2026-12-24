@@ -38,10 +38,11 @@ fn copy_folder(from: &Path, to: &Path) {
     }
 }
 
-fn images_are_there(store: &Store) {
+fn images_are_there(store: &Store, version: u32) {
     let content = store.content().unwrap();
     let images: BTreeSet<_> = content.iter().flat_map(|(_, b, _)| b.images()).collect();
-    assert_eq!(images.len(), 2);
+    // Since version 2 a map can have a relief, kept like an image.
+    assert_eq!(images.len(), if version == 1 { 2 } else { 3 });
     for image in images {
         store.image(image).unwrap();
     }
@@ -63,7 +64,7 @@ fn databases_of_every_version_open_unchanged() {
         copy_folder(&sample(version).join("backup"), &dir);
         let store = Store::open(&dir, "PC", s.pc_clock.clone()).unwrap();
         assert_eq!(store.content().unwrap(), expected(version));
-        images_are_there(&store);
+        images_are_there(&store, version);
         for (id, ..) in expected(version) {
             assert!(!store.history(&id).unwrap().is_empty(), "history of {id}");
         }
@@ -79,7 +80,7 @@ fn backups_of_every_version_can_be_restored() {
         let before = fs::read(backup.join("world.db")).unwrap();
         s.pc.restore_backup(&backup).unwrap();
         assert_eq!(s.pc.content().unwrap(), expected(version));
-        images_are_there(&s.pc);
+        images_are_there(&s.pc, version);
         assert_eq!(fs::read(backup.join("world.db")).unwrap(), before);
     }
 }
@@ -92,7 +93,7 @@ fn change_files_of_every_version_can_be_received() {
         copy_folder(&sample(version).join("cloud"), &folder);
         let cloud = FolderTransport::new(&folder, s.server.clone()).unwrap();
         done(s.mac.sync(&cloud));
-        images_are_there(&s.mac);
+        images_are_there(&s.mac, version);
         // The computer that sent them had one more change it had not sent.
         let dir = s.dir.path().join("old");
         copy_folder(&sample(version).join("backup"), &dir);
@@ -118,6 +119,18 @@ fn a_new_computer_starts_from_snapshots_of_every_version() {
         assert_eq!(cloud.list(FileKind::Batch).unwrap().len(), 1);
         done(s.mac.sync(&cloud));
         assert_eq!(s.mac.content().unwrap(), expected(version));
-        images_are_there(&s.mac);
+        images_are_there(&s.mac, version);
     }
+}
+
+/// Nothing in the first version could have one, and nothing else changed.
+#[test]
+fn a_map_of_the_first_version_has_no_relief() {
+    let s = setup();
+    let dir = s.dir.path().join("old");
+    copy_folder(&sample(1).join("backup"), &dir);
+    let store = Store::open(&dir, "PC", s.pc_clock.clone()).unwrap();
+    let maps = store.all("map").unwrap();
+    assert_eq!(maps.len(), 1);
+    assert!(matches!(maps[0].body, Body::Map { relief: None, .. }));
 }

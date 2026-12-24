@@ -266,6 +266,44 @@ fn a_new_drawing_keeps_the_pins_and_the_old_one_can_come_back() {
 }
 
 #[test]
+fn the_heights_of_a_map_are_kept_and_a_campaign_can_have_its_own() {
+    let mut x = sample();
+    let world = x.world.clone();
+    let of = |s: &Store, scope: Scope, map: &str| match s
+        .view(scope, Viewer::Player)
+        .unwrap()
+        .map(map)
+    {
+        Ok(page) => match page.map.body {
+            Body::Map { relief, .. } => relief.map(|r| s.image(&r).unwrap()),
+            _ => unreachable!(),
+        },
+        Err(e) => panic!("players do not see the map: {e}"),
+    };
+    x.s.pc.open_up(&x.map).unwrap();
+    let w = Scope::World(&world);
+    assert_eq!(of(&x.s.pc, w, &x.map), None);
+    x.s.pc.set_relief(w, &x.map, Some(b"hills")).unwrap();
+    let keep = CampaignMode::KeepDifferences;
+    let main = x.s.pc.create_campaign(&world, "Main", keep).unwrap();
+    let c = Scope::Campaign(&main);
+    assert_eq!(of(&x.s.pc, c, &x.map).unwrap(), b"hills");
+    x.s.pc.set_relief(c, &x.map, Some(b"a crater")).unwrap();
+    assert_eq!(of(&x.s.pc, w, &x.map).unwrap(), b"hills");
+    assert_eq!(of(&x.s.pc, c, &x.map).unwrap(), b"a crater");
+    // How a map is shaped is not something to approve.
+    assert!(x.s.pc.proposals(&main).unwrap().is_empty());
+    // The other computer gets the files too.
+    done(x.s.pc.sync(&x.s.cloud));
+    done(x.s.mac.sync(&x.s.cloud));
+    assert_eq!(of(&x.s.mac, w, &x.map).unwrap(), b"hills");
+    assert_eq!(of(&x.s.mac, c, &x.map).unwrap(), b"a crater");
+    x.s.mac.set_relief(w, &x.map, None).unwrap();
+    assert_eq!(of(&x.s.mac, w, &x.map), None);
+    assert_eq!(of(&x.s.mac, c, &x.map).unwrap(), b"a crater");
+}
+
+#[test]
 fn a_deleted_place_takes_its_pin_along_and_brings_it_back() {
     let mut x = sample();
     x.s.pc.add(pin(&x.map, Some(&x.town), "")).unwrap();

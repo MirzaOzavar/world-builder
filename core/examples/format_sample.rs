@@ -295,6 +295,7 @@ fn fill(s: &mut Store) -> Result<()> {
         record: town.clone(),
         name: "Harbour".into(),
         image: new.clone(),
+        relief: Some(s.save_image(b"heights")?),
         position: 1,
         visibility: Visibility::Open,
         home: Home::World,

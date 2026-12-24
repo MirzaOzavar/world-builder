@@ -12,7 +12,14 @@ type Step = fn(&mut Value);
 
 /// The first step turns version 1 into version 2, and so on. A step is never
 /// changed after a release.
-const STEPS: &[Step] = &[];
+const STEPS: &[Step] = &[
+    // 2: a map can have a relief.
+    |body| {
+        if body["kind"] == "map" {
+            body["relief"] = Value::Null;
+        }
+    },
+];
 
 const _: () = assert!(STEPS.len() + 1 == DATA_VERSION as usize);
 

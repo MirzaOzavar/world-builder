@@ -1,6 +1,7 @@
 //! What the window shows of a campaign: how it differs from its world, what it
 //! could make part of the world, and its sessions.
 
+use crate::details::Details;
 use crate::timeline::in_words;
 use crate::view::{Named, name_of};
 use serde::Serialize;
@@ -249,8 +250,17 @@ fn seal(proposal: &Proposal) -> String {
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// What an item says, in one text.
+/// What an item says, in one text, with what is said about it.
 fn describe(view: &View, body: &Body, calendar: &[Month]) -> Result<String> {
+    let said = [
+        content(view, body, calendar)?,
+        Details::of(body).in_words(calendar),
+    ];
+    let said = said.into_iter().filter(|s| !s.is_empty());
+    Ok(said.collect::<Vec<_>>().join("\n"))
+}
+
+fn content(view: &View, body: &Body, calendar: &[Month]) -> Result<String> {
     Ok(match body {
         Body::Section { content, .. } => match content {
             Content::Text(text) | Content::Number(text) => text.clone(),
@@ -281,6 +291,10 @@ fn describe(view: &View, body: &Body, calendar: &[Month]) -> Result<String> {
             title,
             x,
             y,
+            icon,
+            color,
+            note,
+            from_zoom,
             ..
         } => {
             let map = view.item(map)?.map(|m| name_of(&m.body));
@@ -290,13 +304,21 @@ fn describe(view: &View, body: &Body, calendar: &[Month]) -> Result<String> {
             };
             // Its place in percent of the picture, so that a moved pin differs.
             let place = |v: &u32| f64::from(*v) / 10_000.0;
-            format!(
+            let shown = match from_zoom {
+                0 => String::new(),
+                percent => format!("from {percent}%"),
+            };
+            let place = format!(
                 "{}, {} ({:.1}, {:.1})",
                 name.unwrap_or_else(|| title.clone()),
                 map.unwrap_or_default(),
                 place(x),
                 place(y)
-            )
+            );
+            let look = [icon, color, &shown, note].map(String::as_str);
+            let parts = [place.as_str()].into_iter().chain(look);
+            let parts: Vec<_> = parts.filter(|p| !p.is_empty()).collect();
+            parts.join(", ")
         }
         other => name_of(other),
     })
@@ -319,7 +341,7 @@ mod tests {
     use super::*;
     use crate::view::{trash, versions};
     use std::sync::Arc;
-    use world_builder_core::{SystemClock, new_section};
+    use world_builder_core::{SystemClock, Truth, new_section};
 
     fn section(store: &Store, scope: Scope, id: &str) -> Body {
         let view = store.view(scope, Viewer::Owner).unwrap();
@@ -386,5 +408,19 @@ mod tests {
         let seals = [offered[0].seal.clone()];
         approve(&mut store, &campaign, &seals, &[]).unwrap();
         assert_eq!(names(&store, &world), ["Grey Inn, Description"]);
+
+        // That something is only a rumor here is a change of its own.
+        store.restore_from_trash(&text).unwrap();
+        let seen = section(&store, here, &text);
+        let mut new = seen.clone();
+        let rumor = Details {
+            truth: Truth::Rumor,
+            ..Details::default()
+        };
+        assert!(rumor.put(&mut new));
+        store.edit(here, &text, &seen, &new).unwrap();
+        let offered = proposals(&store, &campaign).unwrap();
+        assert_eq!(offered[0].before, "It stands.");
+        assert_eq!(offered[0].after, "It stands.\nRumor");
     }
 }

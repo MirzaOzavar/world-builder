@@ -1,0 +1,112 @@
+// The pictures of a page.
+import { backend, imageUrl, type Page, type Picture } from "./backend";
+import { $, ask, askName, button, labelled, make } from "./dom";
+import type { FieldsOptions } from "./fields";
+import { eye } from "./marks";
+import { texts } from "./texts";
+
+/** A small picture that opens large. */
+function small(picture: Picture): HTMLElement {
+  const image = make("img");
+  image.src = imageUrl(picture.image);
+  image.alt = picture.caption || texts.picture;
+  // Large files do not hold up the text of the page.
+  image.loading = "lazy";
+  image.decoding = "async";
+  const open = button("", () => enlarge(picture));
+  open.append(image);
+  return open;
+}
+
+/** Covers everything, also in the player view. A click or Escape closes it. */
+function enlarge(picture: Picture) {
+  const dialog = $<HTMLDialogElement>("picture");
+  const image = make("img");
+  image.src = imageUrl(picture.image);
+  image.alt = picture.caption || texts.picture;
+  const close = button(texts.close, () => dialog.close());
+  dialog.replaceChildren(image, ...(picture.caption ? [make("p", picture.caption)] : []), close);
+  dialog.onclick = () => dialog.close();
+  dialog.onclose = () => dialog.replaceChildren();
+  dialog.showModal();
+}
+
+const figure = (picture: Picture, ...more: HTMLElement[]) => {
+  const element = make("figure");
+  const line = make("figcaption");
+  line.append(make("span", picture.caption), ...more);
+  element.append(small(picture), line);
+  return element;
+};
+
+const row = (figures: HTMLElement[]) => {
+  const element = make("div", "", "pictures");
+  element.append(...figures);
+  return figures.length ? [element] : [];
+};
+
+export const readOnlyGallery = (pictures: Picture[]) => row(pictures.map((p) => figure(p)));
+
+export function gallery(page: Page, options: FieldsOptions): HTMLElement[] {
+  return row(
+    page.pictures.map((picture, place) => {
+      const name = picture.caption || texts.picture;
+      const change = button(texts.edit, () => editPicture(picture, place === 0, options));
+      change.setAttribute("aria-label", `${texts.edit}: ${name}`);
+      const open = eye(name, picture.open, (to) => options.change(() => backend.setOpen(picture.id, to)));
+      return figure(picture, open, change);
+    }),
+  );
+}
+
+function editPicture({ id, caption }: Picture, first: boolean, options: FieldsOptions) {
+  const dialog = $<HTMLDialogElement>("ask");
+  const then = (work: () => Promise<unknown>) => () => {
+    dialog.close();
+    options.change(work);
+  };
+  const front = button(texts.moveEarlier, then(() => backend.movePart(id, null)));
+  front.disabled = first;
+  const buttons = make("div", "", "buttons");
+  buttons.append(
+    button(texts.caption, () =>
+      askName(texts.caption, texts.save, caption, (to) => options.change(() => backend.setCaption(id, to))),
+    ),
+    front,
+    button(texts.delete, then(() => backend.deletePart(id))),
+    button(texts.cancel, () => dialog.close()),
+  );
+  ask(caption || texts.picture, texts.editPictureText, [buttons]);
+}
+
+export function addPictureButton(page: Page, options: FieldsOptions): HTMLElement {
+  const add = button(texts.addPicture, () => askPictures(page, options));
+  add.id = "add-picture";
+  return add;
+}
+
+function askPictures(page: Page, options: FieldsOptions) {
+  const dialog = $<HTMLDialogElement>("ask");
+  const form = make("form");
+  const file = make("input");
+  file.type = "file";
+  file.accept = "image/png,image/jpeg,image/webp";
+  file.multiple = true;
+  file.setAttribute("aria-label", texts.addPicture);
+  const caption = make("input");
+  const buttons = make("div", "", "buttons");
+  buttons.append(make("button", texts.add, "main"), button(texts.cancel, () => dialog.close()));
+  form.append(file, labelled(texts.caption, caption), buttons);
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    const chosen = [...(file.files ?? [])];
+    if (!chosen.length) return;
+    dialog.close();
+    options.change(async () => {
+      for (const image of chosen) {
+        await backend.addPicture(page.id, caption.value.trim(), await image.arrayBuffer());
+      }
+    });
+  };
+  ask(texts.addPicture, texts.addPictureText, [form]);
+}

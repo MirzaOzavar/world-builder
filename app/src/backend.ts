@@ -4,7 +4,15 @@ import { listen } from "@tauri-apps/api/event";
 export type Named = { id: string; name: string };
 /** Whether players may see it, whether it is marked "not decided yet", and
  * whether the open campaign says something else than its world. */
-export type Marks = { open: boolean; undecided: boolean; differs: boolean };
+export type Marks = { open: boolean; undecided: boolean; differs: boolean; details: Details };
+/** What is said about a text, link, name or date besides its content. */
+export type Details = {
+  truth: "true" | "rumor" | "false";
+  believed_by: string;
+  from: When["from"];
+  to: When["from"];
+  note: string;
+};
 /** How a record stands between a campaign and its world. Nothing is said of what
  * is simply there. */
 export type Standing = "from" | "not_yet" | "own" | "differs" | null;
@@ -41,7 +49,21 @@ export type Proposal = {
   world_changed_since: boolean;
   also_changes: Named[];
 };
-export type Pin = { id: string; label: string; x: number; y: number; open: boolean; record: string | null };
+/** `from_zoom` is the zoom, in percent of the fitted map, from which it is shown. */
+export type Pin = {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  open: boolean;
+  record: string | null;
+  template: string | null;
+  note: string;
+  icon: string;
+  color: string;
+  from_zoom: number;
+};
+export type PinLook = { title: string | null; note: string; icon: string; color: string; from_zoom: number };
 export type MapView = Named & { record: string; image: string; open: boolean; pins: Pin[] };
 /** `own` ones are of the open campaign. `records` are those directly in it. Categories come in the order of the tree. */
 export type Category = Named & { parent: string | null; depth: number; own: boolean; records: string[] };
@@ -88,6 +110,8 @@ export type Content =
   | { type: "number"; value: string }
   | { type: "yes_no"; value: boolean }
   | { type: "date"; value: When };
+export type OtherName = Marks & { id: string; name: string };
+export type Picture = Marks & { id: string; image: string; caption: string };
 export type Section = Marks & { id: string; title: string; content: Content };
 /** An earlier text. `here` means it was written on this computer. */
 export type Version = { section: string; title: string; content: Content; at: number; here: boolean };
@@ -108,6 +132,8 @@ export type Page = Named & {
   event: EventView | null;
   template: string | null;
   categories: string[];
+  names: OtherName[];
+  pictures: Picture[];
   fields: Field[];
   sections: Section[];
   links: LinkRow[];
@@ -180,6 +206,7 @@ export const backend = {
   forPlayers: () => call<ForPlayers>("for_players"),
   setOpen: (item: string, open: boolean, withPins = false) => call<void>("set_open", { item, open, withPins }),
   setUndecided: (section: string, undecided: boolean) => call<void>("set_undecided", { section, undecided }),
+  setDetails: (item: string, details: Details) => call<void>("set_details", { item, details }),
   followWorld: (item: string) => call<void>("follow_world", { item }),
   proposals: () => call<Proposal[]>("proposals"),
   approve: (seals: string[], keep: string[]) => call<void>("approve", { seals, keep }),
@@ -222,8 +249,13 @@ export const backend = {
     call<string>("add_link", { record, relation, inverse, to }),
   addSection: (record: string, title: string) => call<string>("add_section", { record, title }),
   renameSection: (section: string, title: string) => call<void>("rename_section", { section, title }),
-  moveSection: (section: string, after: string | null) => call<void>("move_section", { section, after }),
-  deleteSection: (section: string) => call<void>("delete_section", { section }),
+  movePart: (part: string, after: string | null) => call<void>("move_part", { part, after }),
+  deletePart: (part: string) => call<void>("delete_part", { part }),
+  saveName: (record: string, id: string | null, name: string, details: Details) =>
+    call<void>("save_name", { record, id, name, details }),
+  addPicture: (record: string, caption: string, image: ArrayBuffer) =>
+    invoke<string>("add_picture", image, { headers: { place, record, name: encodeURIComponent(caption) } }),
+  setCaption: (picture: string, caption: string) => call<void>("set_caption", { picture, caption }),
   versions: (record: string) => call<Version[]>("versions", { record }),
   useVersion: (section: string, content: Content) => call<void>("use_version", { section, content }),
   backups: () => invoke<Backup[]>("backups"),
@@ -251,6 +283,7 @@ export const backend = {
   connectPin: (pin: string, record: string) => call<void>("connect_pin", { pin, record }),
   createRecordForPin: (pin: string) => call<string>("create_record_for_pin", { pin }),
   movePin: (pin: string, x: number, y: number) => call<void>("move_pin", { pin, x, y }),
+  changePin: (pin: string, look: PinLook) => call<void>("change_pin", { pin, look }),
   removePin: (pin: string) => call<void>("remove_pin", { pin }),
   bringBack: (id: string) => call<void>("bring_back", { id }),
 

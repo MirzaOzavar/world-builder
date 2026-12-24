@@ -111,13 +111,13 @@ const world = () => document.getElementById("world")!.textContent!;
 const dialog = (id: string) => document.getElementById(id) as HTMLDialogElement;
 
 /** A drawing of the size of a real map, made on the spot. */
-async function drawing(): Promise<File> {
+async function drawing(land = "#d9cfa8"): Promise<File> {
   const canvas = document.createElement("canvas");
   [canvas.width, canvas.height] = [6000, 4000];
   const c = canvas.getContext("2d")!;
   c.fillStyle = "#cfe3e6";
   c.fillRect(0, 0, 6000, 4000);
-  c.fillStyle = "#d9cfa8";
+  c.fillStyle = land;
   c.beginPath();
   c.ellipse(2800, 2000, 2000, 1300, 0.3, 0, 7);
   c.fill();
@@ -292,6 +292,48 @@ export async function run() {
     await until("back", () => pinNamed("Akçakale") && document.querySelectorAll(".pin").length === before);
   });
 
+  await check("a pin has a sign, a color and a note, and waits for a closer look", async () => {
+    marker("Akçakale").click();
+    await opened("Akçakale");
+    const look = async (values: Record<string, string>, note = "") => {
+      click("#map-foot button", texts.changePin);
+      for (const [id, value] of Object.entries(values)) {
+        document.querySelector<HTMLSelectElement>(`#pin-${id}`)!.value = value;
+      }
+      document.querySelector<HTMLTextAreaElement>("#ask textarea")!.value = note;
+      submit("#ask form");
+      await until("the look", () => pinNamed("Akçakale")!.from_zoom === Number(values.zoom));
+    };
+    await look({ sign: "anchor", color: "#3d7a3a", zoom: "0" }, "The old quay");
+    const pin = await until("the sign", () => marker("Akçakale")?.querySelector("svg") && marker("Akçakale"));
+    equal(getComputedStyle(pin).backgroundColor, "rgb(61, 122, 58)", "color");
+    equal(document.querySelector(".pin-note")?.textContent, "The old quay", "note");
+
+    const all = pins().length;
+    const shown = () => document.querySelectorAll(".pin").length;
+    const filter = document.querySelector<HTMLSelectElement>("#pin-filter")!;
+    const choose = async (value: string, count: number) => {
+      filter.value = value;
+      filter.dispatchEvent(new Event("change"));
+      await until(`${count} pins`, () => shown() === count);
+    };
+    if (filter.hidden) throw new Error("no filter");
+    await choose("sign anchor", 1);
+    await choose("", all);
+
+    await look({ sign: "anchor", zoom: "200" });
+    await until("one pin less", () => shown() === all - 1);
+    const { map } = state().map!;
+    const zoom = map.getZoom();
+    map.setZoom(zoom + 1, { animate: false });
+    await until("all from close by", () => shown() === all);
+    map.setZoom(zoom, { animate: false });
+    await until("one pin less again", () => shown() === all - 1);
+    // Its foot is still there, so it can be shown always again.
+    await look({ sign: "", color: "", zoom: "0" });
+    await until("all", () => shown() === all);
+  });
+
   await check("a record can be renamed, also in links and on its pin", async () => {
     await openRecord("Akçakale");
     click(".head button", texts.rename);
@@ -416,7 +458,7 @@ export async function run() {
     equal(field("Type").querySelector(".tiptap")!.textContent, "Harbour town and market", "text");
     equal(field("Population").querySelector("input")!.value, "1200", "number");
     await openRecord("Yelda");
-    equal(field(texts.links).textContent, `LinksgovernsAkçakale×${texts.addLink}`, "link on the other page");
+    equal(field(texts.links).textContent, `LinksgovernsAkçakale⋯×${texts.addLink}`, "link on the other page");
   });
 
   await check("without its template a page still shows what was written", async () => {
@@ -424,7 +466,7 @@ export async function run() {
     choose("#template", texts.noTemplate);
     await until("no fields", () => !field("Ruler"));
     equal(titled("Type")?.textContent, "Harbour town and market", "text");
-    equal(field("Population").textContent, `Population1200?${texts.edit}`, "number");
+    equal(field("Population").textContent, `Population1200?⋯${texts.edit}`, "number");
     choose("#template", "Settlement");
     await until("fields", () => field("Ruler"));
     equal(field("Population").querySelector("input")!.value, "1200", "number again");
@@ -451,7 +493,7 @@ export async function run() {
     choose("#template", "Character");
     await until("fields", () => field("Status"));
     equal(field("Status").querySelector("select")!.value, "Missing", "choice");
-    equal(field("Founded").textContent, `Founded14 Month 3 256?${texts.edit}`, "earlier date");
+    equal(field("Founded").textContent, `Founded14 Month 3 256?⋯${texts.edit}`, "earlier date");
   });
 
   const headings = () => [...document.querySelectorAll("article h2")].map((h) => h.textContent);
@@ -497,7 +539,7 @@ export async function run() {
       const before = state().editors;
       field(texts.links).querySelector("form")!.requestSubmit();
       await until("page", () => state().editors !== before && state().editors.length);
-      equal([...document.querySelectorAll('[data-field="links"] .chip')].map((c) => c.textContent), ["home ofYelda×"], "links");
+      equal([...document.querySelectorAll('[data-field="links"] .chip')].map((c) => c.textContent), ["home ofYelda⋯×"], "links");
     }
     await openRecord("Yelda");
     equal(field(texts.links).textContent!.includes("lives inİnci Koyu"), true, "from the other side");
@@ -782,6 +824,92 @@ export async function run() {
     click("#players button", texts.leavePlayerView);
     equal(players.childElementCount, 0, "left behind");
     equal(heading(), "Grey Inn", "page");
+  });
+
+  await check("a page has pictures, and players see the open ones", async () => {
+    await openRecord("Grey Inn");
+    const captions = () => [...document.querySelectorAll("#page figcaption span")].map((e) => e.textContent);
+    const add = async (caption: string) => {
+      const before = captions().length;
+      click("#add-picture");
+      const files = new DataTransfer();
+      files.items.add(await drawing(caption === "The sign" ? "#a83c32" : "#d9cfa8"));
+      document.querySelector<HTMLInputElement>("#ask input[type=file]")!.files = files.files;
+      fill("#ask label input", caption);
+      submit("#ask form");
+      await until(`the picture ${caption}`, () => captions().length === before + 1);
+    };
+    await add("The front");
+    await add("The sign");
+    equal(captions(), ["The front", "The sign"], "pictures");
+    const edit = (name: string) => click(`#page [aria-label="${texts.edit}: ${name}"]`);
+    edit("The sign");
+    click("#ask button", texts.moveEarlier);
+    await until("the new order", () => captions()[0] === "The sign");
+    const shown = document.querySelector<HTMLImageElement>("#page figure img")!;
+    await until("the small picture", () => shown.complete && shown.naturalWidth);
+    click("#page figure > button");
+    const large = await until("the large picture", () => document.querySelector<HTMLImageElement>("#picture img"));
+    await until("its drawing", () => large.complete && large.naturalWidth);
+    if (large.getBoundingClientRect().bottom > innerHeight) throw new Error("the large picture does not fit");
+    click("#picture button", texts.close);
+
+    edit("The front");
+    click("#ask button", texts.delete);
+    await until("one picture", () => captions().length === 1);
+    click("#trash");
+    await until("trash", () => dialog("ask").open);
+    const row = [...document.querySelectorAll("#ask .row")].find((r) => r.textContent!.includes("Grey Inn, The front"))!;
+    row.querySelector("button")!.click();
+    await until("both pictures", () => captions().length === 2);
+    click("#ask button", texts.close);
+
+    click(`#page [aria-label="${texts.playersDoNotSee("The sign")}"]`);
+    await until("the open eye", () => document.querySelector(`#page [aria-label="${texts.playersSee("The sign")}"]`));
+    click("#player-view");
+    await until("the player view", () => document.querySelector("#players figure"));
+    const seen = [...document.querySelectorAll("#players figcaption")].map((e) => e.textContent);
+    equal(seen, ["The sign"], "pictures for players");
+    click("#players button", texts.leavePlayerView);
+  });
+
+  await check("other names, and what is only believed", async () => {
+    await openRecord("Grey Inn");
+    const field = (label: string) =>
+      [...document.querySelectorAll("#ask label")]
+        .find((l) => l.textContent?.startsWith(label))!
+        .querySelector("input")!;
+    click("#add-name");
+    field(texts.otherName).value = "The Drowned Rat";
+    field(texts.validTo).value = "240";
+    submit("#ask form");
+    await until("the name", () => document.querySelector(".names")?.textContent?.includes("until 240"));
+    fill("#search", "drowned");
+    const hit = await until("the result", () => document.querySelector(".results strong"));
+    equal(hit.textContent, "Grey Inn", "found by its other name");
+    fill("#search", "");
+    await until("the page", () => document.querySelector(".names"));
+
+    click(`#page [aria-label="${texts.details("Description")}"]`);
+    const truth = document.querySelector<HTMLSelectElement>("#truth")!;
+    truth.value = "false";
+    fill("#believed-by", "the miller");
+    field(texts.remark).value = "since the fire";
+    submit("#ask form");
+    const said = await until("the remark", () => document.querySelector("#page article .details"));
+    equal(said.textContent, "Not true, believed by the miller, since the fire", "what is said");
+    // The text is open, but not that it is false, nor who believes it.
+    click("#player-view");
+    const line = await until("it for players", () => document.querySelector("#players article .details"));
+    equal(line.textContent, "Rumor, since the fire", "for players");
+    if (document.getElementById("players")!.textContent!.includes("Drowned")) throw new Error("a private name is seen");
+    click("#players button", texts.leavePlayerView);
+    click(`#page [aria-label="${texts.details("Description")}"]`);
+    document.querySelector<HTMLSelectElement>("#truth")!.value = "true";
+    fill("#believed-by", "");
+    field(texts.remark).value = "";
+    submit("#ask form");
+    await until("nothing said", () => !document.querySelector("#page article .details"));
   });
 
   await check("a template gets new fields, and what was written in a deleted one stays", async () => {

@@ -1,13 +1,14 @@
 // Small marks on a text, link, map or pin: who may see it, and whether it is
 // decided.
-import { backend, type Marks } from "./backend";
+import { backend, type Marks, type Overview } from "./backend";
+import { askDetails, detailsText } from "./details";
 import { $, ask, button, make } from "./dom";
 import { texts } from "./texts";
 
 const EYE = "M1.5 8S4 3.5 8 3.5 14.500 8 14.500 8 12 12.500 8 12.500 1.500 8 1.500 8Z M8 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z";
 const CROSSED = `${EYE} M2.500 13.500 13.500 2.500`;
 
-function mark(label: string, on: boolean, inside: Node, change: () => void): HTMLButtonElement {
+export function mark(label: string, on: boolean, inside: Node, change: () => void): HTMLButtonElement {
   const element = make("button", "", "mark");
   element.type = "button";
   element.setAttribute("aria-label", label);
@@ -49,15 +50,37 @@ export function followWorld(
 }
 
 /** To see whether the marks of a text are still right. */
-export const markState = ({ open, undecided, differs }: Marks) => [open, undecided, differs].join();
+export const markState = ({ open, undecided, differs, details }: Marks) =>
+  JSON.stringify([open, undecided, differs, details]);
+
+export type MarkOptions = {
+  overview: () => Overview;
+  change: (work: () => Promise<unknown>) => void;
+};
+
+/** Opens what is said about something: whether it is true, and while it is valid. */
+export function detailsMark(
+  name: string,
+  now: Marks & { id: string },
+  { overview, change }: MarkOptions,
+  only: "truth" | "all" = "all",
+): HTMLButtonElement {
+  const { calendar } = overview();
+  const dots = document.createTextNode("⋯");
+  const said = detailsText(now.details, calendar) !== "";
+  return mark(texts.details(name), said, dots, () =>
+    askDetails(name, now.details, calendar, only, (details) => change(() => backend.setDetails(now.id, details))),
+  );
+}
 
 /** The marks of a text. One that is still empty gets its identity first. */
 export function marks(
   name: string,
   now: (Marks & { id: string }) | undefined,
   identity: () => Promise<string>,
-  change: (work: () => Promise<unknown>) => void,
+  options: MarkOptions,
 ): HTMLElement {
+  const { change } = options;
   const both = make("span", "", "marks");
   if (now) {
     both.dataset.marks = now.id;
@@ -75,6 +98,7 @@ export function marks(
     ),
   );
   if (now) {
+    both.append(detailsMark(name, now, options));
     both.append(eye(name, now.open, (open) => change(async () => backend.setOpen(await identity(), open))));
   }
   return both;

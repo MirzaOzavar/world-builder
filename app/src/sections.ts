@@ -1,6 +1,7 @@
 // The free sections of a page, below the fields of its template.
 import { backend, type Page, type Section } from "./backend";
 import { $, ask, askName, button, make } from "./dom";
+import { detailsLine } from "./details";
 import { SectionEditor } from "./editor";
 import { marks } from "./marks";
 import { asText, type FieldsOptions } from "./fields";
@@ -13,16 +14,17 @@ export function sections(page: Page, options: FieldsOptions): { elements: HTMLEl
     const change = button(texts.edit, () => editSection(page, section, options));
     change.setAttribute("aria-label", `${texts.edit}: ${title}`);
     const aside = make("div", "", "aside");
-    aside.append(marks(title, section, async () => id, options.change), change);
+    aside.append(marks(title, section, async () => id, options), change);
     if (content.type === "text") {
       const editor = new SectionEditor({ id, title, text: content.value }, options);
       editor.element.prepend(aside);
+      editor.element.querySelector("h2")!.after(...detailsLine(section, options.overview()));
       editors.push(editor);
       return editor.element;
     }
     // The value of a field that the template of this record does not have.
     const row = make("div", "", "field former");
-    row.append(make("h2", title), make("span", asText(content, options.overview())), aside);
+    row.append(make("h2", title), make("span", asText(content, options.overview())), aside, ...detailsLine(section, options.overview()));
     return row;
   });
   const add = button(texts.newSection, () =>
@@ -41,9 +43,9 @@ function editSection(page: Page, { id, title }: Section, options: FieldsOptions)
     dialog.close();
     options.change(work);
   };
-  const up = button(texts.moveUp, then(() => backend.moveSection(id, page.sections[place - 2]?.id ?? null)));
+  const up = button(texts.moveUp, then(() => backend.movePart(id, page.sections[place - 2]?.id ?? null)));
   up.disabled = place === 0;
-  const down = button(texts.moveDown, then(() => backend.moveSection(id, page.sections[place + 1].id)));
+  const down = button(texts.moveDown, then(() => backend.movePart(id, page.sections[place + 1].id)));
   down.disabled = place === page.sections.length - 1;
   const buttons = make("div", "", "buttons");
   buttons.append(
@@ -54,7 +56,7 @@ function editSection(page: Page, { id, title }: Section, options: FieldsOptions)
     ),
     up,
     down,
-    button(texts.delete, then(() => backend.deleteSection(id))),
+    button(texts.delete, then(() => backend.deletePart(id))),
     button(texts.cancel, () => dialog.close()),
   );
   ask(title, texts.editSectionText, [buttons]);

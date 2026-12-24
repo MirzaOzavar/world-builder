@@ -10,6 +10,7 @@ import {
   type Named,
   type Opens,
   type Overview,
+  type PinLook,
   type Page,
   type Question,
   type Sync,
@@ -24,7 +25,10 @@ import { WorldMap } from "./map";
 import { plainText, showBackups, showHistory } from "./history";
 import { eye, marks, markState } from "./marks";
 import { Navigation } from "./nav";
+import { namesLine } from "./names";
 import { gapsPage, showNotes } from "./notes";
+import { addPictureButton, gallery } from "./pictures";
+import { askPinLook, filterOptions, passes } from "./pins";
 import { showPlayerView } from "./players";
 import { sections } from "./sections";
 import { templatesPage } from "./templates";
@@ -167,12 +171,14 @@ async function showReceived() {
 }
 
 /** What a page consists of, without the text that editors can take over. */
-function parts({ template, categories, fields, sections, links, session, event, standing }: Page): string {
-  const text = ({ id, content, open, undecided, differs }: Marks & { id: string; content: Content }) =>
-    [id, open, undecided, differs, content.type === "text" ? "" : content];
+function parts({ template, categories, names, pictures, fields, sections, links, session, event, standing }: Page): string {
+  const text = ({ id, content, ...now }: Marks & { id: string; content: Content }) =>
+    [id, markState(now), content.type === "text" ? "" : content];
   return JSON.stringify([
     template,
     categories,
+    names,
+    pictures,
     fields.map((f) => [f.id, f.name, f.expects, f.links, f.expects.type === "text" ? f.values.map(text) : f.values]),
     sections.map((s) => [s.title, text(s)]),
     links,
@@ -442,10 +448,13 @@ export async function open(record: string) {
     pageHead(page),
     ...standingLine(page, overview, options),
     ...sessionLine(page, options),
+    namesLine(page, options),
     categoriesAndTemplate(page, options),
+    ...gallery(page, options),
     ...(page.event ? [eventLine(page, options)] : []),
     ...ofTemplate.elements,
     ...free.elements,
+    addPictureButton(page, options),
     otherLinks(page, options),
     ...(page.event || page.session ? [] : [eventLine(page, options)]),
   );
@@ -473,7 +482,7 @@ async function saved(id: string, options: FieldsOptions) {
   for (const { name, now } of written) {
     const shown = document.querySelector<HTMLElement>(`[data-marks="${now.id}"]`);
     if (shown?.dataset.state === markState(now)) continue;
-    shown?.replaceWith(marks(name, now, async () => now.id, options.change));
+    shown?.replaceWith(marks(name, now, async () => now.id, options));
   }
 }
 
@@ -650,7 +659,14 @@ async function showMap() {
       });
     }
   }
+  const filter = $<HTMLSelectElement>("pin-filter");
+  const offered = filterOptions(view?.pins ?? [], overview.templates);
+  // What was chosen may not be on this map.
+  if (!offered.some((o) => o.value === filter.value)) filter.value = "";
+  filter.replaceChildren(...offered.map((o) => new Option(o.text, o.value, false, o.value === filter.value)));
+  filter.hidden = offered.length < 2;
   await map?.ready;
+  map?.filter((pin) => passes(pin, filter.value));
   const pins = JSON.stringify(view?.pins);
   if (pins !== shownPins) {
     shownPins = pins;
@@ -690,8 +706,17 @@ function showPinFoot(pin: string) {
     await refresh();
     showPinFoot(pin);
   };
+  const now = pinOf(pin);
+  const look = async (look: PinLook) => {
+    await backend.changePin(pin, look);
+    await refresh();
+    map?.mark(pin);
+    showPinFoot(pin);
+  };
   showMapFoot(
     make("strong", labelOf(pin)),
+    ...(now?.note ? [make("span", now.note, "pin-note")] : []),
+    ...(now ? [button(texts.changePin, () => askPinLook(now, (to) => run(look(to))))] : []),
     button(open ? texts.hidePin : texts.showPin, () => run(change())),
     button(texts.removePin, () => run(removePin(pin))),
   );
@@ -871,6 +896,8 @@ function setUp() {
     if (!busy) openNotes();
   });
   $("maps").setAttribute("aria-label", texts.mapName);
+  $("pin-filter").setAttribute("aria-label", texts.whichPins);
+  $("pin-filter").onchange = () => run(showMap());
   let timer: number | undefined;
   input.oninput = () => {
     clearTimeout(timer);

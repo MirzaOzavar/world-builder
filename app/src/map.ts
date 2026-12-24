@@ -1,6 +1,7 @@
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { imageUrl, type MapView, type Pin } from "./backend";
+import { pinColor, pinSign } from "./pins";
 
 type Options = {
   openPin: (id: string) => void;
@@ -18,6 +19,10 @@ export class WorldMap {
   readonly markers = new Map<string, L.Marker>();
   readonly ready: Promise<void>;
   private marked: string | undefined;
+  private pins: Pin[] = [];
+  private passes = (_: Pin) => true;
+  /** The zoom at which the whole map just fits. */
+  private fitted = 0;
   private size = { width: 1, height: 1 };
 
   constructor(
@@ -42,6 +47,13 @@ export class WorldMap {
         L.imageOverlay(image.src, bounds).addTo(this.map);
         this.map.fitBounds(bounds);
         this.map.setMaxBounds(bounds.pad(0.3));
+        this.fitted = this.map.getZoom();
+        // A larger window fits the map at another zoom.
+        this.map.on("resize", () => {
+          this.fitted = this.map.getBoundsZoom(bounds);
+          this.choose();
+        });
+        this.map.on("zoomend", () => this.choose());
         this.show(view.pins);
         this.map.on("dblclick", (e) => {
           const { x, y } = this.parts(e.latlng);
@@ -57,21 +69,55 @@ export class WorldMap {
   show(pins: Pin[]) {
     for (const marker of this.markers.values()) marker.remove();
     this.markers.clear();
+    this.pins = pins;
     for (const pin of pins) {
+      const inside = document.createElement("div");
       const label = document.createElement("span");
       label.textContent = pin.label;
-      const icon = L.divIcon({ className: "pin", html: label, iconSize: [22, 22] });
-      const marker = L.marker(this.place(pin.x, pin.y), { icon, draggable: !!this.options.movePin, title: pin.label });
+      const sign = pinSign(pin.icon);
+      inside.append(...(sign ? [sign] : []), label);
+      const size = sign ? 28 : 22;
+      const icon = L.divIcon({ className: sign ? "pin with-sign" : "pin", html: inside, iconSize: [size, size] });
+      const marker = L.marker(this.place(pin.x, pin.y), {
+        icon,
+        draggable: !!this.options.movePin,
+        title: [pin.label, pin.note].filter(Boolean).join("\n"),
+      });
+      // Its element is made anew each time it is put on the map.
+      marker.on("add", () => {
+        const color = pinColor(pin.color);
+        if (color) marker.getElement()!.style.background = color;
+        marker.getElement()!.classList.toggle("marked", pin.id === this.marked);
+      });
       marker.on("dragend", () => {
         const { x, y } = this.parts(marker.getLatLng());
         marker.setLatLng(this.place(x, y));
         this.options.movePin?.(pin.id, x, y);
       });
       marker.on("click", () => this.options.openPin(pin.id));
-      marker.addTo(this.map);
       this.markers.set(pin.id, marker);
     }
-    this.mark(this.marked);
+    this.choose();
+  }
+
+  /** Shows only the pins that pass. */
+  filter(passes: (pin: Pin) => boolean) {
+    this.passes = passes;
+    this.choose();
+  }
+
+  /** Pins that wait for a closer look are left out until then. */
+  private choose() {
+    const percent = 100 * 2 ** (this.map.getZoom() - this.fitted);
+    for (const pin of this.pins) {
+      const marker = this.markers.get(pin.id)!;
+      // The zoom goes in steps, so a little less counts too.
+      const shown = this.passes(pin) && percent * 1.01 >= pin.from_zoom;
+      if (shown !== this.map.hasLayer(marker)) {
+        if (shown) marker.addTo(this.map);
+        else marker.remove();
+      }
+    }
   }
 
   /** Shows which pin the user clicked last. */

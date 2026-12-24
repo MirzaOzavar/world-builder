@@ -1,6 +1,6 @@
 // The templates of a world with their fields, and its types of links.
 import { backend, type FieldKind, type Overview, type Template, type TemplateField } from "./backend";
-import { $, ask, askName, button, make } from "./dom";
+import { $, ask, askName, button, labelled, make } from "./dom";
 import { texts } from "./texts";
 
 type Tell = {
@@ -91,12 +91,6 @@ function kindText(expects: FieldKind, overview: Overview): string {
   const name = expects.inverse ? relation?.inverse : relation?.name;
   return [texts.fieldKinds.records, name].filter(Boolean).join(": ");
 }
-
-const labelled = (text: string, element: HTMLElement) => {
-  const label = make("label", text);
-  label.append(element);
-  return label;
-};
 
 const choicesOf = (area: HTMLTextAreaElement) => [
   ...new Set(

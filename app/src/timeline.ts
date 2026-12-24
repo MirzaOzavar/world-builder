@@ -1,16 +1,10 @@
 // The timeline, the date of a record on its page, and the calendar.
 import { backend, type Calendar, type Overview, type Page, type Progress, type Timeline, type When } from "./backend";
 import { dateInput, NO_DATE, whenText } from "./dates";
-import { $, ask, button, make } from "./dom";
+import { $, ask, button, labelled, make } from "./dom";
 import type { FieldsOptions } from "./fields";
-import { eye } from "./marks";
+import { detailsMark, eye } from "./marks";
 import { texts } from "./texts";
-
-const labelled = (text: string, element: HTMLElement) => {
-  const label = make("label", text);
-  label.append(element);
-  return label;
-};
 
 /** What can be said about when something happened. */
 function whenInputs(when: When, calendar: Calendar) {
@@ -69,6 +63,7 @@ export function eventLine(page: Page, options: FieldsOptions): HTMLElement {
   };
   const aside = make("div", "", "aside");
   aside.append(
+    detailsMark(texts.onTimeline, event, options, "truth"),
     eye(texts.onTimeline, event.open, (open) => options.change(() => backend.setOpen(event.id, open))),
     button(texts.removeDate, () => options.change(() => backend.removeEvent(event.id))),
   );

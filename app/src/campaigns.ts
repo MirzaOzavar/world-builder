@@ -1,17 +1,11 @@
 // Campaigns: making one, its sessions, and what it makes part of its world.
 import { backend, type Mode, type Overview, type Page, type Progress, type Proposal, type World } from "./backend";
-import { $, ask, askName, button, make } from "./dom";
+import { $, ask, askName, button, labelled, make } from "./dom";
 import { recordPicker, type FieldsOptions } from "./fields";
 import { plainText } from "./history";
 import { followWorld } from "./marks";
 import { Reading } from "./reading";
 import { texts } from "./texts";
-
-const labelled = (text: string, element: HTMLElement) => {
-  const label = make("label", text);
-  label.append(element);
-  return label;
-};
 
 // ---- a new campaign ------------------------------------------------------------
 

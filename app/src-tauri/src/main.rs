@@ -4,6 +4,7 @@
 
 mod background;
 mod campaigns;
+mod details;
 mod google;
 mod sample;
 mod timeline;
@@ -11,6 +12,7 @@ mod update;
 mod view;
 
 use background::{Background, Connect, Pace, State as SyncState};
+use details::Details;
 use google::{Account, Addresses, Google, Link, Vault};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -24,8 +26,8 @@ use update::{Check, Updates};
 use view::{Named, Overview, PageView, Sent};
 use world_builder_core::{
     Body, CampaignMode, Choice, Content, DriveTransport, Error, FieldKind, FolderTransport, Home,
-    Id, Month, Outcome, PinOpens, Progress, Scope, Store, SystemClock, Transport, Truth, Viewer,
-    Visibility, When, Writing, new_section,
+    Id, Month, Outcome, Period, PinOpens, Progress, Scope, Store, SystemClock, Transport, Truth,
+    Viewer, Visibility, When, Writing, new_section,
 };
 
 type Answer<T> = Result<T, String>;
@@ -542,6 +544,14 @@ fn set_undecided(app: State<App>, place: Id, section: Id, undecided: bool) -> An
     })
 }
 
+/// Says whether something is true, who believes it, and while it is valid.
+#[tauri::command(async)]
+fn set_details(app: State<App>, place: Id, item: Id, details: Details) -> Answer<()> {
+    write(&app, |s| {
+        change(s, s.scope_of(&place)?, &item, |body| details.put(body))
+    })
+}
+
 #[tauri::command(async)]
 fn for_players(app: State<App>, place: Id) -> Answer<view::ForPlayers> {
     read(&app, |s| view::for_players(s, s.scope_of(&place)?))
@@ -924,16 +934,102 @@ fn rename_section(app: State<App>, place: Id, section: Id, title: String) -> Ans
     })
 }
 
+/// Moves a section or picture to just after another one, or to the start.
 #[tauri::command(async)]
-fn move_section(app: State<App>, place: Id, section: Id, after: Option<Id>) -> Answer<()> {
+fn move_part(app: State<App>, place: Id, part: Id, after: Option<Id>) -> Answer<()> {
     write(&app, |s| {
-        s.arrange(s.scope_of(&place)?, &section, after.as_deref())
+        s.arrange(s.scope_of(&place)?, &part, after.as_deref())
+    })
+}
+
+/// Deletes a section, picture or other name.
+#[tauri::command(async)]
+fn delete_part(app: State<App>, place: Id, part: Id) -> Answer<()> {
+    write(&app, |s| {
+        let scope = s.scope_of(&place)?;
+        match seen(s, scope, &part)? {
+            Body::Section { .. } | Body::Picture { .. } | Body::Name { .. } => {
+                s.remove(scope, &part)
+            }
+            _ => Err(Error::NotFound(part)),
+        }
+    })
+}
+
+// ---- other names and pictures ----------------------------------------------------------
+
+/// Gives a record another name, or changes one it has.
+#[tauri::command(async)]
+fn save_name(
+    app: State<App>,
+    place: Id,
+    record: Id,
+    id: Option<Id>,
+    name: String,
+    details: Details,
+) -> Answer<()> {
+    write(&app, |s| {
+        let scope = s.scope_of(&place)?;
+        if let Some(id) = id {
+            return change(s, scope, &id, |body| match body {
+                Body::Name { name: now, .. } => {
+                    *now = name.trim().into();
+                    details.put(body)
+                }
+                _ => false,
+            });
+        }
+        let mut body = Body::Name {
+            record,
+            name: name.trim().into(),
+            note: String::new(),
+            period: Period::default(),
+            visibility: Visibility::Private,
+            home: Home::World,
+        };
+        details.put(&mut body);
+        s.create(scope, body, false).map(|_| ())
+    })
+}
+
+/// The picture arrives like that of a map.
+#[tauri::command(async)]
+fn add_picture(app: State<App>, request: Request) -> Answer<Id> {
+    let image = sent_image(&request)?;
+    let (place, record, caption) = (
+        sent_name(&request, "place")?,
+        sent_name(&request, "record")?,
+        sent_name(&request, "name")?,
+    );
+    write(&app, |s| {
+        let image = s.save_image(image)?;
+        let mut picture = Body::Picture {
+            record,
+            image,
+            caption: caption.trim().into(),
+            position: 0,
+            visibility: Visibility::Private,
+            home: Home::World,
+        };
+        let end = s.next_position(&picture)?;
+        if let Body::Picture { position, .. } = &mut picture {
+            *position = end;
+        }
+        s.create(s.scope_of(&place)?, picture, false)
     })
 }
 
 #[tauri::command(async)]
-fn delete_section(app: State<App>, place: Id, section: Id) -> Answer<()> {
-    write(&app, |s| s.remove(s.scope_of(&place)?, &section))
+fn set_caption(app: State<App>, place: Id, picture: Id, caption: String) -> Answer<()> {
+    write(&app, |s| {
+        change(s, s.scope_of(&place)?, &picture, |body| match body {
+            Body::Picture { caption: now, .. } => {
+                *now = caption.trim().into();
+                true
+            }
+            _ => false,
+        })
+    })
 }
 
 // ---- categories ----------------------------------------------------------------------
@@ -1066,19 +1162,23 @@ fn search(app: State<App>, place: Id, query: String, for_players: bool) -> Answe
 
 /// The image is the body of the request; the names are in its headers, because a
 /// large image inside a text would take long.
+fn sent_image<'a>(request: &'a Request) -> Answer<&'a [u8]> {
+    match request.body() {
+        InvokeBody::Raw(image) if image_type(image).is_some() => Ok(image),
+        InvokeBody::Raw(_) => Err("Only PNG, JPEG and WebP images can be shown.".into()),
+        InvokeBody::Json(_) => Err("the image did not arrive".into()),
+    }
+}
+
+fn sent_name(request: &Request, header: &str) -> Answer<String> {
+    let value = request.headers().get(header).and_then(|v| v.to_str().ok());
+    Ok(value.map(google::decoded).ok_or("a name is missing")?)
+}
+
 #[tauri::command(async)]
 fn add_map(app: State<App>, request: Request) -> Answer<Id> {
-    let InvokeBody::Raw(image) = request.body() else {
-        return Err("the image did not arrive".into());
-    };
-    if image_type(image).is_none() {
-        return Err("Only PNG, JPEG and WebP images can be shown as a map.".into());
-    }
-    let header = |name: &str| {
-        let value = request.headers().get(name).and_then(|v| v.to_str().ok());
-        value.map(google::decoded).ok_or("a name is missing")
-    };
-    let (place, name) = (header("place")?, header("name")?);
+    let image = sent_image(&request)?;
+    let (place, name) = (sent_name(&request, "place")?, sent_name(&request, "name")?);
     write(&app, |s| {
         let image = s.save_image(image)?;
         s.atomically(|s| {
@@ -1198,6 +1298,41 @@ fn move_pin(app: State<App>, place: Id, pin: Id, x: u32, y: u32) -> Answer<()> {
                 x: old_x, y: old_y, ..
             } => {
                 (*old_x, *old_y) = (x, y);
+                true
+            }
+            _ => false,
+        })
+    })
+}
+
+/// How a pin looks, and what it says besides the name of its record.
+#[derive(Deserialize)]
+struct Look {
+    /// Shown while it has no record. Without one it stays as it is.
+    title: Option<String>,
+    note: String,
+    icon: String,
+    color: String,
+    from_zoom: u32,
+}
+
+#[tauri::command(async)]
+fn change_pin(app: State<App>, place: Id, pin: Id, look: Look) -> Answer<()> {
+    write(&app, |s| {
+        change(s, s.scope_of(&place)?, &pin, |body| match body {
+            Body::Pin {
+                title,
+                note,
+                icon,
+                color,
+                from_zoom,
+                ..
+            } => {
+                if let Some(new) = look.title {
+                    *title = new.trim().into();
+                }
+                *note = look.note.trim().into();
+                (*icon, *color, *from_zoom) = (look.icon, look.color, look.from_zoom);
                 true
             }
             _ => false,
@@ -1476,6 +1611,7 @@ fn main() {
             sent,
             set_open,
             set_undecided,
+            set_details,
             for_players,
             templates,
             add_template,
@@ -1506,8 +1642,11 @@ fn main() {
             export,
             add_section,
             rename_section,
-            move_section,
-            delete_section,
+            move_part,
+            delete_part,
+            save_name,
+            add_picture,
+            set_caption,
             set_category,
             add_category,
             rename_category,
@@ -1523,6 +1662,7 @@ fn main() {
             connect_pin,
             create_record_for_pin,
             move_pin,
+            change_pin,
             remove_pin,
             bring_back,
             sync_now,

@@ -181,6 +181,9 @@ fn a_sign_in_that_does_not_work_says_why() {
         Ok(())
     };
     assert!(google.sign_in(refuse).unwrap_err().contains("not allowed"));
+    // The file is an old one.
+    server.will_answer(401, r#"{"error":"invalid_client","error_description":"x"}"#);
+    assert!(google.sign_in(agree).unwrap_err().contains("newest"));
     // The user gives up.
     let cancel = |_: &str| {
         google.cancel();

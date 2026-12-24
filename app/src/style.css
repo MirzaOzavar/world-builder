@@ -54,6 +54,10 @@ main { display: grid; grid-template-columns: 1fr 1fr; min-height: 0; }
 /* A line of text stays comfortable to read on a wide screen. */
 #page { max-width: 780px; margin: 0 auto; padding: 16px 24px; }
 #page h1 { margin: 0 0 12px; font-size: 26px; }
+.head { display: flex; flex-wrap: wrap; gap: 6px; align-items: start; margin-bottom: 12px; }
+#page .head h1 { flex: 1; min-width: 60%; margin: 0; overflow-wrap: anywhere; }
+.head button { padding: 1px 8px; font-size: 13px; margin-top: 8px; }
+#trash { width: 100%; }
 article { margin-bottom: 24px; }
 article h2 { margin: 0; font-size: 15px; color: var(--soft); }
 .toolbar { display: flex; gap: 4px; margin: 4px 0; }
@@ -116,6 +120,7 @@ article h2 { margin: 0; font-size: 15px; color: var(--soft); }
 .row { display: flex; gap: 8px; margin-bottom: 6px; }
 .row > :first-child { flex: 1; text-align: left; overflow-wrap: anywhere; }
 .row > span:first-child { padding: 5px 11px; }
+.row small { display: block; color: var(--soft); }
 #ask button + button { margin-left: 8px; }
 #ask .row button + button { margin-left: 0; }
 #ask form { margin: 12px 0; }

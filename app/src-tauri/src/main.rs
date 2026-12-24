@@ -162,6 +162,17 @@ fn delete_world(app: State<App>, id: Id) -> Answer<()> {
     })
 }
 
+#[tauri::command(async)]
+fn rename_world(app: State<App>, id: Id, name: String) -> Answer<()> {
+    write(&app, |s| match s.get(&id)?.body {
+        Body::World { .. } => {
+            let name = name.trim().into();
+            s.put(&id, &Body::World { name })
+        }
+        _ => Err(Error::NotFound(id)),
+    })
+}
+
 /// Takes the file from Google, if one is given, and signs in with the browser.
 #[tauri::command(async)]
 fn sign_in(app: State<App>, file: Option<String>) -> Answer<Account> {
@@ -240,6 +251,44 @@ fn add_record(app: State<App>, world: Id, name: String) -> Answer<Id> {
             Ok(record)
         })
     })
+}
+
+/// Links and pins show the new name by themselves. A map that had the same name
+/// gets the new one too.
+#[tauri::command(async)]
+fn rename_record(app: State<App>, world: Id, record: Id, name: String) -> Answer<()> {
+    write(&app, |s| {
+        s.atomically(|s| {
+            let scope = Scope::World(&world);
+            let seen = s.get(&record)?.body;
+            let mut new = seen.clone();
+            let Body::Record { name: now, .. } = &mut new else {
+                return Err(Error::NotFound(record));
+            };
+            let old = std::mem::replace(now, name.trim().into());
+            s.edit(scope, &record, &seen, &new)?;
+            for map in s.children("map", &record)? {
+                let mut new = map.body.clone();
+                if let Body::Map { name: of_map, .. } = &mut new
+                    && *of_map == old
+                {
+                    *of_map = name.trim().into();
+                    s.edit(scope, &map.id, &map.body, &new)?;
+                }
+            }
+            Ok(())
+        })
+    })
+}
+
+#[tauri::command(async)]
+fn delete_record(app: State<App>, world: Id, record: Id) -> Answer<()> {
+    write(&app, |s| s.remove(Scope::World(&world), &record))
+}
+
+#[tauri::command(async)]
+fn trash(app: State<App>, world: Id) -> Answer<Vec<view::Deleted>> {
+    read(&app, |s| view::trash(s, &world))
 }
 
 #[derive(Serialize)]
@@ -638,6 +687,7 @@ fn main() {
             start,
             create_world,
             delete_world,
+            rename_world,
             sign_in,
             cancel_sign_in,
             sign_out,
@@ -645,6 +695,9 @@ fn main() {
             page,
             save_text,
             add_record,
+            rename_record,
+            delete_record,
+            trash,
             search,
             add_map,
             add_pin,

@@ -266,6 +266,60 @@ export async function run() {
     await until("back", () => pinNamed("Akçakale") && document.querySelectorAll(".pin").length === before);
   });
 
+  await check("a record can be renamed, also in links and on its pin", async () => {
+    await openRecord("Akçakale");
+    click(".head button", texts.rename);
+    equal(document.querySelector<HTMLInputElement>("#ask input")!.value, "Akçakale", "name to change");
+    fill("#ask input", "Yeni Akçakale");
+    submit("#ask form");
+    await opened("Yeni Akçakale");
+    await until("pin", () => pinNamed("Yeni Akçakale"));
+    await openRecord("The Grey Heron");
+    equal(titled("Description")!.textContent!.includes("Yeni Akçakale"), true, "new name in the link");
+    await openRecord("Yeni Akçakale");
+    click(".head button", texts.rename);
+    fill("#ask input", "Akçakale");
+    submit("#ask form");
+    await opened("Akçakale");
+  });
+
+  await check("a record can be deleted and brought back, with its pin", async () => {
+    const [records, shown] = [state().overview.records.length, pins().length];
+    await openRecord("Karanlık Koru");
+    atEnd();
+    await type("Trees.");
+    const remove = async () => {
+      click(".head button", texts.delete);
+      await until("deleted", () => state().overview.records.length === records - 1);
+      await until("pin gone", () => document.querySelectorAll(".pin").length === shown - 1);
+    };
+    await remove();
+    click("#page button", texts.undo);
+    await opened("Karanlık Koru");
+    equal(titled("Description")!.textContent, "Trees.", "text");
+    await remove();
+    click("#trash");
+    await until("trash", () => dialog("ask").open);
+    const row = [...document.querySelectorAll("#ask .row")].find((r) => r.textContent!.includes("Karanlık Koru"))!;
+    row.querySelector("button")!.click();
+    await opened("Karanlık Koru");
+    await until("pin", () => document.querySelectorAll(".pin").length === shown);
+  });
+
+  await check("a map goes to the trash and comes back with its record", async () => {
+    const before = pins().length;
+    await openRecord("Sample coast");
+    click(".head button", texts.delete);
+    equal(dialog("ask").querySelector("h2")!.textContent, texts.deleteWithMap("Sample coast"), "question");
+    click("#ask button", texts.delete);
+    await until("no map", () => !state().overview.maps.length && !document.querySelector(".pin"));
+    click("#page button", texts.undo);
+    await opened("Sample coast");
+    await until("map", () => document.querySelectorAll(".pin").length === before);
+    await state().map!.ready;
+    await until("image", () => document.querySelector<HTMLImageElement>(".leaflet-image-layer")?.naturalWidth);
+  });
+
   await check("pins keep their place while zooming, and can be dragged", async () => {
     const world = state().map!;
     const image = document.querySelector<HTMLImageElement>(".leaflet-image-layer")!;
@@ -329,9 +383,9 @@ export async function run() {
     equal(await stored("Trial Keep"), "Another one.", "text");
     click("#world");
     const row = () => [...document.querySelectorAll<HTMLElement>("#ask .row")].find((r) => r.textContent!.includes("Trial"))!;
-    row().querySelectorAll("button")[1].click();
+    [...row().querySelectorAll("button")].find((b) => b.textContent === texts.delete)!.click();
     equal(dialog("ask").querySelector("h2")!.textContent, texts.deleteWorldTitle("Trial"), "question");
-    click("#ask button", texts.deleteWorld);
+    click("#ask button", texts.delete);
     await until("first world", () => world() === first && !dialog("ask").open);
     click("#world");
     equal(row().querySelectorAll("button").length, 1, "ways to use a deleted world");

@@ -32,6 +32,8 @@ pub struct Overview {
 #[derive(Debug, Serialize)]
 pub struct MapView {
     pub id: Id,
+    /// The record it belongs to.
+    pub record: Id,
     pub name: String,
     pub image: String,
     pub pins: Vec<PinView>,
@@ -43,6 +45,15 @@ pub struct PinView {
     pub label: String,
     pub x: u32,
     pub y: u32,
+}
+
+/// Something in the trash.
+#[derive(Debug, Serialize)]
+pub struct Deleted {
+    pub id: Id,
+    pub kind: &'static str,
+    pub name: String,
+    pub at: i64,
 }
 
 #[derive(Debug, Serialize)]
@@ -86,6 +97,40 @@ pub fn deleted_worlds(store: &Store) -> Result<Vec<Named>> {
     Ok(deleted.into_iter().map(named).collect())
 }
 
+/// Deleted records of a world, and pins of the maps it has. What was deleted
+/// last comes first.
+pub fn trash(store: &Store, world: &str) -> Result<Vec<Deleted>> {
+    let mut found = vec![];
+    for item in store.trash()? {
+        let name = match &item.body {
+            Body::Record {
+                world: of, name, ..
+            } if of == world => name.clone(),
+            Body::Pin {
+                map, record, title, ..
+            } => {
+                let view = store.view(Scope::World(world), Viewer::Owner)?;
+                if view.item(map)?.is_none() {
+                    continue;
+                }
+                let name = match record {
+                    Some(record) => view.name(record)?,
+                    None => None,
+                };
+                name.unwrap_or_else(|| title.clone())
+            }
+            _ => continue,
+        };
+        found.push(Deleted {
+            kind: item.body.kind(),
+            name,
+            at: item.at,
+            id: item.id,
+        });
+    }
+    Ok(found)
+}
+
 fn named(item: Item) -> Named {
     Named {
         name: name_of(&item.body),
@@ -104,6 +149,7 @@ pub fn overview(store: &Store, world: &str) -> Result<Overview> {
                 name: name_of(&map.body),
                 image: map.body.image().unwrap_or_default().into(),
                 pins: page.pins.into_iter().filter_map(pin_view).collect(),
+                record: record.id.clone(),
                 id: map.id,
             });
         }

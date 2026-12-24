@@ -79,6 +79,9 @@ impl Vault {
     }
 }
 
+/// What Google calls a file whose secret or client was deleted.
+const OLD_FILE: &str = "invalid_client";
+
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct Kept {
     client_id: String,
@@ -231,7 +234,14 @@ impl Google {
                 ("client_id", &kept.client_id),
                 ("client_secret", &kept.client_secret),
             ])
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| match e {
+                Error::Refused { message, .. } if message.starts_with(OLD_FILE) => {
+                    "This file from Google is no longer valid. Choose the newest one, or make a \
+                     new one on Google's page."
+                        .into()
+                }
+                e => e.to_string(),
+            })?;
         if !answer["scope"]
             .as_str()
             .is_some_and(|s| s.split(' ').any(|s| s == SCOPE))
@@ -345,12 +355,18 @@ impl Google {
         }
         let kept = self.kept();
         let refresh = kept.refresh_token.ok_or(Error::SignIn)?;
-        let answer = self.ask_for_token(&[
-            ("grant_type", "refresh_token"),
-            ("refresh_token", &refresh),
-            ("client_id", &kept.client_id),
-            ("client_secret", &kept.client_secret),
-        ])?;
+        let answer = self
+            .ask_for_token(&[
+                ("grant_type", "refresh_token"),
+                ("refresh_token", &refresh),
+                ("client_id", &kept.client_id),
+                ("client_secret", &kept.client_secret),
+            ])
+            .map_err(|e| match e {
+                // Signing in is where another file can be chosen.
+                Error::Refused { message, .. } if message.starts_with(OLD_FILE) => Error::SignIn,
+                e => e,
+            })?;
         let token = answer["access_token"].as_str().ok_or(Error::SignIn)?;
         let lasts = answer["expires_in"].as_u64().unwrap_or(3600);
         if let Ok(mut access) = self.access.lock() {

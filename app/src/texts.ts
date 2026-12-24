@@ -89,6 +89,21 @@ export const texts = {
   // Sections
   newSection: "New section",
   newSectionName: "Heading of the new section",
+  // The tabs that a place has by itself, in this order.
+  tabs: {
+    main: "Overview",
+    people: "People",
+    places: "Places and organizations",
+    events: "Events",
+    notes: "Campaign notes",
+    secrets: "Secrets",
+    map: "Map",
+  },
+  isIn: "Part of",
+  showItsMap: (name: string) => `Show the map “${name}”`,
+  chooseTab: "Tab…",
+  tabTitle: (section: string) => `Under which tab is “${section}” shown?`,
+  tabText: "Write a new name for a tab of your own. Without a name, the section goes where it belongs by itself.",
   editSectionText: "A deleted section can be brought back from the trash.",
 
   addRecordTo: "Name of a record",
@@ -300,6 +315,24 @@ export const texts = {
   linkNameText: "Leave the second name empty if the link means the same from both sides, as in “allied with”.",
   linkExample: "rules",
   linkExampleBack: "ruled by",
+
+  // Records that may be the same
+  similar: "Similar records",
+  similarText: "These names look alike. Nothing is joined unless you say so.",
+  noSimilar: "No two records have names that look alike.",
+  or: "and",
+  join: "Join",
+  areDifferent: "They are different",
+  joinTitle: "Which one stays?",
+  joinText:
+    "Everything of the other one moves to it: texts, links, pins, maps, pictures, and what your campaigns say. Its name stays as another name. You can undo this until you close the application.",
+  joined: (gone: string, keep: string) => `“${gone}” is now part of “${keep}”.`,
+  openIt: (name: string) => `Open ${name}`,
+  joinWith: (name: string) => `Join “${name}” with another record`,
+  joinWithText: "For two pages about the same thing.",
+  joinOther: "Join…",
+  next: "Next",
+  noSuchRecord: (name: string) => `There is no other record called “${name}”.`,
 
   // Quick notes and gaps
   quickNote: "Quick note",

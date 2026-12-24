@@ -7,8 +7,9 @@ use serde::Serialize;
 use std::collections::HashMap;
 use world_builder_core::model::id_for;
 use world_builder_core::{
-    BackupKind, Body, Change, Content, FieldKind, GapKind, Home, Id, Item, Mark, Month, PinRow,
-    Question, Related, Result, Scope, Shown, Side, Store, View, Viewer, Visibility, Writing,
+    BackupKind, Body, Change, Content, FieldKind, GapKind, Home, Id, Item, Mark, Month, Page,
+    PinRow, PlacePage, Question, Related, Result, Scope, Shown, Side, Store, View, Viewer,
+    Visibility, Writing,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -184,6 +185,8 @@ pub struct PageView {
     pub session: Option<SessionView>,
     /// Its place on the timeline.
     pub event: Option<EventView>,
+    /// Set when it is the page of a place, which has tabs.
+    pub place: Option<PlaceView>,
     pub template: Option<Id>,
     pub categories: Vec<Id>,
     /// What else it is or was called.
@@ -194,6 +197,40 @@ pub struct PageView {
     /// Links that no field shows.
     pub links: Vec<LinkView>,
     pub linked_from: Vec<Named>,
+}
+
+/// What the page of a place has beside its main tab. Sections are named by their
+/// identity; those that are nowhere here are on the main tab.
+#[derive(Debug, Serialize)]
+pub struct PlaceView {
+    pub parents: Vec<Named>,
+    pub people: Vec<LinkView>,
+    pub places: Vec<LinkView>,
+    pub events: Vec<timeline::EventRow>,
+    pub notes: Vec<Id>,
+    pub secrets: Vec<Id>,
+    pub maps: Vec<Named>,
+}
+
+impl PlaceView {
+    fn taken_from(place: PlacePage, in_campaign: bool) -> (Page, Option<PlaceView>) {
+        let links = |links: Vec<Related>| links.into_iter().map(LinkView::from).collect();
+        let ids = |sections: Vec<Shown>| sections.into_iter().map(|s| s.id).collect();
+        let maps = place.page.maps.iter().map(|m| Named {
+            id: m.id.clone(),
+            name: name_of(&m.body),
+        });
+        let view = PlaceView {
+            maps: maps.collect(),
+            parents: place.parents.into_iter().map(Named::from).collect(),
+            people: links(place.people),
+            places: links(place.places),
+            events: timeline::rows(place.events, in_campaign),
+            notes: ids(place.campaign_notes),
+            secrets: ids(place.secrets),
+        };
+        (place.page, Some(view))
+    }
 }
 
 /// What the owner said about a text, link, map or pin.
@@ -299,6 +336,8 @@ pub struct SectionView {
     pub id: Id,
     #[serde(flatten)]
     pub marks: Marks,
+    /// The tab the user chose for it, if any.
+    pub tab: String,
     pub title: String,
     pub content: Content,
 }
@@ -604,13 +643,22 @@ fn pin_view(row: PinRow) -> Option<PinView> {
 }
 
 pub fn page(store: &Store, view: &View, record: &str) -> Result<PageView> {
-    let page = view.page(record)?;
+    let (page, place) = match view.as_place(view.page(record)?)? {
+        Ok(place) => PlaceView::taken_from(place, view.campaign().is_some()),
+        Err(page) => (page, None),
+    };
     let sections = page.sections.into_iter().filter_map(|s| {
         let marks = marks(&s);
         match s.body {
-            Body::Section { title, content, .. } => Some(SectionView {
+            Body::Section {
+                tab,
+                title,
+                content,
+                ..
+            } => Some(SectionView {
                 id: s.id,
                 marks,
+                tab,
                 title,
                 content,
             }),
@@ -668,6 +716,7 @@ pub fn page(store: &Store, view: &View, record: &str) -> Result<PageView> {
         },
         in_world_categories: campaigns::may_arrange_world(view, store, &page.record.body)?,
         session,
+        place,
         event: page.event.and_then(timeline::event),
         template,
         categories: page.categories,

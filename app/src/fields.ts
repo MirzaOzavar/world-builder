@@ -7,6 +7,7 @@ import { $, ask, button, make } from "./dom";
 import { SectionEditor, type EditorOptions } from "./editor";
 import { detailsMark, eye, marks } from "./marks";
 import { relationChoices } from "./templates";
+import { otherLinksOf } from "./tabs";
 import { texts } from "./texts";
 
 export type FieldsOptions = EditorOptions & {
@@ -15,6 +16,8 @@ export type FieldsOptions = EditorOptions & {
   keep: (saving: Promise<unknown>) => void;
   /** Runs a change to what the page consists of, then opens it anew. */
   change: (work: () => Promise<unknown>) => void;
+  /** The tab with this section opens with the page next time. */
+  follow: (section: string) => void;
 };
 
 export function categoriesAndTemplate(page: Page, options: FieldsOptions): HTMLElement {
@@ -186,7 +189,7 @@ function chip(inside: HTMLElement, label: string, remove: () => void): HTMLEleme
   return element;
 }
 
-function linkList(links: LinkRow[], options: FieldsOptions, withLabel = false): HTMLElement {
+export function linkList(links: LinkRow[], options: FieldsOptions, withLabel = false): HTMLElement {
   const line = make("div", "", "links");
   line.append(
     ...links.map((link) => {
@@ -218,7 +221,7 @@ export function otherLinks(page: Page, options: FieldsOptions): HTMLElement {
     form.querySelector("select")!.focus();
   });
   add.id = "add-link";
-  area.append(make("h2", texts.links), linkList(page.links, options, true), add);
+  area.append(make("h2", texts.links), linkList(otherLinksOf(page), options, true), add);
   return area;
 }
 

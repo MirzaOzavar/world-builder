@@ -420,6 +420,13 @@ impl Store {
 
     // ---- reading -------------------------------------------------------
 
+    /// Differs from an earlier answer if anything was written since, by this
+    /// or by another connection to the same database.
+    pub fn revision(&self) -> Result<(i64, u64)> {
+        let others = self.db.query_row("PRAGMA data_version", [], |r| r.get(0))?;
+        Ok((others, self.db.total_changes()))
+    }
+
     /// The item, unless it is in the trash.
     pub fn get(&self, id: &str) -> Result<Item> {
         self.get_any(id)?

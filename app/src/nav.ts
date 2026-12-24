@@ -19,6 +19,9 @@ export class Navigation {
   private byCategory = false;
   /** The category shown, or [`NONE`], or nothing at the top of the tree. */
   private category: string | undefined;
+  /** What the lists show now, and their records. */
+  private drawn = "";
+  private entries = new Map<string, HTMLElement>();
 
   constructor(private readonly tell: Tell) {
     const show = (byCategory: boolean) => () => {
@@ -60,6 +63,17 @@ export class Navigation {
   private draw() {
     const overview = this.overview;
     if (!overview) return;
+    const { records, categories } = overview;
+    const toDraw = JSON.stringify([this.byCategory, this.category, records, categories]);
+    // Opening a page changes only which one is marked.
+    if (toDraw !== this.drawn) this.drawAll(overview);
+    this.drawn = toDraw;
+    for (const entry of $("records").querySelectorAll('[aria-current="true"]')) entry.setAttribute("aria-current", "false");
+    this.entries.get(this.openPage ?? "")?.setAttribute("aria-current", "true");
+  }
+
+  private drawAll(overview: Overview) {
+    this.entries.clear();
     $("all-records").setAttribute("aria-pressed", String(!this.byCategory));
     $("by-category").setAttribute("aria-pressed", String(this.byCategory));
     const here = this.shown();
@@ -71,7 +85,7 @@ export class Navigation {
       ...this.records(overview, here).map((record) => {
         const item = make("li");
         const entry = button(record.name, () => this.tell.openRecord(record.id));
-        entry.setAttribute("aria-current", String(record.id === this.openPage));
+        this.entries.set(record.id, entry);
         item.append(entry);
         return item;
       }),

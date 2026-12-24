@@ -1,6 +1,7 @@
 //! What the window receives.
 
 use serde::Serialize;
+use std::collections::HashMap;
 use world_builder_core::{
     Body, Content, FieldKind, Id, Item, Month, PinRow, Question, Related, Result, Scope, Shown,
     Side, Store, View, Viewer,
@@ -23,6 +24,8 @@ impl From<world_builder_core::Named> for Named {
 
 #[derive(Debug, Serialize)]
 pub struct Overview {
+    /// The same as long as nothing was written.
+    pub revision: String,
     pub name: String,
     pub records: Vec<Named>,
     pub maps: Vec<MapView>,
@@ -31,6 +34,13 @@ pub struct Overview {
     pub templates: Vec<Named>,
     pub relations: Vec<RelationView>,
     pub calendar: Vec<Month>,
+    #[serde(flatten)]
+    pub sent: Sent,
+}
+
+/// Whether the other computers have what was written here.
+#[derive(Debug, Serialize)]
+pub struct Sent {
     pub unsent: usize,
     pub others_have_everything: bool,
 }
@@ -216,12 +226,26 @@ fn named(item: Item) -> Named {
     }
 }
 
-pub fn overview(store: &Store, world: &str) -> Result<Overview> {
+pub fn sent(store: &Store) -> Result<Sent> {
+    let status = store.sync_status()?;
+    Ok(Sent {
+        unsent: status.unsent,
+        others_have_everything: status.others_have_everything,
+    })
+}
+
+pub fn overview(store: &Store, world: &str, revision: String) -> Result<Overview> {
     let view = store.view(Scope::World(world), Viewer::Owner)?;
     let mut records = vec![];
     let mut maps = vec![];
+    let mut maps_of: HashMap<Id, Vec<Shown>> = HashMap::new();
+    for map in view.maps()? {
+        if let Body::Map { record, .. } = &map.body {
+            maps_of.entry(record.clone()).or_default().push(map);
+        }
+    }
     for record in view.records()? {
-        for map in view.parts("map", &record.id)? {
+        for map in maps_of.remove(&record.id).unwrap_or_default() {
             let page = view.map(&map.id)?;
             maps.push(MapView {
                 name: name_of(&map.body),
@@ -254,8 +278,8 @@ pub fn overview(store: &Store, world: &str) -> Result<Overview> {
     }
     let relations = view.parts("relation", world)?.into_iter();
     let templates = view.parts("template", world)?.into_iter();
-    let status = store.sync_status()?;
     Ok(Overview {
+        revision,
         name: name_of(&store.get(world)?.body),
         records,
         maps,
@@ -277,8 +301,7 @@ pub fn overview(store: &Store, world: &str) -> Result<Overview> {
             })
             .collect(),
         calendar: store.calendar(world)?,
-        unsent: status.unsent,
-        others_have_everything: status.others_have_everything,
+        sent: sent(store)?,
     })
 }
 

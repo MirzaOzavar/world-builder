@@ -46,6 +46,8 @@ header {
 #status.error { color: light-dark(#a32020, #ff9a8f); }
 nav { border-right: 1px solid var(--line); padding: 12px; overflow: auto; }
 nav ul, .results { list-style: none; margin: 0 0 12px; padding: 0; }
+/* A long list is laid out only where it can be seen. */
+#records li { content-visibility: auto; contain-intrinsic-size: auto 34px; }
 nav li button { width: 100%; text-align: left; border-color: transparent; background: none; }
 nav form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; margin-bottom: 12px; }
 nav form select { grid-column: 1 / -1; padding: 2px 6px; font-size: 13px; }

@@ -993,6 +993,16 @@ impl View<'_> {
 
     /// A category and those above it, upwards. Empty if one is in the trash.
     fn path(&self, category: &str) -> Result<Vec<Item>> {
+        if let Some(known) = self.paths.borrow().get(category) {
+            return Ok(known.clone());
+        }
+        let path = self.find_path(category)?;
+        let mut known = self.paths.borrow_mut();
+        known.insert(category.into(), path.clone());
+        Ok(path)
+    }
+
+    fn find_path(&self, category: &str) -> Result<Vec<Item>> {
         let mut path: Vec<Item> = vec![];
         let mut next = Some(category.to_string());
         while let Some(id) = next {
@@ -1013,6 +1023,16 @@ impl View<'_> {
     /// campaign is listed where the campaign's category leads, until somebody
     /// chooses a category of the world for it.
     pub(crate) fn world_categories(&self, record: &str) -> Result<Vec<Id>> {
+        if let Some(known) = self.world_categories.borrow().get(record) {
+            return Ok(known.clone());
+        }
+        let found = self.find_world_categories(record)?;
+        let mut known = self.world_categories.borrow_mut();
+        known.insert(record.into(), found.clone());
+        Ok(found)
+    }
+
+    fn find_world_categories(&self, record: &str) -> Result<Vec<Id>> {
         let from = match self.placed(record)?.map(|r| r.body) {
             Some(Body::Record {
                 home: Home::Campaign { campaign, .. },

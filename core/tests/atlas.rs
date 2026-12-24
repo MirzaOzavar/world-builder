@@ -276,3 +276,24 @@ fn a_pin_whose_name_several_records_have_waits_for_the_users_choice() {
     let opens = x.s.pc.open_pin(scope, &place).unwrap();
     assert_eq!(opens, PinOpens::Record(second));
 }
+
+#[test]
+fn all_maps_of_a_world_are_listed_without_those_of_deleted_records() {
+    let Sample {
+        mut s, world, map, ..
+    } = sample();
+    let maps = |s: &Setup, world: &str| -> Vec<Id> {
+        let view = s.pc.view(Scope::World(world), Viewer::Owner).unwrap();
+        view.maps().unwrap().into_iter().map(|m| m.id).collect()
+    };
+    let other = s.pc.create_world("Other World").unwrap();
+    let island = s.pc.add_record(&other, "An island").unwrap();
+    let its_map = s.pc.add_map(&island, "Island", b"second drawing").unwrap();
+    assert_eq!(maps(&s, &world), [map]);
+    assert_eq!(maps(&s, &other), [its_map]);
+    s.pc.delete(&island).unwrap();
+    assert!(maps(&s, &other).is_empty());
+    // Private maps are not for players.
+    let view = s.pc.view(Scope::World(&world), Viewer::Player).unwrap();
+    assert!(view.maps().unwrap().is_empty());
+}

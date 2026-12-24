@@ -4,6 +4,7 @@
 
 mod background;
 mod google;
+mod sample;
 mod update;
 mod view;
 
@@ -18,7 +19,7 @@ use tauri::http::{Response, StatusCode};
 use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 use update::{Check, Updates};
-use view::{Named, Overview, PageView};
+use view::{Named, Overview, PageView, Sent};
 use world_builder_core::{
     Body, Choice, Content, DriveTransport, Error, FieldKind, FolderTransport, Home, Id, Outcome,
     PinOpens, Scope, Store, SystemClock, Transport, Viewer, Visibility, new_section,
@@ -260,8 +261,21 @@ fn sign_out(app: State<App>) -> Answer<Account> {
 // ---- reading and writing ----------------------------------------------------------
 
 #[tauri::command(async)]
-fn overview(app: State<App>, world: Id) -> Answer<Overview> {
-    read(&app, |s| view::overview(s, &world))
+fn overview(app: State<App>, world: Id, seen: Option<String>) -> Answer<Option<Overview>> {
+    read(&app, |s| {
+        let (others, own) = s.revision()?;
+        let revision = format!("{world} {others} {own}");
+        if seen.as_ref() == Some(&revision) {
+            return Ok(None);
+        }
+        view::overview(s, &world, revision).map(Some)
+    })
+}
+
+/// The small part of the overview that every saved word changes.
+#[tauri::command(async)]
+fn sent(app: State<App>) -> Answer<Sent> {
+    read(&app, view::sent)
 }
 
 #[tauri::command(async)]
@@ -737,6 +751,16 @@ struct Elsewhere {
     text: Option<String>,
 }
 
+/// Adds a very large world, to measure with. It uses the image of another map.
+#[tauri::command(async)]
+fn large_world(app: State<App>, name: String, records: usize, image: String) -> Answer<Id> {
+    app.self_test.as_ref().ok_or("only in the self-test")?;
+    write(&app, |s| {
+        let image = s.image(&image)?;
+        sample::large_world(s, &name, records, &image)
+    })
+}
+
 /// Another computer writes a text, if there is one, and synchronizes. Gives back
 /// the text it then has.
 #[tauri::command(async)]
@@ -924,6 +948,7 @@ fn main() {
             cancel_sign_in,
             sign_out,
             overview,
+            sent,
             page,
             save_text,
             add_record,
@@ -956,6 +981,7 @@ fn main() {
             sync_now,
             answer,
             finish,
+            large_world,
             other_computer,
             finish_self_test
         ])

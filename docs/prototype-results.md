@@ -71,6 +71,7 @@ from using the window on the two real computers.
 ## Open questions
 
 - A campaign's own text is visible to players when the world's section is. Should it start as private instead?
+  *(Answered on 24 December 2026: it starts private. The data core does this; the prototype does not.)*
 
 ## Speed
 

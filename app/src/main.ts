@@ -162,7 +162,16 @@ function showWorlds() {
       if (w.id !== world) run(enter(w.id));
     });
     openIt.setAttribute("aria-current", String(w.id === world));
-    row.append(openIt, button(texts.deleteWorld, () => askToDelete(w)));
+    const rename = async (name: string) => {
+      await backend.renameWorld(w.id, name);
+      await readWorlds();
+      await refresh();
+    };
+    row.append(
+      openIt,
+      button(texts.rename, () => askName(w.name, rename)),
+      button(texts.delete, () => askToDelete(w)),
+    );
     return row;
   });
   const { form } = nameForm(texts.newWorldName, texts.createWorld, (name) => {
@@ -209,7 +218,7 @@ function askToDelete(w: Named) {
     showWorlds();
   };
   ask(texts.deleteWorldTitle(w.name), texts.deleteWorldText, [
-    button(texts.deleteWorld, () => run(remove())),
+    button(texts.delete, () => run(remove())),
     button(texts.cancel, showWorlds),
   ]);
 }
@@ -292,7 +301,7 @@ export async function open(record: string) {
   openPage = page?.id;
   const area = $("page");
   if (!page) {
-    area.replaceChildren();
+    area.replaceChildren(make("p", texts.recordGone));
     return refresh();
   }
   editors = page.sections.map(
@@ -305,13 +314,81 @@ export async function open(record: string) {
         onError: showError,
       }),
   );
-  area.replaceChildren(make("h1", page.name), ...editors.map((e) => e.element));
+  area.replaceChildren(pageHead(page), ...editors.map((e) => e.element));
   if (page.linked_from.length) {
     const links = make("p", `${texts.linkedFrom}: `, "backlinks");
     links.append(...page.linked_from.map((from) => button(from.name, () => run(open(from.id)))));
     area.append(links);
   }
   await refresh();
+}
+
+/** The name of the open page, and what can be done with the record. */
+function pageHead(page: Named) {
+  const head = make("div", "", "head");
+  const rename = async (name: string) => {
+    await saveAll();
+    await backend.renameRecord(page.id, name);
+    await open(page.id);
+  };
+  head.append(
+    make("h1", page.name),
+    button(texts.rename, () => askName(page.name, rename)),
+    button(texts.delete, () => deleteRecord(page)),
+  );
+  return head;
+}
+
+/** Without a question, since it can be undone, unless a map disappears too. */
+function deleteRecord(record: Named) {
+  const dialog = $<HTMLDialogElement>("ask");
+  const remove = async () => {
+    dialog.close();
+    opening++;
+    await closeEditors();
+    await backend.deleteRecord(record.id);
+    openPage = undefined;
+    const undo = button(texts.undo, () => run(bringBack(record.id)));
+    $("page").replaceChildren(make("p", texts.inTrash(record.name)), undo);
+    await refresh();
+  };
+  const maps = overview.maps.filter((m) => m.record === record.id).map((m) => m.name);
+  if (!maps.length) return run(remove());
+  ask(texts.deleteWithMap(record.name), texts.deleteWithMapText(maps.join(", ")), [
+    button(texts.delete, () => run(remove())),
+    button(texts.cancel, () => dialog.close()),
+  ]);
+}
+
+async function bringBack(record: string) {
+  await backend.bringBack(record);
+  await open(record);
+}
+
+async function showTrash() {
+  const dialog = $<HTMLDialogElement>("ask");
+  const deleted = await backend.trash();
+  const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
+  const rows = deleted.map((item) => {
+    const row = make("div", "", "row");
+    const what = make("span", item.name);
+    what.append(make("small", `${texts.kinds[item.kind]}, ${date.format(item.at)}`));
+    const back = async () => {
+      if (item.kind === "record") {
+        dialog.close();
+        return bringBack(item.id);
+      }
+      await backend.bringBack(item.id);
+      await refresh();
+      await showTrash();
+    };
+    row.append(what, button(texts.bringBack, () => run(back())));
+    return row;
+  });
+  ask(texts.trash, rows.length ? texts.trashText : texts.trashEmpty, [
+    ...rows,
+    button(texts.close, () => dialog.close()),
+  ]);
 }
 
 async function search(query: string) {
@@ -426,6 +503,19 @@ function ask(title: string, text: string, buttons: HTMLElement[]) {
   if (!dialog.open) dialog.showModal();
 }
 
+function askName(now: string, rename: (name: string) => Promise<void>) {
+  const dialog = $<HTMLDialogElement>("ask");
+  const label = texts.newNameFor(now);
+  const { form, input } = nameForm(label, texts.rename, (name) => {
+    dialog.close();
+    if (name !== now) run(rename(name));
+  });
+  input.value = now;
+  form.append(button(texts.cancel, () => dialog.close()));
+  ask(label, "", [form]);
+  input.select();
+}
+
 async function removePin(pin: string) {
   const name = labelOf(pin);
   await backend.removePin(pin);
@@ -530,6 +620,8 @@ function setUp() {
   $("add-map").textContent = texts.addMap;
   $("new-name").setAttribute("placeholder", texts.newRecord);
   $("new-name").setAttribute("aria-label", texts.newRecord);
+  $("trash").textContent = texts.trash;
+  $("trash").onclick = () => run(showTrash());
   $("world").onclick = showWorlds;
   $("maps").setAttribute("aria-label", texts.mapName);
   let timer: number | undefined;

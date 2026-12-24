@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 
 export type Named = { id: string; name: string };
 export type Pin = { id: string; label: string; x: number; y: number };
-export type MapView = Named & { image: string; pins: Pin[] };
+export type MapView = Named & { record: string; image: string; pins: Pin[] };
 export type Overview = {
   name: string;
   records: Named[];
@@ -11,6 +11,7 @@ export type Overview = {
   unsent: number;
   others_have_everything: boolean;
 };
+export type Deleted = Named & { kind: "record" | "pin"; at: number };
 export type Section = { id: string; title: string; text: string };
 export type Page = Named & { sections: Section[]; linked_from: Named[] };
 export type Found = { record: string; name: string; text: string };
@@ -50,6 +51,7 @@ export const backend = {
   start: () => invoke<Start>("start"),
   createWorld: (name: string) => invoke<string>("create_world", { name }),
   deleteWorld: (id: string) => invoke<void>("delete_world", { id }),
+  renameWorld: (id: string, name: string) => invoke<void>("rename_world", { id, name }),
   signIn: (file: string | null) => invoke<Account>("sign_in", { file }),
   cancelSignIn: () => invoke<void>("cancel_sign_in"),
   signOut: () => invoke<Account>("sign_out"),
@@ -58,6 +60,9 @@ export const backend = {
   page: (record: string) => call<Page>("page", { record }),
   saveText: (section: string, text: string) => call<void>("save_text", { section, text }),
   addRecord: (name: string) => call<string>("add_record", { name }),
+  renameRecord: (record: string, name: string) => call<void>("rename_record", { record, name }),
+  deleteRecord: (record: string) => call<void>("delete_record", { record }),
+  trash: () => call<Deleted[]>("trash"),
   search: (query: string) => call<Found[]>("search", { query }),
 
   addMap: (name: string, image: ArrayBuffer) =>

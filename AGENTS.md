@@ -7,7 +7,7 @@ It works on any computer and any GitHub account: nothing here names a person, a 
 
 | Setting | Value | Default if left empty |
 |---|---|---|
-| Check command (must pass before any merge) | In `prototype/core`: `cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked`. The `check` workflow runs the tests on Windows, macOS and Linux. For changes in `prototype/app`, also: `npm run build` there, and the `app` workflow, which runs the window's self-test on all three. | ask the owner once, then write it here |
+| Check command (must pass before any merge) | In `core`, and in `prototype/core` when it changes: `cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked`. The `core` and `check` workflows run the tests on Windows, macOS and Linux. For changes in `prototype/app`, also: `npm run build` there, and the `app` workflow, which runs the window's self-test on all three. | ask the owner once, then write it here |
 | Who merges into the default branch | `agent` | `owner` — the agent opens the PR and stops |
 | Max issues in progress at once | `1` | `1` |
 | Worktree folder | `../<repo>-worktrees` | sibling folder of the checkout |

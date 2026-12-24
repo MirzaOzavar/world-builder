@@ -1,0 +1,40 @@
+name: core
+
+# Checks the application's data core. Runs for pull requests that touch it, not
+# for every push, because a private repository has limited free minutes.
+on:
+  pull_request:
+    paths: ["core/**", ".github/workflows/core.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: core-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: core
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            core/target
+          key: core-${{ runner.os }}-${{ hashFiles('core/Cargo.lock') }}
+      - run: cargo test --locked --no-fail-fast
+      - if: runner.os == 'Linux'
+        run: cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings

@@ -30,7 +30,8 @@ export class WorldMap {
   /** The zoom at which the whole map just fits. */
   private fitted = 0;
   private size = { width: 1, height: 1 };
-  private bounds = L.latLngBounds([0, 0], [1, 1]);
+  /** Known once the picture is there. */
+  private bounds: L.LatLngBounds | undefined;
   /** How much of the left side is behind the page. */
   private covered = 0;
 
@@ -149,8 +150,8 @@ export class WorldMap {
    * as far as the map reaches. One that can be seen well already stays, unless `always`. */
   reveal(id: string, always: boolean) {
     const pin = this.pins.find((p) => p.id === id);
-    if (!pin) return;
-    const { map, covered } = this;
+    const { map, covered, bounds } = this;
+    if (!pin || !bounds) return;
     const at = this.place(pin.x, pin.y);
     const { x: width, y: height } = map.getSize();
     // Behind a wide page there is nothing to see.
@@ -160,8 +161,8 @@ export class WorldMap {
     const now = map.latLngToContainerPoint(at);
     const seen = now.x > left + EDGE && now.x < width - EDGE && now.y > EDGE && now.y < height - EDGE;
     if (seen && !always && zoom === map.getZoom()) return;
-    const corner = map.project(this.bounds.getNorthWest(), zoom);
-    const size = map.project(this.bounds.getSouthEast(), zoom).subtract(corner);
+    const corner = map.project(bounds.getNorthWest(), zoom);
+    const size = map.project(bounds.getSouthEast(), zoom).subtract(corner);
     const spot = map.project(at, zoom).subtract(corner);
     /** Where the free part begins on the map, without showing what is beyond it. */
     const begin = (spot: number, free: number, size: number) =>
@@ -174,7 +175,7 @@ export class WorldMap {
 
   /** Beside a page the map may be moved further, to see its left end too. */
   private limit() {
-    this.map.setMaxBounds(this.bounds.pad(this.covered ? 0.75 : 0.3));
+    if (this.bounds) this.map.setMaxBounds(this.bounds.pad(this.covered ? 0.75 : 0.3));
   }
 
   place(x: number, y: number): L.LatLng {

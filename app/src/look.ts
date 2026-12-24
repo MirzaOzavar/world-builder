@@ -128,7 +128,12 @@ const ofOwn = ({ id }: Category) => {
 };
 
 /** Finds the looks of all that is in the open world or campaign. */
-export function readLooks({ categories, templates, records, maps }: Overview) {
+export function readLooks({
+  categories,
+  templates,
+  records,
+  maps,
+}: Pick<Overview, "categories" | "templates" | "records" | "maps">) {
   categoryLooks.clear();
   recordLooks.clear();
   const filed = new Map<string, Look>();

@@ -380,7 +380,8 @@ async function readOverview() {
   // Turkish order: ı comes before i, not after z.
   now.records.sort((a, b) => byName.compare(a.name, b.name));
   overview = now;
-  readLooks(now);
+  // Players do not see the colors of what may be secret.
+  if ($("players").hidden) readLooks(now);
 }
 
 async function refresh() {
@@ -414,6 +415,12 @@ async function showOverview() {
   );
   showStatus();
   await showMap();
+}
+
+/** Everything has its own colors again. */
+function afterPlayerView() {
+  readLooks(overview);
+  run(refresh());
 }
 
 async function closeEditors() {
@@ -1034,7 +1041,7 @@ function setUp() {
   $("similar").onclick = () => run(showSimilar());
   $("gaps").onclick = () => run(showGaps());
   $("player-view").title = texts.playerViewHelp;
-  $("player-view").onclick = () => run(saveAll().then(() => showPlayerView(overview.name, showError)));
+  $("player-view").onclick = () => run(saveAll().then(() => showPlayerView(overview.name, showError, afterPlayerView)));
   document.addEventListener("keydown", (event) => {
     if (!event.shiftKey || !(event.ctrlKey || event.metaKey) || event.code !== "KeyN") return;
     event.preventDefault();

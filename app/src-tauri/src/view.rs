@@ -549,7 +549,8 @@ fn records_and_maps(view: &View, store: &Store) -> Result<(Vec<RecordRow>, Vec<M
             standing: standing.filter(|_| view.viewer() == Viewer::Owner),
             name: name_of(&record.body),
             template: match &record.body {
-                Body::Record { template, .. } => template.clone(),
+                // It could tell players something that is still a secret.
+                Body::Record { template, .. } if view.viewer() == Viewer::Owner => template.clone(),
                 _ => None,
             },
             id: record.id,

@@ -90,7 +90,7 @@ export type Overview = Sent & {
   notes: number;
 };
 export type Calendar = { name: string; days: number }[];
-export type ForPlayers = { records: Named[]; maps: MapView[]; calendar: Calendar };
+export type ForPlayers = { records: RecordRow[]; maps: MapView[]; calendar: Calendar };
 export type FieldKind =
   | { type: "text" | "number" | "yes_no" | "date" }
   | { type: "choice"; options: string[] }

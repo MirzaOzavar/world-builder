@@ -84,7 +84,7 @@ main { position: relative; min-width: 0; min-height: 0; overflow: hidden; border
 #map-area { position: absolute; inset: 0; --free: 0px; }
 body[data-page] #map-area { --free: calc(var(--page) + var(--gap)); }
 #map { position: absolute !important; inset: 0; background: var(--water); }
-#panel, #cast {
+#panel, #cast, #players .panel {
   position: absolute;
   z-index: 1100;
   inset: var(--gap) auto var(--gap) var(--gap);
@@ -212,7 +212,7 @@ dialog li { margin: 6px 0; }
 .chip { display: inline-flex; align-items: center; gap: 4px; padding: 0 2px 0 8px; border-radius: 12px; background: var(--field); font-size: 13.5px; }
 .chip small { color: var(--soft); }
 .chip button { border: 0; background: none; padding: 1px 6px; }
-.chip > button:not(.mark):not(:last-child), .chip > span { color: var(--topic, var(--text)); }
+.chip > button:not(.mark, [aria-label]), .chip > span { color: var(--topic, var(--text)); }
 .field { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 4px 12px; margin-bottom: 8px; align-items: start; }
 .field > :not(h2) { grid-column: 2; }
 .field h2 { margin: 0; padding-top: 5px; font-size: 14px; color: var(--soft); overflow-wrap: anywhere; }
@@ -367,9 +367,9 @@ article:not(:hover, :focus-within) > .aside > button { opacity: 0; }
 .facts .field .tiptap { margin: 0 -7px; padding: 0 7px; font: 550 15px/1.5 var(--interface); }
 .facts .field .tiptap p { margin: 2px 0; }
 /* From edge to edge, however wide the page is. */
-#page > .banner { position: relative; width: 100cqw; margin: -24px calc(50% - 50cqw) 22px; }
+.banner { position: relative; width: 100cqw; margin: -24px calc(50% - 50cqw) 22px; }
 .banner > button { display: block; width: 100%; height: 230px; padding: 0; border: 0; border-radius: 0; overflow: hidden; background: var(--back); }
-body[data-wide] .banner > button { height: 320px; }
+body[data-wide] #page .banner > button { height: 320px; }
 .banner img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
 .banner figcaption { position: absolute; inset: auto 0 0; display: flex; gap: 6px; align-items: center; padding: 18px var(--edge) 6px; background: linear-gradient(transparent, rgb(8 13 24 / 75%)); font-size: 13px; opacity: 0; transition: opacity 0.15s; }
 .banner:is(:hover, :focus-within) figcaption { opacity: 1; }
@@ -419,20 +419,26 @@ dialog label { display: grid; gap: 4px; color: var(--soft); }
 .results strong { color: var(--topic, var(--text)); }
 .results .undecided { color: var(--accent); }
 /* Covers everything, since players look at it. */
-#players { position: fixed; inset: 0; z-index: 1200; display: grid; grid-template: auto minmax(0, 1fr) / clamp(200px, 16vw, 300px) minmax(0, 1fr) minmax(0, 1fr); background: var(--back); }
-#players .top { grid-column: 1 / -1; display: flex; gap: 14px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); }
-#players .top input { flex: 1; }
-#players > ul { list-style: none; margin: 0; padding: 12px; overflow: auto; border-right: 1px solid var(--line); }
+#players { position: fixed; inset: 0; z-index: 1200; display: grid; grid-template: 56px minmax(0, 1fr) / var(--list) minmax(0, 1fr); background: var(--back); }
+#players .top { grid-column: 1 / -1; display: flex; gap: 14px; align-items: center; padding: 0 16px 0 20px; }
+#players .top strong { min-width: calc(var(--list) - 34px); font: 600 18px var(--writing); }
+#players .top input { flex: 0 1 480px; height: 36px; padding: 0 14px; border-color: transparent; }
+#players .top button { margin-left: auto; height: 34px; border-color: transparent; }
+#players > ul { list-style: none; margin: 0; padding: 10px 12px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 #players > ul li { content-visibility: auto; contain-intrinsic-size: auto 34px; }
-#players > ul button { width: 100%; text-align: left; border-color: transparent; background: none; }
-#players > ul button[aria-current="true"] { background: var(--accent); }
-#players .drawing { background: var(--water); }
-#players .page { overflow: auto; padding: 16px 32px; background: var(--paper); font-size: 17px; }
-#players .page:has(+ .beside[hidden]) { grid-column: 2 / -1; }
-#players .page > * { max-width: 720px; margin-inline: auto; }
-#players .page h1 { font: 600 32px var(--writing); }
-#players .beside { display: grid; grid-template-rows: auto minmax(0, 1fr); border-left: 1px solid var(--line); }
-#players .beside select { margin: 8px 12px; }
+#players > ul button { display: flex; gap: 11px; align-items: center; width: 100%; text-align: left; border-color: transparent; background: none; }
+#players > ul button:hover { background: var(--paper); }
+#players > ul button[aria-current="true"] { background: color-mix(in srgb, var(--topic) 24%, var(--paper)); color: #fff; font-weight: 600; }
+#players > ul .icon { color: var(--topic); }
+#players .area { position: relative; overflow: hidden; border-radius: 12px 0 0 0; background: var(--water); }
+#players .drawing { position: absolute !important; inset: 0; background: var(--water); }
+#players .area > select { position: absolute; z-index: 1000; top: var(--gap); right: var(--gap); height: 36px; border-color: transparent; background: var(--paper); box-shadow: 0 2px 8px rgb(0 0 0 / 35%); }
+#players .no-map .panel { inset: 0; width: auto; border-radius: 0; box-shadow: none; }
+#players .scroll { container-type: inline-size; height: 100%; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#players .page { --edge: 34px; max-width: calc(780px + 2 * var(--edge)); margin: 0 auto; padding: 24px var(--edge) 32px; font-size: 17px; }
+#players .page h1 { margin: 0 0 12px; font: 600 36px/1.15 var(--writing); color: var(--topic, var(--text)); overflow-wrap: anywhere; }
+#players .page > h1:first-child { padding-right: 44px; }
+#players .close { position: absolute; z-index: 1; top: 14px; right: 18px; display: grid; place-content: center; width: 34px; height: 34px; padding: 0; border-color: transparent; border-radius: 9px; background: color-mix(in srgb, var(--back) 82%, transparent); }
 .text .tiptap, .field .text .tiptap { margin: 0; padding: 0; min-height: 0; }
 .field .text .tiptap { font: inherit; }
 .text .tiptap:is(:hover, :focus) { background: none; }

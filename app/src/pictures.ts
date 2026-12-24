@@ -45,6 +45,13 @@ const row = (figures: HTMLElement[]) => {
   return figures.length ? [element] : [];
 };
 
+/** The first picture of a page that is only read. */
+export const readOnlyBanner = (picture: Picture) => {
+  const element = figure(picture);
+  element.classList.add("banner");
+  return element;
+};
+
 export const readOnlyGallery = (pictures: Picture[]) => row(pictures.map((p) => figure(p)));
 
 /** The first picture stands large above the name, the others in a row. */

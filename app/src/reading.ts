@@ -5,6 +5,7 @@ import { detailsLine, detailsText } from "./details";
 import { ReadOnlyText } from "./editor";
 import { whenText } from "./dates";
 import { asText } from "./fields";
+import { lookOf, paint } from "./look";
 import { readOnlyGallery } from "./pictures";
 import { texts } from "./texts";
 
@@ -25,7 +26,7 @@ export class Reading {
     const links = (links: Page["links"], labels: boolean) => {
       const line = make("div", "", "links");
       for (const link of links) {
-        const chip = make("span", "", "chip");
+        const chip = paint(make("span", "", "chip"), lookOf(link.record));
         if (labels) chip.append(make("small", link.label));
         chip.append(button(link.name, () => open(link.record)));
         const said = detailsText(link.details, all.calendar);

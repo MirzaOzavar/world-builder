@@ -1211,6 +1211,45 @@ export async function run() {
     await until("the map", () => document.querySelector<HTMLSelectElement>("#maps")!.value === shown.id);
   });
 
+  await check("players see the map first, and a page over it that tells no secret by its color", async () => {
+    const map = state().overview.maps[0];
+    await backend.setOpen(map.id, true, true);
+    // Its template would give the page another color.
+    await openRecord("Akçakale");
+    const character = state().overview.templates.find((t) => t.key === "character")!.id;
+    await backend.setTemplate(recordId("Akçakale"), character);
+    const { sections } = await backend.page(recordId("Akçakale"));
+    await backend.setOpen(sections[0].id, true);
+    await openRecord("Yelda");
+    await openRecord("Akçakale");
+    equal(document.getElementById("page")!.style.getPropertyValue("--topic"), "var(--people)", "color for the owner");
+    click("#player-view");
+    const players = document.getElementById("players")!;
+    const panel = await until("the player view", () => players.querySelector<HTMLElement>(".panel"));
+    await until("the pin", () => [...players.querySelectorAll(".pin")].some((p) => p.textContent === "Akçakale"));
+    equal(panel.hidden, true, "nothing is chosen yet");
+    const middle = (e: Element) => {
+      const { left, top, width, height } = e.getBoundingClientRect();
+      return [left + width / 2, top + height / 2];
+    };
+    const [image, area] = [".leaflet-image-layer", ".drawing"].map((s) => middle(players.querySelector(s)!));
+    if (Math.hypot(image[0] - area[0], image[1] - area[1]) > 5) throw new Error("the map is not in the middle");
+    click("#players ul button", "Akçakale");
+    await until("its page", () => !panel.hidden && panel.querySelector("h1")?.textContent === "Akçakale");
+    equal(panel.querySelector<HTMLElement>(".page")!.style.getPropertyValue("--topic"), "var(--place)", "color for players");
+    const pin = await until("the marked pin", () => players.querySelector(".pin.marked"));
+    equal(pin.textContent, "Akçakale", "marked pin");
+    await until("the pin beside the page", () => {
+      const at = pin.getBoundingClientRect().left;
+      return at > panel.getBoundingClientRect().right && at < innerWidth;
+    });
+    click("#players .close");
+    equal(panel.hidden, true, "closed");
+    click("#players button", texts.leavePlayerView);
+    await backend.setTemplate(recordId("Akçakale"), null);
+    await openRecord("Yelda");
+  });
+
   await check("records with names that look alike can be joined, and separated again", async () => {
     await addRecord("Tasköprü");
     atEnd();

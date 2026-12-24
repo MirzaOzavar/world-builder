@@ -1,0 +1,105 @@
+//! Project rule 1: older worlds open without loss.
+//!
+//! `tests/formats` holds a sample of every data version. The samples are never
+//! edited. When a new version changes something on purpose, `expected` below
+//! says what.
+
+mod common;
+use common::*;
+use serde_json::Value;
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use world_builder_core::*;
+
+fn sample(version: u32) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/formats")
+        .join(format!("v{version}"))
+}
+
+/// What the sample must look like after it was opened by this version.
+fn expected(version: u32) -> Vec<(Id, Body, bool)> {
+    let text = fs::read_to_string(sample(version).join("content.json")).unwrap();
+    let content: Value = serde_json::from_str(&text).unwrap();
+    serde_json::from_value(content).unwrap()
+}
+
+fn copy_folder(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let path = entry.unwrap().path();
+        let target = to.join(path.file_name().unwrap());
+        if path.is_dir() {
+            copy_folder(&path, &target);
+        } else {
+            fs::copy(&path, &target).unwrap();
+        }
+    }
+}
+
+fn images_are_there(store: &Store) {
+    let content = store.content().unwrap();
+    let images: BTreeSet<_> = content.iter().flat_map(|(_, b, _)| b.images()).collect();
+    assert_eq!(images.len(), 2);
+    for image in images {
+        store.image(image).unwrap();
+    }
+}
+
+#[test]
+fn every_version_has_a_sample_with_every_kind_of_item() {
+    for version in 1..=DATA_VERSION {
+        let kinds: BTreeSet<_> = expected(version).iter().map(|(_, b, _)| b.kind()).collect();
+        assert_eq!(kinds.len(), 19, "version {version}: {kinds:?}");
+    }
+}
+
+#[test]
+fn databases_of_every_version_open_unchanged() {
+    for version in 1..=DATA_VERSION {
+        let s = setup();
+        let dir = s.dir.path().join("old");
+        copy_folder(&sample(version).join("backup"), &dir);
+        let store = Store::open(&dir, "PC", s.pc_clock.clone()).unwrap();
+        assert_eq!(store.content().unwrap(), expected(version));
+        images_are_there(&store);
+        for (id, ..) in expected(version) {
+            assert!(!store.history(&id).unwrap().is_empty(), "history of {id}");
+        }
+    }
+}
+
+#[test]
+fn backups_of_every_version_can_be_restored() {
+    for version in 1..=DATA_VERSION {
+        let mut s = setup();
+        let backup = s.dir.path().join("old-backup");
+        copy_folder(&sample(version).join("backup"), &backup);
+        let before = fs::read(backup.join("world.db")).unwrap();
+        s.pc.restore_backup(&backup).unwrap();
+        assert_eq!(s.pc.content().unwrap(), expected(version));
+        images_are_there(&s.pc);
+        assert_eq!(fs::read(backup.join("world.db")).unwrap(), before);
+    }
+}
+
+#[test]
+fn change_files_of_every_version_can_be_received() {
+    for version in 1..=DATA_VERSION {
+        let mut s = setup();
+        let folder = s.dir.path().join("old-cloud");
+        copy_folder(&sample(version).join("cloud"), &folder);
+        let cloud = FolderTransport::new(&folder, s.server.clone()).unwrap();
+        done(s.mac.sync(&cloud));
+        images_are_there(&s.mac);
+        // The computer that sent them had one more change it had not sent.
+        let dir = s.dir.path().join("old");
+        copy_folder(&sample(version).join("backup"), &dir);
+        let mut pc = Store::open(&dir, "PC", s.pc_clock.clone()).unwrap();
+        assert_eq!(pc.sync_status().unwrap().unsent, 1);
+        done(pc.sync(&cloud));
+        done(s.mac.sync(&cloud));
+        assert_eq!(s.mac.content().unwrap(), expected(version));
+    }
+}

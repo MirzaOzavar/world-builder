@@ -1,0 +1,532 @@
+//! The kinds of data the application stores (design document, 7.1).
+//!
+//! Everything is an [`Item`]. An item is also the unit of merging: two
+//! computers conflict only when both changed the same item. A page is therefore
+//! split into sections, names, links and pictures, each an item of its own.
+//!
+//! These types are the saved format. Any change to them needs a new
+//! [`DATA_VERSION`](crate::DATA_VERSION), a step in `upgrade.rs` and a test
+//! that opens the older samples in `tests/formats`.
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+pub type Id = String;
+
+/// How a campaign interacts with its world. There is no default on purpose:
+/// the user must choose when creating the campaign.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CampaignMode {
+    KeepDifferences,
+    ChangeWorld,
+    SeparateCopy,
+}
+
+/// Who may see something. New content is private.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum Visibility {
+    #[default]
+    Private,
+    Open,
+}
+
+/// Whether something is true in the world.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Truth {
+    #[default]
+    True,
+    Rumor,
+    False,
+}
+
+/// How far the writing of a section is. "Undecided" is the user's own mark and
+/// not the same as empty.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Writing {
+    Undecided,
+    #[default]
+    Draft,
+    Finished,
+}
+
+/// Where something was written, and whether it belongs to the world.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "in", rename_all = "snake_case")]
+pub enum Home {
+    #[default]
+    World,
+    Campaign {
+        campaign: Id,
+        standing: Standing,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Standing {
+    /// Part of the world. The campaign is remembered as its source.
+    Canon,
+    /// Shown in the world as "campaign origin, not yet canon".
+    Proposed,
+    /// Belongs to the campaign alone, such as session notes, or anything in a
+    /// campaign that is a separate copy.
+    Own,
+}
+
+/// A point in the world's calendar, as exact as it is known.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct Date {
+    pub year: i64,
+    /// Counted from 1.
+    pub month: Option<u16>,
+    pub day: Option<u16>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Certainty {
+    Exact,
+    Estimated,
+    #[default]
+    Unknown,
+}
+
+/// When something happened: a range, how certain it is, and an order number
+/// for events the dates alone cannot put in order.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct When {
+    pub from: Option<Date>,
+    pub to: Option<Date>,
+    pub certainty: Certainty,
+    pub order: i64,
+    /// The user's own words, such as "early 256".
+    pub words: String,
+    /// The time on another plane, where it passes differently.
+    pub elsewhere: String,
+}
+
+/// While something is valid. Both ends open means always.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Period {
+    pub from: Option<Date>,
+    pub to: Option<Date>,
+    pub note: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Month {
+    pub name: String,
+    pub days: u16,
+}
+
+/// Whether something was only planned or really took place.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Progress {
+    #[default]
+    Planned,
+    Happened,
+    Cancelled,
+}
+
+/// What a section holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", content = "value", rename_all = "snake_case")]
+pub enum Content {
+    /// Markdown. A link to a record is `[Name](record:identity)`.
+    Text(String),
+    /// Kept as written, so that nothing is rounded.
+    Number(String),
+    YesNo(bool),
+    Date(When),
+}
+
+impl Default for Content {
+    fn default() -> Self {
+        Content::Text(String::new())
+    }
+}
+
+/// What a template's field expects.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum FieldKind {
+    Text,
+    Number,
+    YesNo,
+    Date,
+    Choice {
+        options: Vec<String>,
+    },
+    /// Filled from the record's links of one relation.
+    Records {
+        relation: Id,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Change {
+    /// The campaign's version of the item.
+    Instead(Box<Body>),
+    /// The item does not exist in the campaign.
+    Removed,
+}
+
+// The variants differ in size, but bodies are read one at a time and written
+// out as text, so boxing the large ones would only make them harder to use.
+#[allow(clippy::large_enum_variant)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Body {
+    World {
+        name: String,
+    },
+    Calendar {
+        world: Id,
+        months: Vec<Month>,
+    },
+    Category {
+        world: Id,
+        /// Set on categories of a campaign's workspace.
+        campaign: Option<Id>,
+        parent: Option<Id>,
+        name: String,
+        /// Which default category it is, so that it can be translated.
+        key: Option<String>,
+        position: i64,
+        hidden: bool,
+        /// The world category that shows a campaign category's records.
+        maps_to: Option<Id>,
+    },
+    /// A type of link. The same name in both directions means that direction
+    /// does not matter, as in "allied with".
+    Relation {
+        world: Id,
+        name: String,
+        inverse: String,
+        key: Option<String>,
+    },
+    Template {
+        world: Id,
+        name: String,
+        key: Option<String>,
+        position: i64,
+    },
+    Field {
+        template: Id,
+        name: String,
+        key: Option<String>,
+        expects: FieldKind,
+        position: i64,
+    },
+    Campaign {
+        world: Id,
+        name: String,
+        mode: CampaignMode,
+    },
+    Record {
+        world: Id,
+        name: String,
+        template: Option<Id>,
+        home: Home,
+        /// The world's record, on those of a separate-copy campaign.
+        copy_of: Option<Id>,
+        /// When it was made, in milliseconds since 1970. The history forgets
+        /// this after 30 days.
+        created: i64,
+    },
+    /// Another name of a record, such as a title or a former name.
+    Name {
+        record: Id,
+        name: String,
+        note: String,
+        period: Period,
+        visibility: Visibility,
+        home: Home,
+    },
+    Section {
+        record: Id,
+        /// Set when this is the value of a template's field. A field can have
+        /// several values with different periods.
+        field: Option<Id>,
+        /// The tab or heading it is shown under. Empty for the main part.
+        tab: String,
+        title: String,
+        content: Content,
+        period: Period,
+        position: i64,
+        visibility: Visibility,
+        truth: Truth,
+        /// Who believes it, if it is not simply known.
+        believed_by: String,
+        writing: Writing,
+        home: Home,
+    },
+    Link {
+        from: Id,
+        to: Id,
+        relation: Id,
+        note: String,
+        period: Period,
+        visibility: Visibility,
+        truth: Truth,
+        home: Home,
+    },
+    /// Makes a record an event. Its participants are links.
+    Event {
+        record: Id,
+        when: When,
+        progress: Progress,
+        truth: Truth,
+        visibility: Visibility,
+        home: Home,
+    },
+    /// Makes a campaign's record a game session.
+    Session {
+        record: Id,
+        number: i64,
+        /// The real date, as year-month-day.
+        played_on: Option<String>,
+        progress: Progress,
+    },
+    Membership {
+        record: Id,
+        category: Id,
+    },
+    Map {
+        /// What the map shows: a city, or a page made for the map itself.
+        record: Id,
+        name: String,
+        /// SHA-256 of the image file.
+        image: String,
+        position: i64,
+        visibility: Visibility,
+        home: Home,
+    },
+    Picture {
+        record: Id,
+        image: String,
+        caption: String,
+        position: i64,
+        visibility: Visibility,
+        home: Home,
+    },
+    Pin {
+        map: Id,
+        /// A pin can stand alone, with only a title and a note.
+        record: Option<Id>,
+        title: String,
+        note: String,
+        /// Position relative to the image, 0 to [`PIN_RANGE`].
+        x: u32,
+        y: u32,
+        icon: String,
+        color: String,
+        /// Zoom, in percent of the fitted map, from which the pin is shown.
+        from_zoom: u32,
+        visibility: Visibility,
+        home: Home,
+    },
+    /// Where one campaign departs from the world.
+    Difference {
+        campaign: Id,
+        item: Id,
+        change: Change,
+        /// The world's version when the difference was made. It tells what the
+        /// campaign changed, and whether the world has moved on since.
+        world_version: Box<Body>,
+    },
+    /// A quick note that has not been filed yet.
+    Note {
+        world: Option<Id>,
+        campaign: Option<Id>,
+        text: String,
+    },
+}
+
+pub const PIN_RANGE: u32 = 1_000_000;
+
+impl Body {
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Body::World { .. } => "world",
+            Body::Calendar { .. } => "calendar",
+            Body::Category { .. } => "category",
+            Body::Relation { .. } => "relation",
+            Body::Template { .. } => "template",
+            Body::Field { .. } => "field",
+            Body::Campaign { .. } => "campaign",
+            Body::Record { .. } => "record",
+            Body::Name { .. } => "name",
+            Body::Section { .. } => "section",
+            Body::Link { .. } => "link",
+            Body::Event { .. } => "event",
+            Body::Session { .. } => "session",
+            Body::Membership { .. } => "membership",
+            Body::Map { .. } => "map",
+            Body::Picture { .. } => "picture",
+            Body::Pin { .. } => "pin",
+            Body::Difference { .. } => "difference",
+            Body::Note { .. } => "note",
+        }
+    }
+
+    /// Items this one mentions, each with the kind it must be. The first is the
+    /// one it belongs to.
+    pub fn refs(&self) -> Vec<(&Id, &'static str)> {
+        let mut refs = vec![];
+        match self {
+            Body::World { .. } => {}
+            Body::Calendar { world, .. }
+            | Body::Relation { world, .. }
+            | Body::Template { world, .. }
+            | Body::Campaign { world, .. } => refs.push((world, "world")),
+            Body::Category {
+                world,
+                campaign,
+                parent,
+                maps_to,
+                ..
+            } => {
+                refs.push((world, "world"));
+                refs.extend(campaign.iter().map(|c| (c, "campaign")));
+                refs.extend(parent.iter().chain(maps_to).map(|c| (c, "category")));
+            }
+            Body::Field {
+                template, expects, ..
+            } => {
+                refs.push((template, "template"));
+                if let FieldKind::Records { relation } = expects {
+                    refs.push((relation, "relation"));
+                }
+            }
+            Body::Record {
+                world,
+                template,
+                copy_of,
+                ..
+            } => {
+                refs.push((world, "world"));
+                refs.extend(template.iter().map(|t| (t, "template")));
+                refs.extend(copy_of.iter().map(|r| (r, "record")));
+            }
+            Body::Section { record, field, .. } => {
+                refs.push((record, "record"));
+                refs.extend(field.iter().map(|f| (f, "field")));
+            }
+            Body::Name { record, .. }
+            | Body::Event { record, .. }
+            | Body::Session { record, .. }
+            | Body::Map { record, .. }
+            | Body::Picture { record, .. } => refs.push((record, "record")),
+            Body::Link {
+                from, to, relation, ..
+            } => {
+                refs.extend([(from, "record"), (to, "record"), (relation, "relation")]);
+            }
+            Body::Membership { record, category } => {
+                refs.extend([(record, "record"), (category, "category")]);
+            }
+            Body::Pin { map, record, .. } => {
+                refs.push((map, "map"));
+                refs.extend(record.iter().map(|r| (r, "record")));
+            }
+            Body::Difference {
+                campaign,
+                item,
+                change,
+                world_version,
+            } => {
+                refs.extend([(campaign, "campaign"), (item, world_version.kind())]);
+                if let Change::Instead(body) = change {
+                    refs.extend(body.refs());
+                }
+            }
+            Body::Note {
+                world, campaign, ..
+            } => {
+                refs.extend(world.iter().map(|w| (w, "world")));
+                refs.extend(campaign.iter().map(|c| (c, "campaign")));
+            }
+        }
+        if let Some(Home::Campaign { campaign, .. }) = self.home() {
+            refs.push((campaign, "campaign"));
+        }
+        refs
+    }
+
+    pub fn home(&self) -> Option<&Home> {
+        match self {
+            Body::Record { home, .. }
+            | Body::Name { home, .. }
+            | Body::Section { home, .. }
+            | Body::Link { home, .. }
+            | Body::Event { home, .. }
+            | Body::Map { home, .. }
+            | Body::Picture { home, .. }
+            | Body::Pin { home, .. } => Some(home),
+            _ => None,
+        }
+    }
+
+    pub fn image(&self) -> Option<&str> {
+        match self {
+            Body::Map { image, .. } | Body::Picture { image, .. } => Some(image),
+            _ => None,
+        }
+    }
+
+    /// Images this body needs, also inside a campaign's version.
+    pub fn images(&self) -> Vec<&str> {
+        match self {
+            Body::Difference {
+                change,
+                world_version,
+                ..
+            } => {
+                let mut images = world_version.images();
+                if let Change::Instead(body) = change {
+                    images.extend(body.images());
+                }
+                images
+            }
+            _ => self.image().into_iter().collect(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Item {
+    pub id: Id,
+    pub body: Body,
+    pub deleted: bool,
+    /// When it was last changed, in milliseconds since 1970.
+    pub at: i64,
+    /// The device that changed it.
+    pub device: String,
+}
+
+pub fn new_id() -> Id {
+    uuid::Uuid::new_v4().to_string()
+}
+
+/// An identity made from what the item is about. Two computers that create the
+/// same thing while offline (say, a difference of one campaign for one section)
+/// then produce one item instead of a duplicate.
+pub fn id_for(kind: &str, a: &str, b: &str) -> Id {
+    format!("{kind}-{}", &sha256(format!("{a}\n{b}").as_bytes())[..32])
+}
+
+pub fn sha256(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}

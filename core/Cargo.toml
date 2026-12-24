@@ -1,0 +1,18 @@
+[package]
+name = "world-builder-core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "World Builder data core: storage, history, backup and synchronization"
+
+[dependencies]
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+thiserror = "2.0.24"
+uuid = { version = "1.30.0", features = ["v4"] }
+
+[dev-dependencies]
+fastrand = "2.5.0"
+tempfile = "3.27.0"

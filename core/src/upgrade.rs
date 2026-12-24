@@ -1,0 +1,130 @@
+//! Brings data saved by an earlier version of the application up to date.
+//!
+//! It is used for the database, for backups, and for change files that another
+//! computer sent before it was updated.
+
+use crate::{DATA_VERSION, Result};
+use rusqlite::{Connection, params};
+use serde_json::Value;
+
+/// Changes one body from the previous data version to the next.
+type Step = fn(&mut Value);
+
+/// The first step turns version 1 into version 2, and so on. A step is never
+/// changed after a release.
+const STEPS: &[Step] = &[];
+
+const _: () = assert!(STEPS.len() + 1 == DATA_VERSION as usize);
+
+pub fn body(value: &mut Value, from: u32) {
+    run(STEPS, value, from);
+}
+
+fn run(steps: &[Step], value: &mut Value, from: u32) {
+    for step in &steps[from as usize - 1..] {
+        everywhere(value, *step);
+    }
+}
+
+/// A campaign difference holds two more bodies inside.
+fn everywhere(value: &mut Value, step: Step) {
+    if value["kind"] == "difference" {
+        everywhere(&mut value["world_version"], step);
+        if let Some(instead) = value["change"].get_mut("instead") {
+            everywhere(instead, step);
+        }
+    }
+    step(value);
+}
+
+/// Upgrades the current state and the history. Runs inside a transaction.
+pub fn database(db: &Connection, from: u32) -> Result<()> {
+    database_with(STEPS, db, from)
+}
+
+fn database_with(steps: &[Step], db: &Connection, from: u32) -> Result<()> {
+    if from as usize > steps.len() {
+        return Ok(());
+    }
+    for table in ["item", "change"] {
+        let mut read = db.prepare(&format!("SELECT n, body FROM {table}"))?;
+        let mut write = db.prepare(&format!(
+            "UPDATE {table} SET body = ?2, kind = ?3 WHERE n = ?1"
+        ))?;
+        let rows = read.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+        for (n, text) in rows.collect::<rusqlite::Result<Vec<_>>>()? {
+            let mut value: Value = serde_json::from_str(&text)?;
+            run(steps, &mut value, from);
+            write.execute(params![n, value.to_string(), value["kind"].as_str()])?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// Pretend steps, to test the mechanism before the first real one exists.
+    const PRETEND: &[Step] = &[
+        |b| {
+            if b["kind"] == "section" {
+                b["mood"] = json!("calm");
+            }
+        },
+        |b| {
+            if b["kind"] == "section" {
+                b["mood"] = json!(format!("very {}", b["mood"].as_str().unwrap()));
+            }
+        },
+    ];
+
+    #[test]
+    fn steps_run_in_order_from_the_saved_version() {
+        let mut old = json!({"kind": "section"});
+        run(PRETEND, &mut old, 1);
+        assert_eq!(old["mood"], "very calm");
+        let mut newer = json!({"kind": "section", "mood": "sad"});
+        run(PRETEND, &mut newer, 2);
+        assert_eq!(newer["mood"], "very sad");
+        let mut other = json!({"kind": "world"});
+        run(PRETEND, &mut other, 1);
+        assert_eq!(other, json!({"kind": "world"}));
+    }
+
+    #[test]
+    fn bodies_inside_a_campaign_difference_are_upgraded_too() {
+        let mut d = json!({
+            "kind": "difference",
+            "world_version": {"kind": "section"},
+            "change": {"instead": {"kind": "section"}}
+        });
+        run(PRETEND, &mut d, 1);
+        assert_eq!(d["world_version"]["mood"], "very calm");
+        assert_eq!(d["change"]["instead"]["mood"], "very calm");
+        let mut removed =
+            json!({"kind": "difference", "world_version": {"kind": "world"}, "change": "removed"});
+        run(PRETEND, &mut removed, 1);
+        assert_eq!(removed["change"], "removed");
+    }
+
+    #[test]
+    fn the_history_is_upgraded_with_the_current_state() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            r#"CREATE TABLE item (n INTEGER, kind TEXT, body TEXT);
+               CREATE TABLE change (n INTEGER, kind TEXT, body TEXT);
+               INSERT INTO item VALUES (1, 'section', '{"kind":"section"}');
+               INSERT INTO change VALUES (7, 'section', '{"kind":"section"}');"#,
+        )
+        .unwrap();
+        database_with(PRETEND, &db, 1).unwrap();
+        for table in ["item", "change"] {
+            let text: String = db
+                .query_row(&format!("SELECT body FROM {table}"), [], |r| r.get(0))
+                .unwrap();
+            assert!(text.contains("very calm"), "{table}: {text}");
+        }
+    }
+}

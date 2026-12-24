@@ -4,7 +4,7 @@ name: check
 # times. So this runs for pull requests that touch code, not for every push.
 on:
   pull_request:
-    paths: ["prototype/**", ".github/workflows/**"]
+    paths: ["prototype/**", ".github/workflows/check.yml"]
 
 permissions:
   contents: read

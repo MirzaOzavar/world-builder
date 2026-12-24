@@ -1,0 +1,49 @@
+//! The World Builder data core: everything the application stores, its history
+//! and backups, and the synchronization between the user's computers.
+//!
+//! It knows nothing about windows or buttons.
+
+pub mod backup;
+pub mod model;
+pub mod store;
+pub mod sync;
+pub mod transport;
+mod upgrade;
+
+pub use model::{
+    Body, CampaignMode, Certainty, Change, Content, Date, FieldKind, Home, Id, Item, Month, Period,
+    Progress, Standing, Truth, Visibility, When, Writing,
+};
+pub use store::{Clock, Store, SystemClock};
+pub use sync::{Choice, Outcome, Question, Side, SyncStatus};
+pub use transport::{FolderTransport, Transport};
+
+/// Version of the stored and synchronized data. A computer that meets a higher
+/// number stops writing until the application is updated.
+pub const DATA_VERSION: u32 = 1;
+
+pub const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+/// Record history and extra backups are kept this long.
+pub const KEEP_MS: i64 = 30 * DAY_MS;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("database: {0}")]
+    Sql(#[from] rusqlite::Error),
+    #[error("file: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("data: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("the sync storage could not be reached: {0}")]
+    Offline(String),
+    #[error("a file is damaged: {0}")]
+    Damaged(String),
+    #[error("this data needs application data version {needed}; this is version {DATA_VERSION}")]
+    UpdateRequired { needed: u32 },
+    #[error("not found: {0}")]
+    NotFound(String),
+    #[error("not allowed: {0}")]
+    NotAllowed(String),
+}
+
+pub type Result<T> = std::result::Result<T, Error>;

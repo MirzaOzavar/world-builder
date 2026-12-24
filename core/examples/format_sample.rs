@@ -1,0 +1,320 @@
+//! Writes a small sample of the current data format, for the test that opens
+//! data of every earlier version. All content is invented.
+//!
+//! Run it once, when a data version is new: `cargo run --example format_sample`.
+//! It refuses to replace a sample that exists.
+
+use std::sync::Arc;
+use world_builder_core::*;
+
+struct Noon;
+
+impl Clock for Noon {
+    fn now(&self) -> i64 {
+        1_798_804_800_000
+    }
+}
+
+fn main() -> Result<()> {
+    let target = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/formats")
+        .join(format!("v{DATA_VERSION}"));
+    if target.exists() {
+        return Err(Error::NotAllowed(
+            "this sample exists and must not change".into(),
+        ));
+    }
+    let work = std::env::temp_dir().join(format!("format-sample-{}", std::process::id()));
+    let cloud = FolderTransport::new(&target.join("cloud"), Arc::new(Noon))?;
+    let mut store = Store::open(&work, "Windows PC", Arc::new(Noon))?;
+    store.atomically(fill)?;
+    store.sync(&cloud)?;
+    // A change that was not sent when the application was updated.
+    let note = store.all("note")?.remove(0);
+    store.put(
+        &note.id,
+        &Body::Note {
+            world: None,
+            campaign: None,
+            text: "Not sent yet: ışık, İğde, çöl".into(),
+        },
+    )?;
+    let backup = store.full_backup()?;
+    std::fs::rename(backup, target.join("backup"))?;
+    let content = serde_json::to_string_pretty(&store.content()?)?;
+    std::fs::write(target.join("content.json"), content + "\n")?;
+    drop(store);
+    std::fs::remove_dir_all(work)?;
+    println!("written: {}", target.display());
+    Ok(())
+}
+
+/// At least one item of every kind, with every field in use somewhere.
+fn fill(s: &mut Store) -> Result<()> {
+    let date = |year, month, day| Date { year, month, day };
+    let period = Period {
+        from: Some(date(-12, None, None)),
+        to: Some(date(256, Some(3), Some(14))),
+        note: "until the flood".into(),
+    };
+    let when = When {
+        from: Some(date(256, Some(1), None)),
+        to: Some(date(256, Some(4), None)),
+        certainty: Certainty::Estimated,
+        order: 3,
+        words: "early 256".into(),
+        elsewhere: "one night in the Hollow".into(),
+    };
+
+    let world = s.add(Body::World {
+        name: "Sample World".into(),
+    })?;
+    let month = |name: &str, days| Month {
+        name: name.into(),
+        days,
+    };
+    s.add(Body::Calendar {
+        world: world.clone(),
+        months: vec![month("Frost", 40), month("Bloom", 41), month("Ember", 39)],
+    })?;
+    let campaign = s.add(Body::Campaign {
+        world: world.clone(),
+        name: "The Salt Road".into(),
+        mode: CampaignMode::KeepDifferences,
+    })?;
+    for (name, mode) in [
+        ("Direct", CampaignMode::ChangeWorld),
+        ("Copy", CampaignMode::SeparateCopy),
+    ] {
+        s.add(Body::Campaign {
+            world: world.clone(),
+            name: name.into(),
+            mode,
+        })?;
+    }
+    let from_campaign = |standing| Home::Campaign {
+        campaign: campaign.clone(),
+        standing,
+    };
+
+    let category =
+        |name: &str, parent: Option<&Id>, of: Option<&Id>, maps_to: Option<&Id>| Body::Category {
+            world: world.clone(),
+            campaign: of.cloned(),
+            parent: parent.cloned(),
+            name: name.into(),
+            key: parent.is_none().then(|| "characters".into()),
+            position: 1024,
+            hidden: parent.is_some(),
+            maps_to: maps_to.cloned(),
+        };
+    let characters = s.add(category("Characters", None, None, None))?;
+    s.add(category("Biographies", Some(&characters), None, None))?;
+    let npcs = s.add(category(
+        "Characters & NPCs",
+        None,
+        Some(&campaign),
+        Some(&characters),
+    ))?;
+
+    let lives_in = s.add(Body::Relation {
+        world: world.clone(),
+        name: "lives in".into(),
+        inverse: "home of".into(),
+        key: Some("lives_in".into()),
+    })?;
+    let template = s.add(Body::Template {
+        world: world.clone(),
+        name: "Character".into(),
+        key: Some("character".into()),
+        position: 0,
+    })?;
+    let mut fields = vec![];
+    for expects in [
+        FieldKind::Text,
+        FieldKind::Number,
+        FieldKind::YesNo,
+        FieldKind::Date,
+        FieldKind::Choice {
+            options: vec!["alive".into(), "dead".into()],
+        },
+        FieldKind::Records {
+            relation: lives_in.clone(),
+        },
+    ] {
+        fields.push(s.add(Body::Field {
+            template: template.clone(),
+            name: format!("Field {}", fields.len() + 1),
+            key: None,
+            expects,
+            position: fields.len() as i64,
+        })?);
+    }
+
+    let record = |name: &str, home: Home, copy_of: Option<&Id>| Body::Record {
+        world: world.clone(),
+        name: name.into(),
+        template: Some(template.clone()),
+        home,
+        copy_of: copy_of.cloned(),
+        created: 1_798_000_000_000,
+    };
+    let king = s.add(record("Kral Orhun", Home::World, None))?;
+    let town = s.add(record("Akçakale", Home::World, None))?;
+    let ship = s.add(record(
+        "The Grey Heron",
+        from_campaign(Standing::Proposed),
+        None,
+    ))?;
+    s.add(record(
+        "Kral Orhun",
+        from_campaign(Standing::Own),
+        Some(&king),
+    ))?;
+    s.add(Body::Name {
+        record: king.clone(),
+        name: "Orhun the Younger".into(),
+        note: "before the crown".into(),
+        period: period.clone(),
+        visibility: Visibility::Open,
+        home: Home::World,
+    })?;
+
+    let section = |field: Option<&Id>, content, truth, writing, home| Body::Section {
+        record: king.clone(),
+        field: field.cloned(),
+        tab: "Secrets".into(),
+        title: "Fate".into(),
+        content,
+        period: period.clone(),
+        position: 2048,
+        visibility: Visibility::Private,
+        truth,
+        believed_by: "the people of the coast".into(),
+        writing,
+        home,
+    };
+    let fate = section(
+        None,
+        Content::Text(format!(
+            "**Alive**, seen in [Akçakale](record:{town}).\n\n- ğüşıöç İ"
+        )),
+        Truth::True,
+        Writing::Finished,
+        Home::World,
+    );
+    let fate_id = s.add(fate.clone())?;
+    s.put(&fate_id, &fate)?;
+    s.add(section(
+        Some(&fields[1]),
+        Content::Number("41.50".into()),
+        Truth::Rumor,
+        Writing::Draft,
+        Home::World,
+    ))?;
+    s.add(section(
+        Some(&fields[2]),
+        Content::YesNo(true),
+        Truth::False,
+        Writing::Undecided,
+        from_campaign(Standing::Canon),
+    ))?;
+    s.add(section(
+        Some(&fields[3]),
+        Content::Date(when.clone()),
+        Truth::True,
+        Writing::Draft,
+        from_campaign(Standing::Own),
+    ))?;
+
+    let link = Body::Link {
+        from: king.clone(),
+        to: town.clone(),
+        relation: lives_in,
+        note: "in the old tower".into(),
+        period,
+        visibility: Visibility::Open,
+        truth: Truth::True,
+        home: Home::World,
+    };
+    let link_id = s.add(link.clone())?;
+    s.add(Body::Event {
+        record: ship.clone(),
+        when,
+        progress: Progress::Happened,
+        truth: Truth::Rumor,
+        visibility: Visibility::Private,
+        home: from_campaign(Standing::Proposed),
+    })?;
+    s.add(Body::Session {
+        record: ship.clone(),
+        number: 12,
+        played_on: Some("2026-11-30".into()),
+        progress: Progress::Cancelled,
+    })?;
+    for category in [&characters, &npcs] {
+        s.add(Body::Membership {
+            record: king.clone(),
+            category: category.clone(),
+        })?;
+    }
+
+    let old = s.save_image(b"an old drawing")?;
+    let new = s.save_image(b"a new drawing")?;
+    let map = Body::Map {
+        record: town.clone(),
+        name: "Harbour".into(),
+        image: new.clone(),
+        position: 1,
+        visibility: Visibility::Open,
+        home: Home::World,
+    };
+    let map = s.add(map)?;
+    s.add(Body::Picture {
+        record: town.clone(),
+        image: old,
+        caption: "The lighthouse".into(),
+        position: 0,
+        visibility: Visibility::Private,
+        home: Home::World,
+    })?;
+    for record in [None, Some(town.clone())] {
+        s.add(Body::Pin {
+            map: map.clone(),
+            record,
+            title: "Cove".into(),
+            note: "Smugglers land here.".into(),
+            x: 250_000,
+            y: 1_000_000,
+            icon: "anchor".into(),
+            color: "#2266aa".into(),
+            from_zoom: 150,
+            visibility: Visibility::Private,
+            home: Home::World,
+        })?;
+    }
+
+    let mut dead = fate.clone();
+    if let Body::Section { content, .. } = &mut dead {
+        *content = Content::Text("Dead.".into());
+    }
+    s.add(Body::Difference {
+        campaign: campaign.clone(),
+        item: fate_id,
+        change: Change::Instead(Box::new(dead)),
+        world_version: Box::new(fate),
+    })?;
+    s.add(Body::Difference {
+        campaign: campaign.clone(),
+        item: link_id,
+        change: Change::Removed,
+        world_version: Box::new(link),
+    })?;
+    s.add(Body::Note {
+        world: Some(world.clone()),
+        campaign: Some(campaign.clone()),
+        text: "A bell that rings under water".into(),
+    })?;
+    let gone = s.add(record("In the trash", Home::World, None))?;
+    s.delete(&gone)
+}

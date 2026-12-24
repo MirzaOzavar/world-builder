@@ -164,9 +164,11 @@ pub enum FieldKind {
     Choice {
         options: Vec<String>,
     },
-    /// Filled from the record's links of one relation.
+    /// Filled from the record's links of one relation. With `inverse`, from the
+    /// links that point to it: the leader of a guild is who leads it.
     Records {
         relation: Id,
+        inverse: bool,
     },
 }
 
@@ -403,7 +405,7 @@ impl Body {
                 template, expects, ..
             } => {
                 refs.push((template, "template"));
-                if let FieldKind::Records { relation } = expects {
+                if let FieldKind::Records { relation, .. } = expects {
                     refs.push((relation, "relation"));
                 }
             }

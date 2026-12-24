@@ -140,6 +140,7 @@ fn fill(s: &mut Store) -> Result<()> {
         },
         FieldKind::Records {
             relation: lives_in.clone(),
+            inverse: true,
         },
     ] {
         fields.push(s.add(Body::Field {

@@ -4,18 +4,20 @@
 
 mod background;
 mod google;
+mod update;
 mod view;
 
 use background::{Background, Connect, Pace, State as SyncState};
 use google::{Account, Addresses, Google, Link, Vault};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::http::{Response, StatusCode};
 use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
+use update::{Check, Updates};
 use view::{Named, Overview, PageView};
 use world_builder_core::{
     Body, Choice, Content, DriveTransport, Error, FieldKind, FolderTransport, Home, Id, Outcome,
@@ -30,6 +32,7 @@ struct App {
     store: Mutex<Store>,
     background: Background,
     google: Arc<Google>,
+    updates: Updates,
     closing: AtomicBool,
     /// Set in the self-test: the folder in place of the cloud and computers.
     self_test: Option<PathBuf>,
@@ -78,7 +81,17 @@ impl App {
             // Without a window there is nobody to tell.
             let _ = window.emit("sync", state);
         });
+        // Only a test may put another server in the place of GitHub.
+        let address = std::env::var("UPDATE_TEST")
+            .ok()
+            .filter(|_| self_test.is_some());
+        let updates = Updates::new(address.unwrap_or(update::GITHUB.into()), &dir);
+        if self_test.is_some() && std::env::var_os("UPDATE_TEST").is_some() {
+            let kept = google.keep_update_token(Some("for the test".into()));
+            kept.map_err(Error::NotAllowed)?;
+        }
         Ok(App {
+            updates,
             store: Mutex::new(store),
             background,
             google,
@@ -126,6 +139,50 @@ fn write<T>(app: &App, work: impl FnOnce(&mut Store) -> Result<T, Error>) -> Ans
     Ok(result)
 }
 
+// ---- new versions ----------------------------------------------------------------
+
+#[tauri::command(async)]
+fn check_for_update(app: State<App>, handle: AppHandle) -> Check {
+    let own = handle.package_info().version.to_string();
+    let token = app.google.update_token();
+    app.updates.check(token.as_deref(), &own)
+}
+
+/// Ends the application when the new version is in its place.
+#[tauri::command(async)]
+fn install_update(app: State<App>, handle: AppHandle, again: bool) -> Answer<()> {
+    if again {
+        app.updates.forget_failure();
+    }
+    let token = app.google.update_token().ok_or("there is no token")?;
+    let told = AtomicU8::new(0);
+    app.updates.install(&token, |percent| {
+        if told.swap(percent, Ordering::SeqCst) != percent {
+            let _ = handle.emit("update-progress", percent);
+        }
+    })?;
+    app.background.finish(LONGEST_FAREWELL);
+    handle.exit(0);
+    Ok(())
+}
+
+/// Opens the page on GitHub where the token is made.
+#[tauri::command(async)]
+fn open_token_page() -> Answer<()> {
+    open::that_detached(update::token_page(&device_name())).map_err(|e| e.to_string())
+}
+
+/// Keeps the token if it works.
+#[tauri::command(async)]
+fn save_update_token(app: State<App>, handle: AppHandle, token: String) -> Answer<Check> {
+    let own = handle.package_info().version.to_string();
+    let check = app.updates.check(Some(token.trim()), &own);
+    if !matches!(check, Check::AccessRefused | Check::Offline(_)) {
+        app.google.keep_update_token(Some(token.trim().into()))?;
+    }
+    Ok(check)
+}
+
 // ---- starting and Google --------------------------------------------------------
 
 #[derive(Serialize)]
@@ -135,16 +192,19 @@ struct Start {
     google: Account,
     sync: SyncState,
     self_test: bool,
+    version: String,
 }
 
 #[tauri::command(async)]
-fn start(app: State<App>) -> Answer<Start> {
+fn start(app: State<App>, handle: AppHandle) -> Answer<Start> {
     Ok(Start {
         worlds: read(&app, view::worlds)?,
         deleted_worlds: read(&app, view::deleted_worlds)?,
         google: app.google.account(),
         sync: app.background.state(),
-        self_test: app.self_test.is_some(),
+        // The test of an update goes the way of a usual start.
+        self_test: app.self_test.is_some() && std::env::var_os("UPDATE_TEST").is_none(),
+        version: handle.package_info().version.to_string(),
     })
 }
 
@@ -853,6 +913,10 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             start,
+            check_for_update,
+            install_update,
+            open_token_page,
+            save_update_token,
             create_world,
             delete_world,
             rename_world,

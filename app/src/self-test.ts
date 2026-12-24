@@ -143,6 +143,15 @@ export async function run() {
     equal(document.getElementById("welcome")!.hidden, true, "welcome hidden");
   });
 
+  await check("without a token it says how updates are set up, and opens", async () => {
+    equal(document.getElementById("updating")!.getClientRects().length, 0, "update screen covers the window");
+    const { version } = await backend.start();
+    equal(document.getElementById("version")!.textContent, texts.versionSetUp(version), "version");
+    click("#version");
+    equal(document.querySelectorAll("#ask li").length, texts.accessSteps.length, "steps");
+    click("#ask button", texts.close);
+  });
+
   await check("records in Turkish alphabetical order", async () => {
     for (const name of ["The Grey Heron", "Işık Limanı", "Akçakale", "İnci Koyu"]) await addRecord(name);
     const shown = [...document.querySelectorAll("nav li button")].map((b) => b.textContent);

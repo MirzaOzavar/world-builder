@@ -15,6 +15,11 @@ It works on any computer and any GitHub account: nothing here names a person, a 
 The default branch is never hard-coded: read it with
 `gh repo view --json defaultBranchRef -q .defaultBranchRef.name` (called `<base>` below).
 
+A change of `app` or `core` that the user should receive raises the version in `app/package.json`,
+`app/src-tauri/Cargo.toml` and `app/src-tauri/tauri.conf.json`. When it is merged, the `release` workflow publishes the
+installers that were built and tested for the pull request, and installed applications [update themselves](docs/updates.md).
+For that the pull request must have been brought up to date with the base before its last check.
+
 Changes to documents only are checked by reading the diff. Say so in the pull request; do not report an automated
 check as passed when none ran.
 

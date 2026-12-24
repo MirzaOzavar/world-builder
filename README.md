@@ -8,5 +8,5 @@ EA the World Builder
 | `prototype` | The first trial of the window, kept as it was tried |
 | `docs` | The design document, the results of the prototype, and [connecting Google Drive](docs/google-drive.md) |
 
-Installers for Windows and macOS are attached to each run of the `window` workflow, under
-[Actions](../../actions/workflows/window.yml), and are kept for 14 days.
+Installers for Windows and macOS are with each [release](../../releases/latest). An installed application
+[updates itself](docs/updates.md).

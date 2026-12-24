@@ -21,6 +21,7 @@ import { WorldMap } from "./map";
 import { Navigation } from "./nav";
 import { sections } from "./sections";
 import { texts } from "./texts";
+import { updateFirst } from "./updates";
 
 /** The choice screen does not open over somebody who is writing. */
 const STILL_WRITING = 5000;
@@ -711,6 +712,7 @@ const saveAll = async () => void (await Promise.all(editors.map((editor) => edit
 async function start() {
   const now = await backend.start();
   ({ google: account, sync } = now);
+  await updateFirst(now.version);
   setUp();
   // One after the other, so that an earlier state never replaces a later one.
   let last = Promise.resolve();

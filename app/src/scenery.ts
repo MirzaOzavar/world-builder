@@ -1,7 +1,8 @@
 // What stands on a map in 3D: buildings at its pins, and forests.
 import * as THREE from "three";
 import { CELL, cellsOf, type Relief } from "./heights";
-import { building, grove, type Building } from "./models";
+import type { Building } from "./buildings";
+import { building, grove } from "./models";
 
 /** Seconds, for all that moves. */
 export type Clock = { value: number };

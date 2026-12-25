@@ -5,12 +5,12 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { backend, imageUrl, type MapView, type Pin } from "./backend";
 import { make } from "./dom";
 import { CELL, cellsOf, estimate, follow, fromFile, HIGHEST, LOWEST, type Relief } from "./heights";
-import { lookOf } from "./look";
 import { Overlay } from "./overlay";
 import type { Political } from "./political";
 import { PARTS, type MapScreen, type Options } from "./map";
-import { buildingOf, TALL } from "./models";
-import { dress, pinInside } from "./pins";
+import { buildingOf } from "./buildings";
+import { TALL } from "./models";
+import { dress, pinInside, signOf } from "./pins";
 import { Scenery, type Spot } from "./scenery";
 import { calm, mayMove } from "./screens";
 import { addWater } from "./water";
@@ -224,9 +224,9 @@ export class ReliefMap implements MapScreen {
     const known = estimates.get(this.view.image);
     if (known) return copy(known);
     const image = picture ?? (await load(this.view.image));
-    const natural = ["mountain", "forest", "cave"];
+    const natural: unknown[] = ["mountain", "forest", "cave"];
     // A town drawn on the map looks like a small mountain to the estimate.
-    const towns = this.view.pins.filter((p) => !natural.includes(p.icon || lookOf(p.record).sign));
+    const towns = this.view.pins.filter((p) => !natural.includes(signOf(p)));
     const places = towns.map((p) => ({ x: p.x / PARTS, y: p.y / PARTS }));
     const made = await estimate(image, { width: image.naturalWidth, height: image.naturalHeight }, places);
     estimates.set(this.view.image, copy(made));
@@ -638,7 +638,7 @@ export class ReliefMap implements MapScreen {
       element.setAttribute("role", "button");
       dress(element, pin, pin.id === this.marked);
       const spot = { u: pin.x / PARTS, v: pin.y / PARTS };
-      const kind = buildingOf(pin.icon || lookOf(pin.record).sign);
+      const kind = buildingOf(signOf(pin));
       const shown: Shown = { pin, element, spot, ground: new THREE.Vector3(), tall: kind ? TALL[kind] : 0, width: 0 };
       if (kind) buildings.push({ spot, kind });
       this.put(shown);
@@ -662,8 +662,9 @@ export class ReliefMap implements MapScreen {
     let from: PointerEvent | undefined;
     let moved: { u: number; v: number } | undefined;
     element.addEventListener("pointerdown", (e) => {
-      if (this.brush || e.button !== 0) return;
+      if (this.brush) return;
       e.stopPropagation();
+      if (e.button !== 0) return;
       from = e;
       moved = undefined;
       if (this.options.movePin) element.setPointerCapture(e.pointerId);
@@ -693,6 +694,13 @@ export class ReliefMap implements MapScreen {
       moved = undefined;
     });
     element.addEventListener("dblclick", (e) => e.stopPropagation());
+    element.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      // On a Mac this can be a click of the left button with a key.
+      from = undefined;
+      this.options.changePin?.(pin.id);
+    });
     element.addEventListener("keydown", (e) => {
       if (e.key === "Enter") this.options.openPin(pin.id);
     });

@@ -788,6 +788,7 @@ function drawMap(view: MapView, in3d: boolean) {
       movePin: (pin, x, y) => run(backend.movePin(pin, x, y).then(() => refresh())),
       // Two quick strokes are no double-click.
       addPin: (x, y) => !endCorrecting && askPinName(view, x, y),
+      changePin,
       failed: flat,
       onError: showError,
       saveHeights: (heights) => (heights ? toFile(heights).then((f) => backend.saveRelief(view.id, f)) : backend.forgetRelief(view.id)),
@@ -973,6 +974,18 @@ function showMapFoot(...content: HTMLElement[]) {
   $("map-foot").replaceChildren(...(content.length ? content : [help]));
 }
 
+function changePin(pin: string) {
+  const now = pinOf(pin);
+  if (!now) return;
+  const save = async (look: PinLook) => {
+    await backend.changePin(pin, look);
+    await refresh();
+    map?.mark(pin);
+    showPinFoot(pin);
+  };
+  askPinLook(now, (look) => run(save(look)));
+}
+
 function showPinFoot(pin: string) {
   const open = pinOf(pin)?.open ?? false;
   const change = async () => {
@@ -981,16 +994,10 @@ function showPinFoot(pin: string) {
     showPinFoot(pin);
   };
   const now = pinOf(pin);
-  const look = async (look: PinLook) => {
-    await backend.changePin(pin, look);
-    await refresh();
-    map?.mark(pin);
-    showPinFoot(pin);
-  };
   showMapFoot(
     make("strong", labelOf(pin)),
     ...(now?.note ? [make("span", now.note, "pin-note")] : []),
-    ...(now ? [button(texts.changePin, () => askPinLook(now, (to) => run(look(to))))] : []),
+    ...(now ? [button(texts.changePin, () => changePin(pin), "main")] : []),
     button(open ? texts.hidePin : texts.showPin, () => run(change())),
     button(texts.removePin, () => run(removePin(pin))),
   );

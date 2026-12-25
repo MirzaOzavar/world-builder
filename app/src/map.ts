@@ -28,6 +28,8 @@ export type Options = {
   /** Without these two the map is only looked at. */
   movePin?: (id: string, x: number, y: number) => void;
   addPin?: (x: number, y: number) => void;
+  /** A right-click on a pin. */
+  changePin?: (id: string) => void;
   /** The drawing to be shown instead of the picture. */
   clean?: { canvas: HTMLCanvasElement; kinds: Kinds };
 };
@@ -127,6 +129,10 @@ export class WorldMap implements MapScreen {
         this.options.movePin?.(pin.id, x, y);
       });
       marker.on("click", () => this.options.openPin(pin.id));
+      marker.on("contextmenu", (e) => {
+        e.originalEvent.preventDefault();
+        this.options.changePin?.(pin.id);
+      });
       this.markers.set(pin.id, marker);
     }
     this.choose();

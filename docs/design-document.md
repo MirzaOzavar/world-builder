@@ -267,7 +267,7 @@ Empty tabs are hidden. People, places and events fill themselves from links. A s
 
 Pin positions are stored relative to the map image, so pins stay in place when a new drawing with the same framing replaces the old one.
 
-**How pins look.** A pin can have a sign such as a castle or a harbour, a color and a note. It can wait until the map is seen from closer by, so that a full map stays readable. The pins of a map can be filtered by the template of their records or by their sign.
+**How pins look.** A pin can have a sign such as a castle or a harbour, a color and a note. It can wait until the map is seen from closer by, so that a full map stays readable. The pins of a map can be filtered by the template of their records or by their sign. A right-click on a pin, or the button under the map, opens its look. The signs are shown there as pictures, together with the building that stands at the pin in 3D. Without a choice a pin has the sign of its record, and it can also be only a dot. A version that does not know a sign keeps it and shows that of the record.
 
 **Political maps over one geographic map (later release).** The borders of the land are set once. Several political maps can then be painted over the same drawing from a color palette. Only land is painted, never the sea, pins or labels. The user switches between them, and all of them share the same pins.
 
@@ -281,7 +281,7 @@ The heights are estimated on the user's computer from the picture: which parts a
 
 The view must stay fluid on ordinary computers. It draws only when something moves, is loaded only when it is used, and shows less detail by itself on a slow computer. Without 3D graphics the map stays flat and says so.
 
-**What stands on the 3D map.** Towns, villages, castles, temples and ruins rise at the pins whose sign says so, so they need no data of their own. Forests are found where the picture shows dark green, and a brush adds or removes them, because many maps have no such color. They are three groups of trees that are drawn many times, never single trees, and their number has a limit for each level of detail. Water glitters and has foam at the coast. It moves only while the window is in use, never on slow computers or when the system asks for less movement, and it can be switched off.
+**What stands on the 3D map.** Towns, castles, harbours, lighthouses, mines, bridges and other buildings rise at the pins whose sign says so, so they need no data of their own. Forests are found where the picture shows dark green, and a brush adds or removes them, because many maps have no such color. They are three groups of trees that are drawn many times, never single trees, and their number has a limit for each level of detail. Water glitters and has foam at the coast. It moves only while the window is in use, never on slow computers or when the system asks for less movement, and it can be switched off.
 
 Forests and lakes are kept in the file with the corrected heights. Files from version 0.12, which have only heights, still open, and their forests and lakes come from the estimate. Version 0.12 shows a map with a newer file flat.
 

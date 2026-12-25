@@ -55,6 +55,9 @@ const click = (selector: string, text?: string) => {
   target.click();
 };
 
+const rightClick = (target: Element) =>
+  target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }));
+
 /** A small clean map as the first version with them kept it. Never changed. */
 const FIRST_COAST = "V0JDMQcABQB4nGNgZGRgYmRgZGIAMrCzAQIhAB4=";
 
@@ -383,7 +386,8 @@ export async function run() {
     const look = async (values: Record<string, string>, note = "") => {
       click("#map-foot button", texts.changePin);
       for (const [id, value] of Object.entries(values)) {
-        document.querySelector<HTMLSelectElement>(`#pin-${id}`)!.value = value;
+        if (id === "sign") click(`#pin-sign input[value="${value}"]`);
+        else document.querySelector<HTMLSelectElement>(`#pin-${id}`)!.value = value;
       }
       document.querySelector<HTMLTextAreaElement>("#ask textarea")!.value = note;
       submit("#ask form");
@@ -393,7 +397,8 @@ export async function run() {
     const chosen = () => getComputedStyle(marker("Akçakale")).backgroundColor === "rgb(61, 122, 58)";
     await until("the color", () => marker("Akçakale") && chosen());
     if (!marker("Akçakale").querySelector("svg")) throw new Error("no sign");
-    equal(document.querySelector(".pin-note")?.textContent, "The old quay", "note");
+    // The line under the map follows once everything else is drawn again.
+    await until("the note", () => document.querySelector(".pin-note")?.textContent === "The old quay");
 
     const all = pins().length;
     const shown = () => document.querySelectorAll(".pin").length;
@@ -415,9 +420,23 @@ export async function run() {
     await until("all from close by", () => shown() === all);
     map.setZoom(zoom, { animate: false });
     await until("one pin less again", () => shown() === all - 1);
-    // Its foot is still there, so it can be shown always again.
-    await look({ sign: "", color: "", zoom: "0" });
+    // Its foot is still there, so it can be shown always again. Without a sign of
+    // its own it is only a dot, although its record has one.
+    await look({ sign: "dot", color: "", zoom: "0" });
     await until("all", () => shown() === all);
+    equal(marker("Akçakale").querySelector("svg"), null, "sign of a dot");
+
+    // A right-click asks for the look too, and opens no page.
+    click("#close-page");
+    await until("no page", () => !pageShown());
+    const ask = document.querySelector<HTMLDialogElement>("#ask")!;
+    rightClick(marker("Akçakale"));
+    equal([ask.open, pageShown()], [true, false], "the look is asked for, without the page");
+    equal(document.querySelector<HTMLInputElement>("#pin-sign input:checked")!.value, "dot", "chosen now");
+    if (has3d) await until("the buildings as pictures", () => ask.querySelectorAll("#pin-sign img").length > 15);
+    click('#pin-sign input[value=""]');
+    submit("#ask form");
+    await until("the sign of its record", () => marker("Akçakale")?.querySelector("svg"));
   });
 
   await check("a record can be renamed, also in links and on its pin", async () => {
@@ -640,7 +659,17 @@ export async function run() {
       equal(relief()!.standing > 0, true, "a building at a pin with a sign");
       equal(pins()[0] && state().overview.maps[0].relief, null, "nothing is kept that was not changed");
       const box = document.getElementById("map")!.getBoundingClientRect();
-      click("#close-page");
+      const before = { sign: pinNamed("Akçakale")!.icon, standing: relief()!.standing };
+      const choose = async (sign: string, standing: number) => {
+        rightClick(pinIn3d("Akçakale"));
+        click(`#pin-sign input[value="${sign}"]`);
+        submit("#ask form");
+        await until(`the sign “${sign}” in 3D`, () => pinNamed("Akçakale")!.icon === sign && relief()!.standing === standing);
+      };
+      await choose("dot", before.standing - 1);
+      await choose("lighthouse", before.standing);
+      await choose(before.sign, before.standing);
+      if (pageShown()) click("#close-page");
       await wait(1000);
       for (const pin of document.querySelectorAll(".relief .pin:not([hidden])")) {
         const at = pin.getBoundingClientRect();

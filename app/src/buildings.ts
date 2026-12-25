@@ -4,7 +4,11 @@ import type { Sign } from "./look";
 
 export type Building =
   | "village" | "town" | "city" | "castle" | "tower" | "harbour" | "lighthouse" | "farm" | "camp" | "mine"
-  | "temple" | "ruin" | "cave" | "bridge" | "stones" | "tree" | "ship" | "portal" | "grave";
+  | "temple" | "ruin" | "cave" | "bridge" | "stones" | "tree" | "ship" | "portal" | "grave"
+  | "palace" | "fort" | "cabin" | "inn" | "market" | "mage" | "library" | "arena" | "smithy"
+  | "gate" | "church" | "pagoda" | "shrine" | "pyramid" | "obelisk" | "statue" | "crystal" | "volcano"
+  | "oasis" | "mushroom" | "bones" | "spring" | "wreck" | "airship" | "wagon" | "lair" | "treasure"
+  | "banner" | "skyline" | "factory" | "rocket" | "dome" | "antenna";
 
 /** What stands at a pin with this sign. At other pins nothing does. */
 export const buildingOf = (sign: Sign | undefined) => sign && BUILDINGS[sign];
@@ -28,4 +32,37 @@ const BUILDINGS: Partial<Record<Sign, Building>> = {
   ship: "ship",
   portal: "portal",
   grave: "grave",
+  palace: "palace",
+  fort: "fort",
+  cabin: "cabin",
+  inn: "inn",
+  market: "market",
+  mage: "mage",
+  library: "library",
+  arena: "arena",
+  smithy: "smithy",
+  gate: "gate",
+  church: "church",
+  pagoda: "pagoda",
+  shrine: "shrine",
+  pyramid: "pyramid",
+  obelisk: "obelisk",
+  statue: "statue",
+  crystal: "crystal",
+  volcano: "volcano",
+  oasis: "oasis",
+  mushroom: "mushroom",
+  bones: "bones",
+  spring: "spring",
+  wreck: "wreck",
+  airship: "airship",
+  wagon: "wagon",
+  lair: "lair",
+  treasure: "treasure",
+  banner: "banner",
+  skyline: "skyline",
+  factory: "factory",
+  rocket: "rocket",
+  dome: "dome",
+  antenna: "antenna",
 };

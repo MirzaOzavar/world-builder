@@ -1,6 +1,21 @@
 // Every text of the interface, in one place, so that Turkish can be added.
 const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 
+/** The signs of pins, by what they stand for. */
+const SIGN_GROUPS = {
+  settlements: ["Settlements", { village: "Village", settlement: "Town", city: "City", castle: "Castle", palace: "Palace", fort: "Wooden fort", cabin: "Cabin", camp: "Camp" }],
+  buildings: ["Buildings", { tower: "Watchtower", gate: "Gate", bridge: "Bridge", inn: "Inn", market: "Market", smithy: "Smithy", library: "Library", arena: "Arena", farm: "Farm", mine: "Mine" }],
+  faith: ["Faith and magic", { temple: "Temple", church: "Cathedral", pagoda: "Pagoda", shrine: "Shrine", pyramid: "Pyramid", obelisk: "Obelisk", statue: "Statue", stones: "Standing stones", mage: "Mage tower", portal: "Portal", crystal: "Crystals", grave: "Grave", ruin: "Ruin" }],
+  nature: ["Nature", { mountain: "Mountain", volcano: "Volcano", cave: "Cave", forest: "Forest", tree: "Great tree", mushroom: "Giant mushrooms", oasis: "Oasis", spring: "Hot spring", bones: "Bones" }],
+  travel: ["Sea and travel", { anchor: "Harbour", lighthouse: "Lighthouse", ship: "Ship", wreck: "Shipwreck", airship: "Airship", wagon: "Caravan" }],
+  events: ["People and events", { person: "Person", battle: "Battle", banner: "Banner", lair: "Monster lair", treasure: "Treasure", skull: "Danger", quest: "Quest", star: "Important" }],
+  future: ["Modern and future", { skyline: "Modern city", factory: "Factory", antenna: "Radio tower", rocket: "Rocket", dome: "Dome colony" }],
+  none: ["Without an icon", { dot: "Only a dot" }],
+} satisfies Record<string, [string, Record<string, string>]>;
+type All<T> = T extends [string, infer S] ? S : never;
+type Both<U> = (U extends unknown ? (one: U) => void : never) extends (all: infer I) => void ? I : never;
+type Signs = Both<All<(typeof SIGN_GROUPS)[keyof typeof SIGN_GROUPS]>>;
+
 export const texts = {
   search: "Search",
   newRecord: "New record",
@@ -488,7 +503,15 @@ export const texts = {
   pinSignText: "On the flat map a pin shows the sign. In 3D the building stands there.",
   noSign: "Automatic",
   noSignHelp: "The sign of its record",
-  signs: { village: "Village", settlement: "Town", city: "City", castle: "Castle", tower: "Watchtower", anchor: "Harbour", lighthouse: "Lighthouse", ship: "Ship", farm: "Farm", camp: "Camp", mine: "Mine", bridge: "Bridge", temple: "Temple", stones: "Standing stones", portal: "Portal", grave: "Grave", ruin: "Ruin", cave: "Cave", tree: "Great tree", forest: "Forest", mountain: "Mountain", battle: "Battle", person: "Person", star: "Important", dot: "Only a dot" },
+  signGroups: SIGN_GROUPS,
+  signs: Object.assign({}, ...Object.values(SIGN_GROUPS).map(([, signs]) => signs)) as Signs,
+  findSign: "Find an icon",
+  pinIcons: "Pin icons",
+  pinIconsHelp: "Give the pins of this map other icons",
+  pinIconsNone: "Click the pins that should get another icon, then choose it here.",
+  pinIconsOne: (name: string) => `“${name}” gets the icon that you choose. Click more pins to change them together.`,
+  pinIconsMany: (count: number) => `${count} pins get the icon that you choose.`,
+  pinIconsDone: "Changed. Click other pins to go on.",
   pinColor: "Color",
   colors: { "": "Color of its topic", "#a83c32": "Red", "#23606e": "Blue", "#3d7a3a": "Green", "#8a5a1e": "Brown", "#b5762a": "Orange", "#6c4a94": "Purple", "#4c5258": "Grey", "#1f1f1f": "Black" },
   pinShown: "Shown",

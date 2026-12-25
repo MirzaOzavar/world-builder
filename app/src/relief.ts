@@ -9,7 +9,7 @@ import { Overlay } from "./overlay";
 import type { Political } from "./political";
 import { PARTS, type MapScreen, type Options } from "./map";
 import { buildingOf } from "./buildings";
-import { TALL } from "./models";
+import { tallOf } from "./models";
 import { dress, pinInside, signOf } from "./pins";
 import { Scenery, type Spot } from "./scenery";
 import { calm, mayMove } from "./screens";
@@ -123,7 +123,7 @@ export class ReliefMap implements MapScreen {
   private timer: number | undefined;
 
   private passes = (_: Pin) => true;
-  private marked: string | undefined;
+  private marked: string[] = [];
   private covered = 0;
   private closed = false;
   private loaded = false;
@@ -636,10 +636,10 @@ export class ReliefMap implements MapScreen {
       element.title = [pin.label, pin.note].filter(Boolean).join("\n");
       element.tabIndex = 0;
       element.setAttribute("role", "button");
-      dress(element, pin, pin.id === this.marked);
+      dress(element, pin, this.marked.includes(pin.id));
       const spot = { u: pin.x / PARTS, v: pin.y / PARTS };
       const kind = buildingOf(signOf(pin));
-      const shown: Shown = { pin, element, spot, ground: new THREE.Vector3(), tall: kind ? TALL[kind] : 0, width: 0 };
+      const shown: Shown = { pin, element, spot, ground: new THREE.Vector3(), tall: kind ? tallOf(kind) : 0, width: 0 };
       if (kind) buildings.push({ spot, kind });
       this.put(shown);
       this.holdPin(shown);
@@ -711,9 +711,9 @@ export class ReliefMap implements MapScreen {
     this.wake();
   }
 
-  mark(pin: string | undefined) {
-    this.marked = pin;
-    for (const [id, shown] of this.markers) shown.element.classList.toggle("marked", id === pin);
+  mark(...pins: string[]) {
+    this.marked = pins;
+    for (const [id, shown] of this.markers) shown.element.classList.toggle("marked", pins.includes(id));
     this.wake();
   }
 
@@ -741,7 +741,7 @@ export class ReliefMap implements MapScreen {
     const percent = (100 * at.distanceTo(target)) / camera.position.distanceTo(this.controls.target);
     const spot = new THREE.Vector3();
     const near = [...this.markers.values()].map((shown) => ({ shown, away: shown.ground.distanceToSquared(camera.position) }));
-    const first = (id: string) => (id === this.marked ? 1 : 0);
+    const first = (id: string) => (this.marked.includes(id) ? 1 : 0);
     near.sort((a, b) => first(b.shown.pin.id) - first(a.shown.pin.id) || a.away - b.away);
     /** The pins that are seen, and then also names: left, top, right, bottom. */
     const taken: number[][] = [];
@@ -762,7 +762,7 @@ export class ReliefMap implements MapScreen {
     });
     for (const { shown, x, y } of seen) {
       const { pin, element, ground, width: long } = shown;
-      const marked = pin.id === this.marked;
+      const marked = this.marked.includes(pin.id);
       const behind = !marked && this.isBehind(ground);
       element.classList.toggle("behind", behind);
       const name = [x + 13, y - 11, x + 20 + long, y + 11];

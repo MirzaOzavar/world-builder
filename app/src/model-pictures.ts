@@ -4,11 +4,14 @@ import type { Building } from "./buildings";
 import { ALL_BUILDINGS, building } from "./models";
 
 const SIZE = 144;
-let made: Map<Building, string> | undefined;
+/** So many are drawn before the window may do something else. */
+const AT_ONCE = 6;
+let made: Promise<Map<Building, string>> | undefined;
 
-/** Made once, when they are first needed. Throws when the computer has no 3D graphics. */
-export function modelPictures(): Map<Building, string> {
-  if (made) return made;
+/** Made once, when they are first needed. Fails when the computer has no 3D graphics. */
+export const modelPictures = () => (made ??= draw());
+
+async function draw() {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(24, 1, 0.01, 10);
@@ -19,7 +22,8 @@ export function modelPictures(): Map<Building, string> {
   const pictures = new Map<Building, string>();
   try {
     renderer.setSize(SIZE, SIZE, false);
-    for (const kind of ALL_BUILDINGS) {
+    for (const [i, kind] of ALL_BUILDINGS.entries()) {
+      if (i && i % AT_ONCE === 0) await new Promise((go) => setTimeout(go));
       const shape = building(kind);
       shape.computeBoundingSphere();
       const { center, radius } = shape.boundingSphere!;
@@ -39,5 +43,5 @@ export function modelPictures(): Map<Building, string> {
     // A window may have only a few of these at the same time.
     renderer.forceContextLoss();
   }
-  return (made = pictures);
+  return pictures;
 }

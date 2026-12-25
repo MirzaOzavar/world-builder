@@ -83,12 +83,12 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
     search.value = "";
     markOpen();
     show(false);
-    map?.mark(undefined);
+    map?.mark();
   };
   const showItsPin = (record: string, clicked?: string) => {
     const pins = all.maps.flatMap((m) => m.pins.filter((p) => p.record === record).map((p) => ({ id: p.id, map: m.id })));
     const found = pins.find((p) => p.id === clicked) ?? pins.find((p) => p.map === maps.value) ?? pins[0];
-    if (!found) return map?.mark(undefined);
+    if (!found) return map?.mark();
     const change = found.map !== maps.value;
     if (change) maps.value = found.map;
     const mine = turn;

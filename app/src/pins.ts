@@ -50,33 +50,53 @@ export function filterOptions(pins: Pin[], templates: Named[]): { value: string;
 export const passes = (pin: Pin, filter: string) =>
   !filter || filter === `template ${pin.template}` || filter === `sign ${pin.icon}`;
 
-/** The signs as pictures. Where a building stands in 3D, that is shown too. */
-function signChoice(pin: Pin) {
-  const area = make("fieldset", "", "signs");
-  area.id = "pin-sign";
-  area.append(make("legend", texts.pinSign));
-  const tiles = make("div");
+/** The signs as pictures, in groups. Where a building stands in 3D, that is shown too.
+ * `automatic` is the sign of a pin for which none is chosen. */
+export function signTiles(name: string, automatic: Sign | undefined, pick?: (sign: string) => void) {
+  const area = make("div", "", "signs");
+  const tiles = make("div", "", "tiles");
   const pictures: { kind: Building; place: HTMLElement }[] = [];
   const tile = (value: string, text: string, sign: Sign | undefined, help = "") => {
     const label = make("label");
-    label.title = help;
+    label.title = help || text;
     const input = make("input");
-    Object.assign(input, { type: "radio", name: "pin-sign", value, checked: value === pin.icon });
+    Object.assign(input, { type: "radio", name, value });
+    if (pick) input.onclick = () => pick(value);
     const picture = make("div", "", "picture");
     picture.append(sign ? icon(sign) : make("i"));
     const kind = buildingOf(sign);
     if (kind) pictures.push({ kind, place: picture });
     label.append(input, picture, make("span", text));
-    tiles.append(label);
+    return label;
   };
-  // Something that another version wrote is kept until another one is chosen.
-  if (pin.icon && !Object.hasOwn(texts.signs, pin.icon)) tile(pin.icon, pin.icon, signOf(pin));
-  tile("", texts.noSign, pin.record ? plainLookOf(pin.record).sign : undefined, pin.record ? texts.noSignHelp : "");
-  for (const [value, text] of Object.entries(texts.signs)) tile(value, text, isSign(value) ? value : undefined);
-  area.append(tiles, make("small", texts.pinSignText));
+  tiles.append(tile("", texts.noSign, automatic, texts.noSignHelp));
+  for (const [title, signs] of Object.values(texts.signGroups)) {
+    tiles.append(make("h3", title));
+    for (const [value, text] of Object.entries(signs)) tiles.append(tile(value, text, isSign(value) ? value : undefined));
+  }
+  const find = make("input");
+  find.type = "search";
+  find.placeholder = texts.findSign;
+  find.setAttribute("aria-label", texts.findSign);
+  find.oninput = () => {
+    const wanted = find.value.trim().toLowerCase();
+    let title: HTMLElement | undefined;
+    for (const one of tiles.children as HTMLCollectionOf<HTMLElement>) {
+      if (one.tagName === "H3") {
+        title = one;
+        title.hidden = true;
+        continue;
+      }
+      one.hidden = !one.textContent!.toLowerCase().includes(wanted);
+      if (title && !one.hidden) title.hidden = false;
+    }
+  };
+  // Not the button of the form around it.
+  find.onkeydown = (event) => void (event.key === "Enter" && event.preventDefault());
+  area.append(find, tiles);
   const draw = async () => {
     const { modelPictures } = await import("./model-pictures");
-    const all = modelPictures();
+    const all = await modelPictures();
     for (const { kind, place } of pictures) {
       const image = make("img");
       image.src = all.get(kind)!;
@@ -87,18 +107,27 @@ function signChoice(pin: Pin) {
   };
   // Without 3D graphics there are only the signs.
   draw().catch(console.warn);
+  const inputs = () => [...tiles.querySelectorAll("input")];
   return {
     area,
     get value() {
-      return area.querySelector<HTMLInputElement>("input:checked")?.value ?? pin.icon;
+      return inputs().find((i) => i.checked)?.value;
     },
-    show() {
-      const now = area.querySelector<HTMLInputElement>("input:checked");
-      now?.focus({ preventScroll: true });
-      now?.parentElement!.scrollIntoView({ block: "center" });
+    /** Shows which one is chosen, if there is one. */
+    choose(sign: string | undefined) {
+      // Something that another version wrote is kept until another one is chosen.
+      if (sign && !inputs().some((i) => i.value === sign)) tiles.prepend(tile(sign, sign, undefined));
+      for (const input of inputs()) input.checked = input.value === sign;
+      const now = inputs().find((i) => i.checked)?.parentElement;
+      // Only the list moves, not the window around it.
+      if (now) tiles.scrollTop = now.offsetTop - tiles.offsetTop - (tiles.clientHeight - now.offsetHeight) / 2;
     },
+    focus: () => inputs().find((i) => i.checked)?.focus({ preventScroll: true }),
   };
 }
+
+/** The sign that a pin has when none is chosen for it. */
+export const ownSign = (pin: Pin) => (pin.record ? plainLookOf(pin.record).sign : undefined);
 
 export function askPinLook(pin: Pin, save: (look: PinLook) => void) {
   const dialog = $<HTMLDialogElement>("ask");
@@ -117,7 +146,10 @@ export function askPinLook(pin: Pin, save: (look: PinLook) => void) {
     return select;
   };
   const same = (now: string) => now;
-  const sign = signChoice(pin);
+  const sign = signTiles("pin-sign", ownSign(pin));
+  const signs = make("fieldset");
+  signs.id = "pin-sign";
+  signs.append(make("legend", texts.pinSign), sign.area, make("small", texts.pinSignText));
   const color = choices("pin-color", Object.entries(texts.colors), pin.color, same);
   const zoom = choices("pin-zoom", Object.entries(texts.zooms), String(pin.from_zoom), (now) =>
     texts.pinPercent(Number(now)),
@@ -127,7 +159,7 @@ export function askPinLook(pin: Pin, save: (look: PinLook) => void) {
   form.append(
     // With a record it shows the name of that.
     ...(pin.record ? [] : [labelled(texts.pinTitle, title)]),
-    sign.area,
+    signs,
     labelled(texts.pinColor, color),
     labelled(texts.pinShown, zoom),
     labelled(texts.pinNote, note),
@@ -140,11 +172,12 @@ export function askPinLook(pin: Pin, save: (look: PinLook) => void) {
     save({
       title: pin.record ? null : title.value.trim() || pin.label,
       note: note.value.trim(),
-      icon: sign.value,
+      icon: sign.value ?? pin.icon,
       color: color.value,
       from_zoom: Number(zoom.value),
     });
   };
   ask(texts.pinLook(pin.label), "", [form]);
-  sign.show();
+  sign.choose(pin.icon);
+  sign.focus();
 }

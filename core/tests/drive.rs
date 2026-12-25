@@ -109,7 +109,40 @@ fn an_upload_that_arrived_without_an_answer_is_not_doubled() {
             assert_eq!(drive.copies(&name), 1, "{kind:?}");
         }
     }
-    assert_eq!(drive.copies("World Builder"), 1);
+    assert_eq!(drive.copies("Eä the World Builder"), 1);
+}
+
+#[test]
+fn the_folder_of_earlier_versions_is_used_on_and_gets_the_new_name() {
+    let mut t = two();
+    t.sync_both();
+    let (new, old) = ("Eä the World Builder", "World Builder");
+    // As version 0.18.0 left it.
+    t.drive.connection().rename(new, old);
+    // The folder is looked for once after each start.
+    let next_day = |t: &mut Two, name: &str| {
+        t.s.pc.add_record(&t.world, name).unwrap();
+        let drive = DriveTransport::new(t.drive.connection());
+        done(t.s.pc.sync(&drive));
+        done(t.s.mac.sync(&drive));
+        done(t.s.pc.sync(&drive));
+        t.s.assert_equal();
+    };
+    // Without the right to rename, the work still arrives.
+    t.trouble(
+        "PATCH https://www.googleapis.com/drive",
+        Trouble::Refuse(403, "x"),
+    );
+    next_day(&mut t, "First");
+    assert_eq!(t.drive.connection().copies(old), 1);
+    next_day(&mut t, "Second");
+    let drive = t.drive.connection();
+    assert_eq!((drive.copies(old), drive.copies(new)), (0, 1));
+    // A name the user chose stays.
+    drive.rename(new, "My notes");
+    next_day(&mut t, "Third");
+    let drive = t.drive.connection();
+    assert_eq!((drive.copies("My notes"), drive.copies(new)), (1, 0));
 }
 
 #[test]

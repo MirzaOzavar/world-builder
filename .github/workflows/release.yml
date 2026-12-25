@@ -44,4 +44,4 @@ jobs:
           printf '%s\n' "${files[@]}"
           [ "${#files[@]}" = 3 ] || { echo "::error::Three files are expected."; exit 1; }
           title=$(git log -1 --format=%s)
-          gh release create "v$version" "${files[@]}" --target "$GITHUB_SHA" --title "World Builder $version" --notes "$title"
+          gh release create "v$version" "${files[@]}" --target "$GITHUB_SHA" --title "Eä the World Builder $version" --notes "$title"

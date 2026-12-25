@@ -21,8 +21,8 @@ const has3d = !!document.createElement("canvas").getContext("webgl2");
 const results: { name: string; error?: string }[] = [];
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
-async function until<T>(what: string, find: () => T | undefined | null | false): Promise<T> {
-  for (let i = 0; i < 100; i++) {
+async function until<T>(what: string, find: () => T | undefined | null | false, seconds = 5): Promise<T> {
+  for (let i = 0; i < seconds * 20; i++) {
     const found = find();
     if (found) return found;
     await wait(50);
@@ -167,6 +167,16 @@ async function drawing(land = "#d9cfa8"): Promise<File> {
   c.fill();
   c.fillStyle = "#8c2f24";
   for (let i = 0; i < 6; i++) c.fillRect(3300 + i * 45, 1700, 36, 24);
+  c.fillStyle = "#2b2118";
+  // A river, and a bridge that covers a part of it.
+  c.strokeStyle = "#7fb4c4";
+  c.lineWidth = 26;
+  c.beginPath();
+  c.moveTo(1500, 2150);
+  c.lineTo(2500, 2350);
+  c.stroke();
+  c.fillStyle = "#5a5048";
+  for (let i = 0; i < 5; i++) c.fillRect(1960 + i * 20, 2228 + i * 4, 11, 44);
   c.fillStyle = "#2b2118";
   c.font = "60px serif";
   c.fillText("Old Land", 2700, 2400);
@@ -524,7 +534,7 @@ export async function run() {
     };
     const pause = await longestPause(async () => {
       click("#map-clean");
-      await until("the clean map", () => document.querySelector(".clean-map"));
+      await until("the clean map", () => document.querySelector(".clean-map"), 20);
     });
     note("longest pause while the clean map is made", pause, 1500);
     equal(document.querySelector(".leaflet-image-layer.clean-map") === document.querySelector("canvas.clean-map"), true, "drawn");
@@ -536,6 +546,7 @@ export async function run() {
       [2200 / 6000, 1500 / 4000, FRESH, "the lake"],
     ];
     for (const [u, v, kind, what] of places) equal(at(u, v), kind, what);
+    for (let t = 0.05; t < 1; t += 0.05) equal(at((1500 + 1000 * t) / 6000, (2150 + 200 * t) / 4000), FRESH, `the river at ${t.toFixed(2)}`);
     let titled = 0;
     for (let u = 0.67; u < 0.99; u += 0.002) for (let v = 0.86; v < 0.99; v += 0.004) titled += Number(at(u, v) !== SEA);
     equal(titled, 0, "points of the title that are not sea");

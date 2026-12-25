@@ -114,6 +114,12 @@ body:not([data-map]) #map { background: var(--paper); }
 /* A wide page leaves nothing of it to use. */
 body[data-page][data-wide] :is(#map-bar, #map-foot) { visibility: hidden; }
 .leaflet-container { font: inherit; }
+.road-edge { stroke: #3a2614; stroke-opacity: 0.9; }
+.road-top { stroke: #b67a45; stroke-opacity: 1; }
+.road-top.marked { stroke: #ffe9b0; stroke-width: 4.4; }
+.road-area { stroke-opacity: 0; }
+.correcting .road-area { pointer-events: none !important; }
+#add-road[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .leaflet-top.leaflet-left { inset: auto var(--gap) var(--gap) auto; }
 .leaflet-top.leaflet-left .leaflet-bar { margin: 0; border: 0; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgb(0 0 0 / 35%); }
 .leaflet-container .leaflet-bar a, .leaflet-container .leaflet-bar a:hover { border-color: var(--line); background: var(--paper); color: var(--text); }

@@ -1,8 +1,9 @@
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { imageUrl, type MapView, type Pin } from "./backend";
+import { imageUrl, type MapView, type Pin, type Road } from "./backend";
 import type { Kinds } from "./coast";
 import { make } from "./dom";
+import { PARTS, pathOf } from "./lines";
 import { dress, pinInside } from "./pins";
 import type { Political } from "./political";
 import type { Surface } from "./strokes";
@@ -16,6 +17,9 @@ export interface MapScreen extends Surface {
   filter(passes: (pin: Pin) => boolean): void;
   /** Shows which pins the user clicked last. */
   mark(...pins: string[]): void;
+  /** Shows these roads, and `markRoad` which one the user clicked last. */
+  pave(roads: Road[]): void;
+  markRoad(road: string | undefined): void;
   /** The page covers this many pixels on the left. */
   cover(left: number): void;
   /** Moves the map so that a pin can be seen. One that can be seen well already
@@ -35,13 +39,11 @@ export type Options = {
   addPin?: (x: number, y: number) => void;
   /** A right-click on a pin. */
   changePin?: (id: string) => void;
+  /** A click on a road. Without it roads are only looked at. */
+  openRoad?: (id: string) => void;
   /** The drawing to be shown instead of the picture. */
   clean?: { canvas: HTMLCanvasElement; kinds: Kinds };
 };
-
-/** Pins are stored as parts of the image, 0 to 1000000, so that they stay in
- * place when a larger or smaller drawing replaces it. */
-export const PARTS = 1_000_000;
 
 /** In steps of zoom, each of which doubles the size. */
 const MOST_CUT_OFF = 0.5;
@@ -55,6 +57,8 @@ export class WorldMap implements MapScreen {
   readonly markers = new Map<string, L.Marker>();
   readonly ready: Promise<void>;
   private marked: string[] = [];
+  private markedRoad: string | undefined;
+  private renderer: L.Renderer | undefined;
   private pins: Pin[] = [];
   private passes = (_: Pin) => true;
   /** The zoom at which the whole map just fits. */
@@ -65,6 +69,8 @@ export class WorldMap implements MapScreen {
   /** How much of the left side is behind the page. */
   private covered = 0;
   private readonly circle = make("div", "", "brush-circle");
+  private roads: { id: string; top: L.Polyline }[] = [];
+  private paving: L.LayerGroup | undefined;
   private painted: { political: Political; layer: L.Layer } | undefined;
   /** Where the right button was pressed while something is painted. */
   private moving: { x: number; y: number } | undefined;
@@ -175,6 +181,40 @@ export class WorldMap implements MapScreen {
   mark(...pins: string[]) {
     this.marked = pins;
     for (const [id, marker] of this.markers) marker.getElement()?.classList.toggle("marked", pins.includes(id));
+  }
+
+  /** Shows these roads under the pins. Where two meet, no edge lies over the other. */
+  pave(roads: Road[]) {
+    this.paving?.remove();
+    this.roads = [];
+    if (!roads.length) return;
+    const pane = this.map.getPane("roads") ?? this.map.createPane("roads");
+    pane.style.zIndex = "450";
+    const renderer = (this.renderer ??= L.svg({ pane: "roads", padding: 0.5 }));
+    const lines = roads.map((road) => pathOf(road, this.pins).map(([u, v]) => this.place(u * PARTS, v * PARTS)));
+    const line = (i: number, className: string, weight: number, interactive = false) =>
+      L.polyline(lines[i], { renderer, pane: "roads", className, weight, interactive, smoothFactor: 0.5 });
+    this.paving = L.layerGroup(roads.map((_, i) => line(i, "road-edge", 6)));
+    roads.forEach(({ id }, i) => {
+      const top = line(i, "road-top", 3.2);
+      this.roads.push({ id, top });
+      this.paving!.addLayer(top);
+    });
+    const { openRoad } = this.options;
+    if (openRoad) {
+      // Wide enough to be hit.
+      roads.forEach(({ id, label }, i) => {
+        const area = line(i, "road-area", 16, true).bindTooltip(label, { sticky: true });
+        this.paving!.addLayer(area.on("click", () => openRoad(id)));
+      });
+    }
+    this.paving.addTo(this.map);
+    this.markRoad(this.markedRoad);
+  }
+
+  markRoad(road: string | undefined) {
+    this.markedRoad = road;
+    for (const { id, top } of this.roads) top.getElement()?.classList.toggle("marked", id === road);
   }
 
   /** The page covers this many pixels on the left. */

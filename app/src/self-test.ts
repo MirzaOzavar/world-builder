@@ -11,6 +11,7 @@ import type { WorldMap } from "./map";
 import type { ReliefMap } from "./relief";
 import { letMove } from "./screens";
 import { texts } from "./texts";
+import { findWay } from "./way";
 
 /** The map that is shown, in the kind that it now is. */
 const flat = () => state().map as WorldMap | undefined;
@@ -731,6 +732,141 @@ export async function run() {
     const { width, height, palette, points } = await colorsFromFile(file);
     equal([width, height, palette], [7, 5, [[181, 72, 58], [1, 2, 255]]], "size and colors");
     equal([...points], Array.from({ length: 35 }, (_, i) => (i * i) % 3), "points");
+  });
+
+  await check("a road goes around mountains and lakes, over a river, and never over the sea", async () => {
+    const [width, height] = [201, 121];
+    const ground = (at: (x: number, y: number) => number, wet: (x: number, y: number) => boolean = () => false): Relief => {
+      const each = <T>(of: (x: number, y: number) => T) => Array.from({ length: width * height }, (_, i) => of(i % width, Math.floor(i / width)));
+      const { across, down } = cellsOf({ width, height });
+      return {
+        width,
+        height,
+        strength: 60,
+        heights: Float32Array.from(each(at)),
+        lakes: Uint8Array.from(each((x, y) => Number(wet(x, y)))),
+        forest: new Uint8Array(across * down),
+      };
+    };
+    const [from, to]: [number, number][] = [[0.1, 0.5], [0.9, 0.5]];
+    const way = async (relief: Relief, roads: [number, number][][] = []) => {
+      const points = await findWay({ relief, from, to, roads });
+      return points?.map(([x, y]) => [(x / 1e6) * (width - 1), (y / 1e6) * (height - 1)]);
+    };
+    /** Where it passes the middle of the map. */
+    const middle = (points: number[][]) => {
+      const i = points.findIndex(([x]) => x >= 100);
+      const [[ax, ay], [bx, by]] = [points[i - 1], points[i]];
+      return ay + ((by - ay) * (100 - ax)) / (bx - ax || 1);
+    };
+    const flat = (await way(ground(() => 0.1)))!;
+    equal([flat[0], flat.at(-1)], [[20, 60], [180, 60]], "ends");
+    if (Math.abs(middle(flat) - 60) > 15) throw new Error("a long way over flat land");
+    // A ridge with one pass, a lake, a river from edge to edge, and a sea with one bridge of land.
+    const ridge = (await way(ground((x, y) => 0.1 + Math.max(0, 1 - Math.abs(x - 100) / 15) * (Math.abs(y - 95) < 6 ? 0.1 : 0.9))))!;
+    if (Math.abs(middle(ridge) - 95) > 8) throw new Error(`the pass is at 95, the road at ${middle(ridge)}`);
+    const lake = (x: number, y: number) => Math.hypot(x - 100, (y - 55) * 1.5) < 35;
+    const around = (await way(ground(() => 0.1, lake)))!;
+    if (Math.abs(middle(around) - 55) < 23) throw new Error("it goes through the lake");
+    if (Math.abs(middle((await way(ground(() => 0.1, (x) => Math.abs(x - 100) < 2)))!) - 60) > 25) throw new Error("no bridge");
+    const sea = (await way(ground((x, y) => (Math.abs(x - 100) < 20 && Math.abs(y - 20) > 5 ? -0.05 : 0.1))))!;
+    for (let i = 1; i < sea.length; i++) {
+      for (let part = 0; part <= 1; part += 0.05) {
+        const [x, y] = [0, 1].map((n) => sea[i - 1][n] + (sea[i][n] - sea[i - 1][n]) * part);
+        if (Math.abs(x - 100) < 19 && Math.abs(y - 20) > 6) throw new Error(`in the sea at ${x}, ${y}`);
+      }
+    }
+    equal(await way(ground((x) => (Math.abs(x - 100) < 20 ? -0.05 : 0.1))), undefined, "a way over the sea");
+    // It joins one that is there, and then both are the same line.
+    const there: [number, number][] = [[0.1, 0.62], [0.9, 0.62]];
+    if (Math.abs(middle((await way(ground(() => 0.1), [there]))!) - 0.62 * 120) > 0.01) throw new Error("it does not use the other road");
+  });
+
+  await check("a road joins two pins that are clicked, and moves, hides and returns with them", async () => {
+    const roads = () => state().overview.maps[0].roads;
+    const foot = () => document.getElementById("map-foot")!.textContent!;
+    const lines = () => document.querySelectorAll(".road-top").length;
+    await addPin(0.42, 0.62, "North Gate");
+    await addPin(0.6, 0.66, "South Gate");
+    await addPin(0.03, 0.05, "Lone Rock");
+    const join = (a: string, b: string) => {
+      click("#add-road");
+      equal(foot().startsWith(texts.roadFrom), true, "what to click first");
+      marker(a).click();
+      equal(foot().startsWith(texts.roadTo(a)), true, "what to click next");
+      marker(b).click();
+    };
+    join("North Gate", "South Gate");
+    await until("the road", () => roads().length === 1 && lines() === 1 && foot().includes("North Gate – South Gate"), 20);
+    equal([roads()[0].from, roads()[0].to], [pinNamed("North Gate")!.id, pinNamed("South Gate")!.id], "its pins");
+    if (!document.querySelector(".road-top.marked")) throw new Error("it is not marked");
+    equal(dialog("ask").open, false, "no question about a record");
+    click("#add-road");
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    equal(document.getElementById("add-road")!.getAttribute("aria-pressed"), "false", "given up");
+    // One set of tools at a time.
+    click("#add-road");
+    click("#pin-icons");
+    equal(document.getElementById("add-road")!.getAttribute("aria-pressed"), "false", "given up for the icons");
+    equal(document.getElementById("shaping")!.hidden, false, "the list of icons");
+    click("#add-road");
+    equal(document.getElementById("shaping")!.hidden, true, "the list put away for the road");
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+
+    join("North Gate", "Lone Rock");
+    await until("no way", () => foot() === texts.noWay("North Gate", "Lone Rock"), 20);
+    equal(roads().length, 1, "roads");
+
+    document.querySelector(".road-area")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    equal(foot().includes("North Gate – South Gate"), true, "a clicked road");
+    click("#map-foot button", texts.rename);
+    fill("#ask form input", "The Salt Road");
+    submit("#ask form");
+    await until("the name", () => roads()[0].label === "The Salt Road" && foot().includes("The Salt Road"));
+
+    const icon = marker("South Gate");
+    const spot = icon.getBoundingClientRect();
+    const before = roads()[0].points;
+    const pointer = (target: EventTarget, kind: string, dx: number) =>
+      target.dispatchEvent(new MouseEvent(kind, { bubbles: true, cancelable: true, button: 0, buttons: 1, clientX: spot.left + 8 + dx, clientY: spot.top + 8 }));
+    pointer(icon, "mousedown", 0);
+    for (const dx of [-5, -20, -30]) {
+      pointer(icon, "mousemove", dx);
+      await wait(30);
+    }
+    pointer(icon, "mouseup", -30);
+    await until("the road at the new place", () => {
+      const [x, y] = roads()[0].points.at(-1)!;
+      const pin = pinNamed("South Gate")!;
+      return before.at(-1)![0] !== x && pin.x === x && pin.y === y;
+    }, 20);
+
+    if (has3d) {
+      click("#map-3d");
+      await until("the map in 3D", () => document.querySelector(".relief .pin"), 20);
+      if (pageShown()) click("#close-page");
+      await wait(1200);
+      const box = document.querySelector(".relief")!;
+      const [a, b] = ["North Gate", "South Gate"].map((name) => relief()!.markers.get(pinNamed(name)!.id)!.element.getBoundingClientRect());
+      const clientX = (a.left + b.left) / 2;
+      const [high, low] = [Math.min(a.top, b.top) - 60, Math.max(a.bottom, b.bottom) + 140];
+      for (let clientY = high; clientY < low && !foot().includes("The Salt Road"); clientY += 5) {
+        box.dispatchEvent(new PointerEvent("pointerdown", { button: 2, clientX, clientY }));
+        box.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX, clientY }));
+      }
+      equal(foot().includes("The Salt Road"), true, "a click on the road in 3D");
+      click("#map-3d");
+      await until("the flat map", () => lines() === 1);
+    }
+
+    document.querySelector(".road-area")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    click("#map-foot button", texts.removeRoad);
+    await until("no road", () => !roads().length && !lines());
+    click("#map-foot button", texts.undo);
+    await until("it is back", () => roads().length === 1 && lines() === 1);
+    for (const name of ["North Gate", "South Gate", "Lone Rock"]) await backend.removePin(pinNamed(name)!.id);
+    await openWorld(state().worlds.find((w) => w.name === "Sample World")!.id);
+    await until("the road has gone with its pins", () => !pinNamed("North Gate") && !roads().length && !lines());
   });
 
   const button3d = () => click("#map-3d");

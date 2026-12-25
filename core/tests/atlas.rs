@@ -486,3 +486,175 @@ fn all_maps_of_a_world_are_listed_without_those_of_deleted_records() {
     let view = s.pc.view(Scope::World(&world), Viewer::Player).unwrap();
     assert!(view.maps().unwrap().is_empty());
 }
+
+// ---- roads -----------------------------------------------------------------------------
+
+struct Roads {
+    x: Sample,
+    a: Id,
+    b: Id,
+    road: Id,
+}
+
+fn road(map: &str, from: &str, to: &str) -> Body {
+    Body::Road {
+        map: map.into(),
+        from: from.into(),
+        to: to.into(),
+        name: String::new(),
+        points: vec![[250_000, 750_000], [300_000, 700_000], [400_000, 700_000]],
+        visibility: Visibility::Private,
+        home: Home::World,
+    }
+}
+
+/// Two pins with a road between them.
+fn with_road() -> Roads {
+    let mut x = sample();
+    let world = x.world.clone();
+    let w = Scope::World(&world);
+    let a =
+        x.s.pc
+            .create(w, pin(&x.map, Some(&x.town), ""), false)
+            .unwrap();
+    let b = x.s.pc.create(w, pin(&x.map, None, "Mill"), false).unwrap();
+    let road = x.s.pc.create(w, road(&x.map, &a, &b), false).unwrap();
+    Roads { x, a, b, road }
+}
+
+fn roads(s: &Store, scope: Scope, viewer: Viewer, map: &str) -> Vec<String> {
+    let page = s.view(scope, viewer).unwrap().map(map).unwrap();
+    page.roads.into_iter().map(|r| r.label).collect()
+}
+
+#[test]
+fn a_road_joins_two_pins_and_is_called_after_them() {
+    let Roads {
+        mut x,
+        a,
+        b,
+        road: id,
+    } = with_road();
+    let world = x.world.clone();
+    let w = Scope::World(&world);
+    done(x.s.pc.sync(&x.s.cloud));
+    done(x.s.mac.sync(&x.s.cloud));
+    let owner = Viewer::Owner;
+    assert_eq!(roads(&x.s.mac, w, owner, &x.map), ["Akçakale – Mill"]);
+
+    // It goes and comes back with its pin.
+    x.s.mac.remove(w, &b).unwrap();
+    assert!(roads(&x.s.mac, w, owner, &x.map).is_empty());
+    x.s.mac.bring_back(w, &b).unwrap();
+    assert_eq!(roads(&x.s.mac, w, owner, &x.map).len(), 1);
+
+    let seen = x.s.mac.get(&id).unwrap().body;
+    let mut named = seen.clone();
+    if let Body::Road { name, .. } = &mut named {
+        *name = "The Salt Road".into();
+    }
+    x.s.mac.edit(w, &id, &seen, &named).unwrap();
+    assert_eq!(roads(&x.s.mac, w, owner, &x.map), ["The Salt Road"]);
+    let hits = x.s.mac.view(w, owner).unwrap().search("salt", 10).unwrap();
+    assert_eq!(hits.len(), 1);
+
+    x.s.mac.remove(w, &id).unwrap();
+    assert!(roads(&x.s.mac, w, owner, &x.map).is_empty());
+    assert!(x.s.mac.get(&a).is_ok());
+}
+
+#[test]
+fn a_road_must_be_on_one_map_and_between_two_pins() {
+    let Roads { mut x, a, b, .. } = with_road();
+    let world = x.world.clone();
+    let w = Scope::World(&world);
+    let other = x.s.pc.add_map(&x.town, "Harbour", b"other").unwrap();
+    let there = x.s.pc.create(w, pin(&other, None, "Inn"), false).unwrap();
+    let mut refused = |body: Body| assert!(x.s.pc.create(w, body, false).is_err());
+    refused(road(&x.map, &a, &a));
+    refused(road(&x.map, &a, &there));
+    refused(road(&x.map, &a, &x.town));
+    for wrong in [
+        vec![[1, 1]],
+        vec![[1, 1], [2, 1_000_001]],
+        vec![[1, 1]; 4001],
+    ] {
+        let mut body = road(&x.map, &a, &b);
+        if let Body::Road { points, .. } = &mut body {
+            *points = wrong;
+        }
+        refused(body);
+    }
+}
+
+#[test]
+fn players_see_a_road_only_with_both_pins() {
+    let Roads { mut x, a, b, road } = with_road();
+    let world = x.world.clone();
+    let w = Scope::World(&world);
+    let player = Viewer::Player;
+    for id in [&x.map, &road, &a] {
+        x.s.pc.open_up(id).unwrap();
+    }
+    assert!(roads(&x.s.pc, w, player, &x.map).is_empty());
+    x.s.pc.open_up(&b).unwrap();
+    assert_eq!(roads(&x.s.pc, w, player, &x.map).len(), 1);
+}
+
+#[test]
+fn roads_in_campaigns() {
+    let Roads { mut x, a, .. } = with_road();
+    let world = x.world.clone();
+    let w = Scope::World(&world);
+    let keep = CampaignMode::KeepDifferences;
+    let main = x.s.pc.create_campaign(&world, "Main", keep).unwrap();
+    let c = Scope::Campaign(&main);
+    // A road to a pin of the campaign waits for that pin.
+    let camp = x.s.pc.create(c, pin(&x.map, None, "Camp"), false).unwrap();
+    let to_camp = x.s.pc.create(c, road(&x.map, &a, &camp), false).unwrap();
+    let proposals = x.s.pc.proposals(&main).unwrap();
+    assert_eq!(proposals.len(), 2);
+    let only: Vec<_> = proposals
+        .iter()
+        .filter(|p| p.item == to_camp)
+        .cloned()
+        .collect();
+    assert!(x.s.pc.approve(&main, &only, &[]).is_err());
+    let reversed: Vec<_> = proposals.into_iter().rev().collect();
+    x.s.pc.approve(&main, &reversed, &[]).unwrap();
+    assert!(x.s.pc.proposals(&main).unwrap().is_empty());
+    assert_eq!(roads(&x.s.pc, w, Viewer::Owner, &x.map).len(), 2);
+
+    let copy = CampaignMode::SeparateCopy;
+    let copy = x.s.pc.create_campaign(&world, "Copy", copy).unwrap();
+    let c = Scope::Campaign(&copy);
+    let maps = x.s.pc.view(c, Viewer::Owner).unwrap().maps().unwrap();
+    // Roads have no order: a copy has them in that of the new identities.
+    let mut copied = roads(&x.s.pc, c, Viewer::Owner, &maps[0].id);
+    copied.sort();
+    assert_eq!(copied, ["Akçakale – Camp", "Akçakale – Mill"]);
+}
+
+/// The record of a pin of the world can still be a proposal. Then neither has a
+/// place in a copy of the world, and the road to the pin has none either.
+#[test]
+fn a_copy_leaves_out_a_road_whose_pin_is_left_out() {
+    let Roads { mut x, b, .. } = with_road();
+    let world = x.world.clone();
+    let keep = CampaignMode::KeepDifferences;
+    let main = x.s.pc.create_campaign(&world, "Main", keep).unwrap();
+    let mill = record(&world, "The mill");
+    let mill = x.s.pc.create(Scope::Campaign(&main), mill, false).unwrap();
+    x.s.pc.connect_pin(Scope::World(&world), &b, &mill).unwrap();
+    let copy = CampaignMode::SeparateCopy;
+    let copy = x.s.pc.create_campaign(&world, "Copy", copy).unwrap();
+    let c = Scope::Campaign(&copy);
+    let maps = x.s.pc.view(c, Viewer::Owner).unwrap().maps().unwrap();
+    let page =
+        x.s.pc
+            .view(c, Viewer::Owner)
+            .unwrap()
+            .map(&maps[0].id)
+            .unwrap();
+    assert_eq!((page.pins.len(), page.roads.len()), (1, 0));
+}

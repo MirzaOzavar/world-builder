@@ -43,7 +43,7 @@ fn images_are_there(store: &Store, version: u32) {
     let images: BTreeSet<_> = content.iter().flat_map(|(_, b, _)| b.images()).collect();
     // Kept like an image: since version 2 the relief of a map, since version 3 its
     // coast, and since version 4 the colors of a political map.
-    assert_eq!(images.len(), version as usize + 1);
+    assert_eq!(images.len(), version.min(4) as usize + 1);
     for image in images {
         store.image(image).unwrap();
     }
@@ -53,12 +53,13 @@ fn images_are_there(store: &Store, version: u32) {
 fn every_version_has_a_sample_with_every_kind_of_item() {
     for version in 1..=DATA_VERSION {
         let kinds: BTreeSet<_> = expected(version).iter().map(|(_, b, _)| b.kind()).collect();
-        // Political maps came with version 4.
-        assert_eq!(
-            kinds.len(),
-            if version < 4 { 19 } else { 20 },
-            "version {version}: {kinds:?}"
-        );
+        // Political maps came with version 4, and roads with version 5.
+        let expected = match version {
+            ..4 => 19,
+            4 => 20,
+            _ => 21,
+        };
+        assert_eq!(kinds.len(), expected, "version {version}: {kinds:?}");
     }
 }
 

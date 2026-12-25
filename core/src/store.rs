@@ -442,6 +442,22 @@ impl Store {
             Body::Pin { x, y, .. } if *x > PIN_RANGE || *y > PIN_RANGE => {
                 no("a pin must be on the map")
             }
+            Body::Road { from, to, .. } if from == to => no("a road needs two pins"),
+            Body::Road { points, .. }
+                if !(2..=model::LONGEST_ROAD).contains(&points.len())
+                    || points.iter().flatten().any(|n| *n > PIN_RANGE) =>
+            {
+                no("a road must be on the map")
+            }
+            Body::Road { map, from, to, .. } => {
+                for pin in [from, to] {
+                    if !matches!(self.get_any(pin)?.map(|p| p.body), Some(Body::Pin { map: of, .. }) if of == *map)
+                    {
+                        return no("a road joins pins of its own map");
+                    }
+                }
+                Ok(())
+            }
             Body::Difference {
                 change: model::Change::Instead(instead),
                 world_version,

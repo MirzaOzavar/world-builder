@@ -14,6 +14,14 @@ pub struct MapPage {
     /// What is painted over its clean map.
     pub political: Vec<Shown>,
     pub pins: Vec<PinRow>,
+    pub roads: Vec<RoadRow>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoadRow {
+    pub road: Shown,
+    /// Its own name, or those of the two pins.
+    pub label: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -85,7 +93,25 @@ impl View<'_> {
                 pin,
             });
         }
+        let label = |pin: &str| {
+            let found = pins.iter().find(|p: &&PinRow| p.pin.id == pin);
+            found.map(|p| p.label.clone()).unwrap_or_default()
+        };
+        let mut roads = vec![];
+        for road in self.parts("road", id)? {
+            let Body::Road { name, from, to, .. } = &road.body else {
+                continue;
+            };
+            roads.push(RoadRow {
+                label: match name.is_empty() {
+                    true => format!("{} – {}", label(from), label(to)),
+                    false => name.clone(),
+                },
+                road,
+            });
+        }
         Ok(MapPage {
+            roads,
             political: self.parts("political_map", id)?,
             map,
             pins,

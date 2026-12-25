@@ -137,7 +137,7 @@ impl View<'_> {
                 record: Some(record),
                 ..
             } => (record.clone(), Some(shown.id.clone())),
-            Body::Pin { map, .. } | Body::PoliticalMap { map, .. } => {
+            Body::Pin { map, .. } | Body::PoliticalMap { map, .. } | Body::Road { map, .. } => {
                 match self.item(map)?.map(|m| m.body) {
                     Some(Body::Map { record, .. }) => (record, Some(shown.id.clone())),
                     _ => return Ok(None),

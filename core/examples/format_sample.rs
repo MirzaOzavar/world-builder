@@ -318,8 +318,9 @@ fn fill(s: &mut Store) -> Result<()> {
         visibility: Visibility::Private,
         home: Home::World,
     })?;
+    let mut pins = vec![];
     for record in [None, Some(town.clone())] {
-        s.add(Body::Pin {
+        pins.push(s.add(Body::Pin {
             map: map.clone(),
             record,
             title: "Cove".into(),
@@ -331,8 +332,21 @@ fn fill(s: &mut Store) -> Result<()> {
             from_zoom: 150,
             visibility: Visibility::Private,
             home: Home::World,
-        })?;
+        })?);
     }
+    s.add(Body::Road {
+        map: map.clone(),
+        from: pins[0].clone(),
+        to: pins[1].clone(),
+        name: "The Salt Road".into(),
+        points: vec![
+            [250_000, 1_000_000],
+            [300_000, 900_000],
+            [250_000, 1_000_000],
+        ],
+        visibility: Visibility::Private,
+        home: Home::World,
+    })?;
 
     let mut dead = fate.clone();
     if let Body::Section { content, .. } = &mut dead {

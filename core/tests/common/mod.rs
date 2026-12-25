@@ -236,7 +236,8 @@ impl Quick for Store {
             | Body::Map { visibility, .. }
             | Body::PoliticalMap { visibility, .. }
             | Body::Picture { visibility, .. }
-            | Body::Pin { visibility, .. } => *visibility = Visibility::Open,
+            | Body::Pin { visibility, .. }
+            | Body::Road { visibility, .. } => *visibility = Visibility::Open,
             other => panic!("no visibility: {other:?}"),
         }
         self.put(id, &body)

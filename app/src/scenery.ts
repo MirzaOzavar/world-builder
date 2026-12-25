@@ -50,11 +50,12 @@ export class Scenery {
     };
   }
 
-  /** `limit` is how many groups of trees this computer draws. */
-  plant(relief: Relief, limit: number) {
+  /** `limit` is how many groups of trees this computer draws. None stand in the cells
+   * that are `cleared`. */
+  plant(relief: Relief, limit: number, cleared: Set<number>) {
     const { across } = cellsOf(relief);
     let cells: number[] = [];
-    relief.forest.forEach((has, i) => has && cells.push(i));
+    relief.forest.forEach((has, i) => has && !cleared.has(i) && cells.push(i));
     // Fewer trees are thinned out everywhere, instead of leaving a part empty.
     if (cells.length > limit) cells = cells.sort((a, b) => chance(a) - chance(b)).slice(0, limit);
     const copies = cells.map((cell) => {

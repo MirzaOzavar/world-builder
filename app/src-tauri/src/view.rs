@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use world_builder_core::model::id_for;
 use world_builder_core::{
     BackupKind, Body, Change, Content, FieldKind, GapKind, Home, Id, Item, Mark, Month, Page,
-    PinRow, PlacePage, Question, Related, Result, Scope, Shown, Side, Store, View, Viewer,
+    PinRow, PlacePage, Question, Related, Result, RoadRow, Scope, Shown, Side, Store, View, Viewer,
     Visibility, Writing,
 };
 
@@ -161,6 +161,20 @@ pub struct MapView {
     pub political: Vec<PoliticalView>,
     pub open: bool,
     pub pins: Vec<PinView>,
+    pub roads: Vec<RoadView>,
+}
+
+/// A road between two pins of the same map.
+#[derive(Debug, Serialize)]
+pub struct RoadView {
+    pub id: Id,
+    /// Its own name, or those of its pins.
+    pub label: String,
+    pub from: Id,
+    pub to: Id,
+    /// Measured like the place of a pin.
+    pub points: Vec<[u32; 2]>,
+    pub open: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -517,8 +531,36 @@ fn name_in_trash(store: &Store, view: &View, body: &Body) -> Result<Option<Strin
             };
             name.unwrap_or_else(|| title.clone())
         }
+        Body::Road { map, .. } => match view.item(map)? {
+            Some(_) => road_name(view, body, |pin| Ok(store.get_any(pin)?.map(|p| p.body)))?,
+            None => return Ok(None),
+        },
         _ => return Ok(None),
     }))
+}
+
+/// The name of a road. `pin` finds its pins, which may be in the trash.
+pub fn road_name(
+    view: &View,
+    road: &Body,
+    pin: impl Fn(&Id) -> Result<Option<Body>>,
+) -> Result<String> {
+    let Body::Road { name, from, to, .. } = road else {
+        return Ok(String::new());
+    };
+    if !name.is_empty() {
+        return Ok(name.clone());
+    }
+    let end = |id: &Id| -> Result<String> {
+        Ok(match pin(id)? {
+            Some(Body::Pin { record, title, .. }) => {
+                let name = record.map(|r| view.name(&r)).transpose()?.flatten();
+                name.unwrap_or(title)
+            }
+            _ => String::new(),
+        })
+    };
+    Ok(format!("{} – {}", end(from)?, end(to)?))
 }
 
 fn named(item: Item) -> Named {
@@ -533,6 +575,24 @@ pub fn sent(store: &Store) -> Result<Sent> {
     Ok(Sent {
         unsent: status.unsent,
         others_have_everything: status.others_have_everything,
+    })
+}
+
+fn road_view(row: RoadRow) -> Option<RoadView> {
+    let open = marks(&row.road).open;
+    let Body::Road {
+        from, to, points, ..
+    } = row.road.body
+    else {
+        return None;
+    };
+    Some(RoadView {
+        open,
+        from,
+        to,
+        points,
+        label: row.label,
+        id: row.road.id,
     })
 }
 
@@ -573,6 +633,7 @@ fn records_and_maps(view: &View, store: &Store) -> Result<(Vec<RecordRow>, Vec<M
                 coast,
                 political: page.political.into_iter().map(political_view).collect(),
                 pins: page.pins.into_iter().filter_map(pin_view).collect(),
+                roads: page.roads.into_iter().filter_map(road_view).collect(),
                 record: record.id.clone(),
                 id: map.id,
             });
@@ -1020,6 +1081,7 @@ pub fn name_of(body: &Body) -> String {
         | Body::Record { name, .. }
         | Body::Map { name, .. }
         | Body::PoliticalMap { name, .. }
+        | Body::Road { name, .. }
         | Body::Name { name, .. }
         | Body::Category { name, .. }
         | Body::Template { name, .. } => name.clone(),

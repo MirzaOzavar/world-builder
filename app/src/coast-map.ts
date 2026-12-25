@@ -56,6 +56,23 @@ class Search {
   }
 }
 
+/** What was found on maps without a clean map, because it takes a second or two. */
+const found = new Map<string, Kinds>();
+/** What is land and water on a map, also if it has no clean map yet. */
+export async function kindsOf(view: MapView): Promise<Kinds> {
+  if (view.coast) return fromFile(await backend.mapFile(view.coast));
+  const known = found.get(view.image);
+  if (known) return known;
+  const { search, width, height } = await Search.of(view.image);
+  try {
+    const kinds = { width, height, kinds: await search.ask({ find: true }) };
+    found.set(view.image, kinds);
+    return kinds;
+  } finally {
+    search.close();
+  }
+}
+
 export class Coast extends Painted {
   /** Whether there is any water on the map worth the name. */
   hasWater = true;

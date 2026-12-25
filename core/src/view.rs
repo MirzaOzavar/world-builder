@@ -312,6 +312,7 @@ impl View<'_> {
             Body::Pin { map, record, .. } => {
                 here(map)? && record.as_ref().map_or(Ok(true), here)?
             }
+            Body::Road { map, from, to, .. } => here(map)? && here(from)? && here(to)?,
             Body::Difference { campaign, .. } => Some(campaign) == own,
             Body::Note {
                 world, campaign, ..
@@ -363,6 +364,10 @@ impl View<'_> {
                 self.has_something_open(from)? && self.has_something_open(to)?
             }
             Body::Pin { map, .. } | Body::PoliticalMap { map, .. } => self.is_open(map)?,
+            // It would tell of a pin that is still a secret.
+            Body::Road { map, from, to, .. } => {
+                self.is_open(map)? && self.is_open(from)? && self.is_open(to)?
+            }
             Body::Session { .. } | Body::Note { .. } | Body::Difference { .. } => false,
             _ => true,
         })
@@ -424,7 +429,8 @@ impl View<'_> {
             | Body::Map { home, .. }
             | Body::PoliticalMap { home, .. }
             | Body::Picture { home, .. }
-            | Body::Pin { home, .. } => *home = Home::World,
+            | Body::Pin { home, .. }
+            | Body::Road { home, .. } => *home = Home::World,
             _ => {}
         }
         Ok(())

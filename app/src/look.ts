@@ -16,6 +16,18 @@ const SIGNS = {
   forest: "M8 14v-3M8 2 4 7h2l-3 4h10l-3-4h2z",
   battle: "M3 3l9 9M13 3l-9 9M9.500 13.500l3-3M3.500 10.500l3 3",
   person: "M8 8a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5M3 14c.5-3 2.500-4.500 5-4.500s4.500 1.500 5 4.500",
+  city: "M1.500 14V8h3v6M11.500 14V8h3v6M4.500 14V5H7V2.500h2V5h2.500v9M1 14h14M7 14v-2.500h2V14",
+  tower: "M5.500 14V6.500h5V14M4.500 6.500V3h1.800v1.500h.9V3h1.600v1.500h.9V3h1.800v3.500zM3.500 14h9M8 9v2",
+  lighthouse: "M6 14l.6-8h2.800l.6 8M6.500 6V3.500L8 2l1.500 1.500V6M5 6h6M4 14h8M1.500 3.200l2.500.8M14.500 3.200 12 4",
+  farm: "M6 14l.7-6h2.600l.7 6M4.500 14h7M4 2l8 8M12 2l-8 8",
+  camp: "M1.500 14 8 3l6.500 11zM8 3l1-1.500M8 3 7 1.500M6 14l2-4.500 2 4.500",
+  mine: "M3 13.500 10.500 6M5.500 3.500c4-1 7.500 2 7 7-1.500-3-3.500-5.500-7-7z",
+  bridge: "M1 6h14M1.500 13V6M14.500 13V6M4 13c0-5 8-5 8 0M1.500 13H4M12 13h2.500",
+  stones: "M2.500 14V6.500H5V14M11 14V6.500h2.500V14M1.500 6.500V4h13v2.500zM7 14v-3h2v3M1 14h14",
+  tree: "M8 14V8M8 10.500l-2-2M5 11a2.800 2.800 0 0 1-.5-5.500 3.500 3.500 0 0 1 7 0A2.800 2.800 0 0 1 11 11zM5.500 14h5",
+  ship: "M2 10.500h12L12 14H4zM8 10.500V2M8 3c3 1 4 3.500 4 5.500H8M8 4.500C6 5.500 5 7 4.500 8.500H8",
+  portal: "M3.500 14V8a4.500 4.500 0 0 1 9 0v6M6 14V8a2 2 0 0 1 4 0v6M2 14h12",
+  grave: "M4.500 14V6a3.500 3.500 0 0 1 7 0v8M3 14h10M8 5.500v5M6.300 7.200h3.400",
   star: "M8 2l1.800 3.900 4.200.5-3.100 2.900.8 4.200L8 11.400l-3.700 2.100.8-4.200L2 6.400l4.200-.5z",
   // Of categories.
   globe: "M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12M2 8h12M8 2c-4 4-4 8 0 12M8 2c4 4 4 8 0 12",
@@ -121,6 +133,8 @@ const OWN = ["system", "cosmos", "life", "species", "culture", "economy"];
 
 const categoryLooks = new Map<string, Look>();
 const recordLooks = new Map<string, Look>();
+/** The same without what was chosen for their pins. */
+const plainLooks = new Map<string, Look>();
 
 const ofOwn = ({ id }: Category) => {
   const sum = [...id].reduce((sum, c) => sum + c.charCodeAt(0), 0);
@@ -136,6 +150,7 @@ export function readLooks({
 }: Pick<Overview, "categories" | "templates" | "records" | "maps">) {
   categoryLooks.clear();
   recordLooks.clear();
+  plainLooks.clear();
   const filed = new Map<string, Look>();
   // Those above come first, and the ones below look like them.
   for (const category of categories) {
@@ -152,12 +167,15 @@ export function readLooks({
     const pin = pins.get(id);
     const rest = pin !== undefined || drawn.has(id) ? look("place", drawn.has(id) ? "map" : "village") : PLAIN;
     const now = known ?? rest;
+    plainLooks.set(id, now);
     recordLooks.set(id, pin && isSign(pin) ? look(now.color, pin) : now);
   }
 }
 
 export const lookOfCategory = (id: string) => categoryLooks.get(id) ?? PLAIN;
 export const lookOf = (record: string | null | undefined) => recordLooks.get(record ?? "") ?? PLAIN;
+
+export const plainLookOf = (record: string) => plainLooks.get(record) ?? PLAIN;
 
 /** What is inside draws with this color as `--topic`. */
 export const topic = ({ color }: Look) => `var(--${color})`;

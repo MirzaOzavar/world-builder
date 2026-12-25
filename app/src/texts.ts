@@ -145,21 +145,21 @@ export const texts = {
   updates: "Updates",
   lookingForUpdate: "Looking for a new version…",
   updating: (version: string) => `Installing version ${version}…`,
-  updatingText: "World Builder closes for a moment and opens again by itself.",
-  upToDate: "You have the newest version. World Builder looks for a new one every time it opens.",
+  updatingText: "Eä the World Builder closes for a moment and opens again by itself.",
+  upToDate: "You have the newest version. Eä the World Builder looks for a new one every time it opens.",
   updateOffline: (why: string) => `Could not look for a new version: ${why}`,
   updateFailed: (version: string, why: string) =>
-    [`Version ${version} could not be installed.`, why, "World Builder works on as it is."].filter(Boolean).join(" "),
+    [`Version ${version} could not be installed.`, why, "Eä the World Builder works on as it is."].filter(Boolean).join(" "),
   openInstaller: "Open the installer",
   installerHelpMac:
-    "To install it yourself, choose “Open the installer”. World Builder closes and a window opens. In it, drag World Builder onto Applications and choose “Replace”. From then on open it from Applications.",
-  installerHelp: "To install it yourself, choose “Open the installer”. World Builder closes and the installer opens.",
+    "To install it yourself, choose “Open the installer”. Eä the World Builder closes and a window opens. In it, drag Eä the World Builder onto Applications and choose “Replace”. From then on open it from Applications.",
+  installerHelp: "To install it yourself, choose “Open the installer”. Eä the World Builder closes and the installer opens.",
   openingInstaller: "Downloading the installer…",
   updateReady: (version: string) => `Version ${version} is ready.`,
   tryAgain: "Try again",
   updateNow: "Update now",
   accessText:
-    "World Builder can update itself. Its new versions are in your private GitHub repository, so this computer needs a token that can only read them.",
+    "Eä the World Builder can update itself. Its new versions are in your private GitHub repository, so this computer needs a token that can only read them.",
   accessRefused: "GitHub did not accept the token. Make a new one, for the repository world-builder.",
   accessSteps: [
     "Open the page on GitHub. Its name and permission are filled in.",
@@ -380,7 +380,7 @@ export const texts = {
   onlyAName: "Only a name so far",
 
   // Starting
-  welcome: "Welcome to World Builder",
+  welcome: "Welcome to Eä the World Builder",
   newWorld: "Start a new world",
   newWorldText: "Everything is kept on this computer. You can connect Google Drive now or later.",
   worldName: "Name of the world",
@@ -395,7 +395,7 @@ export const texts = {
   drive: "Google Drive",
   connect: "Connect Google Drive",
   driveText:
-    "Your computers stay equal through your own Google Drive. World Builder sees only the files it made there itself.",
+    "Your computers stay equal through your own Google Drive. Eä the World Builder sees only the files it made there itself.",
   chooseFile: "1. Choose the JSON file you downloaded from Google when you registered the application.",
   fileKnown: "The file from Google is already here. Choose another one only if you registered again.",
   thenBrowser: "2. Sign in. Your browser opens; choose the same account on both computers.",
@@ -417,7 +417,7 @@ export const texts = {
   signInAgain: "Sign in to Google again",
   chooseVersion: "Both computers changed: choose",
   waitForOthers: "Waiting for your answer on another computer",
-  updateRequired: "Another computer has a newer World Builder. Update this one to synchronize.",
+  updateRequired: "Another computer has a newer version of Eä the World Builder. Update this one to synchronize.",
   cloudFull: "Your Google Drive is full",
   problem: (detail: string) => `Synchronizing did not work: ${detail}`,
 

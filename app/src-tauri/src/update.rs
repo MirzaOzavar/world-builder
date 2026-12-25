@@ -274,7 +274,7 @@ pub fn token_page(computer: &str) -> String {
 fn can_be_replaced(own: &Path) -> Result<(), String> {
     let own = own.to_string_lossy();
     if own.contains("/AppTranslocation/") || own.starts_with("/Volumes/") {
-        return Err("World Builder was not opened from the Applications folder.".into());
+        return Err("Eä the World Builder was not opened from the Applications folder.".into());
     }
     Ok(())
 }
@@ -329,7 +329,7 @@ fn replace_app(app: &Path, file: &[u8]) -> Result<(), String> {
     use std::process::Command;
     let refused = |e: std::io::Error| match e.kind() {
         std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::ReadOnlyFilesystem => {
-            format!("macOS did not let World Builder replace itself ({e}).")
+            format!("macOS did not let Eä the World Builder replace itself ({e}).")
         }
         _ => e.to_string(),
     };

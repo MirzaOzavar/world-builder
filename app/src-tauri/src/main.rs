@@ -34,6 +34,8 @@ use world_builder_core::{
 
 type Answer<T> = Result<T, String>;
 
+/// What the user sees. Names of places keep the earlier one (see `names/README.md`).
+const NAME: &str = "Eä the World Builder";
 const LONGEST_FAREWELL: Duration = Duration::from_secs(8);
 
 struct App {
@@ -950,7 +952,7 @@ fn export(app: State<App>, handle: AppHandle, time: String) -> Answer<String> {
         Some(dir) => dir.clone(),
         None => handle.path().document_dir().map_err(|e| e.to_string())?,
     };
-    let folder = documents.join(format!("World Builder {time}"));
+    let folder = documents.join(format!("{NAME} {time}"));
     read(&app, |s| s.export(&folder))?;
     if app.self_test.is_none() {
         // The files are there, also when the folder cannot be shown.
@@ -1729,13 +1731,13 @@ fn image_answer(bytes: Option<Vec<u8>>) -> tauri::http::Result<Response<Vec<u8>>
 #[cfg(target_os = "macos")]
 fn set_menu(app: &tauri::App) -> tauri::Result<()> {
     use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
-    let quit = MenuItemBuilder::with_id("quit", "Quit World Builder")
+    let quit = MenuItemBuilder::with_id("quit", format!("Quit {NAME}"))
         .accelerator("Cmd+Q")
         .build(app)?;
-    let own = SubmenuBuilder::new(app, "World Builder")
-        .about(None)
+    let own = SubmenuBuilder::new(app, NAME)
+        .about_with_text(format!("About {NAME}"), None)
         .separator()
-        .hide()
+        .hide_with_text(format!("Hide {NAME}"))
         .hide_others()
         .show_all()
         .separator()

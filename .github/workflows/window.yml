@@ -55,9 +55,23 @@ jobs:
       - name: the application as macOS updates it
         if: runner.os == 'macOS'
         run: cd src-tauri/target/release/bundle/macos && COPYFILE_DISABLE=1 tar -czf "World Builder.app.tar.gz" "World Builder.app"
+      - name: the name on the window of the installer
+        if: runner.os == 'macOS'
+        run: src-tauri/names/rename-installer-window.sh src-tauri/target/release/bundle/dmg/*.dmg
+      - name: the last version with the earlier name replaces itself
+        if: runner.os != 'Linux'
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONUTF8: 1
+        run: |
+          gh release download v0.18.0 --dir earlier
+          ${{ runner.os == 'Windows' && 'python' || 'python3' }} update-test.py earlier
       - name: an installed version replaces itself
         if: runner.os != 'Linux'
         timeout-minutes: 4
+        env:
+          PYTHONUTF8: 1
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} update-test.py
       # A release is made from these files if they come from what was merged.
       - run: git rev-parse "HEAD^{tree}" > tree.txt

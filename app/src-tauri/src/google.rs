@@ -51,6 +51,7 @@ pub enum Vault {
 
 impl Vault {
     fn entry() -> Result<keyring::Entry, String> {
+        // Never renamed with the application: the sign-in lies under this name.
         // The tests must not touch the sign-in of whoever runs them.
         let service = if cfg!(test) {
             "World Builder test"
@@ -461,11 +462,13 @@ fn read_answer(mut stream: TcpStream, state: &str) -> Option<Result<String, Stri
         (_, e) => Err(format!("Google refused: {}", e.unwrap_or_default())),
     };
     let text = match answer {
-        Ok(_) => "Done. You can close this page and go back to World Builder.",
-        Err(_) => "Signing in did not work. You can close this page and go back to World Builder.",
+        Ok(_) => "Done. You can close this page and go back to Eä the World Builder.",
+        Err(_) => {
+            "Signing in did not work. You can close this page and go back to Eä the World Builder."
+        }
     };
     let page = format!(
-        "<!doctype html><meta charset=utf-8><title>World Builder</title>\
+        "<!doctype html><meta charset=utf-8><title>Eä the World Builder</title>\
          <p style=\"font:20px system-ui;margin:3em\">{text}</p>"
     );
     // If the page does not arrive, the answer still counts.

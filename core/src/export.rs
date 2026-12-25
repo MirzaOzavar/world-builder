@@ -119,7 +119,7 @@ impl Store {
         let version = data["data_version"].as_u64().unwrap_or(0) as u32;
         if data["format"] != FORMAT || version == 0 {
             return Err(Error::Damaged(
-                "this is not an export of World Builder".into(),
+                "this is not an export of Eä the World Builder".into(),
             ));
         }
         if version > DATA_VERSION {

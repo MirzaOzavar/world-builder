@@ -157,8 +157,19 @@ pub struct MapView {
     pub relief: Option<String>,
     /// The file that says what is land and water, if there is a clean map.
     pub coast: Option<String>,
+    /// What is painted over the clean map.
+    pub political: Vec<PoliticalView>,
     pub open: bool,
     pub pins: Vec<PinView>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PoliticalView {
+    pub id: Id,
+    pub name: String,
+    /// The file that says which color each point has, once something is painted.
+    pub colors: Option<String>,
+    pub open: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -490,6 +501,10 @@ fn name_in_trash(store: &Store, view: &View, body: &Body) -> Result<Option<Strin
             Some(record) => format!("{record}, {}", name_of(body)),
             None => return Ok(None),
         },
+        Body::PoliticalMap { map, name, .. } => match view.item(map)? {
+            Some(map) => format!("{}, {name}", name_of(&map.body)),
+            None => return Ok(None),
+        },
         Body::Pin {
             map, record, title, ..
         } => {
@@ -521,6 +536,18 @@ pub fn sent(store: &Store) -> Result<Sent> {
     })
 }
 
+fn political_view(shown: Shown) -> PoliticalView {
+    PoliticalView {
+        name: name_of(&shown.body),
+        open: marks(&shown).open,
+        colors: match shown.body {
+            Body::PoliticalMap { colors, .. } => colors,
+            _ => None,
+        },
+        id: shown.id,
+    }
+}
+
 fn records_and_maps(view: &View, store: &Store) -> Result<(Vec<RecordRow>, Vec<MapView>)> {
     let differing = campaigns::differing(view, store)?;
     let mut records = vec![];
@@ -544,6 +571,7 @@ fn records_and_maps(view: &View, store: &Store) -> Result<(Vec<RecordRow>, Vec<M
                 image: map.body.image().unwrap_or_default().into(),
                 relief,
                 coast,
+                political: page.political.into_iter().map(political_view).collect(),
                 pins: page.pins.into_iter().filter_map(pin_view).collect(),
                 record: record.id.clone(),
                 id: map.id,
@@ -991,6 +1019,7 @@ pub fn name_of(body: &Body) -> String {
         | Body::Campaign { name, .. }
         | Body::Record { name, .. }
         | Body::Map { name, .. }
+        | Body::PoliticalMap { name, .. }
         | Body::Name { name, .. }
         | Body::Category { name, .. }
         | Body::Template { name, .. } => name.clone(),

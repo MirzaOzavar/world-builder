@@ -302,6 +302,14 @@ fn fill(s: &mut Store) -> Result<()> {
         home: Home::World,
     };
     let map = s.add(map)?;
+    s.add(Body::PoliticalMap {
+        map: map.clone(),
+        name: "Before the war".into(),
+        colors: Some(s.save_image(b"colors")?),
+        position: 2,
+        visibility: Visibility::Open,
+        home: Home::World,
+    })?;
     s.add(Body::Picture {
         record: town.clone(),
         image: old,

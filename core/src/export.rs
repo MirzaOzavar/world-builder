@@ -11,6 +11,7 @@
 //! text/World/Campaigns/Name/   what the campaign adds or says differently
 //! ```
 
+use crate::atlas::MapPage;
 use crate::model::{
     Body, Certainty, Content, Date, FieldKind, Id, Month, Period, Progress, Truth, Visibility,
     When, Writing, new_id, sha256,
@@ -376,9 +377,16 @@ impl Writer<'_> {
             line!(out, "\n![{}]({}{file})", plain(caption), self.to_images);
         }
         for map in &page.maps {
-            let pins = self.view.map(&map.id)?.pins;
-            if !pins.is_empty() {
+            let MapPage {
+                pins, political, ..
+            } = self.view.map(&map.id)?;
+            if !pins.is_empty() || !political.is_empty() {
                 line!(out);
+            }
+            for shown in political {
+                if let Body::PoliticalMap { name, .. } = &shown.body {
+                    line!(out, "- Political map: {}", plain(name));
+                }
             }
             for row in pins {
                 if let Body::Pin { record, note, .. } = &row.pin.body {

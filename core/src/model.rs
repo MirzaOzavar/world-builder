@@ -318,6 +318,18 @@ pub enum Body {
         visibility: Visibility,
         home: Home,
     },
+    /// Colors painted over the clean map of a map, such as realms and regions. A map
+    /// can have several, and all of them share its coast and its pins.
+    PoliticalMap {
+        map: Id,
+        name: String,
+        /// Which color each point has, in a file that is kept like an image. Nothing
+        /// before the first stroke.
+        colors: Option<String>,
+        position: i64,
+        visibility: Visibility,
+        home: Home,
+    },
     Picture {
         record: Id,
         image: String,
@@ -379,6 +391,7 @@ impl Body {
             Body::Session { .. } => "session",
             Body::Membership { .. } => "membership",
             Body::Map { .. } => "map",
+            Body::PoliticalMap { .. } => "political_map",
             Body::Picture { .. } => "picture",
             Body::Pin { .. } => "pin",
             Body::Difference { .. } => "difference",
@@ -442,6 +455,7 @@ impl Body {
             Body::Membership { record, category } => {
                 refs.extend([(record, "record"), (category, "category")]);
             }
+            Body::PoliticalMap { map, .. } => refs.push((map, "map")),
             Body::Pin { map, record, .. } => {
                 refs.push((map, "map"));
                 refs.extend(record.iter().map(|r| (r, "record")));
@@ -478,6 +492,7 @@ impl Body {
             | Body::Link { home, .. }
             | Body::Event { home, .. }
             | Body::Map { home, .. }
+            | Body::PoliticalMap { home, .. }
             | Body::Picture { home, .. }
             | Body::Pin { home, .. } => Some(home),
             _ => None,
@@ -491,6 +506,7 @@ impl Body {
             | Body::Link { visibility, .. }
             | Body::Event { visibility, .. }
             | Body::Map { visibility, .. }
+            | Body::PoliticalMap { visibility, .. }
             | Body::Picture { visibility, .. }
             | Body::Pin { visibility, .. } => Some(*visibility),
             _ => None,
@@ -505,6 +521,7 @@ impl Body {
             | Body::Link { visibility, .. }
             | Body::Event { visibility, .. }
             | Body::Map { visibility, .. }
+            | Body::PoliticalMap { visibility, .. }
             | Body::Picture { visibility, .. }
             | Body::Pin { visibility, .. } => *visibility = to,
             _ => return false,
@@ -523,6 +540,7 @@ impl Body {
             | Body::Field { position, .. }
             | Body::Section { position, .. }
             | Body::Map { position, .. }
+            | Body::PoliticalMap { position, .. }
             | Body::Picture { position, .. } => Some(position),
             _ => None,
         }
@@ -535,7 +553,8 @@ impl Body {
         }
     }
 
-    /// Files this body needs: images, and the relief and coast of a map, also inside a campaign's version.
+    /// Files this body needs: images, the relief and coast of a map, and the colors of
+    /// a political map, also inside a campaign's version.
     pub fn images(&self) -> Vec<&str> {
         match self {
             Body::Difference {
@@ -558,6 +577,7 @@ impl Body {
                 let made = relief.iter().chain(coast).map(String::as_str);
                 made.chain([image.as_str()]).collect()
             }
+            Body::PoliticalMap { colors, .. } => colors.iter().map(String::as_str).collect(),
             _ => self.image().into_iter().collect(),
         }
     }

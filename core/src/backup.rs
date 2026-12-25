@@ -267,8 +267,8 @@ impl Store {
     /// All images in use, including those in the trash and in the history.
     fn images(&self) -> Result<BTreeSet<String>> {
         let mut query = self.db.prepare(
-            "SELECT body FROM item WHERE kind IN ('map', 'picture', 'difference')
-             UNION SELECT body FROM change WHERE kind IN ('map', 'picture', 'difference')",
+            "SELECT body FROM item WHERE kind IN ('map', 'political_map', 'picture', 'difference')
+             UNION SELECT body FROM change WHERE kind IN ('map', 'political_map', 'picture', 'difference')",
         )?;
         let mut images = BTreeSet::new();
         for body in query.query_map([], |r| r.get::<_, String>(0))? {

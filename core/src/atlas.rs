@@ -11,6 +11,8 @@ use crate::{Content, Error, Home, Result, Visibility};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MapPage {
     pub map: Shown,
+    /// What is painted over its clean map.
+    pub political: Vec<Shown>,
     pub pins: Vec<PinRow>,
 }
 
@@ -83,7 +85,11 @@ impl View<'_> {
                 pin,
             });
         }
-        Ok(MapPage { map, pins })
+        Ok(MapPage {
+            political: self.parts("political_map", id)?,
+            map,
+            pins,
+        })
     }
 
     /// Records with this name, however its letters are written: KARAKALE and
@@ -353,6 +359,20 @@ impl Store {
                 *coast = Some(file.clone());
             }
         })?;
+        Ok(file)
+    }
+
+    /// Keeps the colors of a political map, relative to the image of its map. Gives
+    /// back the name of the file.
+    pub fn set_colors(&mut self, scope: Scope, political: &str, points: &[u8]) -> Result<String> {
+        let file = self.save_image(points)?;
+        let seen = self.view(scope, Viewer::Owner)?.need(political)?.body;
+        let mut new = seen.clone();
+        let Body::PoliticalMap { colors, .. } = &mut new else {
+            return Err(Error::NotFound(format!("political map {political}")));
+        };
+        *colors = Some(file.clone());
+        self.edit(scope, political, &seen, &new)?;
         Ok(file)
     }
 

@@ -147,6 +147,7 @@ fn home_of(body: &mut Body) -> Option<&mut Home> {
         | Body::Link { home, .. }
         | Body::Event { home, .. }
         | Body::Map { home, .. }
+        | Body::PoliticalMap { home, .. }
         | Body::Picture { home, .. }
         | Body::Pin { home, .. } => Some(home),
         _ => None,
@@ -160,6 +161,7 @@ fn visibility_of(body: &mut Body) -> Option<&mut Visibility> {
         | Body::Link { visibility, .. }
         | Body::Event { visibility, .. }
         | Body::Map { visibility, .. }
+        | Body::PoliticalMap { visibility, .. }
         | Body::Picture { visibility, .. }
         | Body::Pin { visibility, .. } => Some(visibility),
         _ => None,
@@ -214,7 +216,15 @@ impl Store {
         {
             let view = self.view(Scope::World(world), Viewer::Owner)?;
             for kind in [
-                "record", "map", "name", "section", "event", "picture", "link", "pin",
+                "record",
+                "map",
+                "political_map",
+                "name",
+                "section",
+                "event",
+                "picture",
+                "link",
+                "pin",
             ] {
                 for item in self.all(kind)? {
                     if part_of_world(&item.body) && view.placed(&item.id)?.is_some() {
@@ -253,6 +263,7 @@ impl Store {
                     copied(from);
                     copied(to);
                 }
+                Body::PoliticalMap { map, .. } => copied(map),
                 Body::Pin { map, record, .. } => {
                     copied(map);
                     record.iter_mut().for_each(copied);
@@ -583,7 +594,15 @@ impl Store {
         let view = self.view(Scope::Campaign(campaign), Viewer::Owner)?;
         let mut found = vec![];
         for kind in [
-            "record", "name", "section", "event", "map", "picture", "pin", "link",
+            "record",
+            "name",
+            "section",
+            "event",
+            "map",
+            "political_map",
+            "picture",
+            "pin",
+            "link",
         ] {
             for item in self.pointing_to(kind, campaign)? {
                 found.extend(self.proposal(&view, &item)?);
@@ -712,7 +731,7 @@ impl Store {
         let mut parts = vec![];
         let kinds: &[&str] = match whole.body {
             Body::Record { .. } => &PARTS,
-            Body::Map { .. } => &["pin"],
+            Body::Map { .. } => &["political_map", "pin"],
             _ => &[],
         };
         for kind in kinds {

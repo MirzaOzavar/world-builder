@@ -1010,9 +1010,10 @@ fn delete_part(app: State<App>, place: Id, part: Id) -> Answer<()> {
     write(&app, |s| {
         let scope = s.scope_of(&place)?;
         match seen(s, scope, &part)? {
-            Body::Section { .. } | Body::Picture { .. } | Body::Name { .. } => {
-                s.remove(scope, &part)
-            }
+            Body::Section { .. }
+            | Body::Picture { .. }
+            | Body::Name { .. }
+            | Body::PoliticalMap { .. } => s.remove(scope, &part),
             _ => Err(Error::NotFound(part)),
         }
     })
@@ -1304,7 +1305,58 @@ fn forget_relief(app: State<App>, place: Id, map: Id) -> Answer<Option<String>> 
     write(&app, |s| s.set_relief(s.scope_of(&place)?, &map, None))
 }
 
-/// A file that belongs to a map: its heights or its coast.
+/// Another set of colors over the clean map of a map, after those it has.
+#[tauri::command(async)]
+fn add_political_map(app: State<App>, place: Id, map: Id, name: String) -> Answer<Id> {
+    write(&app, |s| {
+        let body = Body::PoliticalMap {
+            map,
+            name: name.trim().into(),
+            colors: None,
+            position: 0,
+            visibility: Visibility::Private,
+            home: Home::World,
+        };
+        s.create(s.scope_of(&place)?, body, false)
+    })
+}
+
+#[tauri::command(async)]
+fn rename_political_map(app: State<App>, place: Id, political: Id, name: String) -> Answer<()> {
+    write(&app, |s| {
+        change(s, s.scope_of(&place)?, &political, |body| match body {
+            Body::PoliticalMap { name: now, .. } => {
+                *now = name.trim().into();
+                true
+            }
+            _ => false,
+        })
+    })
+}
+
+/// How a file with the colors of a political map begins (`app/src/colors.ts`).
+const COLORS: &[u8] = b"WBP1";
+/// Far more than one needs.
+const LARGEST_COLORS: usize = 4 << 20;
+
+/// Keeps which color each point has. It is the body of the request, and the answer is
+/// the name of the file.
+#[tauri::command(async)]
+fn save_colors(app: State<App>, request: Request) -> Answer<String> {
+    let points = match request.body() {
+        InvokeBody::Raw(p) if p.starts_with(COLORS) && p.len() <= LARGEST_COLORS => p,
+        _ => return Err("the colors did not arrive".into()),
+    };
+    let (place, political) = (
+        sent_name(&request, "place")?,
+        sent_name(&request, "political")?,
+    );
+    write(&app, |s| {
+        s.set_colors(s.scope_of(&place)?, &political, points)
+    })
+}
+
+/// A file that belongs to a map: its heights, its coast or colors over it.
 #[tauri::command(async)]
 fn map_file(app: State<App>, name: String) -> Answer<tauri::ipc::Response> {
     let bytes = read(&app, |s| {
@@ -1788,6 +1840,9 @@ fn main() {
             forget_relief,
             map_file,
             save_coast,
+            add_political_map,
+            rename_political_map,
+            save_colors,
             add_pin,
             open_pin,
             connect_pin,

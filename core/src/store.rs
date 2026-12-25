@@ -430,6 +430,7 @@ impl Store {
             | Body::Campaign { name, .. }
             | Body::Record { name, .. }
             | Body::Name { name, .. }
+            | Body::PoliticalMap { name, .. }
                 if name.trim().is_empty() =>
             {
                 no("a name is needed")

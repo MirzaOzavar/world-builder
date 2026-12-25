@@ -137,10 +137,12 @@ impl View<'_> {
                 record: Some(record),
                 ..
             } => (record.clone(), Some(shown.id.clone())),
-            Body::Pin { map, .. } => match self.item(map)?.map(|m| m.body) {
-                Some(Body::Map { record, .. }) => (record, Some(shown.id.clone())),
-                _ => return Ok(None),
-            },
+            Body::Pin { map, .. } | Body::PoliticalMap { map, .. } => {
+                match self.item(map)?.map(|m| m.body) {
+                    Some(Body::Map { record, .. }) => (record, Some(shown.id.clone())),
+                    _ => return Ok(None),
+                }
+            }
             _ => return Ok(None),
         };
         Ok(self.name(&record)?.map(|record_name| Hit {

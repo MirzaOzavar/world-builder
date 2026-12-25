@@ -629,8 +629,10 @@ fn roads_in_campaigns() {
     let copy = x.s.pc.create_campaign(&world, "Copy", copy).unwrap();
     let c = Scope::Campaign(&copy);
     let maps = x.s.pc.view(c, Viewer::Owner).unwrap().maps().unwrap();
-    let copied = roads(&x.s.pc, c, Viewer::Owner, &maps[0].id);
-    assert_eq!(copied, ["Akçakale – Mill", "Akçakale – Camp"]);
+    // Roads have no order: a copy has them in that of the new identities.
+    let mut copied = roads(&x.s.pc, c, Viewer::Owner, &maps[0].id);
+    copied.sort();
+    assert_eq!(copied, ["Akçakale – Camp", "Akçakale – Mill"]);
 }
 
 /// The record of a pin of the world can still be a proposal. Then neither has a

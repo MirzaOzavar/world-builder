@@ -378,7 +378,10 @@ impl Writer<'_> {
         }
         for map in &page.maps {
             let MapPage {
-                pins, political, ..
+                pins,
+                political,
+                roads,
+                ..
             } = self.view.map(&map.id)?;
             if !pins.is_empty() || !political.is_empty() {
                 line!(out);
@@ -396,6 +399,9 @@ impl Writer<'_> {
                     };
                     line!(out, "- On the map: {label}{}", self.remarks([note.clone()]));
                 }
+            }
+            for row in roads {
+                line!(out, "- Road: {}", plain(&row.label));
             }
         }
         if !page.mentioned_in.is_empty() {

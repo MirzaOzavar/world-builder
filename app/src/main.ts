@@ -36,6 +36,7 @@ import { namesLine } from "./names";
 import { gapsPage, showNotes } from "./notes";
 import { addPictureButton, gallery } from "./pictures";
 import { askPinLook, filterOptions, passes } from "./pins";
+import { Roads } from "./roads";
 import { covered, setUpPanel, showPanel } from "./panel";
 import { showPlayerView } from "./players";
 import { sections } from "./sections";
@@ -79,6 +80,8 @@ let map: MapScreen | undefined;
 let chosenMap: string | undefined;
 let shownMap: string | undefined;
 let shownPins: string | undefined;
+let shownRoads: string | undefined;
+let roads: Roads;
 /** The clean map of the map that is shown, also while its picture is shown. */
 let coast: { map: string; now: Coast } | undefined;
 /** The political map that lies over it. */
@@ -783,6 +786,7 @@ const drawnFrom = (view: MapView | undefined) => JSON.stringify(view?.pins.map((
 /** Makes the map that is shown, in 3D if this computer can. */
 function drawMap(view: MapView, in3d: boolean) {
   shownPins = drawnFrom(view);
+  shownRoads = undefined;
   const flat = () => {
     setIn3d(view.id, false);
     run(showMap().then(() => showMapFoot(make("span", texts.no3d))));
@@ -790,8 +794,9 @@ function drawMap(view: MapView, in3d: boolean) {
   try {
     const now = showScreen($("map"), view, in3d, {
       clean: isClean(view.id) ? coast?.now : undefined,
-      openPin: (pin) => run(openPin(pin)),
-      movePin: (pin, x, y) => run(backend.movePin(pin, x, y).then(() => refresh())),
+      openPin: (pin) => void (roads.pick(pin) || run(openPin(pin))),
+      openRoad: (road) => roads.open(road),
+      movePin: (pin, x, y) => run(backend.movePin(pin, x, y).then(refresh).then(() => roads.follow(pin))),
       // Two quick strokes are no double-click.
       addPin: (x, y) => !endCorrecting && askPinName(view, x, y),
       changePin,
@@ -848,6 +853,7 @@ async function findCoast(view: MapView) {
 
 /** The switches between 2D and 3D, and between the picture and the clean map, and what corrects the heights. */
 function showMapTools(view: MapView | undefined) {
+  roads.offer();
   const in3d = !!view && isIn3d(view.id);
   const other = $("map-3d");
   other.hidden = !view;
@@ -917,6 +923,7 @@ async function showMap() {
   if (key !== shownMap) {
     shownMap = key;
     putToolsAway();
+    roads.stop();
     endShaping($("shaping"), asRelief(map));
     map?.close();
     map = undefined;
@@ -959,6 +966,12 @@ async function showMap() {
   if (pins !== shownPins) {
     shownPins = pins;
     map?.show(view?.pins ?? []);
+  }
+  // They begin and end at the pins, wherever these are.
+  const lines = JSON.stringify([view?.roads, view?.roads.length ? view.pins.map((p) => [p.id, p.x, p.y]) : 0]);
+  if (lines !== shownRoads && map) {
+    shownRoads = lines;
+    map.pave(view?.roads ?? []);
   }
 }
 
@@ -1118,6 +1131,7 @@ function openMap(map: MapView, open: boolean) {
 /** The line under the map: help, or what can be done with the clicked pin. */
 function showMapFoot(...content: HTMLElement[]) {
   if (!content.length) map?.mark(undefined);
+  map?.markRoad(undefined);
   const { maps, records } = overview;
   const mapHelp = asRelief(map) ? texts.map3dHelp : texts.mapHelp;
   const help = make("span", maps.length ? mapHelp : records.length ? texts.noMap : texts.firstRecord);
@@ -1149,6 +1163,7 @@ function showPinFoot(pin: string) {
     ...(now?.note ? [make("span", now.note, "pin-note")] : []),
     ...(now ? [button(texts.changePin, () => changePin(pin), "main")] : []),
     button(open ? texts.hidePin : texts.showPin, () => run(change())),
+    button(texts.roadFromHere, () => roads.choose(pin)),
     button(texts.removePin, () => run(removePin(pin))),
   );
 }
@@ -1328,6 +1343,17 @@ function setUp() {
     },
   );
   window.addEventListener("resize", () => map?.cover(covered()));
+  roads = new Roads($("add-road"), {
+    view: shownView,
+    map: () => map,
+    foot: showMapFoot,
+    refresh: () => saveMap().then(() => refresh()),
+    begin: () => {
+      if (endCorrecting) stopCorrecting();
+      endShaping($("shaping"), asRelief(map));
+    },
+    run,
+  });
   $("add-map").textContent = texts.addMap;
   $("new-name").setAttribute("aria-label", texts.newRecord);
   $("trash").onclick = () => run(showTrash());

@@ -149,7 +149,8 @@ fn home_of(body: &mut Body) -> Option<&mut Home> {
         | Body::Map { home, .. }
         | Body::PoliticalMap { home, .. }
         | Body::Picture { home, .. }
-        | Body::Pin { home, .. } => Some(home),
+        | Body::Pin { home, .. }
+        | Body::Road { home, .. } => Some(home),
         _ => None,
     }
 }
@@ -163,9 +164,15 @@ fn visibility_of(body: &mut Body) -> Option<&mut Visibility> {
         | Body::Map { visibility, .. }
         | Body::PoliticalMap { visibility, .. }
         | Body::Picture { visibility, .. }
-        | Body::Pin { visibility, .. } => Some(visibility),
+        | Body::Pin { visibility, .. }
+        | Body::Road { visibility, .. } => Some(visibility),
         _ => None,
     }
+}
+
+/// The kinds of items that others are a part of, or lead to.
+fn is_whole(kind: &str) -> bool {
+    matches!(kind, "record" | "map" | "pin")
 }
 
 const PARTS: [&str; 5] = ["name", "section", "event", "map", "picture"];
@@ -225,6 +232,7 @@ impl Store {
                 "picture",
                 "link",
                 "pin",
+                "road",
             ] {
                 for item in self.all(kind)? {
                     if part_of_world(&item.body) && view.placed(&item.id)?.is_some() {
@@ -234,13 +242,18 @@ impl Store {
                 }
             }
             // A part of the world on a record that is not: it has no place in
-            // the copy either.
-            let missing = |item: &Item| {
-                item.body.refs().iter().any(|(id, kind)| {
-                    matches!(*kind, "record" | "map") && !copies.contains_key(*id)
-                })
-            };
-            originals.retain(|item| matches!(item.body, Body::Record { .. }) || !missing(item));
+            // the copy either, nor has what leads to it. Those come after it.
+            originals.retain(|item| {
+                let refs = item.body.refs();
+                let missing = refs
+                    .iter()
+                    .any(|(id, kind)| is_whole(kind) && !copies.contains_key(*id));
+                let kept = matches!(item.body, Body::Record { .. }) || !missing;
+                if !kept {
+                    copies.remove(&item.id);
+                }
+                kept
+            });
         }
         let copied = |id: &mut Id| *id = copies[id].clone();
         for item in originals {
@@ -267,6 +280,9 @@ impl Store {
                 Body::Pin { map, record, .. } => {
                     copied(map);
                     record.iter_mut().for_each(copied);
+                }
+                Body::Road { map, from, to, .. } => {
+                    [map, from, to].into_iter().for_each(copied);
                 }
                 _ => {}
             }
@@ -395,7 +411,7 @@ impl Store {
         }
         // A part is never closer to the world than what it is a part of.
         for (id, kind) in body.refs() {
-            if !matches!(kind, "record" | "map") {
+            if !is_whole(kind) {
                 continue;
             }
             let whole = view.placed(id)?.ok_or(Error::NotFound(id.clone()))?;
@@ -602,6 +618,7 @@ impl Store {
             "political_map",
             "picture",
             "pin",
+            "road",
             "link",
         ] {
             for item in self.pointing_to(kind, campaign)? {
@@ -640,7 +657,7 @@ impl Store {
                     Change::Removed => {
                         // Its record or map is removed too: that says it all.
                         for (whole, kind) in before.refs() {
-                            if matches!(kind, "record" | "map") && view.placed(whole)?.is_none() {
+                            if is_whole(kind) && view.placed(whole)?.is_none() {
                                 return Ok(None);
                             }
                         }
@@ -673,7 +690,7 @@ impl Store {
                 // Parts of something that is itself proposed go with it.
                 if !matches!(body, Body::Link { .. }) {
                     for (whole, kind) in body.refs() {
-                        if matches!(kind, "record" | "map")
+                        if is_whole(kind)
                             && self.get(whole).is_ok_and(|w| proposed(&w.body))
                             && !is_elsewhere(body, whole)
                         {
@@ -731,7 +748,7 @@ impl Store {
         let mut parts = vec![];
         let kinds: &[&str] = match whole.body {
             Body::Record { .. } => &PARTS,
-            Body::Map { .. } => &["political_map", "pin"],
+            Body::Map { .. } => &["political_map", "pin", "road"],
             _ => &[],
         };
         for kind in kinds {
@@ -792,10 +809,11 @@ impl Store {
                 Proposed::New { body, .. } => match body {
                     Body::Record { .. } => 0,
                     Body::Map { .. } => 1,
-                    _ => 2,
+                    Body::Pin { .. } => 2,
+                    _ => 3,
                 },
-                Proposed::Edit { .. } => 3,
-                Proposed::Remove { .. } => 4,
+                Proposed::Edit { .. } => 4,
+                Proposed::Remove { .. } => 5,
             });
             for proposal in in_order {
                 let keep: Vec<&Id> = keep_as_is
@@ -819,7 +837,7 @@ impl Store {
     fn approve_new(&mut self, id: &str, parts: &[Id], keep: &[&Id]) -> Result<()> {
         let body = self.get(id)?.body;
         for (whole, kind) in body.refs() {
-            if matches!(kind, "record" | "map")
+            if is_whole(kind)
                 && let Some(Home::Campaign { standing, .. }) = self.get(whole)?.body.home()
                 && *standing != Standing::Canon
             {
@@ -915,9 +933,9 @@ impl Store {
 }
 
 /// A pin on a map of the world that leads to a proposed record is a proposal
-/// of its own, not a part of the record.
+/// of its own, not a part of the record. So is a road there to a proposed pin.
 fn is_elsewhere(body: &Body, whole: &str) -> bool {
-    matches!(body, Body::Pin { map, .. } if map != whole)
+    matches!(body, Body::Pin { map, .. } | Body::Road { map, .. } if map != whole)
 }
 
 /// The world's version after approval. Approving content never opens anything

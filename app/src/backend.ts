@@ -65,13 +65,16 @@ export type Pin = {
   color: string;
   from_zoom: number;
 };
+/** A road between two pins. `points` lead from one to the other, and are measured like
+ * the place of a pin. */
+export type Road = { id: string; label: string; from: string; to: string; points: [number, number][]; open: boolean };
 export type PinLook = { title: string | null; note: string; icon: string; color: string; from_zoom: number };
 /** `colors` is the file with what is painted, if anything is. */
 export type PoliticalView = Named & { colors: string | null; open: boolean };
 /** `relief` is the file with its heights, if the user corrected them, and `coast` the
  * one with its land and water, if there is a clean map. `political` are those painted
  * over it. */
-export type MapView = Named & { record: string; image: string; relief: string | null; coast: string | null; political: PoliticalView[]; open: boolean; pins: Pin[] };
+export type MapView = Named & { record: string; image: string; relief: string | null; coast: string | null; political: PoliticalView[]; open: boolean; pins: Pin[]; roads: Road[] };
 /** `own` ones are of the open campaign. `records` are those directly in it. `key`
  * tells which category of a new world it was, whatever it is called now.
  * Categories come in the order of the tree. */
@@ -105,7 +108,7 @@ export type TemplateField = Named & { expects: FieldKind };
 export type Template = Named & { fields: TemplateField[]; used: number };
 export type Note = { id: string; text: string; at: number };
 export type Gap = { record: string; name: string; undecided: string[]; empty: string[]; only_a_name: boolean };
-export type Deleted = Named & { kind: "record" | "section" | "category" | "pin" | "note" | "template" | "field" | "relation" | "link" | "map" | "political_map" | "name" | "event" | "picture"; at: number };
+export type Deleted = Named & { kind: "record" | "section" | "category" | "pin" | "note" | "template" | "field" | "relation" | "link" | "map" | "political_map" | "road" | "name" | "event" | "picture"; at: number };
 export type When = {
   from: { year: number; month: number | null; day: number | null } | null;
   to: When["from"];
@@ -319,6 +322,10 @@ export const backend = {
   movePin: (pin: string, x: number, y: number) => call<void>("move_pin", { pin, x, y }),
   changePin: (pin: string, look: PinLook) => call<void>("change_pin", { pin, look }),
   removePin: (pin: string) => call<void>("remove_pin", { pin }),
+  addRoad: (map: string, from: string, to: string, points: Road["points"]) =>
+    call<string>("add_road", { map, from, to, points }),
+  moveRoad: (road: string, points: Road["points"]) => call<void>("move_road", { road, points }),
+  renameRoad: (road: string, name: string) => call<void>("rename_road", { road, name }),
   bringBack: (id: string) => call<void>("bring_back", { id }),
 
   syncNow: () => invoke<void>("sync_now"),

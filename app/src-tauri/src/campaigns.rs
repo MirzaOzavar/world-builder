@@ -3,7 +3,7 @@
 
 use crate::details::Details;
 use crate::timeline::in_words;
-use crate::view::{Named, name_of};
+use crate::view::{Named, name_of, road_name};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
@@ -327,6 +327,13 @@ fn content(view: &View, body: &Body, calendar: &[Month]) -> Result<String> {
                 None => "nothing painted yet".into(),
             };
             format!("{} ({painted})", name_of(body))
+        }
+        Body::Road { points, .. } => {
+            // Another way cannot be told in words either.
+            let way = Sha256::digest(format!("{points:?}"));
+            let pin = |id: &Id| Ok(view.item(id)?.map(|p| p.body));
+            let name = road_name(view, body, pin)?;
+            format!("{name} (way {:02x}{:02x}{:02x})", way[0], way[1], way[2])
         }
         other => name_of(other),
     })

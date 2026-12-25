@@ -354,6 +354,19 @@ pub enum Body {
         visibility: Visibility,
         home: Home,
     },
+    /// A road between two pins of a map. It follows the land, and is not shown while
+    /// one of its pins is gone.
+    Road {
+        map: Id,
+        from: Id,
+        to: Id,
+        /// Empty while it is called after its pins.
+        name: String,
+        /// The way it takes, from one pin to the other, measured like the place of a pin.
+        points: Vec<[u32; 2]>,
+        visibility: Visibility,
+        home: Home,
+    },
     /// Where one campaign departs from the world.
     Difference {
         campaign: Id,
@@ -372,6 +385,8 @@ pub enum Body {
 }
 
 pub const PIN_RANGE: u32 = 1_000_000;
+/// Far more than a road on the largest map needs.
+pub const LONGEST_ROAD: usize = 4000;
 
 impl Body {
     pub fn kind(&self) -> &'static str {
@@ -394,6 +409,7 @@ impl Body {
             Body::PoliticalMap { .. } => "political_map",
             Body::Picture { .. } => "picture",
             Body::Pin { .. } => "pin",
+            Body::Road { .. } => "road",
             Body::Difference { .. } => "difference",
             Body::Note { .. } => "note",
         }
@@ -460,6 +476,9 @@ impl Body {
                 refs.push((map, "map"));
                 refs.extend(record.iter().map(|r| (r, "record")));
             }
+            Body::Road { map, from, to, .. } => {
+                refs.extend([(map, "map"), (from, "pin"), (to, "pin")]);
+            }
             Body::Difference {
                 campaign,
                 item,
@@ -494,7 +513,8 @@ impl Body {
             | Body::Map { home, .. }
             | Body::PoliticalMap { home, .. }
             | Body::Picture { home, .. }
-            | Body::Pin { home, .. } => Some(home),
+            | Body::Pin { home, .. }
+            | Body::Road { home, .. } => Some(home),
             _ => None,
         }
     }
@@ -508,7 +528,8 @@ impl Body {
             | Body::Map { visibility, .. }
             | Body::PoliticalMap { visibility, .. }
             | Body::Picture { visibility, .. }
-            | Body::Pin { visibility, .. } => Some(*visibility),
+            | Body::Pin { visibility, .. }
+            | Body::Road { visibility, .. } => Some(*visibility),
             _ => None,
         }
     }
@@ -523,7 +544,8 @@ impl Body {
             | Body::Map { visibility, .. }
             | Body::PoliticalMap { visibility, .. }
             | Body::Picture { visibility, .. }
-            | Body::Pin { visibility, .. } => *visibility = to,
+            | Body::Pin { visibility, .. }
+            | Body::Road { visibility, .. } => *visibility = to,
             _ => return false,
         }
         true

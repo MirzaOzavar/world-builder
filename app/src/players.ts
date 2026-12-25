@@ -168,6 +168,7 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
     show(!panel.hidden);
     const now = map;
     await now.ready;
+    if (map === now) now.pave(view.roads);
     // Only one that players may see is among these.
     const chosen = coast && view.political.find((p) => p.id === politicalOf(view.id));
     if (!chosen) return;

@@ -523,7 +523,7 @@ fn set_calendar(app: State<App>, world: Id, months: Vec<Month>) -> Answer<()> {
 // ---- who may see what ------------------------------------------------------------------
 
 /// Shows something to players, or hides it from them; a map if wished with all
-/// its pins.
+/// its pins and roads.
 #[tauri::command(async)]
 fn set_open(app: State<App>, place: Id, item: Id, open: bool, with_pins: bool) -> Answer<()> {
     let to = match open {
@@ -536,7 +536,8 @@ fn set_open(app: State<App>, place: Id, item: Id, open: bool, with_pins: bool) -
             let mut items = vec![item];
             if with_pins {
                 let pins = s.view(scope, Viewer::Owner)?.parts("pin", &items[0])?;
-                items.extend(pins.into_iter().map(|p| p.id));
+                let roads = s.view(scope, Viewer::Owner)?.parts("road", &items[0])?;
+                items.extend(pins.into_iter().chain(roads).map(|p| p.id));
             }
             for item in items {
                 change(s, scope, &item, |body| body.set_visibility(to))?;
@@ -1004,7 +1005,7 @@ fn move_part(app: State<App>, place: Id, part: Id, after: Option<Id>) -> Answer<
     })
 }
 
-/// Deletes a section, picture or other name.
+/// Deletes a section, picture, other name, political map or road.
 #[tauri::command(async)]
 fn delete_part(app: State<App>, place: Id, part: Id) -> Answer<()> {
     write(&app, |s| {
@@ -1013,7 +1014,8 @@ fn delete_part(app: State<App>, place: Id, part: Id) -> Answer<()> {
             Body::Section { .. }
             | Body::Picture { .. }
             | Body::Name { .. }
-            | Body::PoliticalMap { .. } => s.remove(scope, &part),
+            | Body::PoliticalMap { .. }
+            | Body::Road { .. } => s.remove(scope, &part),
             _ => Err(Error::NotFound(part)),
         }
     })
@@ -1477,6 +1479,58 @@ fn move_pin(app: State<App>, place: Id, pin: Id, x: u32, y: u32) -> Answer<()> {
     })
 }
 
+/// Joins two pins of a map with a road. The window found the way.
+#[tauri::command(async)]
+fn add_road(
+    app: State<App>,
+    place: Id,
+    map: Id,
+    from: Id,
+    to: Id,
+    points: Vec<[u32; 2]>,
+) -> Answer<Id> {
+    write(&app, |s| {
+        let body = Body::Road {
+            map,
+            from,
+            to,
+            name: String::new(),
+            points,
+            visibility: Visibility::Private,
+            home: Home::World,
+        };
+        s.create(s.scope_of(&place)?, body, false)
+    })
+}
+
+/// Gives a road another way.
+#[tauri::command(async)]
+fn move_road(app: State<App>, place: Id, road: Id, points: Vec<[u32; 2]>) -> Answer<()> {
+    write(&app, |s| {
+        change(s, s.scope_of(&place)?, &road, |body| match body {
+            Body::Road { points: now, .. } => {
+                *now = points;
+                true
+            }
+            _ => false,
+        })
+    })
+}
+
+/// Gives a road a name. Without one it is called after its pins.
+#[tauri::command(async)]
+fn rename_road(app: State<App>, place: Id, road: Id, name: String) -> Answer<()> {
+    write(&app, |s| {
+        change(s, s.scope_of(&place)?, &road, |body| match body {
+            Body::Road { name: now, .. } => {
+                *now = name.trim().into();
+                true
+            }
+            _ => false,
+        })
+    })
+}
+
 /// How a pin looks, and what it says besides the name of its record.
 #[derive(Deserialize)]
 struct Look {
@@ -1850,6 +1904,9 @@ fn main() {
             move_pin,
             change_pin,
             remove_pin,
+            add_road,
+            move_road,
+            rename_road,
             bring_back,
             sync_now,
             answer,

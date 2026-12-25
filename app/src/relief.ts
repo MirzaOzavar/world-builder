@@ -2,15 +2,18 @@
 // Nothing is drawn while nothing moves, and a slow computer gets less detail.
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { backend, imageUrl, type MapView, type Pin } from "./backend";
+import type { MapView, Pin, Road } from "./backend";
 import { make } from "./dom";
-import { CELL, cellsOf, estimate, follow, fromFile, HIGHEST, LOWEST, type Relief } from "./heights";
+import { copy, groundOf, load } from "./ground";
+import { CELL, cellsOf, HIGHEST, LOWEST, type Relief } from "./heights";
 import { Overlay } from "./overlay";
 import type { Political } from "./political";
-import { PARTS, type MapScreen, type Options } from "./map";
+import { PARTS, pathOf } from "./lines";
+import type { MapScreen, Options } from "./map";
 import { buildingOf } from "./buildings";
 import { TALL } from "./models";
 import { dress, pinInside, signOf } from "./pins";
+import { RoadBands, type Path } from "./roads-3d";
 import { Scenery, type Spot } from "./scenery";
 import { calm, mayMove } from "./screens";
 import { addWater } from "./water";
@@ -52,25 +55,6 @@ const DETAIL = [
 /** Water needs no more pictures in a second, and this many cost little power. */
 const WATER_FRAME = 1000 / 30;
 
-/** Estimates of this session, because each takes a second or so. */
-const estimates = new Map<string, Relief>();
-const copy = (relief: Relief): Relief => ({
-  ...relief,
-  heights: relief.heights.slice(),
-  lakes: relief.lakes.slice(),
-  forest: relief.forest.slice(),
-});
-
-const load = (image: string) =>
-  new Promise<HTMLImageElement>((resolve, reject) => {
-    const picture = new Image();
-    // Otherwise its points may not be read.
-    picture.crossOrigin = "anonymous";
-    picture.onload = () => resolve(picture);
-    picture.onerror = () => reject(new Error("the map image could not be shown"));
-    picture.src = imageUrl(image);
-  });
-
 export class ReliefMap implements MapScreen {
   readonly markers = new Map<string, Shown>();
   readonly ready: Promise<void>;
@@ -104,6 +88,7 @@ export class ReliefMap implements MapScreen {
   private readonly waterShown = { value: 1 };
   private readonly overlay: Overlay;
   private readonly scenery = new Scenery(this.clock, (u, v, to) => this.point(u, v, to));
+  private readonly roads = new RoadBands((u, v) => this.surfaceAt(u, v));
   private readonly focused = () => this.wake();
   private readonly resized: ResizeObserver;
   /** The triangles for each step between the points of the grid. */
@@ -124,6 +109,10 @@ export class ReliefMap implements MapScreen {
 
   private passes = (_: Pin) => true;
   private marked: string | undefined;
+  private markedRoad: string | undefined;
+  private lines: Path[] = [];
+  /** The cells without forest, because a road goes there. */
+  private cleared = new Set<number>();
   private covered = 0;
   private closed = false;
   private loaded = false;
@@ -166,7 +155,7 @@ export class ReliefMap implements MapScreen {
     Object.assign(this.controls, { enableDamping: !calm(), dampingFactor: 0.14, zoomToCursor: true, maxPolarAngle: 1.45, minDistance: 1 });
     this.controls.addEventListener("change", () => this.wake());
     this.controls.addEventListener("start", () => (this.flight = undefined));
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8070, 1.75), sun, ground, this.base, circle, this.scenery.group);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8070, 1.75), sun, ground, this.base, circle, this.scenery.group, this.roads.mesh);
     addWater(ground.material, this.clock, this.waterShown);
     this.overlay = new Overlay(renderer, ground.material, () => this.wake());
     sun.position.set(-9, 8, -3);
@@ -213,24 +202,7 @@ export class ReliefMap implements MapScreen {
   /** The heights of the user, or else an estimate. */
   private async heights(picture?: HTMLImageElement): Promise<Relief> {
     this.own = !!this.saved;
-    const heights = this.saved
-      ? await fromFile(await backend.mapFile(this.saved), () => this.estimated(picture))
-      : await this.estimated(picture);
-    const { clean } = this.options;
-    return clean ? follow(heights, clean.kinds) : heights;
-  }
-
-  private async estimated(picture?: HTMLImageElement): Promise<Relief> {
-    const known = estimates.get(this.view.image);
-    if (known) return copy(known);
-    const image = picture ?? (await load(this.view.image));
-    const natural: unknown[] = ["mountain", "forest", "cave"];
-    // A town drawn on the map looks like a small mountain to the estimate.
-    const towns = this.view.pins.filter((p) => !natural.includes(signOf(p)));
-    const places = towns.map((p) => ({ x: p.x / PARTS, y: p.y / PARTS }));
-    const made = await estimate(image, { width: image.naturalWidth, height: image.naturalHeight }, places);
-    estimates.set(this.view.image, copy(made));
-    return made;
+    return groundOf({ ...this.view, relief: this.saved }, this.options.clean?.kinds, picture);
   }
 
   private texture(picture: HTMLImageElement | HTMLCanvasElement) {
@@ -321,12 +293,13 @@ export class ReliefMap implements MapScreen {
   private settle() {
     for (const shown of this.markers.values()) this.put(shown);
     this.scenery.settle();
+    this.roads.settle();
     this.renderer.shadowMap.needsUpdate = true;
     this.wake();
   }
 
   private plant() {
-    this.scenery.plant(this.relief, DETAIL[quality].groves);
+    this.scenery.plant(this.relief, DETAIL[quality].groves, this.cleared);
     this.renderer.shadowMap.needsUpdate = true;
     this.wake();
   }
@@ -351,6 +324,24 @@ export class ReliefMap implements MapScreen {
     const [a, b] = [x % 1, y % 1];
     const above = heights[i] * (1 - a) + heights[i + 1] * a;
     return (above * (1 - b) + (heights[i + width] * (1 - a) + heights[i + width + 1] * a) * b) * this.high;
+  }
+
+  /** The height of what is drawn there, which has fewer points on slow computers. */
+  private surfaceAt(u: number, v: number) {
+    const { width, height, heights } = this.relief;
+    const { step } = DETAIL[quality];
+    const part = (n: number, count: number) => {
+      const at = Math.min(Math.max(n * (count - 1), 0), count - 1.001);
+      const from = Math.floor(at / step) * step;
+      const to = Math.min(from + step, count - 1);
+      return [from, to, (at - from) / (to - from)];
+    };
+    const [[x0, x1, a], [y0, y1, b]] = [part(u, width), part(v, height)];
+    const at = (x: number, y: number) => heights[y * width + x];
+    const [right, below] = [at(x1, y0), at(x0, y1)];
+    // As `triangles` divides it.
+    const [corner, across, down] = a + b <= 1 ? [at(x0, y0), a, b] : [at(x1, y1), 1 - b, 1 - a];
+    return (corner + (right - corner) * across + (below - corner) * down) * this.high;
   }
 
   private point(u: number, v: number, to = new THREE.Vector3()) {
@@ -428,6 +419,21 @@ export class ReliefMap implements MapScreen {
     box.addEventListener("pointerup", end);
     box.addEventListener("pointercancel", end);
     box.addEventListener("pointerleave", () => this.drawCircle(undefined));
+    let pressed: PointerEvent | undefined;
+    box.addEventListener("pointerdown", (e) => (pressed = e), true);
+    const roadAt = (e: MouseEvent) => {
+      const spot = !this.brush && !box.classList.contains("shaping") && this.lines.length ? this.under(e) : undefined;
+      if (!spot) return;
+      const point = this.point(spot.u, spot.v);
+      const pixel = (2 * Math.tan((VIEW * Math.PI) / 360) * this.camera.position.distanceTo(point)) / this.size().height;
+      return this.roads.near(spot, 8 * pixel, this.wide, this.deep);
+    };
+    box.addEventListener("click", (e) => {
+      // Turning the map ends with a click too, and pins answer for themselves.
+      const turned = pressed && Math.hypot(e.clientX - pressed.clientX, e.clientY - pressed.clientY) > 4;
+      const road = options.openRoad && !turned && !(e.target as Element).closest(".pin") && roadAt(e);
+      if (road) options.openRoad!(road);
+    });
     box.addEventListener("dblclick", (e) => {
       const spot = !this.brush && this.under(e);
       if (spot) options.addPin?.(Math.round(spot.u * PARTS), Math.round(spot.v * PARTS));
@@ -649,6 +655,32 @@ export class ReliefMap implements MapScreen {
     for (const shown of this.markers.values()) shown.width = shown.element.querySelector("span")!.offsetWidth;
     this.scenery.build(buildings);
     this.renderer.shadowMap.needsUpdate = true;
+    this.wake();
+  }
+
+  pave(roads: Road[]) {
+    this.lines = roads.map((road) => ({ id: road.id, line: pathOf(road, this.view.pins) }));
+    // No trees stand on them.
+    const { across } = cellsOf(this.relief);
+    const { width, height } = this.relief;
+    this.cleared = new Set();
+    for (const { line } of this.lines) {
+      for (let i = 1; i < line.length; i++) {
+        const [[ax, ay], [bx, by]] = [line[i - 1], line[i]];
+        const parts = Math.ceil(Math.hypot((bx - ax) * width, (by - ay) * height) / 2) || 1;
+        for (let n = 0; n <= parts; n++) {
+          const [u, v] = [ax + ((bx - ax) * n) / parts, ay + ((by - ay) * n) / parts];
+          this.cleared.add(Math.floor((v * (height - 1)) / CELL) * across + Math.floor((u * (width - 1)) / CELL));
+        }
+      }
+    }
+    this.markRoad(this.markedRoad);
+    this.plant();
+  }
+
+  markRoad(road: string | undefined) {
+    this.markedRoad = road;
+    this.roads.show(this.lines, road, this.wide, this.deep);
     this.wake();
   }
 
@@ -966,6 +998,7 @@ export class ReliefMap implements MapScreen {
     removeEventListener("focus", this.focused);
     this.scenery.close();
     this.overlay.close();
+    this.roads.close();
     this.controls.dispose();
     for (const thing of [this.ground, this.base, this.circle]) {
       thing.geometry.dispose();

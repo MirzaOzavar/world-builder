@@ -66,8 +66,9 @@ export type Pin = {
   from_zoom: number;
 };
 export type PinLook = { title: string | null; note: string; icon: string; color: string; from_zoom: number };
-/** `relief` is the file with its heights, if the user corrected them. */
-export type MapView = Named & { record: string; image: string; relief: string | null; open: boolean; pins: Pin[] };
+/** `relief` is the file with its heights, if the user corrected them, and `coast` the
+ * one with its land and water, if there is a clean map. */
+export type MapView = Named & { record: string; image: string; relief: string | null; coast: string | null; open: boolean; pins: Pin[] };
 /** `own` ones are of the open campaign. `records` are those directly in it. `key`
  * tells which category of a new world it was, whatever it is called now.
  * Categories come in the order of the tree. */
@@ -301,7 +302,9 @@ export const backend = {
     invoke<string>("add_map", image, { headers: { place, name: encodeURIComponent(name) } }),
   saveRelief: (map: string, heights: ArrayBuffer) => invoke<string>("save_relief", heights, { headers: { place, map } }),
   forgetRelief: (map: string) => call<null>("forget_relief", { map }),
-  relief: (name: string) => invoke<ArrayBuffer>("relief", { name }),
+  saveCoast: (map: string, kinds: ArrayBuffer) => invoke<string>("save_coast", kinds, { headers: { place, map } }),
+  /** The heights or the coast of a map. */
+  mapFile: (name: string) => invoke<ArrayBuffer>("map_file", { name }),
   addPin: (map: string, title: string, x: number, y: number) =>
     call<{ pin: string; opens: Opens }>("add_pin", { map, title, x, y }),
   openPin: (pin: string) => call<Opens>("open_pin", { pin }),

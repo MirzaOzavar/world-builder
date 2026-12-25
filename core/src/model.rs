@@ -311,6 +311,9 @@ pub enum Body {
         /// The heights the user corrected, in a file that is kept like an image.
         /// Without one the window estimates them from the image.
         relief: Option<String>,
+        /// What is land, sea and fresh water, in a file that is kept like an
+        /// image. The window draws a clean map from it, once the user asked for one.
+        coast: Option<String>,
         position: i64,
         visibility: Visibility,
         home: Home,
@@ -532,7 +535,7 @@ impl Body {
         }
     }
 
-    /// Files this body needs: images and the relief of a map, also inside a campaign's version.
+    /// Files this body needs: images, and the relief and coast of a map, also inside a campaign's version.
     pub fn images(&self) -> Vec<&str> {
         match self {
             Body::Difference {
@@ -546,9 +549,14 @@ impl Body {
                 }
                 images
             }
-            Body::Map { image, relief, .. } => {
-                let relief = relief.iter().map(String::as_str);
-                relief.chain([image.as_str()]).collect()
+            Body::Map {
+                image,
+                relief,
+                coast,
+                ..
+            } => {
+                let made = relief.iter().chain(coast).map(String::as_str);
+                made.chain([image.as_str()]).collect()
             }
             _ => self.image().into_iter().collect(),
         }

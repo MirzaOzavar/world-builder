@@ -1,6 +1,7 @@
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { imageUrl, type MapView, type Pin } from "./backend";
+import type { Kinds } from "./coast";
 import { dress, pinInside } from "./pins";
 
 /** What the rest of the window does with a map, in 2D and in 3D. */
@@ -27,6 +28,8 @@ export type Options = {
   /** Without these two the map is only looked at. */
   movePin?: (id: string, x: number, y: number) => void;
   addPin?: (x: number, y: number) => void;
+  /** The drawing to be shown instead of the picture. */
+  clean?: { canvas: HTMLCanvasElement; kinds: Kinds };
 };
 
 /** Pins are stored as parts of the image, 0 to 1000000, so that they stay in
@@ -72,7 +75,10 @@ export class WorldMap implements MapScreen {
       image.onload = () => {
         this.size = { width: image.naturalWidth, height: image.naturalHeight };
         const bounds = L.latLngBounds([0, 0], [this.size.height, this.size.width]);
-        L.imageOverlay(image.src, bounds).addTo(this.map);
+        const { clean } = options;
+        // It takes any element, not only an SVG.
+        if (clean) L.svgOverlay(clean.canvas as unknown as SVGElement, bounds, { className: "clean-map" }).addTo(this.map);
+        else L.imageOverlay(image.src, bounds).addTo(this.map);
         this.bounds = bounds;
         this.fitted = this.map.getBoundsZoom(bounds);
         // Fills the window, unless too much of a long or high map would be lost.
@@ -192,6 +198,24 @@ export class WorldMap implements MapScreen {
 
   place(x: number, y: number): L.LatLng {
     return L.latLng(this.size.height * (1 - y / PARTS), (this.size.width * x) / PARTS);
+  }
+
+  /** The place on the map under a point of the window, from 0 to 1 each way. */
+  under(at: { clientX: number; clientY: number }) {
+    const box = this.map.getContainer().getBoundingClientRect();
+    const { lat, lng } = this.map.containerPointToLatLng([at.clientX - box.left, at.clientY - box.top]);
+    return { u: lng / this.size.width, v: 1 - lat / this.size.height };
+  }
+
+  /** How many pixels of the window the longer side of the map takes now. */
+  get long() {
+    return Math.max(this.size.width, this.size.height) * this.map.getZoomScale(this.map.getZoom(), 0);
+  }
+
+  /** While something is painted on it, the left button does not move the map. */
+  hold(to: boolean) {
+    if (to) this.map.dragging.disable();
+    else this.map.dragging.enable();
   }
 
   private parts(at: L.LatLng) {

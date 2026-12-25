@@ -319,13 +319,11 @@ impl Store {
     /// stored relative to the image.
     pub fn replace_map_image(&mut self, scope: Scope, map: &str, bytes: &[u8]) -> Result<()> {
         let image = self.save_image(bytes)?;
-        let seen = self.view(scope, Viewer::Owner)?.need(map)?.body;
-        let mut new = seen.clone();
-        match &mut new {
-            Body::Map { image: old, .. } => *old = image,
-            _ => return Err(Error::NotFound(format!("map {map}"))),
-        }
-        self.edit(scope, map, &seen, &new)
+        self.change_map(scope, map, |body| {
+            if let Body::Map { image: old, .. } = body {
+                *old = image.clone();
+            }
+        })
     }
 
     /// Keeps the heights of a map, or goes back to those estimated from its
@@ -338,13 +336,33 @@ impl Store {
         heights: Option<&[u8]>,
     ) -> Result<Option<String>> {
         let file = heights.map(|h| self.save_image(h)).transpose()?;
-        let seen = self.view(scope, Viewer::Owner)?.need(map)?.body;
-        let mut new = seen.clone();
-        match &mut new {
-            Body::Map { relief, .. } => *relief = file.clone(),
-            _ => return Err(Error::NotFound(format!("map {map}"))),
-        }
-        self.edit(scope, map, &seen, &new)?;
+        self.change_map(scope, map, |body| {
+            if let Body::Map { relief, .. } = body {
+                *relief = file.clone();
+            }
+        })?;
         Ok(file)
+    }
+
+    /// Keeps what is land, sea and fresh water on a map, relative to its image.
+    /// Gives back the name of the file.
+    pub fn set_coast(&mut self, scope: Scope, map: &str, kinds: &[u8]) -> Result<String> {
+        let file = self.save_image(kinds)?;
+        self.change_map(scope, map, |body| {
+            if let Body::Map { coast, .. } = body {
+                *coast = Some(file.clone());
+            }
+        })?;
+        Ok(file)
+    }
+
+    fn change_map(&mut self, scope: Scope, map: &str, change: impl Fn(&mut Body)) -> Result<()> {
+        let seen = self.view(scope, Viewer::Owner)?.need(map)?.body;
+        if !matches!(seen, Body::Map { .. }) {
+            return Err(Error::NotFound(format!("map {map}")));
+        }
+        let mut new = seen.clone();
+        change(&mut new);
+        self.edit(scope, map, &seen, &new)
     }
 }

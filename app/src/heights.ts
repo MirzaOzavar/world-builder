@@ -1,7 +1,9 @@
 // The heights of a map: estimated from its picture, and the file that keeps them
 // once the user has corrected them.
 
+import { FRESH, SEA, type Kinds } from "./coast";
 import Estimate from "./estimate?worker";
+import { distances } from "./grids";
 
 /** Points along the longer side of a map. */
 const LONGER_SIDE = 769;
@@ -40,6 +42,24 @@ export const cellsOf = ({ width, height }: { width: number; height: number }) =>
 
 export const LOWEST = -0.2;
 export const HIGHEST = 1.6;
+
+/** Brings heights in line with what is land and water on the clean map. Heights that
+ * are so already stay as they are. */
+export function follow(relief: Relief, { width: w, height: h, kinds }: Kinds): Relief {
+  const { width, height, heights, lakes } = relief;
+  const wanted = new Uint8Array(width * height);
+  for (let y = 0, i = 0; y < height; y++) {
+    const row = Math.round((y / (height - 1)) * (h - 1)) * w;
+    for (let x = 0; x < width; x++, i++) wanted[i] = kinds[row + Math.round((x / (width - 1)) * (w - 1))];
+  }
+  const [inland, offshore] = [distances((i) => wanted[i] === SEA, width, height), distances((i) => wanted[i] !== SEA, width, height)];
+  const now = heights.slice();
+  for (let i = 0; i < now.length; i++) {
+    if (wanted[i] === SEA) now[i] = Math.min(now[i], -0.1 * (1 - Math.exp(-offshore[i] / 12)));
+    else if (now[i] < 0.004) now[i] = 0.004 + 0.07 * (1 - Math.exp(-inland[i] / 5));
+  }
+  return { ...relief, heights: now, lakes: Uint8Array.from(lakes, (_, i) => Number(wanted[i] === FRESH)) };
+}
 
 // ---- the file ------------------------------------------------------------------------
 

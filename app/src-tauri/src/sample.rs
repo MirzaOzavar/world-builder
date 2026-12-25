@@ -99,6 +99,7 @@ pub fn large_world(s: &mut Store, name: &str, records: usize, image: &[u8]) -> R
             name: "Large map".into(),
             image,
             relief: None,
+            coast: None,
             position: 0,
             visibility: Visibility::Private,
             home: Home::World,

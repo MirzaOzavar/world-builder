@@ -41,8 +41,9 @@ fn copy_folder(from: &Path, to: &Path) {
 fn images_are_there(store: &Store, version: u32) {
     let content = store.content().unwrap();
     let images: BTreeSet<_> = content.iter().flat_map(|(_, b, _)| b.images()).collect();
-    // Since version 2 a map can have a relief, kept like an image.
-    assert_eq!(images.len(), if version == 1 { 2 } else { 3 });
+    // Since version 2 a map can have a relief, and since version 3 a coast, kept
+    // like an image.
+    assert_eq!(images.len(), version as usize + 1);
     for image in images {
         store.image(image).unwrap();
     }
@@ -133,4 +134,20 @@ fn a_map_of_the_first_version_has_no_relief() {
     let maps = store.all("map").unwrap();
     assert_eq!(maps.len(), 1);
     assert!(matches!(maps[0].body, Body::Map { relief: None, .. }));
+}
+
+#[test]
+fn a_map_of_an_earlier_version_keeps_its_relief_and_has_no_coast() {
+    for version in 1..=2 {
+        let s = setup();
+        let dir = s.dir.path().join("old");
+        copy_folder(&sample(version).join("backup"), &dir);
+        let store = Store::open(&dir, "PC", s.pc_clock.clone()).unwrap();
+        let Body::Map { relief, coast, .. } = store.all("map").unwrap().remove(0).body else {
+            unreachable!()
+        };
+        assert_eq!(coast, None);
+        let heights = relief.map(|r| store.image(&r).unwrap());
+        assert_eq!(heights, (version == 2).then(|| b"heights".to_vec()));
+    }
 }

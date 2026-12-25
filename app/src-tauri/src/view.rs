@@ -155,6 +155,8 @@ pub struct MapView {
     pub image: String,
     /// The file with its heights, if the user corrected them.
     pub relief: Option<String>,
+    /// The file that says what is land and water, if there is a clean map.
+    pub coast: Option<String>,
     pub open: bool,
     pub pins: Vec<PinView>,
 }
@@ -532,14 +534,16 @@ fn records_and_maps(view: &View, store: &Store) -> Result<(Vec<RecordRow>, Vec<M
     for record in view.records()? {
         for map in maps_of.remove(&record.id).unwrap_or_default() {
             let page = view.map(&map.id)?;
+            let (relief, coast) = match &map.body {
+                Body::Map { relief, coast, .. } => (relief.clone(), coast.clone()),
+                _ => (None, None),
+            };
             maps.push(MapView {
                 open: marks(&map).open,
                 name: name_of(&map.body),
                 image: map.body.image().unwrap_or_default().into(),
-                relief: match &map.body {
-                    Body::Map { relief, .. } => relief.clone(),
-                    _ => None,
-                },
+                relief,
+                coast,
                 pins: page.pins.into_iter().filter_map(pin_view).collect(),
                 record: record.id.clone(),
                 id: map.id,

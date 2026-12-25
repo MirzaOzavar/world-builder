@@ -3,6 +3,7 @@
 // the page like a user where a script can: clicks, inserted text, drags. A
 // second computer writes in the background, with a folder in place of the cloud.
 import { backend } from "./backend";
+import { fromFile as coastFromFile, FRESH, LAND, SEA } from "./coast";
 import { cellsOf, fromFile, toFile, type Relief } from "./heights";
 import { openWorld, state } from "./main";
 import type { WorldMap } from "./map";
@@ -53,6 +54,9 @@ const click = (selector: string, text?: string) => {
   if (!target) throw new Error(`no ${selector} ${text ?? ""}`);
   target.click();
 };
+
+/** A small clean map as the first version with them kept it. Never changed. */
+const FIRST_COAST = "V0JDMQcABQB4nGNgZGRgYmRgZGIAMrCzAQIhAB4=";
 
 /** Heights that version 0.12.0 kept, for a small map. Never change it: maps that
  * users have saved look like this. */
@@ -153,6 +157,18 @@ async function drawing(land = "#d9cfa8"): Promise<File> {
   c.beginPath();
   c.ellipse(2800, 2000, 2000, 1300, 0.3, 0, 7);
   c.fill();
+  // A lake, and what a clean map leaves out: a town at the coast, a name, a title.
+  c.fillStyle = "#7fb4c4";
+  c.beginPath();
+  c.ellipse(2200, 1500, 260, 150, 0, 0, 7);
+  c.fill();
+  c.fillStyle = "#8c2f24";
+  for (let i = 0; i < 6; i++) c.fillRect(3300 + i * 45, 1700, 36, 24);
+  c.fillStyle = "#2b2118";
+  c.font = "60px serif";
+  c.fillText("Old Land", 2700, 2400);
+  c.font = "bold 420px serif";
+  c.fillText("SAMPLE", 4100, 3850);
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", 0.8));
   return new File([blob!], "Sample coast.jpg", { type: "image/jpeg" });
 }
@@ -480,6 +496,82 @@ export async function run() {
     }
     pointer(icon, "mouseup", 40);
     await until("moved pin", () => pinNamed("Karanlık Koru")!.x > before.x);
+  });
+
+  await check("a clean map has only land and water, and can be corrected", async () => {
+    const kinds = () => state().coast!.now.kinds;
+    const at = (u: number, v: number) => {
+      const { width, height, kinds: all } = kinds();
+      return all[Math.floor(v * height) * width + Math.floor(u * width)];
+    };
+    const pause = await longestPause(async () => {
+      click("#map-clean");
+      await until("the clean map", () => document.querySelector(".clean-map"));
+    });
+    note("longest pause while the clean map is made", pause, 1500);
+    equal(document.querySelector(".leaflet-image-layer.clean-map") === document.querySelector("canvas.clean-map"), true, "drawn");
+    equal(document.querySelectorAll(".leaflet-marker-icon.pin").length, state().overview.maps[0].pins.length, "pins");
+    const places: [number, number, number, string][] = [
+      [0.03, 0.03, SEA, "the sea"],
+      [0.47, 0.6, LAND, "the land under a name"],
+      [0.57, 0.43, LAND, "the land under a town"],
+      [2200 / 6000, 1500 / 4000, FRESH, "the lake"],
+    ];
+    for (const [u, v, kind, what] of places) equal(at(u, v), kind, what);
+    let titled = 0;
+    for (let u = 0.67; u < 0.99; u += 0.002) for (let v = 0.86; v < 0.99; v += 0.004) titled += Number(at(u, v) !== SEA);
+    equal(titled, 0, "points of the title that are not sea");
+    await until("it is kept", () => state().overview.maps[0].coast);
+    const first = state().overview.maps[0].coast;
+
+    const world = flat()!;
+    const box = world.map.getContainer();
+    const spot = (u: number, v: number) => {
+      const on = document.querySelector(".clean-map")!.getBoundingClientRect();
+      return { clientX: on.left + u * on.width, clientY: on.top + v * on.height };
+    };
+    const pointer = (kind: string, u: number, v: number) =>
+      box.dispatchEvent(new PointerEvent(kind, { bubbles: true, button: 0, ...spot(u, v) }));
+    const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((k, i) => k === b[i]);
+    const before = kinds().kinds.slice();
+    click("#shape");
+    click("#shaping .kinds button", texts.sea);
+    const started = performance.now();
+    pointer("pointerdown", 0.45, 0.5);
+    for (let i = 1; i <= 10; i++) pointer("pointermove", 0.45 + i / 100, 0.5);
+    pointer("pointerup", 0.55, 0.5);
+    note("a step of a stroke on the clean map", (performance.now() - started) / 11, 120);
+    equal([at(0.45, 0.5), at(0.5, 0.5), at(0.55, 0.5)], [SEA, SEA, SEA], "painted");
+    click("#shaping button", texts.undoStroke);
+    equal(same(kinds().kinds, before), true, "undone");
+
+    click("#shaping button", texts.wholeArea);
+    click("#shaping .kinds button", texts.land);
+    pointer("pointerdown", 2200 / 6000, 1500 / 4000);
+    await until("the lake is land", () => at(2200 / 6000, 1500 / 4000) === LAND);
+    equal([at(0.03, 0.03), at(0.47, 0.6)], [SEA, LAND], "the rest");
+    click("#shaping button", texts.shapeDone);
+    await until("the correction is kept", () => state().overview.maps[0].coast !== first);
+    equal(document.getElementById("shaping")!.hidden, true, "tools closed");
+    const corrected = kinds();
+    const file = await backend.mapFile(state().overview.maps[0].coast!);
+    equal(same((await coastFromFile(file)).kinds, corrected.kinds), true, "read from its file");
+
+    if (has3d) {
+      click("#map-3d");
+      await until("the clean map in 3D", () => document.querySelector(".relief .pin"));
+      equal(relief()!.heightAt(0.03, 0.03) < 0 && relief()!.heightAt(0.47, 0.6) > 0, true, "land above the sea");
+      click("#map-3d");
+      await until("the flat map", () => document.querySelector(".clean-map"));
+    }
+    click("#map-clean");
+    await until("the picture", () => document.querySelector("img.leaflet-image-layer"));
+  });
+
+  await check("a clean map kept by version 0.14.0 is read unchanged", async () => {
+    const file = Uint8Array.from(atob(FIRST_COAST), (c) => c.charCodeAt(0)).buffer;
+    const { width, height, kinds } = await coastFromFile(file);
+    equal([width, height, ...kinds], [7, 5, ...Array.from({ length: 35 }, (_, i) => (i * i) % 3 ? (i % 4 ? SEA : FRESH) : LAND)], "kinds");
   });
 
   const button3d = () => click("#map-3d");

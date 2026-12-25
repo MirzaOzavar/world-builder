@@ -216,6 +216,7 @@ impl Quick for Store {
             name: name.into(),
             image,
             relief: None,
+            coast: None,
             position: 0,
             visibility: Visibility::Private,
             home: Home::World,

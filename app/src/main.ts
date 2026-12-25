@@ -297,10 +297,9 @@ function showWorlds() {
       await findWorlds();
     });
   };
-  const campaign = () => newCampaign(worlds, worldHere(), (id) => run(id.then(openWorld)));
   ask(texts.worlds, "", [
     ...rows,
-    ...(worlds.length ? [button(texts.newCampaign, campaign)] : []),
+    ...(worlds.length ? [button(texts.newCampaign, addCampaign)] : []),
     form,
     message,
     ...deletedRows(),
@@ -308,6 +307,8 @@ function showWorlds() {
     button(texts.close, () => dialog.close()),
   ]);
 }
+
+const addCampaign = () => newCampaign(worlds, worldHere(), (id) => run(id.then(openWorld)));
 
 const deletedRows = (): HTMLElement[] => {
   if (!deletedWorlds.length) return [];
@@ -353,14 +354,16 @@ function askToDelete(w: Named) {
 
 async function enter(id: string) {
   opening++;
+  const before = worldHere();
   // The map is still that of the place before.
   await Promise.all([closeEditors(), saveMap()]);
   place = id;
   inPlace(id);
-  navigation.reset();
+  navigation.enter(id);
   localStorage.setItem(LAST_PLACE, id);
   openPage = undefined;
-  chosenMap = undefined;
+  // A campaign is played on the maps of its world.
+  if (worldHere() !== before) chosenMap = undefined;
   $("welcome").hidden = true;
   $<HTMLInputElement>("search").value = "";
   hidePage();
@@ -1353,6 +1356,10 @@ function setUp() {
           else await refresh();
         })(),
       ),
+    campaigns: () => worlds.find((w) => w.id === worldHere())?.campaigns ?? [],
+    enter: (id) => run(enter(id)),
+    newCampaign: addCampaign,
+    renameCampaign: (id, name) => run(backend.renameCampaign(id, name).then(readWorlds).then(refresh)),
   });
   $("new-template").setAttribute("aria-label", texts.template);
   const input = $<HTMLInputElement>("search");

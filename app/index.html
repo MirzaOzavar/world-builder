@@ -18,8 +18,14 @@
     </header>
     <nav>
       <form id="new-record"><input id="new-name" /><button id="add-record"></button><select id="new-template"></select></form>
-      <div id="lists"><button id="all-records"></button><button id="by-category"></button></div>
-      <ul id="records"></ul>
+      <div id="sides"><button id="world-side"></button><button id="campaign-side"></button></div>
+      <div id="sheets">
+        <div id="sheet" class="sheet">
+          <button id="campaign-name" class="campaign-name" hidden></button>
+          <div id="lists" class="lists"><button id="all-records"></button><button id="by-category"></button></div>
+          <ul id="records" class="records"></ul>
+        </div>
+      </div>
       <div id="tools">
         <button id="notes"></button>
         <button id="timeline"></button>

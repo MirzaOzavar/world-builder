@@ -31,19 +31,23 @@ pub(crate) const CATEGORIES: [(&str, &[&str]); 16] = [
 ];
 
 /// The workspace of a campaign (section 4): name, the world category that shows
-/// its records, subcategories. Only the counterparts the design document names
-/// are set; the user can choose others.
+/// its records, subcategories. They fit any game and ruleset. A campaign that is
+/// there already keeps what it has.
 #[rustfmt::skip]
-pub(crate) const CAMPAIGN_CATEGORIES: [(&str, Option<&str>, &[&str]); 10] = [
-    ("Storyline & DM Dashboard", None, &[]),
-    ("Party Management", None, &[]),
+pub(crate) const CAMPAIGN_CATEGORIES: [(&str, Option<&str>, &[&str]); 14] = [
+    ("Storyline & DM Dashboard", None, &["Session Overview", "Session Details", "Encounter Tracker", "Ongoing Events", "Temporary Notes"]),
+    ("Party Management", None, &["Headquarters", "Properties & Settlements", "Personnel & Assignments", "Questboard", "Treasure & Resources"]),
+    ("Player Characters", Some("characters"), &["Backgrounds", "Personal Goals", "Character Arcs"]),
     ("Campaign Chronicle", None, &["Acts", "Chapters", "Sessions", "Story Recaps"]),
     ("Quests & Objectives", None, &["Main Quests", "Side Quests", "Potential Quests"]),
-    ("Characters & NPCs", Some("characters"), &[]),
-    ("Campaign Locations", Some("world_atlas"), &["Nations", "Regions", "Settlements", "Buildings", "Points of Interest"]),
+    ("Characters & NPCs", Some("characters"), &["Main Characters", "Side Characters", "Antagonists", "Independent Characters"]),
+    ("Campaign Locations", Some("world_atlas"), &["Nations", "Regions", "Settlements", "Buildings", "Points of Interest", "Other Locations"]),
+    ("Factions & Reputation", Some("organizations_factions"), &["Allies", "Rivals & Enemies", "Reputation & Favors"]),
     ("Chronological Timeline", None, &[]),
     ("Party Investigations", None, &["Ongoing Investigations", "Clues", "Discoveries", "Unresolved Mysteries"]),
+    ("Handouts & Player Knowledge", None, &["Handouts", "Known Facts", "Rumors Heard"]),
     ("DM Workshop", None, &["Ideas & Concepts", "Homebrew Mechanics", "Encounters", "Dungeons", "Puzzles"]),
+    ("Table & House Rules", None, &["Players", "House Rules", "Schedule"]),
     ("Campaign Archive", None, &["Detailed Lore", "Antagonists' Plans", "Secrets", "Artifacts"]),
 ];
 

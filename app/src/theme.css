@@ -53,6 +53,11 @@
   --error: #ff9a8f;
   --attention: #f0b45c;
   --campaign: #d08a3a;
+  /* The two sheets that the lists of a world and of its campaigns stand on. */
+  --world-sheet: #0c1424;
+  --world-edge: #2b4a78;
+  --campaign-sheet: #17130f;
+  --campaign-edge: #6d4a22;
 
   /* What a page is about. */
   --place: #6db6ff;

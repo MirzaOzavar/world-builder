@@ -44,7 +44,7 @@ header button { display: flex; gap: 7px; align-items: center; height: 34px; whit
 #world:not(:empty)::after { content: " ▾"; color: var(--soft); font: 14px var(--interface); }
 
 /* ---- the list on the left ---- */
-nav { display: flex; flex-direction: column; min-height: 0; padding: 10px 12px 8px; overflow: auto; }
+nav { display: flex; flex-direction: column; min-height: 0; padding: 10px 12px 8px; overflow: hidden auto; }
 nav button { border-color: transparent; background: none; }
 nav ul, .results { list-style: none; margin: 0; padding: 0; }
 nav form { display: grid; grid-template-columns: minmax(0, 1fr) auto; margin-bottom: 12px; border-radius: 8px; background: var(--field); }
@@ -54,24 +54,48 @@ nav form input { width: 100%; min-width: 0; height: 36px; padding: 0 12px; borde
 /* Asked only while a new record gets its name. */
 nav form select { grid-column: 1 / -1; margin: 0 8px 8px; padding: 2px 6px; font-size: 13px; }
 nav form:not(:focus-within) select { display: none; }
-#lists { display: flex; gap: 18px; padding: 0 10px; margin-bottom: 8px; }
-#lists button { padding: 3px 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; font-size: 14px; color: var(--soft); }
-#lists button[aria-pressed="true"] { border-bottom-color: var(--accent); background: none; color: var(--text); }
-#records { flex: 1; min-height: 160px; margin: 0 -6px 10px 0; padding-right: 6px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#sides { display: flex; gap: 4px; padding: 0 8px; }
+#sides button { position: relative; flex: 1 1 0; display: flex; gap: 8px; align-items: center; justify-content: center; min-width: 0; padding: 5px 8px 6px; border: 1px solid transparent; border-bottom: 0; border-radius: 9px 9px 0 0; font-size: 14px; color: var(--soft); }
+#sides button:hover { color: var(--text); }
+/* The tab of the sheet in front has no line between them. */
+#sides [aria-pressed="true"] { z-index: 2; margin-bottom: -1px; border-color: var(--edge); background: var(--sheet); font-weight: 600; color: var(--text); }
+#sides .icon { color: var(--edge-light); }
+#world-side, .sheet, #sheets.campaign::before { --sheet: var(--world-sheet); --edge: var(--world-edge); --edge-light: var(--accent); }
+#campaign-side, .sheet.campaign, #sheets::before { --sheet: var(--campaign-sheet); --edge: var(--campaign-edge); --edge-light: var(--campaign); }
+/* Two sheets of paper: one with the list, and an edge of the other behind it. */
+#sheets { position: relative; flex: 1; min-height: 210px; margin-bottom: 12px; }
+#sheets::before { content: ""; }
+.sheet, #sheets::before { position: absolute; inset: 0; border: 1px solid var(--edge); border-radius: 9px; background: var(--sheet); }
+#sheets::before { transform: var(--behind); }
+#sheets { --behind: translate(4px, 3px) rotate(0.7deg); }
+.sheet { z-index: 1; display: flex; flex-direction: column; padding: 8px 4px 4px; }
+/* While they change places they pass over the map. */
+nav.changing { position: relative; z-index: 1200; overflow: visible; }
+nav.changing #sheets::before { visibility: hidden; }
+nav.changing .sheet { will-change: transform; box-shadow: 0 12px 34px rgb(2 6 16 / 65%); }
+nav.changing .records { overflow: hidden; }
+.campaign-name { display: flex; gap: 9px; align-items: center; flex: none; margin: 0 4px 6px; padding: 4px 6px; text-align: left; font: 600 16px var(--writing); color: var(--campaign); }
+.campaign-name span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.campaign-name::after { content: "▾"; margin-left: auto; color: var(--soft); font: 14px var(--interface); }
+.lists { display: flex; gap: 18px; padding: 0 10px; margin-bottom: 8px; }
+.lists button { padding: 3px 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; font-size: 14px; color: var(--soft); }
+.lists button[aria-pressed="true"] { border-bottom-color: var(--accent); background: none; color: var(--text); }
+.records { flex: 1; min-height: 0; margin: 0; padding-right: 2px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 /* A long list is laid out only where it can be seen. */
-#records li { position: relative; display: flex; padding-left: calc(var(--depth, 0) * 16px); content-visibility: auto; contain-intrinsic-size: auto 32px; }
-#records li > button:first-child { flex: 1; min-width: 0; display: flex; gap: 11px; align-items: center; padding: 4px 10px; text-align: left; }
-#records li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#records li small { margin-left: auto; color: var(--soft); }
-#records .icon { color: var(--topic, var(--soft)); }
-#records .category > button { font-weight: 550; }
-#records .category.here > button:first-child, #records .category.here small { color: var(--topic, var(--text)); }
-#records .category .edit { flex: none; padding: 4px 8px; }
-#records .category .edit .icon { stroke-width: 2.2; color: var(--soft); }
-#records li > button:hover { background: var(--paper); }
-#records .record[aria-current="true"] { background: color-mix(in srgb, var(--topic) 24%, var(--paper)); color: #fff; font-weight: 600; }
-#records .add button { padding-left: 37px; color: var(--soft); }
-#records .part { padding: 10px 10px 2px; font-size: 13px; color: var(--soft); }
+.records li { position: relative; display: flex; padding-left: calc(var(--depth, 0) * 16px); content-visibility: auto; contain-intrinsic-size: auto 32px; }
+.records li > button:first-child { flex: 1; min-width: 0; display: flex; gap: 11px; align-items: center; padding: 4px 10px; text-align: left; }
+.records li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.records li small { margin-left: auto; color: var(--soft); }
+.records .icon { color: var(--topic, var(--soft)); }
+.records .category > button { font-weight: 550; }
+.records .category.here > button:first-child, .records .category.here small { color: var(--topic, var(--text)); }
+.records .category .edit { flex: none; padding: 4px 8px; }
+.records .category .edit .icon { stroke-width: 2.2; color: var(--soft); }
+.records li > button:hover { background: var(--paper); }
+.records .record[aria-current="true"] { background: color-mix(in srgb, var(--topic) 24%, var(--paper)); color: #fff; font-weight: 600; }
+.records .add button { padding-left: 37px; color: var(--soft); }
+.records .none { padding: 4px 10px 8px; color: var(--soft); }
+.records .of-world { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
 #tools { padding-top: 8px; border-top: 1px solid var(--line); }
 #tools button { display: flex; gap: 11px; align-items: center; width: 100%; padding: 4px 10px; text-align: left; font-size: 14px; color: color-mix(in srgb, var(--text) 75%, var(--soft)); }
 #tools button:hover { background: var(--paper); }

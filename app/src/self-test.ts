@@ -417,6 +417,7 @@ export async function run() {
 
     // A right-click asks for the look too, and opens no page.
     click("#close-page");
+    await until("no page", () => !pageShown());
     const ask = document.querySelector<HTMLDialogElement>("#ask")!;
     rightClick(marker("Akçakale"));
     equal([ask.open, pageShown()], [true, false], "the look is asked for, without the page");

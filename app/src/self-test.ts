@@ -820,11 +820,9 @@ export async function run() {
       const area = box.getBoundingClientRect();
       const x = area.left + area.width / 2;
       const y = area.top + area.height / 2;
-      const highest = () => {
-        let most = 0;
-        for (let i = 0; i < 2500; i++) most = Math.max(most, relief()!.heightAt((i % 50) / 50, Math.floor(i / 50) / 50));
-        return most;
-      };
+      // Measured where the brush goes: how much a slow computer raises may stay under a mountain elsewhere.
+      const { u, v } = relief()!.under({ clientX: x + 30, clientY: y })!;
+      const height = () => relief()!.heightAt(u, v);
       const paint = async (dx: number) => {
         box.setPointerCapture = () => {};
         const pointer = (kind: string, to: number) =>
@@ -836,7 +834,7 @@ export async function run() {
         }
         pointer("pointerup", x + dx);
       };
-      const at = highest();
+      const at = height();
       click("#shape");
       const brush = (name: string) => click("#shaping .brushes button", name);
       const trees = () => relief()!.groves;
@@ -852,12 +850,12 @@ export async function run() {
       equal(trees(), planted, "trees after undoing");
       brush(texts.brushes.raise);
       await paint(60);
-      const raised = highest();
+      const raised = height();
       if (raised < at + 0.03) throw new Error(`raised only from ${at} to ${raised}`);
       click("#shaping button", texts.undoStroke);
-      equal(highest(), at, "height after undoing");
+      equal(height(), at, "height after undoing");
       await paint(60);
-      const kept = highest();
+      const kept = height();
       click("#shaping button", texts.shapeDone);
       await until("the saved heights", () => state().overview.maps[0].relief);
       equal(document.getElementById("shaping")!.hidden, true, "tools closed");
@@ -867,10 +865,10 @@ export async function run() {
       button3d();
       await until("the map in 3D", () => document.querySelector(".relief .pin"));
       equal(trees(), planted, "trees read from the file");
-      if (Math.abs(highest() - kept) > 0.001) throw new Error(`kept ${kept}, read ${highest()}`);
+      if (Math.abs(height() - kept) > 0.001) throw new Error(`kept ${kept}, read ${height()}`);
       click("#shape");
       click("#shaping button", texts.estimateAgain);
-      await until("the estimate", () => highest() === at);
+      await until("the estimate", () => height() === at);
       click("#shaping button", texts.shapeDone);
       await until("no saved heights", () => state().overview.maps[0].relief === null);
     });

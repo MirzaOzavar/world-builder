@@ -4,10 +4,14 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { backend, imageUrl, type MapView, type Pin } from "./backend";
 import { make } from "./dom";
-import { estimate, fromFile, HIGHEST, LOWEST, type Relief } from "./heights";
+import { CELL, cellsOf, estimate, fromFile, HIGHEST, LOWEST, type Relief } from "./heights";
 import { lookOf } from "./look";
 import { PARTS, type MapScreen, type Options } from "./map";
+import { buildingOf, TALL } from "./models";
 import { dress, pinInside } from "./pins";
+import { Scenery, type Spot } from "./scenery";
+import { calm, mayMove } from "./screens";
+import { addWater } from "./water";
 
 /** The longer side of every map, in the units of the scene. */
 const LONG = 16;
@@ -22,25 +26,38 @@ const EDGE = 48;
 /** Slower than this for a while, and the picture gets coarser. */
 const SLOW_FRAME = 28;
 
-export type Brush = "raise" | "lower" | "smooth";
-type Shown = { pin: Pin; element: HTMLElement; ground: THREE.Vector3; width: number };
-type Stroke = { x: number; y: number; width: number; heights: Float32Array } | { all: Relief; own: boolean };
+export type Brush = "raise" | "lower" | "smooth" | "plant" | "clear";
+/** `tall` is how high the building at the pin is. */
+type Shown = { pin: Pin; element: HTMLElement; spot: Spot; ground: THREE.Vector3; tall: number; width: number };
+/** Left, top, right and bottom, in points of the heights. */
+type Part = [number, number, number, number];
+type Stroke =
+  | { x: number; y: number; width: number; heights: Float32Array; lakes: Uint8Array }
+  | { forest: Uint8Array }
+  | { all: Relief; own: boolean };
 
-const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** What this computer can do. Every map after the first one starts from it. */
 let quality = 0;
 /** Pixels per point of the screen at most, which points of the grid are used, and
  * whether there are shadows. The last one is for computers without a graphics card. */
 const DETAIL = [
-  { pixels: 2, step: 1, shadows: true },
-  { pixels: 1, step: 2, shadows: true },
-  { pixels: 0.75, step: 2, shadows: false },
-  { pixels: 0.5, step: 4, shadows: false },
+  { pixels: 2, step: 1, shadows: true, groves: 1500, moves: true },
+  { pixels: 1, step: 2, shadows: true, groves: 700, moves: true },
+  { pixels: 0.75, step: 2, shadows: false, groves: 300, moves: false },
+  { pixels: 0.5, step: 4, shadows: false, groves: 100, moves: false },
 ];
+
+/** Water needs no more pictures in a second, and this many cost little power. */
+const WATER_FRAME = 1000 / 30;
 
 /** Estimates of this session, because each takes a second or so. */
 const estimates = new Map<string, Relief>();
-const copy = (relief: Relief): Relief => ({ ...relief, heights: relief.heights.slice() });
+const copy = (relief: Relief): Relief => ({
+  ...relief,
+  heights: relief.heights.slice(),
+  lakes: relief.lakes.slice(),
+  forest: relief.forest.slice(),
+});
 
 const load = (image: string) =>
   new Promise<HTMLImageElement>((resolve, reject) => {
@@ -81,11 +98,15 @@ export class ReliefMap implements MapScreen {
     new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array(64 * 3), 3)),
     new THREE.LineBasicMaterial({ color: 0xffffff, depthTest: false }),
   );
+  private readonly clock = { value: 0 };
+  private readonly waterShown = { value: 1 };
+  private readonly scenery = new Scenery(this.clock, (u, v, to) => this.point(u, v, to));
+  private readonly focused = () => this.wake();
   private readonly resized: ResizeObserver;
   /** The triangles for each step between the points of the grid. */
   private meshes = new Map<number, THREE.BufferAttribute>();
 
-  private relief: Relief = { width: 2, height: 2, strength: 60, heights: new Float32Array(4) };
+  private relief: Relief = { width: 2, height: 2, strength: 60, heights: new Float32Array(4), lakes: new Uint8Array(4), forest: new Uint8Array(1) };
   /** The size of the map in the scene. */
   private wide = LONG;
   private deep = LONG;
@@ -108,7 +129,11 @@ export class ReliefMap implements MapScreen {
   /** When the picture before was done, and when the next one was asked for. */
   private done = 0;
   private asked = 0;
+  /** Whether more than the water changed since the last picture. */
+  private changedView = false;
+  /** How long the last pictures took, as a part of what is still good. */
   private slow: number[] = [];
+  private watched = 0;
   private flight: { at: number; from: THREE.Vector3[]; to: THREE.Vector3[]; ms: number } | undefined;
 
   constructor(
@@ -138,7 +163,8 @@ export class ReliefMap implements MapScreen {
     Object.assign(this.controls, { enableDamping: !calm(), dampingFactor: 0.14, zoomToCursor: true, maxPolarAngle: 1.45, minDistance: 1 });
     this.controls.addEventListener("change", () => this.wake());
     this.controls.addEventListener("start", () => (this.flight = undefined));
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8070, 1.75), sun, ground, this.base, circle);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8070, 1.75), sun, ground, this.base, circle, this.scenery.group);
+    addWater(ground.material, this.clock, this.waterShown);
     sun.position.set(-9, 8, -3);
     sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 32 });
@@ -147,6 +173,7 @@ export class ReliefMap implements MapScreen {
     ground.frustumCulled = circle.frustumCulled = false;
     circle.visible = false;
     this.listen();
+    addEventListener("focus", this.focused);
     this.resized = new ResizeObserver(() => this.resize());
     this.ready = this.start().catch((error) => {
       if (this.closed) return;
@@ -182,7 +209,11 @@ export class ReliefMap implements MapScreen {
   /** The heights of the user, or else an estimate. */
   private async heights(picture?: HTMLImageElement): Promise<Relief> {
     this.own = !!this.saved;
-    if (this.saved) return fromFile(await backend.relief(this.saved));
+    if (this.saved) return fromFile(await backend.relief(this.saved), () => this.estimated(picture));
+    return this.estimated(picture);
+  }
+
+  private async estimated(picture?: HTMLImageElement): Promise<Relief> {
     const known = estimates.get(this.view.image);
     if (known) return copy(known);
     const image = picture ?? (await load(this.view.image));
@@ -231,6 +262,7 @@ export class ReliefMap implements MapScreen {
       }
       geometry.setAttribute("position", new THREE.BufferAttribute(at, 3));
       geometry.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+      geometry.setAttribute("water", new THREE.BufferAttribute(new Uint8Array(count), 1, true));
       geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
       this.meshes = new Map([1, 2, 4].map((step) => [step, triangles(width, height, step)]));
       geometry.setIndex(this.meshes.get(DETAIL[quality].step)!);
@@ -238,12 +270,13 @@ export class ReliefMap implements MapScreen {
     }
     this.fill(0, 0, width, height);
     this.setStrength(relief.strength);
+    this.plant();
   }
 
   /** Brings a part of the heights into the scene. */
   private fill(x0: number, y0: number, x1: number, y1: number) {
-    const { width, height, heights } = this.relief;
-    const { position, normal } = this.ground.geometry.attributes as Record<string, THREE.BufferAttribute>;
+    const { width, height, heights, lakes } = this.relief;
+    const { position, normal, water } = this.ground.geometry.attributes as Record<string, THREE.BufferAttribute>;
     const [at, up] = [position.array, normal.array];
     const [across, down] = [this.wide / (width - 1), this.deep / (height - 1)];
     // The slope of a point depends on its neighbors.
@@ -257,6 +290,7 @@ export class ReliefMap implements MapScreen {
         const b = (heights[i - above * width] - heights[i + below * width]) / ((above + below) * down);
         const length = Math.hypot(a, 1, b);
         at[i * 3 + 1] = heights[i];
+        water.array[i] = lakes[i] ? 160 : Math.min(255, Math.max(0, -heights[i] * 2550));
         up[i * 3] = a / length;
         up[i * 3 + 1] = 1 / length;
         up[i * 3 + 2] = b / length;
@@ -268,12 +302,22 @@ export class ReliefMap implements MapScreen {
       attribute.addUpdateRange(y0 * width * 3, (y1 - y0) * width * 3);
       attribute.needsUpdate = true;
     }
+    water.clearUpdateRanges();
+    water.addUpdateRange(y0 * width, (y1 - y0) * width);
+    water.needsUpdate = true;
     this.settle();
   }
 
   /** After the ground changed: pins stand on it, and shadows fall elsewhere. */
   private settle() {
     for (const shown of this.markers.values()) this.put(shown);
+    this.scenery.settle();
+    this.renderer.shadowMap.needsUpdate = true;
+    this.wake();
+  }
+
+  private plant() {
+    this.scenery.plant(this.relief, DETAIL[quality].groves);
     this.renderer.shadowMap.needsUpdate = true;
     this.wake();
   }
@@ -325,8 +369,9 @@ export class ReliefMap implements MapScreen {
   private listen() {
     const { box, options } = this;
     let painting = false;
-    let before: Float32Array | undefined;
-    let touched: [number, number, number, number] | undefined;
+    let before: Relief | undefined;
+    let touched: Part | undefined;
+    let planted = false;
     let at: { clientX: number; clientY: number } | undefined;
     let since = 0;
     const paint = () => {
@@ -334,8 +379,12 @@ export class ReliefMap implements MapScreen {
       const spot = at && this.under(at);
       // As fast on every screen, however often it draws.
       const now = performance.now();
-      const area = spot && this.stroke(spot, this.brush, Math.min(0.1, (now - since) / 1000));
+      const seconds = Math.min(0.1, (now - since) / 1000);
       since = now;
+      const { brush } = this;
+      let area: Part | undefined;
+      if (spot && (brush === "plant" || brush === "clear")) planted = this.strokeForest(spot, brush === "plant") || planted;
+      else if (spot) area = this.stroke(spot, brush as "raise" | "lower" | "smooth", seconds);
       if (area) {
         touched ??= area;
         touched = [Math.min(touched[0], area[0]), Math.min(touched[1], area[1]), Math.max(touched[2], area[2]), Math.max(touched[3], area[3])];
@@ -346,13 +395,19 @@ export class ReliefMap implements MapScreen {
       if (!painting) return;
       painting = false;
       if (before && touched) this.remember(before, touched);
+      if (before && planted) {
+        this.strokes.push({ forest: before.forest });
+        this.own = true;
+        this.changed();
+      }
       before = touched = undefined;
+      planted = false;
     };
     box.addEventListener("pointerdown", (e) => {
       if (!this.brush || e.button !== 0) return;
       box.setPointerCapture(e.pointerId);
       painting = true;
-      before = this.relief.heights.slice();
+      before = copy(this.relief);
       at = e;
       since = performance.now() - 16;
       paint();
@@ -418,6 +473,14 @@ export class ReliefMap implements MapScreen {
     this.wake();
   }
 
+  /** How many groups of trees and how many buildings are on the map. */
+  get groves() {
+    return this.scenery.count.groves;
+  }
+  get standing() {
+    return this.scenery.count.buildings;
+  }
+
   /** How coarse the picture is now. 0 is the finest. */
   get detail() {
     return quality;
@@ -432,6 +495,9 @@ export class ReliefMap implements MapScreen {
     renderer.shadowMap.needsUpdate = true;
     ground.material.needsUpdate = true;
     this.slow = [];
+    this.watched = 0;
+    this.waterShown.value = Number(DETAIL[to].moves);
+    this.plant();
     this.resize();
   }
 
@@ -447,13 +513,34 @@ export class ReliefMap implements MapScreen {
 
   /** Draws once, soon. */
   private wake() {
-    if (this.closed || !this.loaded || this.frame) return;
+    if (this.closed || !this.loaded || this.changedView) return;
+    this.changedView = true;
     this.asked = performance.now();
-    this.frame = requestAnimationFrame((now) => this.draw(now));
+    this.next();
+  }
+
+  /** After a setting changed. */
+  redraw() {
+    this.wake();
+  }
+
+  private next() {
+    this.frame ||= requestAnimationFrame((now) => this.draw(now));
+  }
+
+  /** Water moves only while the window is used, and not on slow computers. */
+  private get moves() {
+    return DETAIL[quality].moves && mayMove() && document.hasFocus();
   }
 
   private draw(now: number) {
     this.frame = 0;
+    const { moves, changedView } = this;
+    const passed = now - this.last;
+    // Between two pictures of the water.
+    if (!changedView && passed < WATER_FRAME - 4) return moves ? this.next() : undefined;
+    this.changedView = false;
+    if (moves) this.clock.value += Math.min(0.1, Math.max(0, passed / 1000));
     this.drawings++;
     const { camera, controls, flight } = this;
     if (flight) {
@@ -472,28 +559,31 @@ export class ReliefMap implements MapScreen {
     camera.position.z += target.z - z;
     controls.update();
     camera.updateMatrixWorld();
-    this.layPins();
+    if (changedView) this.layPins();
     this.renderer.render(this.scene, camera);
-    this.measure(now);
+    this.measure(now, changedView ? SLOW_FRAME : 2 * WATER_FRAME);
     if (this.flight) this.wake();
+    if (moves) this.next();
   }
 
   /** Pictures that follow each other show how fast the computer is. */
-  private measure(now: number) {
+  private measure(now: number, limit: number) {
     const took = now - this.last;
     this.last = now;
     // Nothing moved for a while before this one.
     const paused = this.asked - this.done > 60;
     this.done = performance.now();
     if (paused) return;
-    this.slow.push(took);
+    this.slow.push(took / limit);
+    this.watched += took;
     // Very slow computers are not kept waiting for many of them.
-    const enough = this.slow.length >= 24 || (this.slow.length >= 6 && this.slow.reduce((a, b) => a + b) > 1200);
+    const enough = this.slow.length >= 24 || (this.slow.length >= 6 && this.watched > 1200);
     if (!enough) return;
     const usual = this.slow.sort((a, b) => a - b)[this.slow.length >> 1];
     this.slow = [];
-    if (usual <= SLOW_FRAME) return;
-    const to = Math.min(DETAIL.length - 1, quality + (usual > 4 * SLOW_FRAME ? 2 : 1));
+    this.watched = 0;
+    if (usual <= 1) return;
+    const to = Math.min(DETAIL.length - 1, quality + (usual > 4 ? 2 : 1));
     if (to > quality) this.setQuality(to);
   }
 
@@ -529,6 +619,7 @@ export class ReliefMap implements MapScreen {
     this.labels.replaceChildren();
     this.markers.clear();
     if (!this.loaded) return;
+    const buildings: Parameters<Scenery["build"]>[0] = [];
     for (const pin of pins) {
       const element = make("div", "", "pin");
       element.append(pinInside(pin));
@@ -537,18 +628,23 @@ export class ReliefMap implements MapScreen {
       element.tabIndex = 0;
       element.setAttribute("role", "button");
       dress(element, pin, pin.id === this.marked);
-      const shown: Shown = { pin, element, ground: new THREE.Vector3(), width: 0 };
+      const spot = { u: pin.x / PARTS, v: pin.y / PARTS };
+      const kind = buildingOf(pin.icon || lookOf(pin.record).sign);
+      const shown: Shown = { pin, element, spot, ground: new THREE.Vector3(), tall: kind ? TALL[kind] : 0, width: 0 };
+      if (kind) buildings.push({ spot, kind });
       this.put(shown);
       this.hold(shown);
       this.markers.set(pin.id, shown);
       this.labels.append(element);
     }
     for (const shown of this.markers.values()) shown.width = shown.element.querySelector("span")!.offsetWidth;
+    this.scenery.build(buildings);
+    this.renderer.shadowMap.needsUpdate = true;
     this.wake();
   }
 
-  private put({ pin, ground }: Shown) {
-    this.point(pin.x / PARTS, pin.y / PARTS, ground);
+  private put({ spot, ground }: Shown) {
+    this.point(spot.u, spot.v, ground);
   }
 
   /** A pin is clicked, or dragged to another place. */
@@ -570,8 +666,8 @@ export class ReliefMap implements MapScreen {
       const spot = this.under({ clientX: e.clientX, clientY: e.clientY + LIFT });
       if (!spot) return;
       moved = spot;
-      this.point(spot.u, spot.v, shown.ground);
-      this.wake();
+      Object.assign(shown.spot, spot);
+      this.settle();
     });
     const end = () => {
       if (moved) this.options.movePin?.(pin.id, Math.round(moved.u * PARTS), Math.round(moved.v * PARTS));
@@ -580,8 +676,8 @@ export class ReliefMap implements MapScreen {
     element.addEventListener("pointerup", end);
     element.addEventListener("pointercancel", () => {
       from = moved = undefined;
-      this.put(shown);
-      this.wake();
+      Object.assign(shown.spot, { u: pin.x / PARTS, v: pin.y / PARTS });
+      this.settle();
     });
     element.addEventListener("click", () => {
       if (!moved) this.options.openPin(pin.id);
@@ -635,7 +731,9 @@ export class ReliefMap implements MapScreen {
     const seen: { shown: Shown; x: number; y: number }[] = [];
     near.forEach(({ shown }, i) => {
       const { pin, element, ground } = shown;
-      spot.copy(ground).project(camera);
+      spot.copy(ground);
+      spot.y += shown.tall;
+      spot.project(camera);
       const [x, y] = [((spot.x + 1) / 2) * width, ((1 - spot.y) / 2) * height - LIFT];
       const inside = spot.z < 1 && x > -200 && x < width + 40 && y > -40 && y < height + 40;
       element.hidden = !inside || !this.passes(pin) || percent * 1.05 < pin.from_zoom;
@@ -668,9 +766,28 @@ export class ReliefMap implements MapScreen {
     if (!brush) this.drawCircle(undefined);
   }
 
+  /** Plants or clears forest around a point. Tells whether anything changed. */
+  private strokeForest({ u, v }: { u: number; v: number }, plant: boolean) {
+    const { width, height, heights, lakes, forest } = this.relief;
+    const { across } = cellsOf(this.relief);
+    const radius = Math.max(this.brushSize * (Math.max(width, height) - 1), CELL * 0.6);
+    let changed = false;
+    for (let cell = 0; cell < forest.length; cell++) {
+      const x = Math.min(width - 1, ((cell % across) + 0.5) * CELL);
+      const y = Math.min(height - 1, (Math.floor(cell / across) + 0.5) * CELL);
+      if (Math.hypot(x - u * (width - 1), y - v * (height - 1)) > radius) continue;
+      const wet = heights[y * width + x] < 0 || lakes[y * width + x];
+      if (!!forest[cell] === plant || (plant && wet)) continue;
+      forest[cell] = Number(plant);
+      changed = true;
+    }
+    if (changed) this.plant();
+    return changed;
+  }
+
   /** One moment of a stroke, in seconds. Gives back the part that it changed. */
-  private stroke({ u, v }: { u: number; v: number }, brush: Brush, seconds: number): [number, number, number, number] | undefined {
-    const { width, height, heights } = this.relief;
+  private stroke({ u, v }: { u: number; v: number }, brush: "raise" | "lower" | "smooth", seconds: number): Part | undefined {
+    const { width, height, heights, lakes } = this.relief;
     const radius = this.brushSize * (Math.max(width, height) - 1);
     const [cx, cy] = [u * (width - 1), v * (height - 1)];
     const [x0, y0] = [Math.max(0, Math.floor(cx - radius)), Math.max(0, Math.floor(cy - radius))];
@@ -694,16 +811,23 @@ export class ReliefMap implements MapScreen {
       const change = brush === "smooth" ? (mean - heights[i]) * 6 : brush === "raise" ? 0.7 : -0.7;
       const to = heights[i] + change * seconds * weight;
       heights[i] = Math.min(HIGHEST - 0.1, Math.max(LOWEST + 0.05, to));
+      // Who raises a lake wants land there.
+      if (brush === "raise" && weight > 0.3) lakes[i] = 0;
     });
     this.fill(x0, y0, x1, y1);
     return [x0, y0, x1, y1];
   }
 
   /** Keeps what was there before a stroke. */
-  private remember(before: Float32Array, [x0, y0, x1, y1]: [number, number, number, number]) {
-    const part = new Float32Array((x1 - x0) * (y1 - y0));
-    for (let y = y0; y < y1; y++) part.set(before.subarray(y * this.relief.width + x0, y * this.relief.width + x1), (y - y0) * (x1 - x0));
-    this.strokes.push({ x: x0, y: y0, width: x1 - x0, heights: part });
+  private remember(before: Relief, [x0, y0, x1, y1]: Part) {
+    const { width } = this.relief;
+    const wide = x1 - x0;
+    const [heights, lakes] = [new Float32Array(wide * (y1 - y0)), new Uint8Array(wide * (y1 - y0))];
+    for (let y = y0; y < y1; y++) {
+      heights.set(before.heights.subarray(y * width + x0, y * width + x1), (y - y0) * wide);
+      lakes.set(before.lakes.subarray(y * width + x0, y * width + x1), (y - y0) * wide);
+    }
+    this.strokes.push({ x: x0, y: y0, width: wide, heights, lakes });
     this.own = true;
     this.changed();
   }
@@ -718,11 +842,16 @@ export class ReliefMap implements MapScreen {
     if ("all" in last) {
       this.own = last.own;
       this.use(last.all);
+    } else if ("forest" in last) {
+      this.relief.forest = last.forest;
+      this.plant();
     } else {
-      const { width, heights } = this.relief;
+      const { width, heights, lakes } = this.relief;
       const rows = last.heights.length / last.width;
       for (let y = 0; y < rows; y++) {
-        heights.set(last.heights.subarray(y * last.width, (y + 1) * last.width), (last.y + y) * width + last.x);
+        const [from, to] = [y * last.width, (last.y + y) * width + last.x];
+        heights.set(last.heights.subarray(from, from + last.width), to);
+        lakes.set(last.lakes.subarray(from, from + last.width), to);
       }
       this.fill(last.x, last.y, last.x + last.width, last.y + rows);
     }
@@ -800,6 +929,8 @@ export class ReliefMap implements MapScreen {
     this.closed = true;
     cancelAnimationFrame(this.frame);
     this.resized.disconnect();
+    removeEventListener("focus", this.focused);
+    this.scenery.close();
     this.controls.dispose();
     for (const thing of [this.ground, this.base, this.circle]) {
       thing.geometry.dispose();

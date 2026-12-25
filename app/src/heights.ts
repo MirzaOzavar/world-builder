@@ -20,16 +20,34 @@ export type Points = {
 
 /** `heights` go from the top left in rows. The sea is at 0, high mountains reach
  * about 1. `strength` is how high they are shown, in percent. */
-export type Relief = { width: number; height: number; strength: number; heights: Float32Array };
+export type Relief = {
+  width: number;
+  height: number;
+  strength: number;
+  heights: Float32Array;
+  /** The points that are in a lake. The sea is what lies below 0. */
+  lakes: Uint8Array;
+  /** The cells with forest, in rows. */
+  forest: Uint8Array;
+};
+
+/** So many points of the heights, in both directions, are one cell of forest. */
+export const CELL = 8;
+export const cellsOf = ({ width, height }: { width: number; height: number }) => ({
+  across: Math.ceil((width - 1) / CELL),
+  down: Math.ceil((height - 1) / CELL),
+});
 
 export const LOWEST = -0.2;
 export const HIGHEST = 1.6;
 
 // ---- the file ------------------------------------------------------------------------
 
-/** "WBR1", width, height and strength, and then the heights as differences from
- * their neighbors, compressed. Numbers are little-endian and have 16 bits. */
-const NAME = [0x57, 0x42, 0x52, 0x31];
+/** "WBR2", width, height and strength, and then compressed: the heights as
+ * differences from their neighbors, lakes and forest. Numbers are little-endian and
+ * have 16 bits. "WBR1", from version 0.12, ends after the heights. */
+const NAME = [0x57, 0x42, 0x52];
+const NOW = "2".charCodeAt(0);
 const HEAD = 10;
 const STEPS = 4000;
 
@@ -40,10 +58,12 @@ const through = (bytes: Uint8Array<ArrayBuffer>, by: CompressionStream | Decompr
 const expected = (n: Uint16Array, i: number, x: number, width: number) =>
   i < width ? (x ? n[i - 1] : 0) : x ? n[i - 1] + n[i - width] - n[i - width - 1] : n[i - width];
 
-export async function toFile({ width, height, strength, heights }: Relief): Promise<ArrayBuffer> {
+export async function toFile({ width, height, strength, heights, lakes, forest }: Relief): Promise<ArrayBuffer> {
   const steps = Uint16Array.from(heights, (h) => Math.round((Math.min(HIGHEST, Math.max(LOWEST, h)) - LOWEST) * STEPS));
   // High and low halves apart, because the high ones are nearly all the same.
-  const bytes = new Uint8Array(steps.length * 2);
+  const bytes = new Uint8Array(steps.length * 3 + forest.length);
+  bytes.set(lakes, steps.length * 2);
+  bytes.set(forest, steps.length * 3);
   for (let i = 0; i < steps.length; i++) {
     const difference = (steps[i] - expected(steps, i, i % width, width)) << 16 >> 16;
     // Small numbers of both signs become small ones.
@@ -53,27 +73,34 @@ export async function toFile({ width, height, strength, heights }: Relief): Prom
   }
   const packed = await through(bytes, new CompressionStream("deflate"));
   const file = new Uint8Array(HEAD + packed.byteLength);
-  file.set(NAME);
+  file.set([...NAME, NOW]);
   const head = new DataView(file.buffer);
   [width, height, strength].forEach((n, i) => head.setUint16(4 + i * 2, n, true));
   file.set(new Uint8Array(packed), HEAD);
   return file.buffer;
 }
 
-export async function fromFile(file: ArrayBuffer): Promise<Relief> {
+/** Older files do not tell about lakes and forest. These then come from `known`. */
+export async function fromFile(file: ArrayBuffer, known: () => Promise<Relief>): Promise<Relief> {
   const damaged = () => new Error("the heights of this map cannot be read");
   if (file.byteLength < HEAD || NAME.some((n, i) => new Uint8Array(file)[i] !== n)) throw damaged();
   const head = new DataView(file);
   const [width, height, strength] = [4, 6, 8].map((at) => head.getUint16(at, true));
   const bytes = new Uint8Array(await through(new Uint8Array(file, HEAD), new DecompressionStream("deflate")));
   const count = width * height;
-  if (width < 2 || height < 2 || bytes.length !== count * 2) throw damaged();
+  const { across, down } = cellsOf({ width, height });
+  const old = new Uint8Array(file)[NAME.length] < NOW;
+  if (width < 2 || height < 2 || bytes.length !== (old ? count * 2 : count * 3 + across * down)) throw damaged();
   const steps = new Uint16Array(count);
   for (let i = 0; i < count; i++) {
     const folded = bytes[i] | (bytes[i + count] << 8);
     steps[i] = expected(steps, i, i % width, width) + ((folded >>> 1) ^ -(folded & 1));
   }
-  return { width, height, strength, heights: Float32Array.from(steps, (n) => n / STEPS + LOWEST) };
+  const heights = Float32Array.from(steps, (n) => n / STEPS + LOWEST);
+  if (!old) return { width, height, strength, heights, lakes: bytes.slice(count * 2, count * 3), forest: bytes.slice(count * 3) };
+  const made = await known();
+  if (made.lakes.length !== count) throw damaged();
+  return { width, height, strength, heights, lakes: made.lakes.slice(), forest: made.forest.slice() };
 }
 
 // ---- the estimate --------------------------------------------------------------------

@@ -1260,9 +1260,9 @@ fn add_map(app: State<App>, request: Request) -> Answer<Id> {
     })
 }
 
-/// How a file with the heights of a map begins. The window writes and reads the
-/// rest (`app/src/heights.ts`).
-const RELIEF: &[u8] = b"WBR1";
+/// How a file with the heights of a map begins now. The window writes and reads the
+/// rest, older ones too (`app/src/heights.ts`).
+const RELIEF: &[u8] = b"WBR2";
 /// Far more than the heights of the finest relief need.
 const LARGEST_RELIEF: usize = 8 << 20;
 

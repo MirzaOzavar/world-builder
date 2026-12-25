@@ -1,6 +1,7 @@
 // The tools that correct the heights of a map in 3D.
 import { button, labelled, make } from "./dom";
 import type { Brush, ReliefMap } from "./relief";
+import { letMove, mayMove } from "./screens";
 import { texts } from "./texts";
 
 /** Fills `area` with the tools for this map. The first brush is ready at once. */
@@ -30,12 +31,22 @@ export function showShaping(area: HTMLElement, map: ReliefMap, run: (work: Promi
     undo.disabled = !map.canUndo;
     strength.value = String(map.strength);
   };
+  const moves = make("input");
+  moves.type = "checkbox";
+  moves.checked = mayMove();
+  moves.onchange = () => {
+    letMove(moves.checked);
+    map.redraw();
+  };
+  const movement = make("label", "", "check");
+  movement.append(moves, texts.waterMoves);
   const actions = make("div", "", "actions");
   actions.append(undo, again, button(texts.shapeDone, done, "main"));
   area.replaceChildren(
     brushes,
     labelled(texts.brushSize, size),
     labelled(texts.strength, strength),
+    movement,
     make("small", texts.brushHelp),
     actions,
   );

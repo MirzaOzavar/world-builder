@@ -13,6 +13,8 @@ type Window = {
   /** The map that is shown, as it is known now. */
   view: () => MapView | undefined;
   map: () => MapScreen | undefined;
+  /** Shows which pins are chosen. */
+  mark: (...pins: string[]) => void;
   /** The line under the map. */
   foot: (...content: HTMLElement[]) => void;
   /** Keeps what was changed on the map, and reads everything again. */
@@ -64,13 +66,13 @@ export class Roads {
 
   /** Asks for the pins, or only for the second one. */
   choose(from?: string) {
-    const { foot, begin, map } = this.window;
+    const { foot, begin, mark } = this.window;
     begin();
     if (this.pins.length < 2) return foot(make("span", texts.roadNeedsPins));
     this.choosing = { from };
     this.press();
     foot(make("span", from ? texts.roadTo(this.label(from)) : texts.roadFrom), button(texts.cancel, () => this.stop()));
-    map()?.mark(from);
+    mark(...(from ? [from] : []));
   }
 
   stop() {

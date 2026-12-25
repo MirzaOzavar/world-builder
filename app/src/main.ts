@@ -35,6 +35,7 @@ import { Navigation } from "./nav";
 import { namesLine } from "./names";
 import { gapsPage, showNotes } from "./notes";
 import { addPictureButton, gallery } from "./pictures";
+import { showPinIcons, type PinIcons } from "./pin-icons";
 import { askPinLook, filterOptions, passes } from "./pins";
 import { Roads } from "./roads";
 import { covered, setUpPanel, showPanel } from "./panel";
@@ -90,6 +91,10 @@ let political: { id: string; now: Political } | undefined;
 let painting = false;
 /** Puts away the tools that correct it. */
 let endCorrecting: (() => void) | undefined;
+/** The list of icons, while it is open. */
+let icons: PinIcons | undefined;
+/** The pins that are marked on the map. */
+let marked: string[] = [];
 
 const showError = (error: unknown) => {
   $("status").textContent = String(error);
@@ -502,7 +507,7 @@ function showItsPin(record: string) {
   const found = pinOfRecord(record);
   const clicked = !!found && found.pin.id === clickedPin;
   if (!found) return showMapFoot();
-  map?.mark(found.pin.id);
+  markPins(found.pin.id);
   map?.reveal(found.pin.id, !clicked);
   showPinFoot(found.pin.id);
 }
@@ -798,7 +803,7 @@ function drawMap(view: MapView, in3d: boolean) {
       openRoad: (road) => roads.open(road),
       movePin: (pin, x, y) => run(backend.movePin(pin, x, y).then(refresh).then(() => roads.follow(pin))),
       // Two quick strokes are no double-click.
-      addPin: (x, y) => !endCorrecting && askPinName(view, x, y),
+      addPin: (x, y) => (!endCorrecting || icons) && askPinName(view, x, y),
       changePin,
       failed: flat,
       onError: showError,
@@ -828,6 +833,7 @@ function putToolsAway() {
   endCorrecting?.();
   endCorrecting = undefined;
   painting = false;
+  icons = undefined;
 }
 
 function stopCorrecting() {
@@ -874,6 +880,11 @@ function showMapTools(view: MapView | undefined) {
     setClean(view.id, !clean);
     run(saveMap().then(refresh));
   };
+  const pinIcons = $("pin-icons");
+  pinIcons.hidden = !view;
+  pinIcons.textContent = texts.pinIcons;
+  pinIcons.title = texts.pinIconsHelp;
+  pinIcons.onclick = () => (icons ? stopCorrecting() : startIcons());
   const relief = asRelief(map);
   const shape = $("shape");
   shape.hidden = !relief && !(clean && map && coast);
@@ -881,7 +892,7 @@ function showMapTools(view: MapView | undefined) {
     shape.textContent = texts.correct;
     shape.title = texts.correctHelp;
     shape.onclick = () => {
-      const correcting = !!endCorrecting && !painting;
+      const correcting = !!endCorrecting && !painting && !icons;
       if (endCorrecting) stopCorrecting();
       if (!correcting && map && coast) endCorrecting = showCorrecting($("shaping"), map, coast.now, run, stopCorrecting);
     };
@@ -890,7 +901,7 @@ function showMapTools(view: MapView | undefined) {
   shape.textContent = texts.shape;
   shape.title = texts.shapeHelp;
   shape.onclick = () => {
-    if (painting) stopCorrecting();
+    if (painting || icons) stopCorrecting();
     const end = () => {
       endShaping($("shaping"), relief);
       run(relief.save().then(refresh));
@@ -921,6 +932,8 @@ async function showMap() {
   if (clean && coast?.now.isBehind(view!)) shownMap = undefined;
   const key = view && view.id + view.image + (in3d ? " 3D" : "") + (clean ? " clean" : "");
   if (key !== shownMap) {
+    // The list of icons is as useful on the other view of the same map.
+    const choosing = icons && !!shownMap?.startsWith(view?.id ?? " ");
     shownMap = key;
     putToolsAway();
     roads.stop();
@@ -946,6 +959,7 @@ async function showMap() {
       drawMap(view, in3d);
       showMapTools(view);
       if (!in3d) showMapFoot();
+      if (choosing) startIcons();
     }
     // A new one is kept at once, so that corrections and other computers start from it.
     if (clean && !view.coast && coast) run(coast.now.save().then(refresh));
@@ -1067,16 +1081,41 @@ function askPolitical(view: MapView) {
   $("ask").querySelector("input")!.value = texts.newPoliticalName;
 }
 
-function startPainting() {
-  const view = chosenPolitical();
-  if (!map || !political || !view || painting) return;
-  // One set of tools at a time.
+/** One set of tools at a time. */
+function closeTools() {
+  roads.stop();
   if (endCorrecting) stopCorrecting();
   const relief = asRelief(map);
   if (relief && !$("shaping").hidden) {
     endShaping($("shaping"), relief);
     run(relief.save().then(refresh));
   }
+}
+
+function startIcons() {
+  if (!map) return;
+  closeTools();
+  const change = async (to: Map<string, string>) => {
+    for (const [id, icon] of to) {
+      const pin = pinOf(id);
+      if (pin) await backend.changePin(id, { title: null, note: pin.note, icon, color: pin.color, from_zoom: pin.from_zoom });
+    }
+    await refresh();
+  };
+  icons = showPinIcons($("shaping"), marked, { pinOf, mark: (pins) => map?.mark(...pins), change, run, done: stopCorrecting });
+  endCorrecting = icons.end;
+}
+
+/** While icons are chosen, the pins that get them stay marked. */
+function markPins(...pins: string[]) {
+  marked = icons?.chosen ?? pins;
+  map?.mark(...marked);
+}
+
+function startPainting() {
+  const view = chosenPolitical();
+  if (!map || !political || !view || painting) return;
+  closeTools();
   const again = (work: Promise<unknown>) => run(work.then(refresh).then(() => painting && showEye()));
   const seen = make("span");
   const showEye = () => {
@@ -1130,7 +1169,7 @@ function openMap(map: MapView, open: boolean) {
 
 /** The line under the map: help, or what can be done with the clicked pin. */
 function showMapFoot(...content: HTMLElement[]) {
-  if (!content.length) map?.mark(undefined);
+  if (!content.length) markPins();
   map?.markRoad(undefined);
   const { maps, records } = overview;
   const mapHelp = asRelief(map) ? texts.map3dHelp : texts.mapHelp;
@@ -1144,7 +1183,7 @@ function changePin(pin: string) {
   const save = async (look: PinLook) => {
     await backend.changePin(pin, look);
     await refresh();
-    map?.mark(pin);
+    markPins(pin);
     showPinFoot(pin);
   };
   askPinLook(now, (look) => run(save(look)));
@@ -1169,8 +1208,9 @@ function showPinFoot(pin: string) {
 }
 
 async function openPin(pin: string) {
+  if (icons) return icons.click(pin);
   clickedPin = pin;
-  map?.mark(pin);
+  markPins(pin);
   showPinFoot(pin);
   try {
     await follow(pin, await backend.openPin(pin));
@@ -1214,7 +1254,7 @@ async function removePin(pin: string) {
     showMapFoot();
   };
   showMapFoot(make("span", texts.pinRemoved(name)), button(texts.undo, () => run(undo())));
-  map?.mark(undefined);
+  markPins();
 }
 
 function askPinName(view: MapView, x: number, y: number) {
@@ -1223,7 +1263,8 @@ function askPinName(view: MapView, x: number, y: number) {
     dialog.close();
     const { pin, opens } = await backend.addPin(view.id, title, x, y);
     await refresh();
-    map?.mark(pin);
+    if (icons) return icons.click(pin);
+    markPins(pin);
     // Without a record it stays a pin; only a click asks to create one.
     if (opens !== "nothing") await follow(pin, opens);
   };
@@ -1348,10 +1389,8 @@ function setUp() {
     map: () => map,
     foot: showMapFoot,
     refresh: () => saveMap().then(() => refresh()),
-    begin: () => {
-      if (endCorrecting) stopCorrecting();
-      endShaping($("shaping"), asRelief(map));
-    },
+    mark: markPins,
+    begin: closeTools,
     run,
   });
   $("add-map").textContent = texts.addMap;

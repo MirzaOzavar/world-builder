@@ -15,8 +15,8 @@ export interface MapScreen extends Surface {
   show(pins: Pin[]): void;
   /** Shows only the pins that pass. */
   filter(passes: (pin: Pin) => boolean): void;
-  /** Shows which pin the user clicked last. */
-  mark(pin: string | undefined): void;
+  /** Shows which pins the user clicked last. */
+  mark(...pins: string[]): void;
   /** Shows these roads, and `markRoad` which one the user clicked last. */
   pave(roads: Road[]): void;
   markRoad(road: string | undefined): void;
@@ -56,7 +56,7 @@ export class WorldMap implements MapScreen {
   readonly map: L.Map;
   readonly markers = new Map<string, L.Marker>();
   readonly ready: Promise<void>;
-  private marked: string | undefined;
+  private marked: string[] = [];
   private markedRoad: string | undefined;
   private renderer: L.Renderer | undefined;
   private pins: Pin[] = [];
@@ -140,7 +140,7 @@ export class WorldMap implements MapScreen {
       });
       // Its element is made anew each time it is put on the map.
       marker.on("add", () => {
-        dress(marker.getElement()!, pin, pin.id === this.marked);
+        dress(marker.getElement()!, pin, this.marked.includes(pin.id));
       });
       marker.on("dragend", () => {
         const { x, y } = this.parts(marker.getLatLng());
@@ -177,10 +177,10 @@ export class WorldMap implements MapScreen {
     }
   }
 
-  /** Shows which pin the user clicked last. */
-  mark(pin: string | undefined) {
-    this.marked = pin;
-    for (const [id, marker] of this.markers) marker.getElement()?.classList.toggle("marked", id === pin);
+  /** Shows which pins the user clicked last. */
+  mark(...pins: string[]) {
+    this.marked = pins;
+    for (const [id, marker] of this.markers) marker.getElement()?.classList.toggle("marked", pins.includes(id));
   }
 
   /** Shows these roads under the pins. Where two meet, no edge lies over the other. */

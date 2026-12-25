@@ -444,6 +444,31 @@ export async function run() {
     await until("the sign of its record", () => marker("Akçakale")?.querySelector("svg"));
   });
 
+  await check("the list above the map gives icons to several pins, and takes them back", async () => {
+    const two = ["Akçakale", "Karanlık Koru"];
+    const icons = () => two.map((name) => pinNamed(name)!.icon);
+    const before = icons();
+    const drawn = () => two.map((name) => marker(name).querySelector("path")?.getAttribute("d"));
+    click("#pin-icons");
+    await until("the list", () => document.querySelectorAll('#shaping [name="pin-icon"]').length > 55);
+    // Whatever was marked before is let go of.
+    for (const pin of document.querySelectorAll<HTMLElement>(".pin.marked")) pin.click();
+    for (const name of two) marker(name).click();
+    equal(document.querySelectorAll(".pin.marked").length, 2, "marked pins");
+    fill("#shaping [type=search]", "pyra");
+    const offered = [...document.querySelectorAll<HTMLElement>("#shaping .signs label")].filter((l) => !l.hidden);
+    equal(offered.map((l) => l.textContent), [texts.signs.pyramid], "found icons");
+    click('#shaping [value="pyramid"]');
+    await until("the icons", () => icons().every((i) => i === "pyramid") && new Set(drawn()).size === 1);
+    equal(pageShown(), false, "no page opened");
+    click("#shaping button", texts.undo);
+    await until("the icons from before", () => JSON.stringify(icons()) === JSON.stringify(before));
+    click("#shaping button", texts.shapeDone);
+    equal(document.getElementById("shaping")!.hidden, true, "list closed");
+    marker("Akçakale").click();
+    await opened("Akçakale");
+  });
+
   await check("a record can be renamed, also in links and on its pin", async () => {
     await openRecord("Akçakale");
     click(".head button", texts.rename);
@@ -779,6 +804,14 @@ export async function run() {
     click("#add-road");
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     equal(document.getElementById("add-road")!.getAttribute("aria-pressed"), "false", "given up");
+    // One set of tools at a time.
+    click("#add-road");
+    click("#pin-icons");
+    equal(document.getElementById("add-road")!.getAttribute("aria-pressed"), "false", "given up for the icons");
+    equal(document.getElementById("shaping")!.hidden, false, "the list of icons");
+    click("#add-road");
+    equal(document.getElementById("shaping")!.hidden, true, "the list put away for the road");
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
 
     join("North Gate", "Lone Rock");
     await until("no way", () => foot() === texts.noWay("North Gate", "Lone Rock"), 20);
@@ -901,6 +934,14 @@ export async function run() {
       await choose("dot", before.standing - 1);
       await choose("lighthouse", before.standing);
       await choose(before.sign, before.standing);
+      // The same from the list above the map.
+      click("#pin-icons");
+      if (!pinIn3d("Akçakale").classList.contains("marked")) pinIn3d("Akçakale").click();
+      click('#shaping [value="dot"]');
+      await until("no building", () => pinNamed("Akçakale")!.icon === "dot" && relief()!.standing === before.standing - 1);
+      click("#shaping button", texts.undo);
+      await until("the building again", () => pinNamed("Akçakale")!.icon === before.sign && relief()!.standing === before.standing);
+      click("#shaping button", texts.shapeDone);
       if (pageShown()) click("#close-page");
       await wait(1000);
       for (const pin of document.querySelectorAll(".relief .pin:not([hidden])")) {

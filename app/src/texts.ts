@@ -34,7 +34,7 @@ export const texts = {
   trash: "Trash",
   trashText: "Whatever you bring back returns with its text, links, pins and maps.",
   trashEmpty: "The trash is empty.",
-  kinds: { record: "Record", section: "Section", category: "Category", pin: "Pin", note: "Note", template: "Template", field: "Field of a template", relation: "Kind of link", link: "Link", map: "Map", name: "Name", event: "Date", picture: "Picture" },
+  kinds: { record: "Record", section: "Section", category: "Category", pin: "Pin", note: "Note", template: "Template", field: "Field of a template", relation: "Kind of link", link: "Link", map: "Map", political_map: "Political map", name: "Name", event: "Date", picture: "Picture" },
   allRecords: "All records",
 
   // Categories
@@ -444,6 +444,29 @@ export const texts = {
   paintHelp: "Hold the left button and move over the map. The right button moves the map. What you change is saved by itself.",
   wholeAreaHelp: "Click a place. Everything around it that has the same color in the picture changes with it.",
   noWater: "No water was found by its color. Choose “Sea” and “Whole area”, and click the sea.",
+  // Political maps
+  political: "Political map",
+  noPolitical: "No political map",
+  newPolitical: "New political map…",
+  newPoliticalTitle: "Name of the new political map",
+  newPoliticalName: "Political map",
+  createPolitical: "Create",
+  politicalRemoved: (name: string) => `The political map “${name}” is in the trash. The map itself stays.`,
+  paintMap: "Paint",
+  paintMapHelp: "Paint realms and regions in colors, as on a political map. Only land takes color.",
+  realmColors: {
+    "#b5483a": "Red", "#d4853a": "Orange", "#dcb93f": "Yellow", "#8fae4a": "Light green", "#4f8a4d": "Green", "#3d8f86": "Turquoise",
+    "#5a9bc4": "Light blue", "#3f63a8": "Blue", "#7a559e": "Purple", "#c9749b": "Pink", "#8a5f3e": "Brown", "#8b8d91": "Grey",
+  },
+  noColor: "No color",
+  ownColor: "Another color",
+  tooManyColors: "This political map has as many colors as it can hold.",
+  /** The name of each way to paint, and how it works. */
+  paintWays: {
+    brush: ["Brush", "Hold the left button and move over the land. The right button moves the map. Draw a border and fill it with “Fill”. What you paint is saved by itself."],
+    area: ["Fill", "Click the land. The color spreads up to water, rivers and other colors."],
+    picture: ["As in picture", "For a political map: click a realm. All of its land gets the color, as far as it has one color in the picture you added. Small islands of the same color too."],
+  },
   shape: "Shape",
   shapeHelp: "Correct the heights with a brush",
   brushes: { raise: "Raise", lower: "Lower", smooth: "Smooth", plant: "Forest", clear: "No forest" },

@@ -2,10 +2,13 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { imageUrl, type MapView, type Pin } from "./backend";
 import type { Kinds } from "./coast";
+import { make } from "./dom";
 import { dress, pinInside } from "./pins";
+import type { Political } from "./political";
+import type { Surface } from "./strokes";
 
 /** What the rest of the window does with a map, in 2D and in 3D. */
-export interface MapScreen {
+export interface MapScreen extends Surface {
   readonly ready: Promise<void>;
   /** Shows these pins, without changing the zoom or the position. */
   show(pins: Pin[]): void;
@@ -18,6 +21,8 @@ export interface MapScreen {
   /** Moves the map so that a pin can be seen. One that can be seen well already
    * stays, unless `always`. */
   reveal(id: string, always: boolean): void;
+  /** Lays a political map over the clean map, or takes it away. */
+  lay(political: Political | undefined): void;
   /** Keeps what was changed on it, if that is not done at once. */
   save?(): Promise<void>;
   close(): void;
@@ -41,6 +46,8 @@ const MOST_CUT_OFF = 0.5;
 /** A pin closer to an edge than this is brought to the middle. */
 const EDGE = 48;
 
+const noMenu = (e: Event) => e.preventDefault();
+
 export class WorldMap implements MapScreen {
   readonly map: L.Map;
   readonly markers = new Map<string, L.Marker>();
@@ -55,6 +62,10 @@ export class WorldMap implements MapScreen {
   private bounds: L.LatLngBounds | undefined;
   /** How much of the left side is behind the page. */
   private covered = 0;
+  private readonly circle = make("div", "", "brush-circle");
+  private painted: { political: Political; layer: L.Layer } | undefined;
+  /** Where the right button was pressed while something is painted. */
+  private moving: { x: number; y: number } | undefined;
 
   constructor(
     element: HTMLElement,
@@ -69,6 +80,8 @@ export class WorldMap implements MapScreen {
       maxZoom: 2,
       zoomSnap: 0.25,
     });
+    this.circle.hidden = true;
+    element.append(this.circle);
     this.ready = new Promise((resolve, reject) => {
       const image = new Image();
       image.onerror = () => reject(new Error("the map image could not be shown"));
@@ -207,16 +220,61 @@ export class WorldMap implements MapScreen {
     return { u: lng / this.size.width, v: 1 - lat / this.size.height };
   }
 
-  /** How many pixels of the window the longer side of the map takes now. */
-  get long() {
-    return Math.max(this.size.width, this.size.height) * this.map.getZoomScale(this.map.getZoom(), 0);
+  lay(political: Political | undefined) {
+    if (political === this.painted?.political || !this.bounds) return;
+    this.painted?.layer.remove();
+    this.painted = undefined;
+    if (!political) return;
+    const layer = L.svgOverlay(political.canvas as unknown as SVGElement, this.bounds, { className: "political-map" });
+    this.painted = { political, layer: layer.addTo(this.map) };
   }
 
-  /** While something is painted on it, the left button does not move the map. */
-  hold(to: boolean) {
-    if (to) this.map.dragging.disable();
-    else this.map.dragging.enable();
+  // ---- painting ------------------------------------------------------------------------
+
+  get surface() {
+    return this.map.getContainer();
   }
+
+  aim(at: { clientX: number; clientY: number }, radius?: number) {
+    this.circle.hidden = radius === undefined;
+    if (radius === undefined) return;
+    const box = this.surface.getBoundingClientRect();
+    const long = Math.max(this.size.width, this.size.height) * this.map.getZoomScale(this.map.getZoom(), 0);
+    this.circle.style.width = this.circle.style.height = `${2 * radius * long}px`;
+    this.circle.style.transform = `translate(${at.clientX - box.left}px, ${at.clientY - box.top}px) translate(-50%, -50%)`;
+  }
+
+  hold(to: boolean) {
+    const { surface } = this;
+    surface.classList.toggle("correcting", to);
+    if (to) {
+      this.map.dragging.disable();
+      surface.addEventListener("pointerdown", this.startMoving);
+      surface.addEventListener("contextmenu", noMenu);
+      addEventListener("pointermove", this.move);
+      addEventListener("pointerup", this.stopMoving);
+      addEventListener("pointercancel", this.stopMoving);
+      return;
+    }
+    this.map.dragging.enable();
+    this.circle.hidden = true;
+    this.stopMoving();
+    surface.removeEventListener("pointerdown", this.startMoving);
+    surface.removeEventListener("contextmenu", noMenu);
+    removeEventListener("pointermove", this.move);
+    removeEventListener("pointerup", this.stopMoving);
+    removeEventListener("pointercancel", this.stopMoving);
+  }
+
+  private readonly startMoving = (e: PointerEvent) => {
+    if (e.button === 2) this.moving = { x: e.clientX, y: e.clientY };
+  };
+  private readonly move = (e: PointerEvent) => {
+    if (!this.moving) return;
+    this.map.panBy([this.moving.x - e.clientX, this.moving.y - e.clientY], { animate: false });
+    this.moving = { x: e.clientX, y: e.clientY };
+  };
+  private readonly stopMoving = () => (this.moving = undefined);
 
   private parts(at: L.LatLng) {
     const part = (n: number) => Math.round(Math.min(1, Math.max(0, n)) * PARTS);

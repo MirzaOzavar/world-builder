@@ -9,7 +9,8 @@ import type { MapScreen } from "./map";
 import { readOnlyBanner } from "./pictures";
 import { Reading } from "./reading";
 import { Coast } from "./coast-map";
-import { isClean, isIn3d, load3d, setIn3d, showScreen } from "./screens";
+import { isClean, isIn3d, load3d, politicalOf, setIn3d, showScreen } from "./screens";
+import { Political } from "./political";
 import { texts } from "./texts";
 
 let map: MapScreen | undefined;
@@ -165,7 +166,14 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
       return flat();
     }
     show(!panel.hidden);
-    await map.ready;
+    const now = map;
+    await now.ready;
+    // Only one that players may see is among these.
+    const chosen = coast && view.political.find((p) => p.id === politicalOf(view.id));
+    if (!chosen) return;
+    const political = await Political.open(chosen, coast, { onError: () => {} });
+    political.close();
+    if (map === now) now.lay(political);
   };
   maps.append(...all.maps.map((m) => new Option(m.name, m.id)));
   maps.onchange = () => run(showMap());

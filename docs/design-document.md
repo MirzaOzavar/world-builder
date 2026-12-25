@@ -269,11 +269,17 @@ Pin positions are stored relative to the map image, so pins stay in place when a
 
 **How pins look.** A pin can have a sign such as a castle or a harbour, a color and a note. It can wait until the map is seen from closer by, so that a full map stays readable. The pins of a map can be filtered by the template of their records or by their sign.
 
-**Political maps over one geographic map (later release).** The borders of the land are set once. Several political maps can then be painted over the same drawing from a color palette. Only land is painted, never the sea, pins or labels. The user switches between them, and all of them share the same pins.
+**Political maps over one geographic map.** The borders of the land are set once, by the clean map described below. Several political maps can then be painted over it from a color palette, and the user switches between them or shows none. Only land takes color, never the sea, lakes, rivers, pins or names, also after the coast is corrected. All of them share the same pins. The same tools paint in 2D and on the landscape in 3D:
+
+- A brush draws borders and areas, and a fill colors the land up to water, rivers and other colors.
+- If the picture of the map already shows realms in colors, one click takes a realm over from it, with its mountains and towns and its small islands. This is an estimate from the colors, which the brush corrects.
+- Color can be taken away again, and each step can be undone.
+
+Each political map is an item of its own, from data version 4 on, with one small file for its colors. So it has its own history, can be brought back from the trash, and is private until the user opens it to players. Two computers can change two political maps of one map without a conflict. A campaign can have other borders than its world, and proposes them like any other change. A painted area has only a color; linking it to the record of a realm is not decided.
 
 **Clean map.** Every map has a switch between its picture and a clean map, which the application draws anew with only land, sea, and lakes and rivers. Towns, names, mountains and ornaments of the picture are left out, and the pins are the same. The picture is never changed. What is land and what is water is found by color, on the user's computer. Colors can mislead, so a brush corrects it, a click changes a whole area of one color, and each step can be undone. The second way also helps with maps on parchment, where land and sea have the same color: one click on the sea is enough if the coast is a closed line.
 
-What is land and water is kept as one more small file beside the picture (about 20 KB), from data version 3 on, so it is synchronized, backed up and exported with it. A campaign can have its own coast. In 3D the clean map lies over the landscape, and the heights follow its coast. It is meant as the ground for the political maps above.
+What is land and water is kept as one more small file beside the picture (about 20 KB), from data version 3 on, so it is synchronized, backed up and exported with it. A campaign can have its own coast. In 3D the clean map lies over the landscape, and the heights follow its coast. It is the ground for the political maps above.
 
 **3D view of a map.** Every map has a switch between 2D and 3D. In 3D the picture lies over a landscape and the same pins stand on it: they open records, can be dragged and added, and follow the same filter. 2D stays the first view, and each computer remembers which maps it shows in 3D. The player view has the same switch.
 

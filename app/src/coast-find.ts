@@ -1,7 +1,19 @@
 // Finds land, sea and fresh water in the picture of a map, by color. What is drawn
 // or written on it is left out. This takes a while, so it runs beside the window.
-import { FRESH, LAND, LONGER_SIDE, SEA, type Asked, type Kind } from "./coast";
+import { FREE, FRESH, LAND, LONGER_SIDE, SEA, WATER, YES, type Asked, type Kind } from "./coast";
 import { areas, blurred, closed, distances, mask, opened, seenColors, wider, type Grid, type Mask } from "./grids";
+
+/** Land is so even, in steps of lightness, where nothing is drawn on it. */
+const EVEN = 9;
+/** So far, in points, land with drawings on it can be from the color of its realm. */
+const FARTHEST = 400;
+
+/** The most usual color of some points, so that a stroke or a letter there does no harm. */
+const usualColor = (colors: Grid[], points: number[]) =>
+  colors.map((c) => {
+    const all = Float32Array.from(points, (i) => c[i]).sort();
+    return all[all.length >> 1];
+  });
 
 /** Lengths and sizes below are in points. The longer side of a map has 1600. */
 export class Finder {
@@ -118,25 +130,91 @@ export class Finder {
     return kinds;
   }
 
+  /** The points that may be looked at and have the color that is usual near one of them. */
+  private alike(at: number, may: (i: number) => boolean): Mask {
+    const { w, h } = this;
+    const colors = this.even();
+    const [x, y] = [at % w, Math.floor(at / w)];
+    const near: number[] = [];
+    for (let v = Math.max(0, y - 6); v <= Math.min(h - 1, y + 6); v++) {
+      for (let u = Math.max(0, x - 6); u <= Math.min(w - 1, x + 6); u++) if (may(v * w + u)) near.push(v * w + u);
+    }
+    const usual = usualColor(colors, near);
+    const alike = mask(w * h, (i) => may(i) && Math.hypot(...colors.map((c, n) => c[i] - usual[n])) < 11);
+    for (let v = -3; v <= 3; v++) {
+      for (let u = -3; u <= 3; u++) if (x + u >= 0 && x + u < w && y + v >= 0 && y + v < h) alike[at + v * w + u] = Number(may(at + v * w + u));
+    }
+    return alike;
+  }
+
+  /** The colors without fine strokes. */
+  private even(): Grid[] {
+    return [this.light.map((l) => l / 2.55), this.red0, this.yellow0].map((c) => blurred(c, this.w, this.h, 2.5));
+  }
+
+  /** Finds the realm around a point on a political map: the land that has its color, with the
+   * mountains, towns and names on it, and the islands of the same color. */
+  realm(at: number, land: Uint8Array): Uint8Array<ArrayBuffer> {
+    const { w, h, light } = this;
+    const count = w * h;
+    const alike = this.alike(at, (i) => land[i] === FREE);
+    let part: Mask = new Uint8Array(count);
+    areas(alike, w, 1, (area) => {
+      if (area.includes(at)) for (const i of area) part[i] = 1;
+    });
+    part = closed(part, w, h, 5);
+
+    // Broad even land of another color is another realm. What is drawn is not even.
+    const [mean, square] = [blurred(light, w, h, 2.6), blurred(light.map((l) => l * l), w, h, 2.6)];
+    const even = mask(count, (i) => land[i] !== WATER && square[i] - mean[i] ** 2 < EVEN ** 2);
+    const other = opened(mask(count, (i) => !!even[i] && !alike[i] && !part[i]), w, h, 3);
+    areas(other, w, 1, (area) => {
+      if (area.length < 250) for (const i of area) other[i] = 0;
+    });
+    // The rest goes to the nearest of both, over land that has no color yet.
+    const from = new Uint8Array(count);
+    let edge: number[] = [];
+    for (let i = 0; i < count; i++) {
+      if (land[i] === WATER || (!part[i] && !other[i])) continue;
+      from[i] = part[i] ? 1 : 2;
+      edge.push(i);
+    }
+    for (let step = 0; step < FARTHEST && edge.length; step++) {
+      const next: number[] = [];
+      for (const i of edge) {
+        const x = i % w;
+        for (const n of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+          if (n < 0 || n >= count || from[n] || land[n] !== FREE) continue;
+          from[n] = from[i];
+          next.push(n);
+        }
+      }
+      edge = next;
+    }
+
+    const inside: number[] = [];
+    for (let i = 0; i < count; i++) if (part[i] && alike[i]) inside.push(i);
+    const colors = [light.map((l) => l / 2.55), this.red0, this.yellow0];
+    const usual = usualColor(colors, inside);
+    // Near a coast the color is mixed with that of the water.
+    const offshore = distances((i) => land[i] === WATER, w, h);
+    areas(mask(count, (i) => land[i] !== WATER), w, 1, (area) => {
+      if (area.length > 0.03 * count || area.includes(at)) return;
+      const inner = area.reduce((far, i) => Math.max(far, offshore[i]), 0) / 2;
+      const middle = [...area].filter((i) => offshore[i] >= inner);
+      const clear = middle.filter((i) => even[i]);
+      const color = usualColor(colors, clear.length > 20 ? clear : middle);
+      if (Math.hypot(...color.map((c, n) => c - usual[n])) < 18) for (const i of area) from[i] = 1;
+    });
+    return Uint8Array.from(land, (l, i) => (l === FREE && from[i] === 1 ? YES : l));
+  }
+
   /** Changes the area around a point, as far as its color and its kind reach. */
   fill(at: number, to: Kind, kinds: Uint8Array): Uint8Array<ArrayBuffer> {
-    const { w, h, light, red0, yellow0 } = this;
+    const { w, h } = this;
     const count = w * h;
-    const colors = [light.map((l) => l / 2.55), red0, yellow0].map((c) => blurred(c, w, h, 2.5));
     const from = kinds[at];
-    const [x, y] = [at % w, Math.floor(at / w)];
-    /** The most usual color near the point, so that a stroke or a letter under it does no harm. */
-    const usual = colors.map((c) => {
-      const near: number[] = [];
-      for (let v = Math.max(0, y - 6); v <= Math.min(h - 1, y + 6); v++) {
-        for (let u = Math.max(0, x - 6); u <= Math.min(w - 1, x + 6); u++) if (kinds[v * w + u] === from) near.push(c[v * w + u]);
-      }
-      return near.sort((a, b) => a - b)[near.length >> 1];
-    });
-    const alike = mask(count, (i) => kinds[i] === from && Math.hypot(...colors.map((c, n) => c[i] - usual[n])) < 11);
-    for (let v = -3; v <= 3; v++) {
-      for (let u = -3; u <= 3; u++) if (x + u >= 0 && x + u < w && y + v >= 0 && y + v < h) alike[at + v * w + u] = Number(kinds[at + v * w + u] === from);
-    }
+    const alike = this.alike(at, (i) => kinds[i] === from);
     let part: Mask = new Uint8Array(count);
     areas(alike, w, 1, (area) => {
       if (area.includes(at)) for (const i of area) part[i] = 1;
@@ -171,7 +249,8 @@ if (typeof onmessage !== "undefined") {
       finder = new Finder(data.picture, data.width, data.height);
       return;
     }
-    const kinds = "find" in data ? finder!.find() : finder!.fill(data.at, data.to, data.kinds);
+    const kinds =
+      "find" in data ? finder!.find() : "land" in data ? finder!.realm(data.realmAt, data.land) : finder!.fill(data.at, data.to, data.kinds);
     postMessage(kinds, { transfer: [kinds.buffer] });
   };
 }

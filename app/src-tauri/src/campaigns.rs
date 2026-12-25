@@ -320,6 +320,14 @@ fn content(view: &View, body: &Body, calendar: &[Month]) -> Result<String> {
             let parts: Vec<_> = parts.filter(|p| !p.is_empty()).collect();
             parts.join(", ")
         }
+        Body::PoliticalMap { colors, .. } => {
+            // The colors cannot be told in words, only that they are others.
+            let painted = match colors {
+                Some(file) => format!("colors {}", &file[..6.min(file.len())]),
+                None => "nothing painted yet".into(),
+            };
+            format!("{} ({painted})", name_of(body))
+        }
         other => name_of(other),
     })
 }

@@ -234,6 +234,7 @@ impl Quick for Store {
             | Body::Link { visibility, .. }
             | Body::Event { visibility, .. }
             | Body::Map { visibility, .. }
+            | Body::PoliticalMap { visibility, .. }
             | Body::Picture { visibility, .. }
             | Body::Pin { visibility, .. } => *visibility = Visibility::Open,
             other => panic!("no visibility: {other:?}"),

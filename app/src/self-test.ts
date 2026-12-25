@@ -4,6 +4,7 @@
 // second computer writes in the background, with a folder in place of the cloud.
 import { backend } from "./backend";
 import { fromFile as coastFromFile, FRESH, LAND, SEA } from "./coast";
+import { fromFile as colorsFromFile } from "./colors";
 import { cellsOf, fromFile, toFile, type Relief } from "./heights";
 import { openWorld, state } from "./main";
 import type { WorldMap } from "./map";
@@ -54,6 +55,9 @@ const click = (selector: string, text?: string) => {
   if (!target) throw new Error(`no ${selector} ${text ?? ""}`);
   target.click();
 };
+
+/** A small political map as the first version with them kept it. Never changed. */
+const FIRST_COLORS = "V0JQMQcABQACtUg6AQL/eJxjYGRkIIAAAbsAGA==";
 
 const rightClick = (target: Element) =>
   target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }));
@@ -604,6 +608,106 @@ export async function run() {
     equal([width, height, ...kinds], [7, 5, ...Array.from({ length: 35 }, (_, i) => (i * i) % 3 ? (i % 4 ? SEA : FRESH) : LAND)], "kinds");
   });
 
+  await check("a political map is painted over the clean map, and only on land", async () => {
+    const map = () => state().overview.maps[0];
+    const now = () => state().political!.now;
+    /** The color that a place has, as its number in the palette. */
+    const at = (u: number, v: number) => {
+      const { width, height, points } = now().colors;
+      return points[Math.floor(v * height) * width + Math.floor(u * width)];
+    };
+    const painted = () => now().colors.points.reduce((sum, p) => sum + Number(p > 0), 0);
+    const strength = (u: number, v: number) => {
+      const { canvas } = now();
+      return canvas.getContext("2d")!.getImageData(Math.floor(u * canvas.width), Math.floor(v * canvas.height), 1, 1).data[3];
+    };
+    const color = (name: string) => click(`#shaping .colors [aria-label="${name}"]`);
+    const way = (of: keyof typeof texts.paintWays) => click("#shaping .ways button", texts.paintWays[of][0]);
+    const [red, blue] = [texts.realmColors["#b5483a"], texts.realmColors["#3f63a8"]];
+
+    click("#map-clean");
+    await until("the clean map", () => document.querySelector(".clean-map") && !document.getElementById("paint-map")!.hidden);
+    click("#paint-map");
+    submit("#ask form");
+    await until("the tools", () => document.querySelector("#shaping .colors"));
+    equal(map().political.map((p) => [p.name, p.open]), [[texts.newPoliticalName, false]], "the new political map");
+    const box = flat()!.surface;
+    const pointer = (kind: string, u: number, v: number) => {
+      const on = document.querySelector(".political-map")!.getBoundingClientRect();
+      const spot = { clientX: on.left + u * on.width, clientY: on.top + v * on.height };
+      box.dispatchEvent(new PointerEvent(kind, { bubbles: true, button: 0, ...spot }));
+    };
+    color(red);
+    const started = performance.now();
+    pointer("pointerdown", 0.02, 0.5);
+    for (let i = 1; i <= 20; i++) pointer("pointermove", 0.02 + i / 22, 0.5);
+    pointer("pointerup", 0.93, 0.5);
+    note("a step of a stroke on the political map", (performance.now() - started) / 21, 120);
+    equal([at(0.03, 0.5), at(0.4, 0.5), at(0.4, 0.6)], [0, 1, 0], "painted");
+    equal([strength(0.03, 0.5) > 0, strength(0.4, 0.5) > 0], [false, true], "drawn");
+    // The line divides the land, so only one side is filled.
+    way("area");
+    color(blue);
+    pointer("pointerdown", 0.47, 0.65);
+    await until("the south is filled", () => at(0.47, 0.65) === 2 && !document.querySelector(".busy"));
+    equal([at(0.4, 0.5), at(0.47, 0.35), at(0.03, 0.03)], [1, 0, 0], "beside it");
+    click("#shaping button", texts.undoStroke);
+    click("#shaping button", texts.undoStroke);
+    equal(painted(), 0, "points with a color after undoing");
+    way("picture");
+    pointer("pointerdown", 0.47, 0.65);
+    await until("the realm", () => at(0.47, 0.65) === 2 && !document.querySelector(".busy"));
+    equal([at(0.47, 0.6), at(0.57, 0.43), at(0.03, 0.03)], [2, 2, 0], "under a name, under a town, on the sea");
+    way("brush");
+    click("#shaping .colors .eraser");
+    pointer("pointerdown", 0.47, 0.65);
+    pointer("pointerup", 0.47, 0.65);
+    equal(at(0.47, 0.65), 0, "without color again");
+    click("#shaping button", texts.shapeDone);
+    await until("it is kept", () => map().political[0].colors);
+    const kept = now().colors;
+    const read = await colorsFromFile(await backend.mapFile(map().political[0].colors!));
+    equal([read.palette, read.points.every((p, i) => p === kept.points[i])], [kept.palette, true], "read from its file");
+
+    if (has3d) {
+      click("#map-3d");
+      await until("the map in 3D", () => document.querySelector(".relief .pin"));
+      await until("the colors in 3D", () => state().political && !document.getElementById("paint-map")!.hidden);
+      click("#paint-map");
+      await until("the tools", () => document.querySelector("#shaping .colors"));
+      color(red);
+      const area = relief()!.surface.getBoundingClientRect();
+      const middle = { clientX: area.left + area.width / 2, clientY: area.top + area.height / 2 };
+      await wait(1000);
+      const spot = relief()!.under(middle)!;
+      const before = at(spot.u, spot.v);
+      for (const kind of ["pointerdown", "pointerup"]) relief()!.surface.dispatchEvent(new PointerEvent(kind, { bubbles: true, button: 0, ...middle }));
+      equal([before, at(spot.u, spot.v)], [2, 1], "painted in 3D");
+      click("#shaping button", texts.undoStroke);
+      equal(at(spot.u, spot.v), 2, "undone in 3D");
+      click("#shaping button", texts.shapeDone);
+      click("#map-3d");
+      await until("the flat map", () => document.querySelector(".political-map"));
+    }
+
+    click("#paint-map");
+    await until("the tools", () => document.querySelector("#shaping .colors"));
+    click("#shaping button", texts.delete);
+    await until("no political map", () => !map().political.length && !document.querySelector(".political-map"));
+    click("#map-foot button", texts.undo);
+    await until("it is back", () => document.querySelector(".political-map"));
+    click("#map-clean");
+    await until("the picture", () => document.querySelector("img.leaflet-image-layer"));
+    equal(document.getElementById("political")!.hidden, true, "no political map over the picture");
+  });
+
+  await check("a political map kept by version 0.16.0 is read unchanged", async () => {
+    const file = Uint8Array.from(atob(FIRST_COLORS), (c) => c.charCodeAt(0)).buffer;
+    const { width, height, palette, points } = await colorsFromFile(file);
+    equal([width, height, palette], [7, 5, [[181, 72, 58], [1, 2, 255]]], "size and colors");
+    equal([...points], Array.from({ length: 35 }, (_, i) => (i * i) % 3), "points");
+  });
+
   const button3d = () => click("#map-3d");
   const pinIn3d = (label: string) => relief()!.markers.get(pinNamed(label)!.id)!.element;
   await check("without 3D graphics a map stays flat, and says so", async () => {
@@ -717,11 +821,9 @@ export async function run() {
       const area = box.getBoundingClientRect();
       const x = area.left + area.width / 2;
       const y = area.top + area.height / 2;
-      const highest = () => {
-        let most = 0;
-        for (let i = 0; i < 2500; i++) most = Math.max(most, relief()!.heightAt((i % 50) / 50, Math.floor(i / 50) / 50));
-        return most;
-      };
+      // Measured where the brush goes: how much a slow computer raises may stay under a mountain elsewhere.
+      const { u, v } = relief()!.under({ clientX: x + 30, clientY: y })!;
+      const height = () => relief()!.heightAt(u, v);
       const paint = async (dx: number) => {
         box.setPointerCapture = () => {};
         const pointer = (kind: string, to: number) =>
@@ -733,7 +835,7 @@ export async function run() {
         }
         pointer("pointerup", x + dx);
       };
-      const at = highest();
+      const at = height();
       click("#shape");
       const brush = (name: string) => click("#shaping .brushes button", name);
       const trees = () => relief()!.groves;
@@ -749,12 +851,12 @@ export async function run() {
       equal(trees(), planted, "trees after undoing");
       brush(texts.brushes.raise);
       await paint(60);
-      const raised = highest();
+      const raised = height();
       if (raised < at + 0.03) throw new Error(`raised only from ${at} to ${raised}`);
       click("#shaping button", texts.undoStroke);
-      equal(highest(), at, "height after undoing");
+      equal(height(), at, "height after undoing");
       await paint(60);
-      const kept = highest();
+      const kept = height();
       click("#shaping button", texts.shapeDone);
       await until("the saved heights", () => state().overview.maps[0].relief);
       equal(document.getElementById("shaping")!.hidden, true, "tools closed");
@@ -764,10 +866,10 @@ export async function run() {
       button3d();
       await until("the map in 3D", () => document.querySelector(".relief .pin"));
       equal(trees(), planted, "trees read from the file");
-      if (Math.abs(highest() - kept) > 0.001) throw new Error(`kept ${kept}, read ${highest()}`);
+      if (Math.abs(height() - kept) > 0.001) throw new Error(`kept ${kept}, read ${height()}`);
       click("#shape");
       click("#shaping button", texts.estimateAgain);
-      await until("the estimate", () => highest() === at);
+      await until("the estimate", () => height() === at);
       click("#shaping button", texts.shapeDone);
       await until("no saved heights", () => state().overview.maps[0].relief === null);
     });

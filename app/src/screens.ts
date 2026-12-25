@@ -23,6 +23,15 @@ function chosen(name: string) {
 export const [isIn3d, setIn3d] = chosen("maps in 3D");
 export const [isClean, setClean] = chosen("clean maps");
 
+const POLITICAL = "political maps";
+const politicalMaps = (): Record<string, string> => JSON.parse(localStorage.getItem(POLITICAL) ?? "{}");
+/** Which political map is shown over a map, if any. */
+export const politicalOf = (map: string): string | undefined => politicalMaps()[map];
+export function setPolitical(map: string, political: string | undefined) {
+  const { [map]: _, ...others } = politicalMaps();
+  localStorage.setItem(POLITICAL, JSON.stringify(political ? { ...others, [map]: political } : others));
+}
+
 export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** Whether water and trees may move, as the user chose on this computer. */
 const STILL = "still maps";

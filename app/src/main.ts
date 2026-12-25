@@ -26,7 +26,9 @@ import type { SectionEditor } from "./editor";
 import { categoriesAndTemplate, fields, otherLinks, recordChoices, type FieldsOptions } from "./fields";
 import { toFile } from "./heights";
 import { lookOf, paint, readLooks, topic, type Sign } from "./look";
-import type { MapScreen, WorldMap } from "./map";
+import type { MapScreen } from "./map";
+import { Political } from "./political";
+import { showPainting } from "./political-tools";
 import { plainText, showBackups, showHistory } from "./history";
 import { eye, marks, markState } from "./marks";
 import { Navigation } from "./nav";
@@ -40,7 +42,7 @@ import { sections } from "./sections";
 import { askOther, similarPage } from "./similar";
 import { tabOf, tabs } from "./tabs";
 import { templatesPage } from "./templates";
-import { asRelief, isClean, isIn3d, load3d, setClean, setIn3d, showScreen } from "./screens";
+import { asRelief, isClean, isIn3d, load3d, politicalOf, setClean, setIn3d, setPolitical, showScreen } from "./screens";
 import { endShaping, showShaping } from "./shape";
 import { texts } from "./texts";
 import { eventLine, timelinePage } from "./timeline";
@@ -79,6 +81,10 @@ let shownMap: string | undefined;
 let shownPins: string | undefined;
 /** The clean map of the map that is shown, also while its picture is shown. */
 let coast: { map: string; now: Coast } | undefined;
+/** The political map that lies over it. */
+let political: { id: string; now: Political } | undefined;
+/** Whether the open tools paint that one, and do not correct the clean map. */
+let painting = false;
 /** Puts away the tools that correct it. */
 let endCorrecting: (() => void) | undefined;
 
@@ -810,17 +816,24 @@ function drawMap(view: MapView, in3d: boolean) {
 }
 
 /** Everything that was changed on the map. */
-const saveMap = async () => void (await Promise.all([map?.save?.(), coast?.now.save()]));
+const saveMap = async () => void (await Promise.all([map?.save?.(), coast?.now.save(), political?.now.save()]));
 
-function stopCorrecting() {
+/** Puts the tools away that correct or paint the clean map. */
+function putToolsAway() {
   endCorrecting?.();
   endCorrecting = undefined;
+  painting = false;
+}
+
+function stopCorrecting() {
+  putToolsAway();
   run(saveMap().then(refresh));
 }
 
 /** Reads or makes the clean map, unless it is there already. */
 async function findCoast(view: MapView) {
   if (coast?.map === view.id && !coast.now.isBehind(view)) return;
+  dropPolitical();
   coast?.now.close();
   coast = undefined;
   showMapFoot(make("span", texts.findingCoast));
@@ -862,14 +875,16 @@ function showMapTools(view: MapView | undefined) {
     shape.textContent = texts.correct;
     shape.title = texts.correctHelp;
     shape.onclick = () => {
+      const correcting = !!endCorrecting && !painting;
       if (endCorrecting) stopCorrecting();
-      else if (map && coast) endCorrecting = showCorrecting($("shaping"), map as WorldMap, coast.now, run, stopCorrecting);
+      if (!correcting && map && coast) endCorrecting = showCorrecting($("shaping"), map, coast.now, run, stopCorrecting);
     };
     return;
   }
   shape.textContent = texts.shape;
   shape.title = texts.shapeHelp;
   shape.onclick = () => {
+    if (painting) stopCorrecting();
     const end = () => {
       endShaping($("shaping"), relief);
       run(relief.save().then(refresh));
@@ -891,8 +906,8 @@ async function showMap() {
   const in3d = !!view && isIn3d(view.id);
   const clean = !!view && isClean(view.id);
   if (coast && coast.map !== view?.id) {
-    endCorrecting?.();
-    endCorrecting = undefined;
+    putToolsAway();
+    dropPolitical();
     coast.now.close();
     coast = undefined;
   }
@@ -901,8 +916,7 @@ async function showMap() {
   const key = view && view.id + view.image + (in3d ? " 3D" : "") + (clean ? " clean" : "");
   if (key !== shownMap) {
     shownMap = key;
-    endCorrecting?.();
-    endCorrecting = undefined;
+    putToolsAway();
     endShaping($("shaping"), asRelief(map));
     map?.close();
     map = undefined;
@@ -940,11 +954,147 @@ async function showMap() {
   map?.filter((pin) => passes(pin, filter.value));
   const relief = asRelief(map);
   if (relief && view) await relief.follow(view);
+  await showPolitical();
   const pins = drawnFrom(view);
   if (pins !== shownPins) {
     shownPins = pins;
     map?.show(view?.pins ?? []);
   }
+}
+
+// ---- political maps -------------------------------------------------------------------
+
+/** The political map that the user chose for the clean map that is shown. */
+function chosenPolitical() {
+  const view = shownView();
+  if (!view || !isClean(view.id) || coast?.map !== view.id) return;
+  return view.political.find((p) => p.id === politicalOf(view.id));
+}
+
+function dropPolitical() {
+  if (painting) putToolsAway();
+  map?.lay(undefined);
+  political?.now.close();
+  political = undefined;
+}
+
+/** Lays the chosen political map over the clean map, and offers the others. */
+async function showPolitical() {
+  const chosen = chosenPolitical();
+  if (political && (political.id !== chosen?.id || political.now.isOlderThan(chosen.colors))) dropPolitical();
+  if (chosen && coast && !political) {
+    const on = coast.now;
+    const now = await Political.open(chosen, on, {
+      onError: showError,
+      save: async (points) => {
+        const file = await backend.saveColors(chosen.id, points);
+        // Nothing else reads this again after each saving.
+        for (const p of overview.maps.flatMap((m) => m.political)) if (p.id === chosen.id) p.colors = file;
+        return file;
+      },
+    });
+    // Meanwhile something else may have been chosen, or opened.
+    if (political || coast?.now !== on || chosenPolitical()?.id !== chosen.id) return now.close();
+    political = { id: chosen.id, now };
+  }
+  map?.lay(political?.now);
+  showPoliticalChoice();
+}
+
+function showPoliticalChoice() {
+  const view = shownView();
+  const select = $<HTMLSelectElement>("political");
+  const paintIt = $("paint-map");
+  const offered = !!view && !!map && isClean(view.id) && coast?.map === view.id;
+  select.hidden = paintIt.hidden = !offered;
+  if (!offered) return;
+  const fresh = "new";
+  select.title = texts.political;
+  select.setAttribute("aria-label", texts.political);
+  select.replaceChildren(
+    new Option(texts.noPolitical, ""),
+    ...view.political.map((p) => new Option(p.name, p.id)),
+    new Option(texts.newPolitical, fresh),
+  );
+  select.value = political?.id ?? "";
+  select.onchange = () => {
+    const to = select.value;
+    // Until it has a name, the one that is shown stays chosen.
+    select.value = political?.id ?? "";
+    if (to === fresh) askPolitical(view);
+    else run(choosePolitical(view, to || undefined));
+  };
+  paintIt.textContent = texts.paintMap;
+  paintIt.title = texts.paintMapHelp;
+  paintIt.onclick = () => {
+    if (painting) return stopCorrecting();
+    if (political) return startPainting();
+    const [first] = view.political;
+    if (first) run(choosePolitical(view, first.id).then(startPainting));
+    else askPolitical(view);
+  };
+}
+
+async function choosePolitical(view: MapView, id: string | undefined) {
+  if (painting) putToolsAway();
+  setPolitical(view.id, id);
+  await saveMap();
+  await refresh();
+}
+
+function askPolitical(view: MapView) {
+  askName(texts.newPoliticalTitle, texts.createPolitical, "", (name) => {
+    const add = async () => {
+      const id = await backend.addPoliticalMap(view.id, name);
+      await choosePolitical(view, id);
+      startPainting();
+    };
+    run(add());
+  });
+  $("ask").querySelector("input")!.value = texts.newPoliticalName;
+}
+
+function startPainting() {
+  const view = chosenPolitical();
+  if (!map || !political || !view || painting) return;
+  // One set of tools at a time.
+  if (endCorrecting) stopCorrecting();
+  const relief = asRelief(map);
+  if (relief && !$("shaping").hidden) {
+    endShaping($("shaping"), relief);
+    run(relief.save().then(refresh));
+  }
+  const again = (work: Promise<unknown>) => run(work.then(refresh).then(() => painting && showEye()));
+  const seen = make("span");
+  const showEye = () => {
+    const now = chosenPolitical();
+    if (now) seen.replaceChildren(eye(now.name, now.open, (open) => again(backend.setOpen(now.id, open))));
+  };
+  showEye();
+  endCorrecting = showPainting($("shaping"), map, political.now, {
+    run,
+    done: stopCorrecting,
+    eye: seen,
+    rename: () => {
+      const now = chosenPolitical();
+      if (now) askName(texts.newNameFor(now.name), texts.rename, now.name, (name) => again(backend.renamePoliticalMap(now.id, name)));
+    },
+    remove: () => run(removePolitical(view.id, view.name)),
+  });
+  painting = true;
+}
+
+async function removePolitical(id: string, name: string) {
+  putToolsAway();
+  await saveMap();
+  await backend.deletePart(id);
+  await refresh();
+  const undo = async () => {
+    await backend.bringBack(id);
+    await refresh();
+    showMapFoot();
+  };
+  showMapFoot(make("span", texts.politicalRemoved(name)), button(texts.undo, () => run(undo())));
 }
 
 const pinOf = (pin: string) => overview.maps.flatMap((m) => m.pins).find((p) => p.id === pin);
@@ -1246,7 +1396,7 @@ async function start() {
   return now.self_test;
 }
 
-export const state = () => ({ worlds, overview, editors, map, coast, sync, page: openPage });
+export const state = () => ({ worlds, overview, editors, map, coast, political, sync, page: openPage });
 
 // Not awaited at the top level: the self-test imports this module, and would wait
 // for it for ever in Chromium (WebView2 on Windows). WebKit does not mind.

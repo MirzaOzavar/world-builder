@@ -17,7 +17,11 @@ export const LONGER_SIDE = 1600;
 export type Asked =
   | { picture: Uint8ClampedArray; width: number; height: number }
   | { find: true }
-  | { at: number; to: Kind; kinds: Uint8Array };
+  | { at: number; to: Kind; kinds: Uint8Array }
+  | { realmAt: number; land: Uint8Array };
+
+/** What the search for a realm is told about each point, and answers with `YES`. */
+export const [WATER, FREE, TAKEN, YES] = [0, 1, 2, 3];
 
 /** "WBC1", width and height, and then the kinds, compressed. */
 const NAME = [0x57, 0x42, 0x43, 0x31];

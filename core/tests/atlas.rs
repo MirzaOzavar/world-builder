@@ -332,6 +332,74 @@ fn the_coast_of_a_map_is_kept_beside_its_heights_and_synchronized() {
 }
 
 #[test]
+fn a_map_can_have_several_political_maps_over_the_same_coast() {
+    let mut x = sample();
+    let world = x.world.clone();
+    let w = Scope::World(&world);
+    let political = |name: &str| Body::PoliticalMap {
+        map: x.map.clone(),
+        name: name.into(),
+        colors: None,
+        position: 0,
+        visibility: Visibility::Private,
+        home: Home::World,
+    };
+    // Each new one comes after the others.
+    let before = political("Before the war");
+    let before = x.s.pc.create(w, before, false).unwrap();
+    let now = x.s.pc.create(w, political("Now"), false).unwrap();
+    x.s.pc.set_colors(w, &now, b"two realms").unwrap();
+    x.s.pc.open_up(&now).unwrap();
+    let keep = CampaignMode::KeepDifferences;
+    let main = x.s.pc.create_campaign(&world, "Main", keep).unwrap();
+    let c = Scope::Campaign(&main);
+    x.s.pc.set_colors(c, &now, b"one realm").unwrap();
+    // New borders can be made part of the world.
+    assert_eq!(x.s.pc.proposals(&main).unwrap().len(), 1);
+    let copy = CampaignMode::SeparateCopy;
+    let copy = x.s.pc.create_campaign(&world, "Copy", copy).unwrap();
+
+    done(x.s.pc.sync(&x.s.cloud));
+    done(x.s.mac.sync(&x.s.cloud));
+    // Names and colors, in the order the user gave them.
+    let of = |s: &Store, scope: Scope, viewer: Viewer, map: &str| {
+        let shown = s.view(scope, viewer).unwrap().map(map).unwrap().political;
+        let all = shown.into_iter().map(|p| match p.body {
+            Body::PoliticalMap { name, colors, .. } => (name, colors.map(|c| s.image(&c).unwrap())),
+            _ => unreachable!(),
+        });
+        all.collect::<Vec<_>>()
+    };
+    let owner = Viewer::Owner;
+    let (old, new) = ("Before the war".to_string(), "Now".to_string());
+    let two = Some(b"two realms".to_vec());
+    let expected = [(old.clone(), None), (new.clone(), two.clone())];
+    assert_eq!(of(&x.s.mac, w, owner, &x.map), expected);
+    let one = Some(b"one realm".to_vec());
+    let expected = [(old, None), (new.clone(), one)];
+    assert_eq!(of(&x.s.mac, c, owner, &x.map), expected);
+    // The copy has its own map with both.
+    let c = Scope::Campaign(&copy);
+    let maps = x.s.mac.view(c, owner).unwrap().maps().unwrap();
+    let copied = of(&x.s.mac, c, owner, &maps[0].id);
+    assert_eq!((copied.len(), &copied[1].1), (2, &two));
+
+    // Players see one that is open, on a map that is open.
+    let page = x.s.mac.view(w, Viewer::Player).unwrap().map(&x.map);
+    assert!(page.is_err());
+    x.s.mac.open_up(&x.map).unwrap();
+    let seen = of(&x.s.mac, w, Viewer::Player, &x.map);
+    assert_eq!(seen, [(new, two)]);
+
+    x.s.mac.remove(w, &before).unwrap();
+    assert_eq!(of(&x.s.mac, w, owner, &x.map).len(), 1);
+    x.s.mac.restore_from_trash(&before).unwrap();
+    assert_eq!(of(&x.s.mac, w, owner, &x.map).len(), 2);
+    let map = x.map.clone();
+    assert!(x.s.mac.set_colors(w, &map, b"no political map").is_err());
+}
+
+#[test]
 fn a_deleted_place_takes_its_pin_along_and_brings_it_back() {
     let mut x = sample();
     x.s.pc.add(pin(&x.map, Some(&x.town), "")).unwrap();

@@ -308,6 +308,7 @@ impl View<'_> {
             | Body::Picture { record, .. } => here(record)?,
             Body::Membership { record, category } => here(record)? && here(category)?,
             Body::Link { from, to, .. } => here(from)? && here(to)?,
+            Body::PoliticalMap { map, .. } => here(map)?,
             Body::Pin { map, record, .. } => {
                 here(map)? && record.as_ref().map_or(Ok(true), here)?
             }
@@ -361,7 +362,7 @@ impl View<'_> {
             Body::Link { from, to, .. } => {
                 self.has_something_open(from)? && self.has_something_open(to)?
             }
-            Body::Pin { map, .. } => self.is_open(map)?,
+            Body::Pin { map, .. } | Body::PoliticalMap { map, .. } => self.is_open(map)?,
             Body::Session { .. } | Body::Note { .. } | Body::Difference { .. } => false,
             _ => true,
         })
@@ -421,6 +422,7 @@ impl View<'_> {
             }
             Body::Name { home, .. }
             | Body::Map { home, .. }
+            | Body::PoliticalMap { home, .. }
             | Body::Picture { home, .. }
             | Body::Pin { home, .. } => *home = Home::World,
             _ => {}

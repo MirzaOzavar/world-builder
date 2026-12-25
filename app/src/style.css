@@ -355,11 +355,18 @@ article:not(:hover, :focus-within) > .aside > button { opacity: 0; }
 #shaping .brushes [aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 #shaping .brushes.two { grid-template-columns: repeat(2, 1fr); }
 #shaping .brushes.kinds { grid-template-columns: 1fr 1fr 1.4fr; }
+#shaping .brushes.ways { grid-template-columns: 1fr 0.8fr 1.4fr; }
+#shaping .colors { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+#shaping .colors button { height: 28px; padding: 0; border: 1px solid rgb(0 0 0 / 35%); border-radius: 6px; background: var(--swatch, var(--field)); }
+#shaping .colors .eraser { grid-column: span 3; }
+#shaping .colors [aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
+#shaping .own { display: flex; align-items: center; justify-content: space-between; }
+#shaping .own input { width: 44px; height: 26px; padding: 0; }
 #shaping .warning { color: var(--attention); }
 #shaping .actions { display: flex; flex-wrap: wrap; gap: 6px; }
 #shaping .actions .main { margin-left: auto; }
 .correcting { cursor: crosshair; touch-action: none; }
-.correcting.busy { cursor: progress; }
+.busy, .correcting.busy, .relief.shaping.busy { cursor: progress; }
 .correcting .pin { pointer-events: none !important; opacity: 0.6; }
 .brush-circle { position: absolute; z-index: 900; top: 0; left: 0; border: 1.5px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px rgb(0 0 0 / 50%); pointer-events: none; }
 .brush-circle[hidden] { display: none; }

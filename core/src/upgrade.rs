@@ -25,6 +25,8 @@ const STEPS: &[Step] = &[
             body["coast"] = Value::Null;
         }
     },
+    // 4: political maps are a new kind of item. Nothing that was there changes.
+    |_| {},
 ];
 
 const _: () = assert!(STEPS.len() + 1 == DATA_VERSION as usize);

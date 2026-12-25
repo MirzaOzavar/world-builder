@@ -66,9 +66,12 @@ export type Pin = {
   from_zoom: number;
 };
 export type PinLook = { title: string | null; note: string; icon: string; color: string; from_zoom: number };
+/** `colors` is the file with what is painted, if anything is. */
+export type PoliticalView = Named & { colors: string | null; open: boolean };
 /** `relief` is the file with its heights, if the user corrected them, and `coast` the
- * one with its land and water, if there is a clean map. */
-export type MapView = Named & { record: string; image: string; relief: string | null; coast: string | null; open: boolean; pins: Pin[] };
+ * one with its land and water, if there is a clean map. `political` are those painted
+ * over it. */
+export type MapView = Named & { record: string; image: string; relief: string | null; coast: string | null; political: PoliticalView[]; open: boolean; pins: Pin[] };
 /** `own` ones are of the open campaign. `records` are those directly in it. `key`
  * tells which category of a new world it was, whatever it is called now.
  * Categories come in the order of the tree. */
@@ -102,7 +105,7 @@ export type TemplateField = Named & { expects: FieldKind };
 export type Template = Named & { fields: TemplateField[]; used: number };
 export type Note = { id: string; text: string; at: number };
 export type Gap = { record: string; name: string; undecided: string[]; empty: string[]; only_a_name: boolean };
-export type Deleted = Named & { kind: "record" | "section" | "category" | "pin" | "note" | "template" | "field" | "relation" | "link" | "map" | "name" | "event" | "picture"; at: number };
+export type Deleted = Named & { kind: "record" | "section" | "category" | "pin" | "note" | "template" | "field" | "relation" | "link" | "map" | "political_map" | "name" | "event" | "picture"; at: number };
 export type When = {
   from: { year: number; month: number | null; day: number | null } | null;
   to: When["from"];
@@ -303,7 +306,10 @@ export const backend = {
   saveRelief: (map: string, heights: ArrayBuffer) => invoke<string>("save_relief", heights, { headers: { place, map } }),
   forgetRelief: (map: string) => call<null>("forget_relief", { map }),
   saveCoast: (map: string, kinds: ArrayBuffer) => invoke<string>("save_coast", kinds, { headers: { place, map } }),
-  /** The heights or the coast of a map. */
+  addPoliticalMap: (map: string, name: string) => call<string>("add_political_map", { map, name }),
+  renamePoliticalMap: (political: string, name: string) => call<void>("rename_political_map", { political, name }),
+  saveColors: (political: string, points: ArrayBuffer) => invoke<string>("save_colors", points, { headers: { place, political } }),
+  /** The heights or the coast of a map, or the colors over it. */
   mapFile: (name: string) => invoke<ArrayBuffer>("map_file", { name }),
   addPin: (map: string, title: string, x: number, y: number) =>
     call<{ pin: string; opens: Opens }>("add_pin", { map, title, x, y }),

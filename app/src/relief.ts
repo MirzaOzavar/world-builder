@@ -5,6 +5,8 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { backend, imageUrl, type MapView, type Pin } from "./backend";
 import { make } from "./dom";
 import { CELL, cellsOf, estimate, follow, fromFile, HIGHEST, LOWEST, type Relief } from "./heights";
+import { Overlay } from "./overlay";
+import type { Political } from "./political";
 import { PARTS, type MapScreen, type Options } from "./map";
 import { buildingOf } from "./buildings";
 import { TALL } from "./models";
@@ -100,6 +102,7 @@ export class ReliefMap implements MapScreen {
   );
   private readonly clock = { value: 0 };
   private readonly waterShown = { value: 1 };
+  private readonly overlay: Overlay;
   private readonly scenery = new Scenery(this.clock, (u, v, to) => this.point(u, v, to));
   private readonly focused = () => this.wake();
   private readonly resized: ResizeObserver;
@@ -165,6 +168,7 @@ export class ReliefMap implements MapScreen {
     this.controls.addEventListener("start", () => (this.flight = undefined));
     scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8070, 1.75), sun, ground, this.base, circle, this.scenery.group);
     addWater(ground.material, this.clock, this.waterShown);
+    this.overlay = new Overlay(renderer, ground.material, () => this.wake());
     sun.position.set(-9, 8, -3);
     sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 32 });
@@ -354,7 +358,7 @@ export class ReliefMap implements MapScreen {
   }
 
   /** Where on the map something in the window is. */
-  private under(at: { clientX: number; clientY: number }): { u: number; v: number } | undefined {
+  under(at: { clientX: number; clientY: number }): { u: number; v: number } | undefined {
     const box = this.box.getBoundingClientRect();
     const spot = new THREE.Vector2(((at.clientX - box.left) / box.width) * 2 - 1, 1 - ((at.clientY - box.top) / box.height) * 2);
     const ray = new THREE.Raycaster();
@@ -430,11 +434,11 @@ export class ReliefMap implements MapScreen {
     });
   }
 
-  private drawCircle(spot: { u: number; v: number } | undefined) {
+  private drawCircle(spot: { u: number; v: number } | undefined, size = this.brushSize) {
     this.circle.visible = !!spot;
     if (spot) {
       const points = this.circle.geometry.getAttribute("position") as THREE.BufferAttribute;
-      const radius = this.brushSize * LONG;
+      const radius = size * LONG;
       for (let i = 0; i < points.count; i++) {
         const angle = (i / points.count) * 2 * Math.PI;
         const [u, v] = [spot.u + (Math.cos(angle) * radius) / this.wide, spot.v + (Math.sin(angle) * radius) / this.deep];
@@ -638,7 +642,7 @@ export class ReliefMap implements MapScreen {
       const shown: Shown = { pin, element, spot, ground: new THREE.Vector3(), tall: kind ? TALL[kind] : 0, width: 0 };
       if (kind) buildings.push({ spot, kind });
       this.put(shown);
-      this.hold(shown);
+      this.holdPin(shown);
       this.markers.set(pin.id, shown);
       this.labels.append(element);
     }
@@ -653,7 +657,7 @@ export class ReliefMap implements MapScreen {
   }
 
   /** A pin is clicked, or dragged to another place. */
-  private hold(shown: Shown) {
+  private holdPin(shown: Shown) {
     const { element, pin } = shown;
     let from: PointerEvent | undefined;
     let moved: { u: number; v: number } | undefined;
@@ -772,11 +776,28 @@ export class ReliefMap implements MapScreen {
 
   setBrush(brush: Brush | undefined) {
     this.brush = brush;
-    this.box.classList.toggle("shaping", !!brush);
-    // The button that turns the map now paints.
-    this.controls.mouseButtons.LEFT = brush ? null : THREE.MOUSE.ROTATE;
-    this.controls.mouseButtons.RIGHT = brush ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN;
-    if (!brush) this.drawCircle(undefined);
+    this.hold(!!brush);
+  }
+
+  get surface() {
+    return this.box;
+  }
+
+  aim(at: { clientX: number; clientY: number }, radius?: number) {
+    const spot = radius === undefined ? undefined : this.under(at);
+    if (spot || this.circle.visible) this.drawCircle(spot, radius);
+  }
+
+  /** The button that turns the map now paints. */
+  hold(to: boolean) {
+    this.box.classList.toggle("shaping", to);
+    this.controls.mouseButtons.LEFT = to ? null : THREE.MOUSE.ROTATE;
+    this.controls.mouseButtons.RIGHT = to ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN;
+    if (!to) this.drawCircle(undefined);
+  }
+
+  lay(political: Political | undefined) {
+    this.overlay.show(political);
   }
 
   /** Plants or clears forest around a point. Tells whether anything changed. */
@@ -944,6 +965,7 @@ export class ReliefMap implements MapScreen {
     this.resized.disconnect();
     removeEventListener("focus", this.focused);
     this.scenery.close();
+    this.overlay.close();
     this.controls.dispose();
     for (const thing of [this.ground, this.base, this.circle]) {
       thing.geometry.dispose();

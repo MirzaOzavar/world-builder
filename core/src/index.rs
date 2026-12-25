@@ -141,7 +141,7 @@ pub(crate) fn searchable(body: &Body) -> Option<String> {
             [title, content, believed_by].join("\n").trim().to_string()
         }
         Body::Link { note, .. } if !note.is_empty() => note.clone(),
-        Body::Map { name, .. } => name.clone(),
+        Body::Map { name, .. } | Body::PoliticalMap { name, .. } => name.clone(),
         Body::Picture { caption, .. } if !caption.is_empty() => caption.clone(),
         Body::Pin { title, note, .. } => format!("{title}\n{note}").trim().to_string(),
         Body::Difference {

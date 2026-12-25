@@ -7,7 +7,7 @@ export const FINER = 2;
 /** How far from the coast its effect on the colors reaches, in points. */
 const REACH = 46;
 /** So much is drawn at once, before the window can do something else. */
-const TILE = 256;
+export const TILE = 256;
 
 type Color = readonly [number, number, number];
 const GROUND: Color = [222, 206, 166];
@@ -21,10 +21,14 @@ const LAKE: Color = [98, 156, 178];
 /** Points: left, top, right and bottom. */
 export type Part = [number, number, number, number];
 
-const part = (from: number, to: number, x: number) => {
+/** From 0 to 1, slowly at both ends. */
+export const smooth = (from: number, to: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
   return t * t * (3 - 2 * t);
 };
+
+/** Whether a place is drawn as land, from the blurred part of land around it. */
+export const dryness = (land: number) => smooth(0.36, 0.64, land);
 
 /** Draws a part of the map again, with what it changes around it. */
 export function draw(c: CanvasRenderingContext2D, { width, height, kinds }: Kinds, [left, top, right, bottom]: Part) {
@@ -62,17 +66,17 @@ export function draw(c: CanvasRenderingContext2D, { width, height, kinds }: Kind
       const a = x % 1;
       const at = (g: Grid) => (g[i] * (1 - a) + g[i + 1] * a) * (1 - b) + (g[i + w] * (1 - a) + g[i + w + 1] * a) * b;
       const [l, s] = [at(land), at(salt)];
-      const dry = part(0.36, 0.64, l);
+      const dry = dryness(l);
       // The line lies on the water side, thinner along rivers.
-      const line = part(0.06, 0.4, l) * (1 - dry) * (0.55 + 0.35 * s);
+      const line = smooth(0.06, 0.4, l) * (1 - dry) * (0.55 + 0.35 * s);
       let [d, near1, near2] = [0, 0, 0];
       if (dry < 1) {
         d = at(away);
-        near1 = 1 - part(0, REACH - 6, d);
+        near1 = 1 - smooth(0, REACH - 6, d);
         // Two lines like those that are drawn around coasts by hand.
-        near2 = s * (0.5 * part(1.1, 0, Math.abs(d - 7)) + 0.28 * part(1.1, 0, Math.abs(d - 13)));
+        near2 = s * (0.5 * smooth(1.1, 0, Math.abs(d - 7)) + 0.28 * smooth(1.1, 0, Math.abs(d - 13)));
       }
-      const shore = dry > 0 ? 0.8 * (1 - part(0, 11, at(inland))) : 0;
+      const shore = dry > 0 ? 0.8 * (1 - smooth(0, 11, at(inland))) : 0;
       for (let n = 0; n < 3; n++) {
         let water = DEEP[n] + (SHALLOW[n] - DEEP[n]) * near1 * near1 * 0.85;
         water += (WAVE[n] - water) * near2;

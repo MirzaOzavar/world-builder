@@ -304,6 +304,34 @@ fn the_heights_of_a_map_are_kept_and_a_campaign_can_have_its_own() {
 }
 
 #[test]
+fn the_coast_of_a_map_is_kept_beside_its_heights_and_synchronized() {
+    let mut x = sample();
+    let world = x.world.clone();
+    let w = Scope::World(&world);
+    x.s.pc.set_relief(w, &x.map, Some(b"hills")).unwrap();
+    x.s.pc.set_coast(w, &x.map, b"first").unwrap();
+    x.s.pc.set_coast(w, &x.map, b"corrected").unwrap();
+    let main = CampaignMode::KeepDifferences;
+    let main = x.s.pc.create_campaign(&world, "Main", main).unwrap();
+    let c = Scope::Campaign(&main);
+    x.s.pc.set_coast(c, &x.map, b"after the flood").unwrap();
+    assert!(x.s.pc.proposals(&main).unwrap().is_empty());
+    done(x.s.pc.sync(&x.s.cloud));
+    done(x.s.mac.sync(&x.s.cloud));
+    let of = |scope: Scope| {
+        let page = x.s.mac.view(scope, Viewer::Owner).unwrap().map(&x.map);
+        let Body::Map { relief, coast, .. } = page.unwrap().map.body else {
+            unreachable!()
+        };
+        [relief, coast].map(|f| x.s.mac.image(&f.unwrap()).unwrap())
+    };
+    assert_eq!(of(w), [b"hills".to_vec(), b"corrected".to_vec()]);
+    assert_eq!(of(c), [b"hills".to_vec(), b"after the flood".to_vec()]);
+    let town = x.town.clone();
+    assert!(x.s.pc.set_coast(w, &town, b"no map").is_err());
+}
+
+#[test]
 fn a_deleted_place_takes_its_pin_along_and_brings_it_back() {
     let mut x = sample();
     x.s.pc.add(pin(&x.map, Some(&x.town), "")).unwrap();

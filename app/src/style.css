@@ -344,6 +344,8 @@ article:not(:hover, :focus-within) > .aside > button { opacity: 0; }
 .relief.shaping .pin { pointer-events: none; opacity: 0.6; }
 #shaping { position: absolute; z-index: 1000; top: calc(var(--gap) + 46px); right: var(--gap); width: 250px; display: grid; gap: 12px; padding: 14px; border-radius: 10px; background: var(--paper); box-shadow: 0 4px 16px rgb(0 0 0 / 45%); font-size: 14px; }
 #shaping[hidden] { display: none; }
+/* Its tools say themselves what the pointer does. */
+#shaping:not([hidden]) ~ #map-foot { visibility: hidden; }
 #shaping label { display: grid; gap: 4px; color: var(--soft); }
 #shaping .check { display: flex; align-items: center; gap: 8px; }
 #shaping input[type="range"] { width: 100%; padding: 0; accent-color: var(--accent); }
@@ -351,8 +353,16 @@ article:not(:hover, :focus-within) > .aside > button { opacity: 0; }
 #shaping .brushes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 #shaping .brushes button { padding: 5px 0; }
 #shaping .brushes [aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+#shaping .brushes.two { grid-template-columns: repeat(2, 1fr); }
+#shaping .brushes.kinds { grid-template-columns: 1fr 1fr 1.4fr; }
+#shaping .warning { color: var(--attention); }
 #shaping .actions { display: flex; flex-wrap: wrap; gap: 6px; }
 #shaping .actions .main { margin-left: auto; }
+.correcting { cursor: crosshair; touch-action: none; }
+.correcting.busy { cursor: progress; }
+.correcting .pin { pointer-events: none !important; opacity: 0.6; }
+.brush-circle { position: absolute; z-index: 900; top: 0; left: 0; border: 1.5px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px rgb(0 0 0 / 50%); pointer-events: none; }
+.brush-circle[hidden] { display: none; }
 .pin-note { color: var(--text); white-space: pre-line; }
 #welcome {
   position: fixed;

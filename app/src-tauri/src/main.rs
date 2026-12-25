@@ -1251,6 +1251,7 @@ fn add_map(app: State<App>, request: Request) -> Answer<Id> {
                 name: name.trim().into(),
                 image,
                 relief: None,
+                coast: None,
                 position: 0,
                 visibility: Visibility::Private,
                 home: Home::World,
@@ -1280,14 +1281,32 @@ fn save_relief(app: State<App>, request: Request) -> Answer<Option<String>> {
     })
 }
 
+/// How a file with the coast of a map begins (`app/src/coast.ts`).
+const COAST: &[u8] = b"WBC1";
+/// Far more than one needs.
+const LARGEST_COAST: usize = 4 << 20;
+
+/// Keeps what is land, sea and fresh water. It is the body of the request, and the
+/// answer is the name of the file.
+#[tauri::command(async)]
+fn save_coast(app: State<App>, request: Request) -> Answer<String> {
+    let kinds = match request.body() {
+        InvokeBody::Raw(k) if k.starts_with(COAST) && k.len() <= LARGEST_COAST => k,
+        _ => return Err("the coast did not arrive".into()),
+    };
+    let (place, map) = (sent_name(&request, "place")?, sent_name(&request, "map")?);
+    write(&app, |s| s.set_coast(s.scope_of(&place)?, &map, kinds))
+}
+
 /// Back to the heights estimated from the picture.
 #[tauri::command(async)]
 fn forget_relief(app: State<App>, place: Id, map: Id) -> Answer<Option<String>> {
     write(&app, |s| s.set_relief(s.scope_of(&place)?, &map, None))
 }
 
+/// A file that belongs to a map: its heights or its coast.
 #[tauri::command(async)]
-fn relief(app: State<App>, name: String) -> Answer<tauri::ipc::Response> {
+fn map_file(app: State<App>, name: String) -> Answer<tauri::ipc::Response> {
     let bytes = read(&app, |s| {
         // Only a name, never a path.
         match name.len() == 64 && name.bytes().all(|b| b.is_ascii_alphanumeric()) {
@@ -1767,7 +1786,8 @@ fn main() {
             add_map,
             save_relief,
             forget_relief,
-            relief,
+            map_file,
+            save_coast,
             add_pin,
             open_pin,
             connect_pin,

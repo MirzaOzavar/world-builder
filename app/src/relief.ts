@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { backend, imageUrl, type MapView, type Pin } from "./backend";
 import { make } from "./dom";
-import { CELL, cellsOf, estimate, fromFile, HIGHEST, LOWEST, type Relief } from "./heights";
+import { CELL, cellsOf, estimate, follow, fromFile, HIGHEST, LOWEST, type Relief } from "./heights";
 import { lookOf } from "./look";
 import { PARTS, type MapScreen, type Options } from "./map";
 import { buildingOf, TALL } from "./models";
@@ -189,7 +189,7 @@ export class ReliefMap implements MapScreen {
     const longer = Math.max(picture.naturalWidth, picture.naturalHeight);
     this.wide = (LONG * picture.naturalWidth) / longer;
     this.deep = (LONG * picture.naturalHeight) / longer;
-    this.ground.material.map = this.texture(picture, longer);
+    this.ground.material.map = this.texture(this.options.clean?.canvas ?? picture);
     this.use(relief);
     this.loaded = true;
     this.resized.observe(this.element);
@@ -209,8 +209,11 @@ export class ReliefMap implements MapScreen {
   /** The heights of the user, or else an estimate. */
   private async heights(picture?: HTMLImageElement): Promise<Relief> {
     this.own = !!this.saved;
-    if (this.saved) return fromFile(await backend.relief(this.saved), () => this.estimated(picture));
-    return this.estimated(picture);
+    const heights = this.saved
+      ? await fromFile(await backend.mapFile(this.saved), () => this.estimated(picture))
+      : await this.estimated(picture);
+    const { clean } = this.options;
+    return clean ? follow(heights, clean.kinds) : heights;
   }
 
   private async estimated(picture?: HTMLImageElement): Promise<Relief> {
@@ -226,12 +229,14 @@ export class ReliefMap implements MapScreen {
     return made;
   }
 
-  private texture(picture: HTMLImageElement, longer: number) {
+  private texture(picture: HTMLImageElement | HTMLCanvasElement) {
     const { renderer } = this;
+    const [width, height] = "src" in picture ? [picture.naturalWidth, picture.naturalHeight] : [picture.width, picture.height];
+    const longer = Math.max(width, height);
     const scale = Math.min(1, Math.min(LARGEST_PICTURE, renderer.capabilities.maxTextureSize) / longer);
     const canvas = make("canvas");
-    canvas.width = Math.round(picture.naturalWidth * scale);
-    canvas.height = Math.round(picture.naturalHeight * scale);
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
     canvas.getContext("2d")!.drawImage(picture, 0, 0, canvas.width, canvas.height);
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;

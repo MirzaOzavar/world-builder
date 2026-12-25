@@ -8,7 +8,8 @@ import { icon, lookOf, paint, readLooks } from "./look";
 import type { MapScreen } from "./map";
 import { readOnlyBanner } from "./pictures";
 import { Reading } from "./reading";
-import { isIn3d, load3d, setIn3d, showScreen } from "./screens";
+import { Coast } from "./coast-map";
+import { isClean, isIn3d, load3d, setIn3d, showScreen } from "./screens";
 import { texts } from "./texts";
 
 let map: MapScreen | undefined;
@@ -143,6 +144,12 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
     other.title = in3d ? texts.show2dHelp : texts.show3dHelp;
     if (in3d) await load3d();
     if (mine !== drawn || screen.hidden) return;
+    // As it is shown to the owner, if there is a clean map already.
+    const coast =
+      view.coast && isClean(view.id) ? await Coast.open(view, { onError: () => {} }).catch(() => undefined) : undefined;
+    // What is on its canvas stays.
+    coast?.close();
+    if (mine !== drawn || screen.hidden) return;
     const openPin = (pin: string) => {
       const record = view.pins.find((p) => p.id === pin)?.record;
       if (record) run(open(record, pin));
@@ -152,7 +159,7 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
       run(showMap());
     };
     try {
-      map = showScreen(drawing, view, in3d, { openPin, failed: flat });
+      map = showScreen(drawing, view, in3d, { clean: coast, openPin, failed: flat });
     } catch (error) {
       if (!in3d) throw error;
       return flat();

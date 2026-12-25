@@ -296,6 +296,7 @@ fn fill(s: &mut Store) -> Result<()> {
         name: "Harbour".into(),
         image: new.clone(),
         relief: Some(s.save_image(b"heights")?),
+        coast: Some(s.save_image(b"coast")?),
         position: 1,
         visibility: Visibility::Open,
         home: Home::World,

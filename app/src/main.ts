@@ -17,6 +17,8 @@ import {
   type Sync,
   type World,
 } from "./backend";
+import { Coast } from "./coast-map";
+import { showCorrecting } from "./coast-tools";
 import { newCampaign, proposalsPage, sessionLine, sessionsPage, showCast, standingLine } from "./campaigns";
 import { $, ask, askName, button, make, menu, nameForm, withIcon } from "./dom";
 import { showDrive } from "./drive";
@@ -24,7 +26,7 @@ import type { SectionEditor } from "./editor";
 import { categoriesAndTemplate, fields, otherLinks, recordChoices, type FieldsOptions } from "./fields";
 import { toFile } from "./heights";
 import { lookOf, paint, readLooks, topic, type Sign } from "./look";
-import type { MapScreen } from "./map";
+import type { MapScreen, WorldMap } from "./map";
 import { plainText, showBackups, showHistory } from "./history";
 import { eye, marks, markState } from "./marks";
 import { Navigation } from "./nav";
@@ -38,7 +40,7 @@ import { sections } from "./sections";
 import { askOther, similarPage } from "./similar";
 import { tabOf, tabs } from "./tabs";
 import { templatesPage } from "./templates";
-import { asRelief, isIn3d, load3d, setIn3d, showScreen } from "./screens";
+import { asRelief, isClean, isIn3d, load3d, setClean, setIn3d, showScreen } from "./screens";
 import { endShaping, showShaping } from "./shape";
 import { texts } from "./texts";
 import { eventLine, timelinePage } from "./timeline";
@@ -75,6 +77,10 @@ let map: MapScreen | undefined;
 let chosenMap: string | undefined;
 let shownMap: string | undefined;
 let shownPins: string | undefined;
+/** The clean map of the map that is shown, also while its picture is shown. */
+let coast: { map: string; now: Coast } | undefined;
+/** Puts away the tools that correct it. */
+let endCorrecting: (() => void) | undefined;
 
 const showError = (error: unknown) => {
   $("status").textContent = String(error);
@@ -333,7 +339,8 @@ function askToDelete(w: Named) {
 
 async function enter(id: string) {
   opening++;
-  await closeEditors();
+  // The map is still that of the place before.
+  await Promise.all([closeEditors(), saveMap()]);
   place = id;
   inPlace(id);
   navigation.reset();
@@ -776,9 +783,11 @@ function drawMap(view: MapView, in3d: boolean) {
   };
   try {
     const now = showScreen($("map"), view, in3d, {
+      clean: isClean(view.id) ? coast?.now : undefined,
       openPin: (pin) => run(openPin(pin)),
       movePin: (pin, x, y) => run(backend.movePin(pin, x, y).then(() => refresh())),
-      addPin: (x, y) => askPinName(view, x, y),
+      // Two quick strokes are no double-click.
+      addPin: (x, y) => !endCorrecting && askPinName(view, x, y),
       failed: flat,
       onError: showError,
       saveHeights: (heights) => (heights ? toFile(heights).then((f) => backend.saveRelief(view.id, f)) : backend.forgetRelief(view.id)),
@@ -799,7 +808,31 @@ function drawMap(view: MapView, in3d: boolean) {
   }
 }
 
-/** The switch between 2D and 3D, and what corrects the heights. */
+/** Everything that was changed on the map. */
+const saveMap = async () => void (await Promise.all([map?.save?.(), coast?.now.save()]));
+
+function stopCorrecting() {
+  endCorrecting?.();
+  endCorrecting = undefined;
+  run(saveMap().then(refresh));
+}
+
+/** Reads or makes the clean map, unless it is there already. */
+async function findCoast(view: MapView) {
+  if (coast?.map === view.id && !coast.now.isBehind(view)) return;
+  coast?.now.close();
+  coast = undefined;
+  showMapFoot(make("span", texts.findingCoast));
+  const now = await Coast.open(view, {
+    onError: showError,
+    save: (file) => backend.saveCoast(view.id, file),
+  });
+  // Meanwhile it may have been opened for another map.
+  if (coast || shownView()?.id !== view.id) return now.close();
+  coast = { map: view.id, now };
+}
+
+/** The switches between 2D and 3D, and between the picture and the clean map, and what corrects the heights. */
 function showMapTools(view: MapView | undefined) {
   const in3d = !!view && isIn3d(view.id);
   const other = $("map-3d");
@@ -809,15 +842,33 @@ function showMapTools(view: MapView | undefined) {
   other.onclick = () => {
     if (!view) return;
     setIn3d(view.id, !in3d);
-    run((map?.save?.() ?? Promise.resolve()).then(refresh));
+    run(saveMap().then(refresh));
+  };
+  const clean = !!view && isClean(view.id);
+  const picture = $("map-clean");
+  picture.hidden = !view;
+  picture.textContent = clean ? texts.picture2d : texts.cleanMap;
+  picture.title = clean ? texts.picture2dHelp : texts.cleanMapHelp;
+  picture.onclick = () => {
+    if (!view) return;
+    setClean(view.id, !clean);
+    run(saveMap().then(refresh));
   };
   const relief = asRelief(map);
   const shape = $("shape");
-  shape.hidden = !in3d || !relief;
+  shape.hidden = !relief && !(clean && map && coast);
+  if (!relief) {
+    shape.textContent = texts.correct;
+    shape.title = texts.correctHelp;
+    shape.onclick = () => {
+      if (endCorrecting) stopCorrecting();
+      else if (map && coast) endCorrecting = showCorrecting($("shaping"), map as WorldMap, coast.now, run, stopCorrecting);
+    };
+    return;
+  }
   shape.textContent = texts.shape;
   shape.title = texts.shapeHelp;
   shape.onclick = () => {
-    if (!relief) return;
     const end = () => {
       endShaping($("shaping"), relief);
       run(relief.save().then(refresh));
@@ -837,20 +888,45 @@ async function showMap() {
   select.replaceChildren(...maps.map((m) => new Option(m.name, m.id, false, m.id === view?.id)));
   $("map-mark").replaceChildren(...(view ? [eye(view.name, view.open, (open) => openMap(view, open))] : []));
   const in3d = !!view && isIn3d(view.id);
-  const key = view && view.id + view.image + (in3d ? " 3D" : "");
+  const clean = !!view && isClean(view.id);
+  if (coast && coast.map !== view?.id) {
+    endCorrecting?.();
+    endCorrecting = undefined;
+    coast.now.close();
+    coast = undefined;
+  }
+  // Another computer changed it.
+  if (clean && coast?.now.isBehind(view!)) shownMap = undefined;
+  const key = view && view.id + view.image + (in3d ? " 3D" : "") + (clean ? " clean" : "");
   if (key !== shownMap) {
     shownMap = key;
+    endCorrecting?.();
+    endCorrecting = undefined;
     endShaping($("shaping"), asRelief(map));
     map?.close();
     map = undefined;
     showMapFoot();
     showMapTools(view);
     if (in3d) await load3d();
+    if (clean) {
+      try {
+        await findCoast(view!);
+      } catch (error) {
+        setClean(view!.id, false);
+        showError(error);
+      }
+    }
     // Meanwhile another map may be shown, or this one again with other pins.
     const latest = shownView();
-    if (shownMap !== key || !latest) return showMap();
+    if (shownMap !== key || !latest || clean !== isClean(latest.id)) return showMap();
     view = latest;
-    if (!map) drawMap(view, in3d);
+    if (!map) {
+      drawMap(view, in3d);
+      showMapTools(view);
+      if (!in3d) showMapFoot();
+    }
+    // A new one is kept at once, so that corrections and other computers start from it.
+    if (clean && !view.coast && coast) run(coast.now.save().then(refresh));
   }
   const filter = $<HTMLSelectElement>("pin-filter");
   const offered = filterOptions(view?.pins ?? [], overview.templates);
@@ -1142,7 +1218,7 @@ function setUp() {
   document.addEventListener("input", () => (lastInput = Date.now()), true);
 }
 
-const saveAll = async () => void (await Promise.all([...editors.map((editor) => editor.save()), ...kept, map?.save?.()]));
+const saveAll = async () => void (await Promise.all([...editors.map((editor) => editor.save()), ...kept, saveMap()]));
 
 async function start() {
   const now = await backend.start();
@@ -1163,7 +1239,7 @@ async function start() {
   return now.self_test;
 }
 
-export const state = () => ({ worlds, overview, editors, map, sync, page: openPage });
+export const state = () => ({ worlds, overview, editors, map, coast, sync, page: openPage });
 
 // Not awaited at the top level: the self-test imports this module, and would wait
 // for it for ever in Chromium (WebView2 on Windows). WebKit does not mind.

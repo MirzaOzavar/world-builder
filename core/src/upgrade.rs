@@ -19,6 +19,12 @@ const STEPS: &[Step] = &[
             body["relief"] = Value::Null;
         }
     },
+    // 3: a map can have a coast.
+    |body| {
+        if body["kind"] == "map" {
+            body["coast"] = Value::Null;
+        }
+    },
 ];
 
 const _: () = assert!(STEPS.len() + 1 == DATA_VERSION as usize);

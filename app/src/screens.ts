@@ -1,21 +1,27 @@
 // Shows a map in 2D or in 3D. What 3D needs is loaded only when it is used.
 import type { MapView } from "./backend";
+import type { Coast } from "./coast-map";
 import { WorldMap, type MapScreen, type Options } from "./map";
 import type { ReliefMap } from "./relief";
 
-type More = Options & Pick<ConstructorParameters<typeof ReliefMap>[2], "failed" | "onError" | "saveHeights">;
+/** `clean` is the drawing to be shown instead of the picture. */
+type More = Options & { clean?: Coast } & Pick<ConstructorParameters<typeof ReliefMap>[2], "failed" | "onError" | "saveHeights">;
 
-/** Which maps are shown in 3D is remembered on this computer. It is no part of the
- * world, and every map is flat at first. */
-const SHOWN = "maps in 3D";
-const chosen = () => new Set<string>(JSON.parse(localStorage.getItem(SHOWN) ?? "[]"));
-export const isIn3d = (map: string) => chosen().has(map);
-export function setIn3d(map: string, to: boolean) {
-  const all = chosen();
-  if (to) all.add(map);
-  else all.delete(map);
-  localStorage.setItem(SHOWN, JSON.stringify([...all]));
+/** How maps are shown is remembered on this computer. It is no part of the world, and
+ * at first every map is its picture. */
+function chosen(name: string) {
+  const all = () => new Set<string>(JSON.parse(localStorage.getItem(name) ?? "[]"));
+  const has = (map: string) => all().has(map);
+  const set = (map: string, to: boolean) => {
+    const now = all();
+    if (to) now.add(map);
+    else now.delete(map);
+    localStorage.setItem(name, JSON.stringify([...now]));
+  };
+  return [has, set] as const;
 }
+export const [isIn3d, setIn3d] = chosen("maps in 3D");
+export const [isClean, setClean] = chosen("clean maps");
 
 export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** Whether water and trees may move, as the user chose on this computer. */

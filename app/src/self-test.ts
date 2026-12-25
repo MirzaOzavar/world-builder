@@ -397,7 +397,8 @@ export async function run() {
     const chosen = () => getComputedStyle(marker("Akçakale")).backgroundColor === "rgb(61, 122, 58)";
     await until("the color", () => marker("Akçakale") && chosen());
     if (!marker("Akçakale").querySelector("svg")) throw new Error("no sign");
-    equal(document.querySelector(".pin-note")?.textContent, "The old quay", "note");
+    // The line under the map follows once everything else is drawn again.
+    await until("the note", () => document.querySelector(".pin-note")?.textContent === "The old quay");
 
     const all = pins().length;
     const shown = () => document.querySelectorAll(".pin").length;

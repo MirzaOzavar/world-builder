@@ -71,6 +71,21 @@ pub fn simulated(clock: Arc<TestClock>) -> DriveTransport<SimulatedDrive> {
     })
 }
 
+/// So that a computer can start again with the same Drive.
+impl Connection for &SimulatedDrive {
+    fn send(&self, request: &Request) -> Result<Response> {
+        (*self).send(request)
+    }
+
+    fn access_token(&self, renew: bool) -> Result<String> {
+        (*self).access_token(renew)
+    }
+
+    fn wait(&self, time: Duration) {
+        (*self).wait(time);
+    }
+}
+
 impl Connection for SimulatedDrive {
     fn send(&self, request: &Request) -> Result<Response> {
         self.count.set(self.count.get() + 1);
@@ -120,6 +135,15 @@ impl SimulatedDrive {
     pub fn copies(&self, name: &str) -> usize {
         let files = self.files.borrow();
         files.iter().filter(|f| f.about["name"] == name).count()
+    }
+
+    /// Gives every file of this name another one, as the user can in Drive.
+    pub fn rename(&self, from: &str, to: &str) {
+        for file in self.files.borrow_mut().iter_mut() {
+            if file.about["name"] == from {
+                file.about["name"] = json!(to);
+            }
+        }
     }
 
     /// The user empties the folder in Drive.
@@ -204,6 +228,12 @@ impl SimulatedDrive {
                     "DELETE" => {
                         files.remove(i);
                         self.reply(204, vec![])
+                    }
+                    "PATCH" => {
+                        let new: Value = serde_json::from_slice(&request.body).unwrap();
+                        assert_eq!(new.as_object().unwrap().len(), 1, "only the name");
+                        files[i].about["name"] = new["name"].clone();
+                        self.json(json!({"id": id}))
                     }
                     other => panic!("unexpected {other}"),
                 }
@@ -310,6 +340,7 @@ impl SimulatedDrive {
             }
             found.push(json!({
                 "id": file.id,
+                "name": file.about["name"],
                 "createdTime": format!("{:012}", file.created),
                 "modifiedTime": format!("{:012}", file.modified),
                 "sha256Checksum": sha256(&file.content),

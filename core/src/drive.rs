@@ -20,7 +20,9 @@ use std::time::Duration;
 const FILES: &str = "https://www.googleapis.com/drive/v3/files";
 const UPLOAD: &str = "https://www.googleapis.com/upload/drive/v3/files";
 const ABOUT: &str = "https://www.googleapis.com/drive/v3/about?fields=kind";
-const FOLDER: &str = "World Builder";
+const FOLDER: &str = "Eä the World Builder";
+/// What it was called up to version 0.18.0.
+const EARLIER_FOLDER: &str = "World Builder";
 /// Larger files need the other way of uploading.
 const LARGEST_SIMPLE_UPLOAD: usize = 5_000_000;
 /// Waits 1, 2, 4, 8 and 16 seconds, then gives up until the next synchronization.
@@ -56,6 +58,7 @@ pub trait Connection {
 #[serde(rename_all = "camelCase")]
 struct DriveFile {
     id: String,
+    name: Option<String>,
     #[serde(default)]
     created_time: String,
     #[serde(default)]
@@ -161,7 +164,7 @@ impl<C: Connection> DriveTransport<C> {
             ));
         }
         let fields = "nextPageToken,incompleteSearch,\
-                      files(id,createdTime,modifiedTime,sha256Checksum,appProperties)";
+                      files(id,name,createdTime,modifiedTime,sha256Checksum,appProperties)";
         let start = format!(
             "{FILES}?spaces=drive&pageSize=1000&q={}&fields={}",
             encoded(&query),
@@ -234,7 +237,15 @@ impl<C: Connection> DriveTransport<C> {
             return Ok(id.clone());
         }
         let id = match self.search(&[("kind", "folder")])?.into_iter().next() {
-            Some(folder) => folder.id,
+            Some(folder) => {
+                // The folder is found by its mark, so its name is only for the
+                // user. One the user chose stays, and it can wait if it fails.
+                if folder.name.as_deref() == Some(EARLIER_FOLDER) {
+                    let url = format!("{FILES}/{}", folder.id);
+                    let _ = self.call(json_request("PATCH", url, &json!({"name": FOLDER})));
+                }
+                folder.id
+            }
             None => {
                 let id = self.new_id()?;
                 let folder = json!({

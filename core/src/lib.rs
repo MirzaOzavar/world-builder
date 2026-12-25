@@ -1,4 +1,4 @@
-//! The World Builder data core: everything the application stores, its history
+//! The data core of Eä the World Builder: everything the application stores, its history
 //! and backups, and the synchronization between the user's computers.
 //!
 //! It knows nothing about windows or buttons.

@@ -1,5 +1,5 @@
 # world-builder
-EA the World Builder
+Eä the World Builder
 
 | Folder | What it is |
 |---|---|

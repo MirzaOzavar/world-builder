@@ -1,4 +1,4 @@
-# World Builder — Application Design Document
+# Eä the World Builder — Application Design Document
 
 > Repository copy of ADD v0.10.0. Names and examples from the creator's own world and campaign are replaced with neutral
 > ones. The decisions are unchanged.
@@ -9,11 +9,11 @@
 
 **Status:** Core design decisions recorded, data model approved; the first release scope is built in the window; the look of the screens is still open; subject to iterative development
 
-**Application name:** World Builder (working title)
+**Application name:** Eä the World Builder
 
 # 1. Product Vision and Scope
 
-World Builder is a genre-independent application for creating, organizing, exploring and maintaining fictional worlds and their associated stories. It combines a structured knowledge base with interactive maps, timelines, semantic relationships and campaign management. It must support fantasy, science fiction and realistic or entirely original settings without imposing any particular game system, cosmology or genre.
+Eä the World Builder is a genre-independent application for creating, organizing, exploring and maintaining fictional worlds and their associated stories. It combines a structured knowledge base with interactive maps, timelines, semantic relationships and campaign management. It must support fantasy, science fiction and realistic or entirely original settings without imposing any particular game system, cosmology or genre.
 
 The application is built around three complementary layers: **Worldbuilding System** (the primary world workspace), **Campaign Management System** (supporting workspaces linked to a world), and **Global Features** (shared tools and infrastructure). This document establishes the overall scope, not a fixed implementation specification or a commitment to deliver every feature in the first release.
 
@@ -415,7 +415,7 @@ These are technical choices made on recommendation. The prototype found nothing 
 
 - **Storage:** all records in one SQLite database on each computer. Maps and images are separate files beside it.
 
-- **Synchronization:** through the user's own Google Drive, in a visible folder named World Builder. The application can access only the files it created there. Each computer writes its own changes as small files and reads the other's. The database file itself is never copied to the cloud.
+- **Synchronization:** through the user's own Google Drive, in a visible folder named "Eä the World Builder". The application can access only the files it created there. Each computer writes its own changes as small files and reads the other's. The database file itself is never copied to the cloud.
 
 - **Automatic synchronization:** it runs when the application opens, a few seconds after the user stops writing, every half minute while it is open, when its window comes to the front, and on closing. The user can keep writing meanwhile. It asks only when both computers changed something, and the question does not interrupt writing. A button for synchronizing at once stays as an extra.
 

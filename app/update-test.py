@@ -14,6 +14,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import unicodedata
@@ -113,20 +114,28 @@ def names_on_windows():
 
 
 def names_on_macos():
-    script = "ObjC.import('Foundation'); $.NSFileManager.defaultManager.displayNameAtPath('%s').js" % place
-
-    def shown():
-        name = subprocess.run(["osascript", "-l", "JavaScript", "-e", script], capture_output=True, text=True)
-        return unicodedata.normalize("NFC", name.stdout.strip()).removesuffix(".app")
-
-    here = shown()
-    # The application has only English texts. Its name must not depend on that.
-    subprocess.run(["defaults", "write", "-g", "AppleLanguages", "-array", "tr-TR"], check=True)
-    turkish = shown()
-    subprocess.run(["defaults", "delete", "-g", "AppleLanguages"], check=True)
+    # The application has only English texts. Its name must not depend on the
+    # language of the computer, which this argument sets for one program.
+    look = """
+        import Foundation
+        let path = CommandLine.arguments[1]
+        print(Locale.preferredLanguages[0])
+        print(FileManager.default.displayName(atPath: path))
+        print(Bundle(path: path)?.localizedInfoDictionary?["CFBundleDisplayName"] ?? "none")
+    """
+    folder = Path(tempfile.mkdtemp())
+    (folder / "look.swift").write_text(look)
+    subprocess.run(["swiftc", folder / "look.swift", "-o", folder / "look"], check=True)
+    result = {}
+    for language in ("en", "tr"):
+        command = [folder / "look", place, "-AppleLanguages", f"({language})"]
+        lines = subprocess.run(command, capture_output=True, text=True, check=True).stdout.splitlines()
+        print(lines)
+        names = [unicodedata.normalize("NFC", line).removesuffix(".app") for line in lines[1:]]
+        result[f"name in {language}"] = lines[0] == language and names == [NAME, NAME]
     apps = [p.name for p in place.parent.glob("*World Builder*")]
-    print(here, turkish, apps)
-    return {"name": here == NAME, "name in Turkish": turkish == NAME, "one application": len(apps) == 1}
+    print(apps)
+    return result | {"one application": apps == [place.name]}
 
 
 def uninstall():

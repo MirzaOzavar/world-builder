@@ -46,7 +46,7 @@ jobs:
       - run: npm run build && cd src-tauri && cargo test --release --locked -- --include-ignored
       - run: npx tauri build ${{ runner.os == 'Linux' && '--no-bundle' || '' }} -- --locked
       - name: self-test in the real window
-        timeout-minutes: 3
+        timeout-minutes: 5
         run: |
           status=0
           ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1280x900x24"' || '' }} src-tauri/target/release/world-builder --self-test || status=$?

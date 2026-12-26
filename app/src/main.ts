@@ -19,6 +19,7 @@ import {
 } from "./backend";
 import { Coast } from "./coast-map";
 import { showCorrecting } from "./coast-tools";
+import { combatsPage, takeDeleted, Tracker } from "./combats";
 import { newCampaign, proposalsPage, sessionLine, sessionsPage, showCast, showMapBeside, standingLine } from "./campaigns";
 import { $, ask, askName, button, make, menu, nameForm, withIcon } from "./dom";
 import { showDrive } from "./drive";
@@ -78,6 +79,11 @@ let lastInput = 0;
 let openLater: number | undefined;
 /** Counts openings, so that a slow one does not replace a later one. */
 let opening = 0;
+
+/** The fight that is open. */
+let tracker: Tracker | undefined;
+/** The one that was made last, which may still be on its way to the page. */
+let ready: Tracker | undefined;
 
 let map: MapScreen | undefined;
 let chosenMap: string | undefined;
@@ -185,6 +191,7 @@ async function showReceived() {
   // The open one may have been deleted on the other computer.
   if (!isThere(place)) return findWorlds();
   await refresh();
+  if (tracker) return showCombat(tracker.id);
   if (!openPage || $<HTMLInputElement>("search").value) return;
   const before = saves;
   const page = await backend.page(openPage).catch(() => undefined);
@@ -434,6 +441,7 @@ async function showOverview() {
   document.body.toggleAttribute("data-campaign", !!campaign);
   $("sessions").hidden = !campaign;
   $("knowledge").hidden = !campaign;
+  $("combats").hidden = !campaign;
   $("templates").hidden = !!campaign;
   $("similar").hidden = !!campaign;
   $("for-the-world").hidden = campaign?.mode !== "keep_differences";
@@ -458,7 +466,7 @@ function afterPlayerView() {
 async function closeEditors() {
   const closing = editors;
   editors = [];
-  await Promise.all([...closing.map((editor) => editor.close()), ...kept]);
+  await Promise.all([...closing.map((editor) => editor.close()), ...kept, tracker?.save()]);
 }
 
 /** Grows with everything saved on the open page. Reading does not wait for
@@ -490,6 +498,7 @@ async function closePage() {
 }
 
 function hidePage() {
+  showTracker(undefined);
   openPage = shownPage = undefined;
   shownOwn = "";
   $("page").replaceChildren();
@@ -497,8 +506,15 @@ function hidePage() {
   map?.cover(0);
 }
 
+/** It needs more room than a page of text. */
+function showTracker(now: Tracker | undefined) {
+  tracker = now;
+  document.body.toggleAttribute("data-tracker", !!now);
+}
+
 /** Shows something in the panel over the map. */
 function fillPage(...content: HTMLElement[]) {
+  showTracker(ready && content.includes(ready.element) ? ready : undefined);
   $("page").replaceChildren(...content);
   showPanel(true);
   map?.cover(covered());
@@ -767,6 +783,28 @@ const showGaps = () => showOwn("gaps", () => gapsPage(openRecord));
 const showTimeline = (): Promise<void> =>
   showOwn("timeline", () => timelinePage(overview, openRecord, (work) => run(work().then(showTimeline))));
 const showSessions = () => showOwn("sessions", async () => sessionsPage(overview, openRecord, run));
+const ofCombats = {
+  records: () => overview.records,
+  openRecord,
+  show: (combat?: string) => run(combat ? showCombat(combat) : showCombats()),
+  run,
+  saved: () => run(refreshStatus("saved")),
+};
+const showCombats = () =>
+  showOwn("combats", async () => combatsPage(await backend.combats(), ofCombats, takeDeleted()));
+/** One that is open already goes on without being drawn anew. */
+async function showCombat(id: string) {
+  if (tracker?.id === id) {
+    // The other computer may have deleted it.
+    if (!(await tracker.receive())) await showCombats();
+    return;
+  }
+  const now = await backend.stepCombat(id, { do: "look" });
+  await showOwn(`combat ${id}`, async () => {
+    ready = new Tracker(now, ofCombats);
+    return [ready.element];
+  });
+}
 const showKnowledge = (): Promise<void> =>
   showOwn("knowledge", async () =>
     secretsPage(overview, { overview: () => overview, openRecord, change: (work) => run(work().then(showKnowledge)) }),
@@ -1395,6 +1433,7 @@ function setUp() {
     ["templates", "template", texts.templates],
     ["sessions", "book", texts.sessions],
     ["knowledge", "key", texts.playersKnow],
+    ["combats", "battle", texts.combats],
     ["for-the-world", "globe", texts.forTheWorld],
     ["similar", "same", texts.similar],
     ["gaps", "gap", texts.gaps],
@@ -1448,6 +1487,7 @@ function setUp() {
   $("templates").onclick = () => run(showTemplates());
   $("sessions").onclick = () => run(showSessions());
   $("knowledge").onclick = () => run(showKnowledge());
+  $("combats").onclick = () => run(showCombats());
   $("for-the-world").onclick = () => run(showProposals());
   $("similar").onclick = () => run(showSimilar());
   $("gaps").onclick = () => run(showGaps());
@@ -1486,7 +1526,7 @@ function setUp() {
   document.addEventListener("input", () => (lastInput = Date.now()), true);
 }
 
-const saveAll = async () => void (await Promise.all([...editors.map((editor) => editor.save()), ...kept, saveMap()]));
+const saveAll = async () => void (await Promise.all([...editors.map((editor) => editor.save()), ...kept, tracker?.save(), saveMap()]));
 
 async function start() {
   const now = await backend.start();

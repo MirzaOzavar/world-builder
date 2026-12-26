@@ -4,6 +4,7 @@
 
 mod background;
 mod campaigns;
+mod combats;
 mod data;
 mod details;
 mod google;
@@ -1854,6 +1855,10 @@ fn main() {
             add_stop,
             set_secret,
             forget_secret,
+            combats::combats,
+            combats::add_combat,
+            combats::delete_combat,
+            combats::step_combat,
             save_session,
             timeline,
             add_event,

@@ -598,6 +598,9 @@ impl Writer<'_> {
                 line!(out, "- {}", self.link(&record.id, &title(record)));
             }
         }
+        for combat in self.view.combats()? {
+            self.combat(&mut out, &combat.id)?;
+        }
         if !removed.is_empty() {
             line!(out, "\n## Not in this campaign\n");
             for id in removed {
@@ -609,6 +612,52 @@ impl Writer<'_> {
             }
         }
         Ok(out)
+    }
+
+    /// A fight as a table, in the order of those who take part.
+    fn combat(&self, out: &mut String, id: &str) -> Result<()> {
+        let combat = self.view.combat(id)?;
+        line!(out, "\n## Combat: {}\n", plain(&combat.name));
+        line!(
+            out,
+            "| Initiative | Name | AC | HP | Temp HP | Conditions |"
+        );
+        line!(out, "| --- | --- | --- | --- | --- | --- |");
+        for fighter in &combat.fighters {
+            let Body::Fighter {
+                name,
+                initiative,
+                armor,
+                hp,
+                max_hp,
+                temp_hp,
+                conditions,
+                ..
+            } = &fighter.body
+            else {
+                continue;
+            };
+            let number = |n: &Option<i64>| n.map(|n| n.to_string()).unwrap_or_default();
+            let hp = match (hp, max_hp) {
+                (None, None) => String::new(),
+                (hp, most) => format!("{}/{}", number(hp), number(most)),
+            };
+            let conditions = conditions.iter().map(|c| {
+                let level = c.level.map(|l| format!(" {l}")).unwrap_or_default();
+                format!("{}{level}", c.name)
+            });
+            let conditions = conditions.collect::<Vec<_>>().join(", ");
+            let cell = |text: &str| plain(text).replace('|', "\\|");
+            line!(
+                out,
+                "| {} | {} | {} | {hp} | {temp_hp} | {} |",
+                number(initiative),
+                cell(name),
+                number(armor),
+                cell(&conditions)
+            );
+        }
+        Ok(())
     }
 
     fn timeline(&self) -> Result<String> {

@@ -292,6 +292,61 @@ fn fill(s: &mut Store) -> Result<()> {
         section: fate_id.clone(),
         learned_in: Some(ship.clone()),
     })?;
+    let combat = s.add(Body::Combat {
+        campaign: campaign.clone(),
+        name: "At the old lighthouse".into(),
+        position: 1 << 20,
+        round: 2,
+        turn: None,
+    })?;
+    let mut fighters = vec![];
+    for (part, name) in [
+        (Part::Player, "Orhun"),
+        (Part::Enemy, "Drowned Guard 1"),
+        (Part::Lair, "Lair Action"),
+    ] {
+        let place = part == Part::Lair;
+        let enemy = part == Part::Enemy;
+        fighters.push(s.add(Body::Fighter {
+            combat: combat.clone(),
+            part,
+            record: (part == Part::Player).then(|| king.clone()),
+            name: name.into(),
+            group: enemy.then(|| "drowned guards".into()),
+            number: enemy.then_some(1),
+            initiative: Some(if enemy { -1 } else { 20 }),
+            armor: (!place).then_some(18),
+            hp: (!place).then_some(74),
+            max_hp: (!place).then_some(103),
+            temp_hp: if enemy { 0 } else { 13 },
+            conditions: match enemy {
+                true => vec![
+                    Condition {
+                        name: "Exhaustion".into(),
+                        round: 1,
+                        level: Some(2),
+                    },
+                    Condition {
+                        name: "Prone".into(),
+                        round: 2,
+                        level: None,
+                    },
+                ],
+                false => vec![],
+            },
+            position: fighters.len() as i64 * (1 << 20),
+        })?);
+    }
+    s.put(
+        &combat,
+        &Body::Combat {
+            campaign: campaign.clone(),
+            name: "At the old lighthouse".into(),
+            position: 1 << 20,
+            round: 2,
+            turn: Some(fighters[1].clone()),
+        },
+    )?;
     for category in [&characters, &npcs] {
         s.add(Body::Membership {
             record: king.clone(),

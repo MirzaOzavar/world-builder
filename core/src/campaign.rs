@@ -1036,6 +1036,8 @@ impl View<'_> {
                 | Body::Session { .. }
                 | Body::Stop { .. }
                 | Body::Secret { .. }
+                | Body::Combat { .. }
+                | Body::Fighter { .. }
                 | Body::Note { .. } => None,
                 _ => {
                     return Err(Error::NotAllowed(

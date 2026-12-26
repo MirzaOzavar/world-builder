@@ -329,6 +329,8 @@ impl View<'_> {
             | Body::Map { record, .. }
             | Body::Picture { record, .. } => here(record)?,
             Body::Stop { session, place, .. } => here(session)? && here(place)?,
+            Body::Combat { campaign, .. } => Some(campaign) == own,
+            Body::Fighter { combat, .. } => here(combat)?,
             Body::Membership { record, category } => here(record)? && here(category)?,
             Body::Link { from, to, .. } => here(from)? && here(to)?,
             Body::PoliticalMap { map, .. } => here(map)?,
@@ -397,6 +399,8 @@ impl View<'_> {
             Body::Session { .. }
             | Body::Stop { .. }
             | Body::Secret { .. }
+            | Body::Combat { .. }
+            | Body::Fighter { .. }
             | Body::Note { .. }
             | Body::Difference { .. } => false,
             _ => true,

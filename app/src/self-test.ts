@@ -331,6 +331,35 @@ export async function run() {
     fill("#search", "simsegi");
     const hit = await until("result", () => document.querySelector(".results button strong"));
     equal(hit.textContent, "The Grey Heron", "found record");
+    // The words stand in the text that is shown, and are marked there.
+    const marks = [...document.querySelectorAll(".results li:first-child mark")].map((m) => m.textContent);
+    equal(marks.length > 0 && marks.every((m) => /şimşe/i.test(m!)), true, `marked: ${marks}`);
+    // A slip of the hand, and then what is linked to the page.
+    fill("#search", "akcakle");
+    const names = () => [...document.querySelectorAll(".results strong")].map((e) => e.textContent);
+    await until("the town", () => names()[0] === "Akçakale");
+    equal(names().includes("The Grey Heron"), true, "linked to it");
+    fill("#search", "zeppelin");
+    await until("nothing", () => document.querySelector("#page p")?.textContent === texts.nothingFound);
+    // Enter opens the first without waiting for the list.
+    fill("#search", "akcakle");
+    const field = document.querySelector<HTMLInputElement>("#search")!;
+    const press = (key: string) => field.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    press("Enter");
+    await opened("Akçakale");
+    equal(field.value, "", "the field is empty again");
+    // Arrows choose another.
+    fill("#search", "heron");
+    await until("both", () => names().length > 1 && names()[0] === "The Grey Heron");
+    press("ArrowDown");
+    press("ArrowDown");
+    const second = names()[1]!;
+    equal(document.querySelector(".results .chosen strong")?.textContent, second, "chosen");
+    press("ArrowUp");
+    press("Enter");
+    await opened("The Grey Heron");
+    fill("#search", "heron");
+    await until("results", () => names().length);
     fill("#search", "");
     await until("page", () => document.querySelector("article"));
   });
@@ -2378,6 +2407,47 @@ export async function run() {
     await until("a ready one", () => open() === "Skeleton");
     await openWorld(table);
     equal([open(), document.body.hasAttribute("data-beside")], [null, false], "closed with the fight");
+  });
+
+  await check("the search finds what has no page, also in the campaigns of a world", async () => {
+    const results = () => [...document.querySelectorAll<HTMLElement>(".results button")];
+    const row = (name: string) => results().find((e) => e.querySelector("strong")!.textContent === name);
+    const find = async (words: string, name: string) => {
+      fill("#search", words);
+      return until(`“${words}”`, () => row(name));
+    };
+    const tags = (entry: HTMLElement) => [...entry.querySelectorAll("small")].map((e) => e.textContent);
+    const screens = () => [...document.querySelectorAll(".screens button")].map((e) => e.textContent);
+    const { campaigns } = state().worlds.find((w) => w.id === table)!;
+    const road = campaigns.find((c) => c.name === "The Long Road")!;
+
+    // From the world: where it is, and there it opens.
+    const crypt = await find("crypt", "In the crypt");
+    equal(tags(crypt), [texts.foundKinds.combat, texts.inCampaign(road.name)], "what and where it is");
+    crypt.click();
+    await until("the combat", () => heading() === "In the crypt" && document.querySelector(".tracker"));
+    // By who takes part in it.
+    await find("wight", "In the crypt");
+    equal(tags(row("In the crypt")!), [texts.foundKinds.combat], "here");
+    (await find("wight", "Lantern Wight")).click();
+    await until("the creature", () => document.querySelector<HTMLInputElement>("dialog[open] form.creature input")?.value === "Lantern Wight");
+    document.querySelector<HTMLDialogElement>("#ask")!.close();
+    // The word itself leads to the screen that is called so.
+    fill("#search", "Combat");
+    await until("the screen", () => screens().length);
+    equal(screens(), [texts.combats], "screens");
+    click(".screens button");
+    await until("the combats", () => heading() === texts.combats);
+    // A category opens in the list.
+    (await find("world atlas", "World Atlas")).click();
+    await until("the category", () => document.querySelector("#records .here span")?.textContent === "World Atlas");
+
+    await openWorld(table);
+    fill("#search", "Combat");
+    await until("the screens of the campaigns", () => screens().includes(`${texts.combats} › ${road.name}`));
+    click(".screens button", road.name);
+    await until("the combats", () => state().overview.name === road.name && heading() === texts.combats);
+    await openWorld(table);
   });
 
   await check("events stand in the order of the world's own calendar", async () => {

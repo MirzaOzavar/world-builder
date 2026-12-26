@@ -157,7 +157,9 @@ fn what_became_part_of_the_world_stays() {
         // The campaign only proposed that the Heron lives there.
         assert!(page.links.is_empty());
         assert!(view.campaign_labels(&guest).unwrap().is_empty());
-        assert_eq!(view.search("heron", 10).unwrap().len(), 2);
+        // One page, by its name and its text.
+        let hits = view.search("heron", 10).unwrap();
+        assert_eq!((hits.len(), hits[0].parts.len()), (1, 2));
     }
     // It can still be changed, although it names the campaign as its source.
     let mut body = x.s.pc.get(&guest).unwrap().body;

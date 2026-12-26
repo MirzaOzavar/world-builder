@@ -443,7 +443,7 @@ fn assert_search_matches(s: &Setup) {
     let find = |store: &Store| {
         let view = store.view(Scope::World(&world), Viewer::Owner).unwrap();
         let hits = view.search("text", 1000).unwrap();
-        let mut ids: Vec<_> = hits.into_iter().filter_map(|h| h.item).collect();
+        let mut ids: Vec<_> = hits.into_iter().flat_map(|h| h.parts).collect();
         ids.sort();
         ids
     };

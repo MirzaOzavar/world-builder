@@ -3,11 +3,11 @@
 // never reaches this screen.
 import { backend, type Page } from "./backend";
 import { $, button, make } from "./dom";
-import { plainText } from "./history";
 import { icon, lookOf, paint, readLooks } from "./look";
 import type { MapScreen } from "./map";
 import { readOnlyBanner } from "./pictures";
 import { Reading } from "./reading";
+import { chooseByKeys, resultsPage } from "./results";
 import { Coast } from "./coast-map";
 import { isClean, isIn3d, load3d, politicalOf, setIn3d, showScreen } from "./screens";
 import { Political } from "./political";
@@ -180,6 +180,7 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
   maps.onchange = () => run(showMap());
   run(showMap());
   search.oninput = () => run(find(++turn));
+  chooseByKeys(search, () => page, () => find(++turn).catch(onError));
   const find = async (mine: number) => {
     const query = search.value.trim();
     if (!query) return;
@@ -188,15 +189,7 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
     reading.close();
     markOpen();
     page.style.removeProperty("--topic");
-    const results = make("ul", "", "results");
-    for (const hit of hits) {
-      const entry = paint(button("", () => run(open(hit.record))), lookOf(hit.record));
-      entry.append(make("strong", hit.name), make("span", plainText(hit.text).slice(0, 160)));
-      const item = make("li");
-      item.append(entry);
-      results.append(item);
-    }
-    page.replaceChildren(make("h1", texts.results(query)), hits.length ? results : make("p", texts.nothingFound));
+    page.replaceChildren(...resultsPage(query, hits, (hit) => run(open(hit.id))));
     show(true);
   };
   if (all.maps.length) show(false);

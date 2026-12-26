@@ -123,7 +123,7 @@ fn is_name(body: &Body) -> bool {
 }
 
 /// The text a search looks at.
-pub(crate) fn searchable(body: &Body) -> Option<String> {
+fn searchable(body: &Body) -> Option<String> {
     Some(match body {
         Body::Record { name, .. } => name.clone(),
         Body::Name { name, note, .. } => format!("{name}\n{note}"),
@@ -176,7 +176,7 @@ pub(crate) fn mentions(body: &Body) -> Vec<Id> {
 }
 
 /// Only the name in a link should be found, not the identity behind it.
-fn without_link_targets(text: &str) -> String {
+pub(crate) fn without_link_targets(text: &str) -> String {
     let mut parts = text.split(LINK);
     let mut result = parts.next().unwrap_or_default().to_string();
     for part in parts {

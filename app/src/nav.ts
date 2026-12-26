@@ -139,6 +139,18 @@ export class Navigation {
     this.entries.get(record)?.[0].scrollIntoView({ block: "nearest" });
   }
 
+  /** Opens a category that was found, and those above it. */
+  openCategory(id: string) {
+    this.byCategory = true;
+    this.choosing = false;
+    this.here = id;
+    const ofWorld = !!this.overview?.campaign && !this.category(id)?.own;
+    if (ofWorld) this.expanded.add(WORLD);
+    for (let at = this.category(id); at; at = this.category(at.parent)) this.expanded.add(at.id);
+    this.draw();
+    $("records").querySelector(".here")?.scrollIntoView({ block: "nearest" });
+  }
+
   private toggle(id: string) {
     const open = !this.expanded.delete(id);
     if (open) this.expanded.add(id);

@@ -332,6 +332,38 @@ fn the_coast_of_a_map_is_kept_beside_its_heights_and_synchronized() {
 }
 
 #[test]
+fn a_map_has_a_size_and_a_campaign_can_have_its_own() {
+    let mut x = sample();
+    let world = x.world.clone();
+    let w = Scope::World(&world);
+    let of = |s: &Store, scope: Scope| match s.view(scope, Viewer::Owner).unwrap().map(&x.map) {
+        Ok(page) => match page.map.body {
+            Body::Map { size, .. } => size,
+            _ => unreachable!(),
+        },
+        Err(e) => panic!("{e}"),
+    };
+    assert_eq!(of(&x.s.pc, w), None);
+    x.s.pc
+        .set_map_size(w, &x.map, [1_200_000, 800_500])
+        .unwrap();
+    let keep = CampaignMode::KeepDifferences;
+    let main = x.s.pc.create_campaign(&world, "Main", keep).unwrap();
+    let c = Scope::Campaign(&main);
+    assert_eq!(of(&x.s.pc, c), Some([1_200_000, 800_500]));
+    x.s.pc.set_map_size(c, &x.map, [600_000, 400_000]).unwrap();
+    // Like its heights, it is not something to approve.
+    assert!(x.s.pc.proposals(&main).unwrap().is_empty());
+    done(x.s.pc.sync(&x.s.cloud));
+    done(x.s.mac.sync(&x.s.cloud));
+    assert_eq!(of(&x.s.mac, w), Some([1_200_000, 800_500]));
+    assert_eq!(of(&x.s.mac, c), Some([600_000, 400_000]));
+    assert!(x.s.pc.set_map_size(w, &x.map, [0, 5]).is_err());
+    let town = x.town.clone();
+    assert!(x.s.pc.set_map_size(w, &town, [1, 1]).is_err());
+}
+
+#[test]
 fn a_map_can_have_several_political_maps_over_the_same_coast() {
     let mut x = sample();
     let world = x.world.clone();

@@ -41,6 +41,12 @@ const STEPS: &[Step] = &[
             body["creature"] = Value::Null;
         }
     },
+    // 10: a map can have a size in miles.
+    |body| {
+        if body["kind"] == "map" {
+            body["size"] = Value::Null;
+        }
+    },
 ];
 
 const _: () = assert!(STEPS.len() + 1 == DATA_VERSION as usize);

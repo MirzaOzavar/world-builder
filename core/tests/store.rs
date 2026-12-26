@@ -139,6 +139,7 @@ fn data_that_could_not_be_shown_is_refused() {
         image: "missing".into(),
         relief: None,
         coast: None,
+        size: None,
         position: 0,
         visibility: Visibility::Private,
         home: Home::World,

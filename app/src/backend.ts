@@ -125,10 +125,11 @@ export type Road = { id: string; label: string; from: string; to: string; points
 export type PinLook = { title: string | null; note: string; icon: string; color: string; from_zoom: number };
 /** `colors` is the file with what is painted, if anything is. */
 export type PoliticalView = Named & { colors: string | null; open: boolean };
-/** `relief` is the file with its heights, if the user corrected them, and `coast` the
+/** `size` is how wide and high the land on it is, in thousandths of a mile.
+ * `relief` is the file with its heights, if the user corrected them, and `coast` the
  * one with its land and water, if there is a clean map. `political` are those painted
  * over it. */
-export type MapView = Named & { record: string; image: string; relief: string | null; coast: string | null; political: PoliticalView[]; open: boolean; pins: Pin[]; roads: Road[] };
+export type MapView = Named & { record: string; image: string; relief: string | null; coast: string | null; size: [number, number] | null; political: PoliticalView[]; open: boolean; pins: Pin[]; roads: Road[] };
 /** `own` ones are of the open campaign. `records` are those directly in it. `key`
  * tells which category of a new world it was, whatever it is called now.
  * Categories come in the order of the tree. */
@@ -384,6 +385,7 @@ export const backend = {
   addMap: (name: string, image: ArrayBuffer) =>
     invoke<string>("add_map", image, { headers: { place, name: encodeURIComponent(name) } }),
   saveRelief: (map: string, heights: ArrayBuffer) => invoke<string>("save_relief", heights, { headers: { place, map } }),
+  setMapSize: (map: string, size: [number, number]) => call<void>("set_map_size", { map, size }),
   forgetRelief: (map: string) => call<null>("forget_relief", { map }),
   saveCoast: (map: string, kinds: ArrayBuffer) => invoke<string>("save_coast", kinds, { headers: { place, map } }),
   addPoliticalMap: (map: string, name: string) => call<string>("add_political_map", { map, name }),

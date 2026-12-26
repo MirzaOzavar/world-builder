@@ -14,7 +14,7 @@ const STEP = 0.025;
 /** Across a road: where, and which part of it is the darker edge. */
 const ACROSS = [-1, -0.68, 0.68, 1];
 const [EDGE, TOP, MARKED] = [0x3a2614, 0xa07a55, 0xffe9b0].map((c) => new THREE.Color(c));
-const [PAST, NOW] = [[0xe9d3b4, 0xa8483c], [0xfff3df, 0xe8322a]].map((colors) => colors.map((c) => new THREE.Color(c)));
+const [PAST, NOW, MEASURED] = [[0xe9d3b4, 0xa8483c], [0xfff3df, 0xe8322a], [0x0f2a3d, 0x45e0ff]].map((colors) => colors.map((c) => new THREE.Color(c)));
 
 /** How bands lie over each other where they meet. */
 type Layer = { lift: number; before: number };
@@ -144,12 +144,22 @@ export class WayBands extends Bands {
     this.hidden.visible = false;
   }
 
+  /** A way that is measured. It is no dashed line. */
+  showMeasured(line: Place[], wide: number, deep: number) {
+    this.lay(line.length ? [{ line, half: WAY, colors: MEASURED }] : [], wide, deep);
+    this.shown();
+  }
+
+  private shown() {
+    this.hidden.geometry = this.mesh.geometry;
+    this.hidden.visible = this.mesh.visible;
+  }
+
   /** The last one is the one that is looked at. */
   show(past: Place[][], now: Place[], wide: number, deep: number) {
     const bands: Band[] = past.map((line) => ({ line, half: WAY * 0.8, colors: PAST, dash: DASH }));
     this.lay([...bands, { line: now, half: WAY, colors: NOW, dash: DASH }], wide, deep);
-    this.hidden.geometry = this.mesh.geometry;
-    this.hidden.visible = this.mesh.visible;
+    this.shown();
   }
 
   /** Leaves away what comes after this part of the last one. */

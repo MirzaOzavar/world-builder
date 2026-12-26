@@ -28,6 +28,7 @@ import { categoriesAndTemplate, fields, otherLinks, recordChoices, type FieldsOp
 import { toFile } from "./heights";
 import { lookOf, paint, readLooks, topic, type Sign } from "./look";
 import type { MapScreen } from "./map";
+import { Measure } from "./measure";
 import { Political } from "./political";
 import { showPainting } from "./political-tools";
 import { plainText, showBackups, showHistory, showRecovered } from "./history";
@@ -94,6 +95,7 @@ let shownPins: string | undefined;
 let shownRoads: string | undefined;
 let roads: Roads;
 let journey: Journey;
+let measure: Measure;
 let network: Network;
 /** The clean map of the map that is shown, also while its picture is shown. */
 let coast: { map: string; now: Coast } | undefined;
@@ -899,11 +901,13 @@ function drawMap(view: MapView, in3d: boolean) {
   try {
     const now = showScreen($("map"), view, in3d, {
       clean: isClean(view.id) ? coast?.now : undefined,
-      openPin: (pin) => void (roads.pick(pin) || journey.pick(pin) || run(openPin(pin))),
-      openRoad: (road) => roads.open(road),
+      openPin: (pin) => void (measure.pick(pin) || roads.pick(pin) || journey.pick(pin) || run(openPin(pin))),
+      // The map under it is clicked as well.
+      openRoad: (road) => measure.isOpen || roads.open(road),
+      clickMap: (x, y) => measure.place(x, y),
       movePin: (pin, x, y) => run(backend.movePin(pin, x, y).then(refresh).then(() => roads.follow(pin))),
       // Two quick strokes are no double-click.
-      addPin: (x, y) => (!endCorrecting || icons) && askPinName(view, x, y),
+      addPin: (x, y) => (!endCorrecting || icons) && !measure.isOpen && askPinName(view, x, y),
       changePin,
       failed: flat,
       onError: showError,
@@ -961,6 +965,7 @@ async function findCoast(view: MapView) {
 function showMapTools(view: MapView | undefined) {
   roads.offer();
   journey.draw();
+  measure.draw();
   const in3d = !!view && isIn3d(view.id);
   const other = $("map-3d");
   other.hidden = !view;
@@ -993,6 +998,7 @@ function showMapTools(view: MapView | undefined) {
     shape.textContent = texts.correct;
     shape.title = texts.correctHelp;
     shape.onclick = () => {
+      measure.stop();
       const correcting = !!endCorrecting && !painting && !icons;
       if (endCorrecting) stopCorrecting();
       if (!correcting && map && coast) endCorrecting = showCorrecting($("shaping"), map, coast.now, run, stopCorrecting);
@@ -1002,6 +1008,7 @@ function showMapTools(view: MapView | undefined) {
   shape.textContent = texts.shape;
   shape.title = texts.shapeHelp;
   shape.onclick = () => {
+    measure.stop();
     if (painting || icons) stopCorrecting();
     const end = () => {
       endShaping($("shaping"), relief);
@@ -1089,6 +1096,7 @@ async function showMap() {
     map.pave(view?.roads ?? []);
   }
   journey.draw();
+  measure.draw();
 }
 
 // ---- political maps -------------------------------------------------------------------
@@ -1187,6 +1195,7 @@ function askPolitical(view: MapView) {
 function closeTools() {
   roads.stop();
   journey.stop();
+  measure.stop();
   if (endCorrecting) stopCorrecting();
   const relief = asRelief(map);
   if (relief && !$("shaping").hidden) {
@@ -1307,6 +1316,7 @@ function showPinFoot(pin: string) {
     ...(now ? [button(texts.changePin, () => changePin(pin), "main")] : []),
     button(open ? texts.hidePin : texts.showPin, () => run(change())),
     button(texts.roadFromHere, () => roads.choose(pin)),
+    button(texts.measureFromHere, () => measure.begin(pin)),
     button(texts.removePin, () => run(removePin(pin))),
   );
 }
@@ -1515,6 +1525,13 @@ function setUp() {
     begin: closeTools,
     open: (id) => run(open(id)),
     openSessions: () => run(showSessions()),
+    run,
+  });
+  measure = new Measure($("measure"), $("measured"), {
+    view: shownView,
+    map: () => map,
+    refresh: () => saveMap().then(() => refresh()),
+    begin: closeTools,
     run,
   });
   network = new Network({

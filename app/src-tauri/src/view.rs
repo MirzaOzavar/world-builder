@@ -450,9 +450,18 @@ pub fn trash(store: &Store, place: &str) -> Result<Vec<Deleted>> {
         }
     }
     for item in store.trash()? {
+        let fight;
         let from = match (&item.body, item.body.home()) {
             (_, Some(Home::Campaign { campaign, .. })) => Some(campaign),
             (Body::Category { campaign, .. } | Body::Note { campaign, .. }, _) => campaign.as_ref(),
+            (Body::Combat { campaign, .. }, _) => Some(campaign),
+            (Body::Fighter { combat, .. }, _) => {
+                fight = store.get_any(combat)?.map(|c| c.body);
+                match &fight {
+                    Some(Body::Combat { campaign, .. }) => Some(campaign),
+                    _ => None,
+                }
+            }
             _ => None,
         };
         // The world also lists records that campaigns brought into it.
@@ -513,6 +522,16 @@ fn name_in_trash(store: &Store, view: &View, body: &Body) -> Result<Option<Strin
         },
         Body::Name { record, .. } | Body::Picture { record, .. } => match view.name(record)? {
             Some(record) => format!("{record}, {}", name_of(body)),
+            None => return Ok(None),
+        },
+        // Only its own campaign has it.
+        Body::Combat { campaign, name, .. } if view.campaign() == Some(campaign) => name.clone(),
+        Body::Fighter { combat, name, .. } => match view.item(combat)? {
+            Some(combat) => [name_of(&combat.body), name.clone()]
+                .into_iter()
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<_>>()
+                .join(", "),
             None => return Ok(None),
         },
         Body::PoliticalMap { map, name, .. } => match view.item(map)? {
@@ -1055,7 +1074,7 @@ pub fn question_view(store: &Store, question: &Question) -> Result<QuestionView>
         // A part of a page is only understood together with its record.
         let own = name_of(&item.body);
         let whole = match item.body.refs().first() {
-            Some((id, "record" | "map")) => store.get_any(id)?.map(|i| name_of(&i.body)),
+            Some((id, "record" | "map" | "combat")) => store.get_any(id)?.map(|i| name_of(&i.body)),
             _ => None,
         };
         let parts = [whole.unwrap_or_default(), own];
@@ -1084,7 +1103,9 @@ pub fn name_of(body: &Body) -> String {
         | Body::Road { name, .. }
         | Body::Name { name, .. }
         | Body::Category { name, .. }
-        | Body::Template { name, .. } => name.clone(),
+        | Body::Template { name, .. }
+        | Body::Combat { name, .. }
+        | Body::Fighter { name, .. } => name.clone(),
         Body::Section { title, .. } | Body::Pin { title, .. } => title.clone(),
         Body::Picture { caption, .. } => caption.clone(),
         _ => String::new(),

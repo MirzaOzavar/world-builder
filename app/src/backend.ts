@@ -37,6 +37,36 @@ export type Campaign = {
 export type Secret = { section: string; record: Named; title: string; text: string; open: boolean; learned_in: string | null };
 /** Where the party came during a session. `record` is that of the place. */
 export type Stop = Named & { record: string };
+/** A fight in the list of them. */
+export type CombatRow = Named & { round: number; players: number; enemies: number };
+export type Condition = { name: string; round: number; level: number | null };
+/** `number` is its place among enemies that were added together. */
+export type Fighter = Named & {
+  part: "player" | "enemy" | "lair";
+  record: string | null;
+  number: number | null;
+  initiative: number | null;
+  armor: number | null;
+  hp: number | null;
+  max_hp: number | null;
+  temp_hp: number;
+  conditions: Condition[];
+};
+/** `players` are the player characters who are not in it. */
+export type Combat = Named & { round: number; turn: string | null; fighters: Fighter[]; players: Named[] };
+export type FighterChange =
+  | { what: "name" | "add_condition" | "remove_condition"; to: string }
+  | { what: "initiative" | "armor" | "hp" | "max_hp"; to: number | null }
+  | { what: "temp_hp" | "hurt" | "heal"; to: number }
+  | { what: "level"; to: [string, number] };
+export type CombatStep =
+  | { do: "look" | "next_turn" | "previous_turn" | "start_over" }
+  | { do: "rename" | "add_lair"; name: string }
+  | { do: "add_players"; records: string[] }
+  | { do: "add_enemies"; count: number }
+  | { do: "change"; fighter: string; change: FighterChange }
+  | { do: "move"; fighter: string; after: string | null }
+  | { do: "remove" | "bring_back"; fighter: string };
 /** A record's place on the timeline. */
 export type EventView = Marks & { id: string; when: When; progress: Progress };
 /** In order, those without a date last. `outside` are records with a date that
@@ -114,7 +144,7 @@ export type TemplateField = Named & { expects: FieldKind };
 export type Template = Named & { fields: TemplateField[]; used: number };
 export type Note = { id: string; text: string; at: number };
 export type Gap = { record: string; name: string; undecided: string[]; empty: string[]; only_a_name: boolean };
-export type Deleted = Named & { kind: "record" | "section" | "category" | "pin" | "note" | "template" | "field" | "relation" | "link" | "map" | "political_map" | "road" | "name" | "event" | "picture"; at: number };
+export type Deleted = Named & { kind: "record" | "section" | "category" | "pin" | "note" | "template" | "field" | "relation" | "link" | "map" | "political_map" | "road" | "name" | "event" | "picture" | "combat" | "fighter"; at: number };
 export type When = {
   from: { year: number; month: number | null; day: number | null } | null;
   to: When["from"];
@@ -249,6 +279,11 @@ export const backend = {
   /** Without a session the players do not know it yet. */
   setSecret: (section: string, learnedIn: string | null) => call<void>("set_secret", { section, learnedIn }),
   forgetSecret: (section: string) => call<void>("forget_secret", { section }),
+  combats: () => call<CombatRow[]>("combats"),
+  addCombat: (name: string) => call<string>("add_combat", { name }),
+  deleteCombat: (combat: string) => call<void>("delete_combat", { combat }),
+  /** Does one step in a fight and gives back what it is like then. */
+  stepCombat: (combat: string, step: CombatStep) => call<Combat>("step_combat", { combat, step }),
   timeline: () => call<Timeline>("timeline"),
   addEvent: (name: string, when: When) => call<string>("add_event", { name, when }),
   saveEvent: (record: string, event: string | null, when: When, state: Progress) =>

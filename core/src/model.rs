@@ -135,6 +135,26 @@ pub enum Progress {
     Cancelled,
 }
 
+/// How somebody takes part in a fight.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Part {
+    Player,
+    Enemy,
+    /// The place itself, which only has a turn.
+    Lair,
+}
+
+/// A state of a fighter, such as "Prone".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Condition {
+    pub name: String,
+    /// The round in which it began. Zero is before the first turn.
+    pub round: i64,
+    /// Only for one that has levels.
+    pub level: Option<u8>,
+}
+
 /// What a section holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "value", rename_all = "snake_case")]
@@ -313,6 +333,36 @@ pub enum Body {
         /// The record of the session in which they learned it.
         learned_in: Option<Id>,
     },
+    /// A fight of a campaign, prepared or being played.
+    Combat {
+        campaign: Id,
+        name: String,
+        position: i64,
+        /// Zero until the first turn.
+        round: i64,
+        /// The fighter whose turn it is. It may have been taken out since.
+        turn: Option<Id>,
+    },
+    /// Somebody who takes part in a fight. Its position is its place in the order.
+    Fighter {
+        combat: Id,
+        part: Part,
+        /// The character it was added from.
+        record: Option<Id>,
+        /// Empty until the user wrote one.
+        name: String,
+        /// The same for enemies that were added together, which are of one kind.
+        group: Option<Id>,
+        /// Its number among them, from 1.
+        number: Option<u32>,
+        initiative: Option<i64>,
+        armor: Option<i64>,
+        hp: Option<i64>,
+        max_hp: Option<i64>,
+        temp_hp: i64,
+        conditions: Vec<Condition>,
+        position: i64,
+    },
     Membership {
         record: Id,
         category: Id,
@@ -421,6 +471,8 @@ impl Body {
             Body::Session { .. } => "session",
             Body::Stop { .. } => "stop",
             Body::Secret { .. } => "secret",
+            Body::Combat { .. } => "combat",
+            Body::Fighter { .. } => "fighter",
             Body::Membership { .. } => "membership",
             Body::Map { .. } => "map",
             Body::PoliticalMap { .. } => "political_map",
@@ -495,6 +547,12 @@ impl Body {
             } => {
                 refs.extend([(campaign, "campaign"), (section, "section")]);
                 refs.extend(learned_in.iter().map(|s| (s, "record")));
+            }
+            // Whose turn it is may be gone by now, so that is not asked for.
+            Body::Combat { campaign, .. } => refs.push((campaign, "campaign")),
+            Body::Fighter { combat, record, .. } => {
+                refs.push((combat, "combat"));
+                refs.extend(record.iter().map(|r| (r, "record")));
             }
             Body::Membership { record, category } => {
                 refs.extend([(record, "record"), (category, "category")]);
@@ -592,7 +650,9 @@ impl Body {
             | Body::Map { position, .. }
             | Body::PoliticalMap { position, .. }
             | Body::Picture { position, .. }
-            | Body::Stop { position, .. } => Some(position),
+            | Body::Stop { position, .. }
+            | Body::Combat { position, .. }
+            | Body::Fighter { position, .. } => Some(position),
             _ => None,
         }
     }

@@ -1874,6 +1874,131 @@ export async function run() {
     equal(document.querySelector(".mark.secret"), null, "a key in the world");
   });
 
+  await check("a campaign keeps its combats, and plays them turn by turn", async () => {
+    await openWorld(state().worlds.find((w) => w.id === table)!.campaigns.find((c) => c.name === "The Long Road")!.id);
+    for (const [name, text] of [["Ulla", "AC 18, Max HP: 45"], ["Çınar", "A baker."]]) {
+      await addRecord(name);
+      choose("#add-category", "Player Characters");
+      atEnd();
+      await type(text);
+      await saved();
+    }
+    const list = async () => {
+      click("#combats");
+      await until("the combats", () => heading() === texts.combats);
+    };
+    const rows = () => [...document.querySelectorAll<HTMLElement>(".fighters li")];
+    const cell = (row: number, column: string) => rows()[row].querySelector<HTMLInputElement>(`[data-cell="${column}"]`)!;
+    const column = (name: string) => rows().map((_, i) => cell(i, name)?.value ?? "");
+    const write = (row: number, name: string, text: string) => {
+      const input = cell(row, name);
+      input.focus();
+      input.value = text;
+      input.blur();
+    };
+    const acts = () => rows().findIndex((row) => row.classList.contains("acts"));
+    const round = () => document.querySelector(".tracker .round")!.textContent;
+    const next = async (row: number, inRound: number) => {
+      click("#next-turn");
+      await until(`turn ${row}`, () => acts() === row && round() === texts.roundNow(inRound));
+    };
+
+    await list();
+    click("#page > button", texts.addCombat);
+    fill("#ask form input", "At the ford");
+    submit("#ask form");
+    await until("the combat", () => heading() === "At the ford" && document.querySelector(".tracker"));
+    click(".tracker .bar button", texts.addAllPlayers);
+    await until("the players", () => rows().length === 2);
+    equal(column("name"), ["Çınar", "Ulla"], "by name");
+    equal([cell(1, "armor").value, cell(1, "hp").value, cell(1, "max_hp").value], ["18", "45", "45"], "from the page");
+
+    click(".tracker .add");
+    fill(".tracker .enemies input", "3");
+    submit(".tracker .enemies");
+    await until("the enemies", () => rows().length === 5);
+    equal([cell(2, "name").value, cell(2, "name").placeholder], ["", "Monster1.1"], "an example, not a name");
+    write(2, "name", "Marsh Rat");
+    write(2, "max_hp", "7");
+    write(2, "initiative", "15");
+    await until("all three", () => column("max_hp").filter((hp) => hp === "7").length === 3);
+    await until("their places", () => column("name")[0] === "Marsh Rat 1");
+    write(column("name").indexOf("Ulla"), "initiative", "21");
+    await until("the first", () => column("name")[0] === "Ulla");
+    equal(column("name"), ["Ulla", "Marsh Rat 1", "Marsh Rat 2", "Marsh Rat 3", "Çınar"], "by initiative");
+    write(4, "initiative", "9");
+
+    await next(0, 1);
+    await next(1, 1);
+    const count = (row: number, by: string, what: string) => {
+      rows()[row].querySelector<HTMLInputElement>(".amount")!.value = by;
+      rows()[row].querySelector<HTMLElement>(what)!.click();
+    };
+    write(0, "temp_hp", "5");
+    count(0, "8", ".hurt");
+    await until("the damage", () => cell(0, "hp").value === "42" && cell(0, "temp_hp").value === "");
+    count(0, "", ".heal");
+    await until("one more", () => cell(0, "hp").value === "43");
+    count(2, "9", ".hurt");
+    await until("it falls", () => cell(2, "hp").value === "0" && rows()[2].classList.contains("fallen"));
+    await next(3, 1);
+    await next(4, 1);
+    await next(0, 2);
+
+    rows()[0].querySelector<HTMLElement>(".conditions .add")!.click();
+    click(".all-conditions button", "Prone");
+    click(".all-conditions button", "Exhaustion");
+    click("#ask button", texts.done);
+    const conditions = () => [...rows()[0].querySelectorAll(".condition > span")].map((c) => c.textContent);
+    await until("two conditions", () => conditions().length === 2);
+    equal(conditions(), [`Prone${texts.sinceRound(2)}`, `Exhaustion${texts.sinceRound(2)}`], "since when");
+    rows()[0].querySelector<HTMLElement>(`[aria-label="${texts.removeCondition("Prone")}"]`)!.click();
+    await until("one condition", () => conditions().length === 1);
+
+    const press = (key: string) => {
+      const handle = rows()[4].querySelector(".handle")!;
+      handle.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    };
+    press("ArrowUp");
+    await until("moved by hand", () => column("name")[3] === "Çınar");
+    rows()[1].querySelector<HTMLElement>(".out")!.click();
+    await until("out", () => rows().length === 4);
+    click(".tracker .undo button", texts.undo);
+    await until("back", () => rows().length === 5 && column("name")[1] === "Marsh Rat 1");
+
+    // It stays as it was left, also when something is still being written.
+    cell(0, "armor").focus();
+    cell(0, "armor").value = "19";
+    await openRecord("Ulla");
+    equal(document.body.hasAttribute("data-tracker"), false, "the wide page is gone");
+    await list();
+    const about = document.querySelector(".combats .name small")!.textContent;
+    equal(about, `${texts.combatHas(2, 3)} · ${texts.roundNow(2)}`, "what the list says");
+    click(".combats .name", "At the ford");
+    await until("the combat again", () => rows().length === 5);
+    equal([cell(0, "armor").value, acts(), round()], ["19", 0, texts.roundNow(2)], "as it was left");
+
+    await list();
+    click(".combats button", texts.delete);
+    await until("deleted", () => !document.querySelector(".combats li"));
+    click("#page .undo button", texts.undo);
+    await until("here again", () => document.querySelector(".combats li"));
+    // Many fighters stay quick.
+    click(".combats .name", "At the ford");
+    await until("the combat", () => rows().length === 5);
+    click(".tracker .add");
+    fill(".tracker .enemies input", "20");
+    submit(".tracker .enemies");
+    await until("a crowd", () => rows().length === 25);
+    await timed("the next turn among 25 fighters", 500, async () => {
+      click("#next-turn");
+      await until("the turn", () => acts() === 1);
+      await drawn();
+    });
+    await openWorld(table);
+    equal(document.getElementById("combats")!.hidden, true, "in the world");
+  });
+
   await check("events stand in the order of the world's own calendar", async () => {
     click("#timeline");
     await until("the timeline", () => heading() === texts.timeline);

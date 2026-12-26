@@ -6,6 +6,7 @@
 mod atlas;
 pub mod backup;
 pub mod campaign;
+mod combat;
 mod defaults;
 pub mod drive;
 mod export;
@@ -25,11 +26,12 @@ pub mod view;
 pub use atlas::{MapPage, PinOpens, PinRow, PlacePage, RoadRow};
 pub use backup::{Backup, BackupKind};
 pub use campaign::{CampaignLabel, Proposal, Proposed, SessionPage};
+pub use combat::{Combat, FighterChange};
 pub use defaults::{category_id, relation_id, template_id};
 pub use drive::{Connection, DriveTransport, Request, Response};
 pub use model::{
-    Body, CampaignMode, Certainty, Change, Content, Date, FieldKind, Home, Id, Item, Month, Period,
-    Progress, Standing, Truth, Visibility, When, Writing,
+    Body, CampaignMode, Certainty, Change, Condition, Content, Date, FieldKind, Home, Id, Item,
+    Month, Part, Period, Progress, Standing, Truth, Visibility, When, Writing,
 };
 pub use search::Hit;
 pub use similar::Joined;
@@ -44,7 +46,7 @@ pub use view::{
 
 /// Version of the stored and synchronized data. A computer that meets a higher
 /// number stops writing until the application is updated.
-pub const DATA_VERSION: u32 = 7;
+pub const DATA_VERSION: u32 = 8;
 
 pub const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 /// Record history and extra backups are kept this long.

@@ -431,6 +431,7 @@ impl Store {
             | Body::Record { name, .. }
             | Body::Name { name, .. }
             | Body::PoliticalMap { name, .. }
+            | Body::Combat { name, .. }
                 if name.trim().is_empty() =>
             {
                 no("a name is needed")

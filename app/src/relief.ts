@@ -149,6 +149,10 @@ export class ReliefMap implements MapScreen {
   /** How long the last pictures took, as a part of what is still good. */
   private slow: number[] = [];
   private watched = 0;
+  /** Whether the map itself changed since the last picture. */
+  private worked = false;
+  /** How long the last picture could take. */
+  private limit = 0;
   private flight: { at: number; from: THREE.Vector3[]; to: THREE.Vector3[]; ms: number } | undefined;
 
   constructor(
@@ -329,6 +333,7 @@ export class ReliefMap implements MapScreen {
 
   /** After the ground changed: pins stand on it, and shadows fall elsewhere. */
   private settle() {
+    this.worked = true;
     for (const shown of this.markers.values()) this.put(shown);
     this.edge();
     this.scenery.settle();
@@ -370,6 +375,7 @@ export class ReliefMap implements MapScreen {
   }
 
   private plant() {
+    this.worked = true;
     this.scenery.plant(this.relief, DETAIL[quality].groves, this.cleared, !DETAIL[quality].surface);
     this.renderer.shadowMap.needsUpdate = true;
     this.wake();
@@ -693,7 +699,12 @@ export class ReliefMap implements MapScreen {
     // Nothing moved for a while before this one.
     const paused = this.asked - this.done > 60;
     this.done = performance.now();
-    if (paused) return;
+    // To shape the land and to move pins takes time too, but not that much.
+    // Between a picture of moving water and one from another place there was time to wait.
+    const other = this.worked || this.limit !== limit;
+    this.worked = false;
+    this.limit = limit;
+    if (paused || (other && took < 8 * limit)) return;
     this.slow.push(took / limit);
     this.watched += took;
     // Very slow computers are not kept waiting for many of them.
@@ -763,6 +774,7 @@ export class ReliefMap implements MapScreen {
       this.labels.append(element);
     }
     for (const shown of this.markers.values()) shown.width = shown.element.querySelector("span")!.offsetWidth;
+    this.worked = true;
     this.scenery.build(buildings);
     this.renderer.shadowMap.needsUpdate = true;
     this.wake();

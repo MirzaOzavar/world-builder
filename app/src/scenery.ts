@@ -44,7 +44,8 @@ const [NEAR_BUILDING, NEAR_GROVE] = [5, 3.4];
 
 export class Scenery {
   readonly group = new THREE.Group();
-  private readonly material: THREE.MeshStandardMaterial;
+  /** Nothing shines in the second one, for slow computers. */
+  private readonly materials: [THREE.Material, THREE.Material];
   private readonly unseen = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   /** Each shape is made once and then only copied. */
   private readonly shapes = new Map<Building | number, Shapes>();
@@ -61,15 +62,21 @@ export class Scenery {
     size: () => { wide: number; deep: number },
   ) {
     // Trees bend a little in the wind, more at the top.
-    this.material = solid(clock);
+    this.materials = [solid(clock), solid(clock, true)];
     this.yards = new Yards(surface, size);
     this.group.add(this.yards.mesh);
+  }
+
+  /** What is seen in things that shine. The ground does without it, which is much less work. */
+  mirror(sky: THREE.Texture) {
+    (this.materials[0] as THREE.MeshStandardMaterial).envMap = sky;
   }
 
   /** `limit` is how many groups of trees this computer draws. None stand in the cells
    * that are `cleared`. */
   plant(relief: Relief, limit: number, cleared: Set<number>, simple = false) {
     this.simple = simple;
+    for (const { near, far } of this.buildings) near.material = far.material = this.materials[Number(simple)];
     const { across } = cellsOf(relief);
     let cells: number[] = [];
     relief.forest.forEach((has, i) => has && !cleared.has(i) && cells.push(i));
@@ -175,7 +182,7 @@ export class Scenery {
     const shapes = this.shapes.get(name)!;
     const places = new Float32Array(copies.length * 16);
     const [near, far, shadow] = [shapes.near, shapes.far, shapes.shadow].map((shape) => {
-      const mesh: Copies = new THREE.InstancedMesh(shape, this.material, copies.length);
+      const mesh: Copies = new THREE.InstancedMesh(shape, this.materials[Number(this.simple)], copies.length);
       mesh.receiveShadow = true;
       // `look` has done this.
       mesh.frustumCulled = false;
@@ -206,7 +213,7 @@ export class Scenery {
     this.free([...this.buildings, ...this.groves]);
     for (const shape of [...this.shapes.values()].flatMap(({ near, far, shadow }) => [near, far, shadow])) shape.dispose();
     this.yards.close();
-    this.material.dispose();
+    for (const material of this.materials) material.dispose();
     this.unseen.dispose();
     release();
   }

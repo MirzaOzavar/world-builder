@@ -1086,6 +1086,22 @@ export async function run() {
       await until("no saved heights", () => state().overview.maps[0].relief === null);
     });
 
+    await check("the finest and the coarser pictures in 3D can be drawn", async () => {
+      const map = relief()!;
+      const usual = map.detail;
+      for (const detail of [0, 2, 3]) {
+        const before = map.drawings;
+        const from = performance.now();
+        map.setQuality(detail);
+        await until("the picture", () => map.drawings > before, 40);
+        // It waits for the graphics card.
+        equal(map.sound, true, `drawn without errors, detail ${detail}`);
+        times.push(`   3D: the first picture with detail ${detail}: ${Math.round(performance.now() - from)} ms`);
+      }
+      map.setQuality(usual);
+      await wait(300);
+    });
+
     await check("a map in 3D moves smoothly enough, and stands still without work", async () => {
       const box = document.querySelector<HTMLElement>(".relief")!;
       const took: number[] = [];

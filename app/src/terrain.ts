@@ -70,13 +70,13 @@ export function carve(
 export type GroundLook = {
   /** How high the heights are shown. */
   high: { value: number };
-  /** Whether the small parts are drawn. Slow computers leave them away. */
-  detail: { value: number };
   /** Whether the map is a clean one, on which no snow and no beach is drawn yet. */
   bare: { value: number };
 };
 
-/** Comes before `addWater`, which knows how deep the water is. Rock on slopes, grass on level ground, snow on the tops and sand at the water. The color
+/** With `FINE` among the `defines` of the material its small parts are drawn. That is not
+ * asked in the shader itself, because some graphics cards would do the work anyway.
+ * Comes before `addWater`, which knows how deep the water is. Rock on slopes, grass on level ground, snow on the tops and sand at the water. The color
  * of the map stays below all of it. */
 export function addGround(material: THREE.MeshLambertMaterial, look: GroundLook) {
   const before = material.onBeforeCompile;
@@ -90,7 +90,7 @@ export function addGround(material: THREE.MeshLambertMaterial, look: GroundLook)
       .replace(
         "#include <common>",
         `#include <common>
-        uniform float detail, bare, high;
+        uniform float bare, high;
         varying vec3 land, face;
         vec3 bend;
         ${SURFACE_CODE}
@@ -101,7 +101,8 @@ export function addGround(material: THREE.MeshLambertMaterial, look: GroundLook)
         "#include <color_fragment>",
         `#include <color_fragment>
         bend = vec3(0.0);
-        float dry = detail * (1.0 - smoothstep(0.02, 0.12, depth));
+        #ifdef FINE
+        float dry = (1.0 - smoothstep(0.02, 0.12, depth));
         if (dry > 0.0) {
           const float ROCK = ${layerOf("rock")}.0, GRASS = ${layerOf("grass")}.0, SAND = ${layerOf("sand")}.0, DIRT = ${layerOf("dirt")}.0;
           vec3 up = normalize(face);
@@ -139,7 +140,8 @@ export function addGround(material: THREE.MeshLambertMaterial, look: GroundLook)
           bend *= 1.0 - 0.75 * snow;
           diffuseColor.rgb = mix(below, made, dry);
           bend *= dry;
-        }`,
+        }
+        #endif`,
       )
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(normal + (viewMatrix * vec4(bend, 0.0)).xyz);")
       .replace(...GENTLE);

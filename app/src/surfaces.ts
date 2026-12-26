@@ -84,11 +84,13 @@ export const SURFACE_CODE = /* glsl */ `
 export const GENTLE = ["#include <tonemapping_fragment>", "gl_FragColor.rgb = gentle(gl_FragColor.rgb);"] as const;
 
 /** One material for everything that stands on a map. Its shapes come from `finish` in
- * shapes.ts. With `clock` the leaves move in the wind. */
-export function solid(clock?: { value: number }) {
-  const material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, envMapIntensity: 0.55 });
+ * shapes.ts. With `clock` the leaves move in the wind. A `plain` one is for computers
+ * without a graphics card: nothing shines, and the surfaces are flat. */
+export function solid(clock?: { value: number }, plain = false): THREE.Material {
+  const material = plain ? new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ side: THREE.DoubleSide });
+  if (plain) material.defines = { PLAIN: "" };
   // The edges of leaves cover a part of a point. That must not make holes in the picture.
-  Object.assign(material, { alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor });
+  if (!plain) Object.assign(material, { alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, LAYERS, { time: clock ?? { value: 0 } });
     shader.vertexShader = shader.vertexShader
@@ -137,8 +139,12 @@ export function solid(clock?: { value: number }) {
           // Smaller copies of the leaves are thinner than they should be.
           float coarse = clamp(log2(0.5 * (fwidth(vAt.x) + fwidth(vAt.y)) * ${SIDE}.0), 0.0, 2.5);
           float here = (relief.b * (1.0 + 0.22 * coarse) - 0.45) / max(fwidth(relief.b), 0.08) + 0.5;
+          #ifdef PLAIN
+          if (here < 0.5) discard;
+          #else
           if (here <= 0.02) discard;
           diffuseColor.a = min(here, 1.0);
+          #endif
         }`,
       )
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = leaf ? 0.75 : relief.b;")
@@ -146,7 +152,9 @@ export function solid(clock?: { value: number }) {
       .replace(
         "#include <normal_fragment_maps>",
         `if (leaf) normal *= faceDirection;
-        normal = bent(normal, -vViewPosition, vAt, (relief.rg * 2.0 - 1.0) * (leaf ? 0.5 : 1.0));`,
+        #ifndef PLAIN
+        normal = bent(normal, -vViewPosition, vAt, (relief.rg * 2.0 - 1.0) * (leaf ? 0.5 : 1.0));
+        #endif`,
       )
       .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance = vTint.rgb * (leaf ? 0.05 : vKind.z * 1.6);")
       .replace(

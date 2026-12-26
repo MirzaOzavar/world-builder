@@ -48,10 +48,10 @@ let quality = 0;
 /** Pixels per point of the screen at most, which points of the grid are used, and
  * whether there are shadows, and stone and grass on the ground. The last one is for computers without a graphics card. */
 const DETAIL = [
-  { pixels: 2, step: 1, shadows: true, groves: 1500, moves: true, surface: 1 },
-  { pixels: 1, step: 2, shadows: true, groves: 700, moves: true, surface: 1 },
-  { pixels: 0.75, step: 2, shadows: false, groves: 300, moves: false, surface: 0 },
-  { pixels: 0.5, step: 4, shadows: false, groves: 100, moves: false, surface: 0 },
+  { pixels: 2, step: 1, shadows: true, groves: 1500, moves: true, surface: true },
+  { pixels: 1, step: 2, shadows: true, groves: 700, moves: true, surface: true },
+  { pixels: 0.75, step: 2, shadows: false, groves: 300, moves: false, surface: false },
+  { pixels: 0.5, step: 4, shadows: false, groves: 100, moves: false, surface: false },
 ];
 
 /** Water needs no more pictures in a second, and this many cost little power. */
@@ -76,7 +76,7 @@ export class ReliefMap implements MapScreen {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(VIEW, 1, 0.1, 200);
   private readonly controls: OrbitControls;
-  private readonly sun = new THREE.DirectionalLight(0xffecd2, 2.5);
+  private readonly sun = new THREE.DirectionalLight(0xffecd2, 2.7);
   private readonly ground = new THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>(
     new THREE.BufferGeometry(),
     new THREE.MeshLambertMaterial(),
@@ -87,9 +87,8 @@ export class ReliefMap implements MapScreen {
     new THREE.LineBasicMaterial({ color: 0xffffff, depthTest: false }),
   );
   private readonly clock = { value: 0 };
-  private readonly waterShown = { value: 1 };
   private readonly overlay: Overlay;
-  private readonly look = { high: { value: 1 }, detail: { value: 1 }, bare: { value: 0 } };
+  private readonly look = { high: { value: 1 }, bare: { value: 0 } };
   private readonly scenery = new Scenery(
     this.clock,
     (u, v, to) => this.point(u, v, to),
@@ -165,6 +164,10 @@ export class ReliefMap implements MapScreen {
     // Throws when the computer has no 3D graphics.
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
     this.saved = view.relief;
+    // The processor has to draw. It should not begin with pictures that take seconds.
+    const context = this.renderer.getContext();
+    const names = context.getExtension("WEBGL_debug_renderer_info");
+    if (names && /swiftshader|llvmpipe|basic render|software/i.test(context.getParameter(names.UNMASKED_RENDERER_WEBGL))) quality = DETAIL.length - 1;
     const { renderer, box, scene, camera, sun, ground, circle } = this;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
@@ -177,10 +180,10 @@ export class ReliefMap implements MapScreen {
     Object.assign(this.controls, { enableDamping: !calm(), dampingFactor: 0.14, zoomToCursor: true, maxPolarAngle: 1.45, minDistance: 1 });
     this.controls.addEventListener("change", () => this.wake());
     this.controls.addEventListener("start", () => (this.flight = undefined));
-    scene.add(new THREE.HemisphereLight(0xe9efff, 0x8f806a, 1.1), sun, sun.target, ground, this.base, this.sides, circle, this.scenery.group, this.roads.mesh, this.way.mesh, this.way.hidden);
+    scene.add(new THREE.HemisphereLight(0xe9efff, 0x8f806a, 2.3), sun, sun.target, ground, this.base, this.sides, circle, this.scenery.group, this.roads.mesh, this.way.mesh, this.way.hidden);
     this.token.append(partyToken());
     addGround(ground.material, this.look);
-    addWater(ground.material, this.clock, this.waterShown);
+    addWater(ground.material, this.clock);
     this.overlay = new Overlay(renderer, ground.material, () => this.wake());
     sun.shadow.mapSize.set(2048, 2048);
     this.sides.receiveShadow = true;
@@ -208,7 +211,7 @@ export class ReliefMap implements MapScreen {
     this.ground.material.map = this.texture(this.options.clean?.canvas ?? picture);
     this.look.bare.value = Number(!!this.options.clean);
     this.shine = sky(this.renderer);
-    this.scene.environment = this.shine.texture;
+    this.scenery.mirror(this.shine.texture);
     this.use(relief);
     this.loaded = true;
     this.resized.observe(this.element);
@@ -564,24 +567,32 @@ export class ReliefMap implements MapScreen {
     return this.scenery.count.buildings;
   }
 
+  /** Whether the graphics card takes all that was drawn. */
+  get sound() {
+    const { renderer } = this;
+    const programs = renderer.info.programs as unknown as { diagnostics?: { runnable: boolean } }[];
+    return !renderer.getContext().getError() && programs.every(({ diagnostics }) => diagnostics?.runnable !== false);
+  }
+
   /** How coarse the picture is now. 0 is the finest. */
   get detail() {
     return quality;
   }
 
-  private setQuality(to: number) {
+  setQuality(to: number) {
     quality = to;
     const { renderer, ground } = this;
-    const { step, shadows } = DETAIL[to];
+    const { step, shadows, surface } = DETAIL[to];
     ground.geometry.setIndex(this.meshes.get(step)!);
     renderer.shadowMap.enabled = this.sun.castShadow = shadows;
     renderer.shadowMap.needsUpdate = true;
     ground.material.needsUpdate = true;
     this.slow = [];
     this.watched = 0;
-    this.waterShown.value = Number(DETAIL[to].moves);
-    this.look.detail.value = DETAIL[to].surface;
+    ground.material.defines = surface ? { FINE: "" } : {};
     this.plant();
+    // They lie on what is drawn.
+    this.settle();
     this.resize();
   }
 
@@ -684,13 +695,13 @@ export class ReliefMap implements MapScreen {
     this.slow.push(took / limit);
     this.watched += took;
     // Very slow computers are not kept waiting for many of them.
-    const enough = this.slow.length >= 24 || (this.slow.length >= 6 && this.watched > 1200);
+    const enough = this.slow.length >= 24 || (this.slow.length >= 6 && this.watched > 1200) || (this.slow.length >= 2 && this.watched > 1600);
     if (!enough) return;
     const usual = this.slow.sort((a, b) => a - b)[this.slow.length >> 1];
     this.slow = [];
     this.watched = 0;
     if (usual <= 1) return;
-    const to = Math.min(DETAIL.length - 1, quality + (usual > 4 ? 2 : 1));
+    const to = Math.min(DETAIL.length - 1, quality + (usual > 12 ? 3 : usual > 4 ? 2 : 1));
     if (to > quality) this.setQuality(to);
   }
 

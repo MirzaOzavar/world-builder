@@ -284,7 +284,7 @@ export class WorldMap implements MapScreen {
     pane.style.zIndex = "470";
     pane.style.pointerEvents = "none";
     const renderer = (this.measuredRenderer ??= L.svg({ pane: "measured", padding: 0.5 }));
-    const lines = ["measured-edge", "measured-line"].map((className) =>
+    const lines = (line.length ? ["measured-edge", "measured-line"] : []).map((className) =>
       L.polyline(this.places(line), { renderer, pane: "measured", className, interactive: false, smoothFactor: 0.5 }),
     );
     const icon = L.divIcon({ className: "measured-end", iconSize: [34, 34] });

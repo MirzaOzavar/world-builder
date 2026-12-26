@@ -1,7 +1,8 @@
 // The fights of a campaign: a list of them, and the tracker in which one is played.
 // The core decides about order, hit points and turns; this draws what it answers.
-import { backend, type Combat, type CombatRow, type CombatStep, type Fighter, type FighterChange, type RecordRow } from "./backend";
+import { backend, type Combat, type CombatRow, type CombatStep, type Creature, type Fighter, type FighterChange, type RecordRow } from "./backend";
 import "./combats.css";
+import { asKnown, askCreature, closeBeside, Creatures, finder, nothingYet, showBeside, shownBeside, signed } from "./creatures";
 import { $, ask, askName, button, make, menu, withIcon } from "./dom";
 import { recordPicker } from "./fields";
 import { icon } from "./look";
@@ -106,6 +107,9 @@ export class Tracker {
   private readonly note = make("p", "", "undo");
   private readonly adding = make("div", "", "adding");
   private readonly addAll = button(texts.addAllPlayers, () => this.addPlayers(this.combat.players.map((p) => p.id)));
+  private readonly creatures = new Creatures();
+  /** Shows anew what the search finds. */
+  private found = () => {};
   private last: Promise<unknown> = Promise.resolve();
   /** While rows change places, a field that loses the cursor is not finished. */
   moving = false;
@@ -146,6 +150,24 @@ export class Tracker {
     this.element.append(back, head, bar, this.adding, this.note, heads, this.list, this.nobody, turn);
     this.note.hidden = true;
     this.draw(combat);
+    tell.run(this.learn());
+  }
+
+  /** Reads what the enemies can be, and shows it where it is needed. */
+  private async learn() {
+    await this.creatures.load();
+    this.found();
+    this.draw(this.combat);
+    const open = shownBeside();
+    if (!open) return;
+    const now = this.creatures.get(open);
+    if (now) this.look(now);
+    else closeBeside();
+  }
+
+  /** The page shows something else now. */
+  leave() {
+    closeBeside();
   }
 
   get id() {
@@ -158,6 +180,7 @@ export class Tracker {
     const work = this.last.then(async () => {
       const now = await backend.stepCombat(this.combat.id, step);
       this.draw(now);
+      if (step.do === "next_turn") this.follow();
       if (now.turn !== before && now.turn) this.rows.get(now.turn)?.element.scrollIntoView({ block: "nearest" });
       this.tell.saved();
       then?.(now);
@@ -175,7 +198,10 @@ export class Tracker {
 
   /** Shows what another computer changed. Tells whether the fight is still there. */
   receive(): Promise<boolean> {
-    const work = this.last.then(async () => this.draw(await backend.stepCombat(this.combat.id, { do: "look" })));
+    const work = this.last.then(async () => {
+      this.draw(await backend.stepCombat(this.combat.id, { do: "look" }));
+      await this.learn();
+    });
     this.last = work.catch(() => {});
     return work.then(
       () => true,
@@ -235,8 +261,98 @@ export class Tracker {
       this.toggleAdding(false);
       this.step({ do: "add_lair", name: texts.lairAction });
     });
-    others.append(make("h3", texts.enemy), enemies, lair);
-    this.adding.replaceChildren(players, others);
+    others.append(make("h3", texts.blankEnemy), enemies, lair);
+
+    const creatures = make("div", "", "group creatures");
+    const find = finder(this.creatures, {
+      most: MOST_ENEMIES,
+      // It stays open, because one kind seldom comes alone.
+      add: (creature, count) => this.step({ do: "add_known", known: asKnown(creature), count }),
+      look: (creature) => this.look(creature),
+    });
+    this.found = find.draw;
+    const write = withIcon(button("", () => this.write()), "plus", texts.writeCreature);
+    creatures.append(make("h3", texts.enemy), ...find.elements, write);
+    this.adding.replaceChildren(creatures, players, others);
+    find.input.focus();
+  }
+
+  // ---- creatures ------------------------------------------------------------------
+
+  creatureOf(fighter: Fighter) {
+    return this.creatures.get(fighter.creature);
+  }
+
+  private look(creature: Creature) {
+    showBeside(creature, {
+      change: (now) => this.write(now),
+      copy: ({ id: _, ...now }) => this.write(undefined, now),
+      remove: (gone) => this.removeCreature(gone),
+      closed: () => this.draw(this.combat),
+    });
+    this.draw(this.combat);
+  }
+
+  /** Opens what a fighter is, closes it again, or asks for it. */
+  async lookAt(id: string) {
+    // What was just typed belongs to it.
+    await this.last;
+    const fighter = this.combat.fighters.find((f) => f.id === id);
+    if (!fighter) return;
+    const creature = this.creatureOf(fighter);
+    if (creature && shownBeside() === creature.id) {
+      closeBeside();
+      return this.draw(this.combat);
+    }
+    if (creature) return this.look(creature);
+    // Its number is not part of what it is.
+    const { number, armor, max_hp: hp } = fighter;
+    const name = number === null ? fighter.name : fighter.name.replace(/[ .]\d+$/, "");
+    this.write(undefined, { ...nothingYet, name, armor, hp }, fighter);
+  }
+
+  /** While a creature is open, the next one whose turn it is takes its place. */
+  private follow() {
+    const acts = this.combat.fighters.find((f) => f.id === this.combat.turn);
+    const creature = acts && this.creatureOf(acts);
+    if (creature && shownBeside() && shownBeside() !== creature.id) this.look(creature);
+  }
+
+  /** Writes one of the user's creatures anew, or a new one, which `of` becomes. */
+  private write(creature?: Creature, now: Omit<Creature, "id"> = creature ?? nothingYet, of?: Fighter) {
+    const title = creature ? texts.openCreature(creature.name) : texts.writeCreature;
+    askCreature(title, creature?.id ?? `new ${of?.id ?? now.name}`, now, (written) =>
+      this.tell.run(
+        backend.saveCreature(creature?.id ?? null, written).then(async (id) => {
+          this.tell.saved();
+          await this.creatures.load();
+          this.found();
+          const saved = this.creatures.get(id);
+          if (saved) this.look(saved);
+          if (!of) return;
+          this.change(of.id, { what: "creature", to: id });
+          if (!of.name) this.change(of.id, { what: "name", to: written.name });
+          if (of.armor === null && written.armor !== null) this.change(of.id, { what: "armor", to: written.armor });
+          if (of.max_hp === null && written.hp !== null) this.change(of.id, { what: "max_hp", to: written.hp });
+        }),
+      ),
+    );
+  }
+
+  /** Without a question, since it can be undone. */
+  private removeCreature(creature: Creature) {
+    this.tell.run(
+      backend.deleteCreature(creature.id).then(async () => {
+        this.tell.saved();
+        await this.learn();
+        const back = button(texts.undo, () => {
+          this.note.hidden = true;
+          this.tell.run(backend.bringBack(creature.id).then(() => this.learn()));
+        });
+        this.note.replaceChildren(texts.creatureDeleted(creature.name), " ", back);
+        this.note.hidden = false;
+      }),
+    );
   }
 
   private askStartOver() {
@@ -374,6 +490,7 @@ class Row {
   private readonly handle: HTMLButtonElement;
   private readonly out: HTMLButtonElement;
   private readonly page: HTMLButtonElement;
+  private readonly kind: HTMLButtonElement;
   private readonly amount = make("input");
   private readonly hurt: HTMLButtonElement;
   private readonly heal: HTMLButtonElement;
@@ -403,8 +520,10 @@ class Row {
     this.page.append(icon("page"));
     this.out = button("", () => tracker.remove(this.fighter), "out");
     this.out.append(icon("close"));
+    this.kind = button("", () => void tracker.lookAt(this.fighter.id), "open kind");
+    this.kind.append(icon("book"));
     const name = make("div", "", "name");
-    name.append(this.cell("name"), this.page);
+    name.append(this.cell("name"), this.page, ...(fighter.part === "enemy" ? [this.kind] : []));
     this.hurt = button("−", () => this.count("hurt"), "hurt");
     this.heal = button("+", () => this.count("heal"), "heal");
     if (fighter.part === "lair") {
@@ -528,6 +647,17 @@ class Row {
     this.page.hidden = !fighter.record;
     this.page.title = texts.openFighter(name);
     this.page.setAttribute("aria-label", this.page.title);
+    const creature = this.tracker.creatureOf(fighter);
+    this.kind.classList.toggle("known", !!creature);
+    this.kind.title = creature ? texts.openCreature(creature.name) : texts.writeDetailsOf(name);
+    this.kind.setAttribute("aria-label", this.kind.title);
+    this.kind.setAttribute("aria-pressed", String(!!creature && shownBeside() === creature.id));
+    // What to add to the die is seen until the number is written.
+    if (creature && creature.initiative !== null) {
+      const { input } = this.cells.get("initiative")!;
+      input.placeholder = signed(creature.initiative);
+      input.title = texts.initiativeHelp(input.placeholder);
+    }
     const drawn = JSON.stringify([fighter.conditions, name]);
     if (drawn !== this.drawn) this.drawConditions(name);
     this.drawn = drawn;

@@ -71,6 +71,8 @@ export class Chat {
   }
 
   open() {
+    // A creature beside a fight stands in the same place.
+    $("beside").querySelector<HTMLElement>(".close")?.click();
     this.area.hidden = false;
     document.body.toggleAttribute("data-chat", true);
     this.enter();

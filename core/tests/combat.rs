@@ -422,3 +422,133 @@ fn an_older_campaign_can_have_its_own_list_of_players() {
     t.s.pc.add_players(&campaign, &combat, &[friend]).unwrap();
     assert_eq!(t.list(), ["- A friend - -/-+0"]);
 }
+
+fn creature(world: &str, name: &str, hp: i64) -> Body {
+    Body::Creature {
+        world: world.into(),
+        name: name.into(),
+        about: "Large Ooze".into(),
+        armor: Some(13),
+        hp: Some(hp),
+        initiative: Some(-2),
+        challenge: "1/4".into(),
+        text: "Actions\nSlap. It hits.".into(),
+    }
+}
+
+fn known(creature: &str, name: &str) -> Known {
+    Known {
+        creature: creature.into(),
+        name: name.into(),
+        armor: Some(12),
+        hp: Some(22),
+    }
+}
+
+fn kinds(combat: &Combat) -> Vec<Option<Id>> {
+    let kind = |f: &Shown| match &f.body {
+        Body::Fighter { creature, .. } => creature.clone(),
+        _ => unreachable!(),
+    };
+    combat.fighters.iter().map(kind).collect()
+}
+
+#[test]
+fn known_creatures_come_with_their_numbers() {
+    let mut t = table();
+    let bog = known("srd:bog-walker", " Bog Walker ");
+    let add = |t: &mut Table, known: &Known, count| {
+        let pc = &mut t.s.pc;
+        pc.add_known(&t.campaign, &t.combat, known, count).unwrap()
+    };
+    add(&mut t, &bog, 1);
+    assert_eq!(t.list(), ["- Bog Walker 12 22/22+0"]);
+    // Those who come later are numbered on, one by one or several at once.
+    add(&mut t, &bog, 1);
+    let more = add(&mut t, &bog, 2);
+    add(&mut t, &known("srd:unit-7", "Unit7"), 2);
+    assert_eq!(
+        t.list(),
+        [
+            "- Bog Walker 12 22/22+0",
+            "- Bog Walker 2 12 22/22+0",
+            "- Bog Walker 3 12 22/22+0",
+            "- Bog Walker 4 12 22/22+0",
+            "- Unit7.1 12 22/22+0",
+            "- Unit7.2 12 22/22+0",
+        ]
+    );
+    assert_eq!(
+        kinds(&t.now())[..4],
+        [(); 4].map(|_| Some(bog.creature.clone()))
+    );
+    // Those added together roll once, but each is hurt alone.
+    t.change(&more[0], Initiative(Some(15)));
+    t.change(&more[1], Hurt(5));
+    assert_eq!(
+        t.list()[..2],
+        ["15 Bog Walker 3 12 22/22+0", "15 Bog Walker 4 12 17/22+0"]
+    );
+    let mut wrong = bog.clone();
+    wrong.hp = Some(-1);
+    let pc = &mut t.s.pc;
+    assert!(pc.add_known(&t.campaign, &t.combat, &wrong, 2).is_err());
+    assert_eq!(t.now().fighters.len(), 6, "nothing is added halfway");
+}
+
+#[test]
+fn an_enemy_that_was_typed_can_become_a_creature() {
+    let mut t = table();
+    let two = t.enemies(2);
+    let other = t.enemies(1).remove(0);
+    t.change(&two[0], Name("Slime".into()));
+    t.change(&two[0], Creature(Some("own".into())));
+    let own = Some("own".to_string());
+    assert_eq!(kinds(&t.now()), [own.clone(), own, None]);
+    assert_eq!(t.list()[0], "- Slime 1 - -/-+0");
+    t.change(&other, Creature(None));
+    let lair =
+        t.s.pc
+            .add_lair(&t.campaign, &t.combat, "Lair Action")
+            .unwrap();
+    let change = Creature(Some("own".into()));
+    assert!(t.s.pc.change_fighter(&t.campaign, &lair, change).is_err());
+}
+
+#[test]
+fn creatures_of_the_user_belong_to_the_world_and_are_synchronized() {
+    let mut t = table();
+    let slime = t.s.pc.add(creature(&t.world, "Slime", 30)).unwrap();
+    t.s.pc.add(creature(&t.world, "Ash Hound", 9)).unwrap();
+    let elsewhere = t.s.pc.create_world("Another World").unwrap();
+    t.s.pc.add(creature(&elsewhere, "Moth", 1)).unwrap();
+    t.s.pc
+        .add_known(&t.campaign, &t.combat, &known(&slime, "Slime"), 1)
+        .unwrap();
+    let names = |store: &Store, scope| -> Vec<String> {
+        let view = store.view(scope, Viewer::Owner).unwrap();
+        let found = view.creatures().unwrap().into_iter();
+        found
+            .map(|c| match c.body {
+                Body::Creature { name, .. } => name,
+                _ => unreachable!(),
+            })
+            .collect()
+    };
+    done(t.s.pc.sync(&t.s.cloud));
+    done(t.s.mac.sync(&t.s.cloud));
+    for scope in [Scope::World(&t.world), Scope::Campaign(&t.campaign)] {
+        assert_eq!(names(&t.s.mac, scope), ["Ash Hound", "Slime"]);
+    }
+    let players = t.s.pc.view(Scope::Campaign(&t.campaign), Viewer::Player);
+    assert!(players.unwrap().creatures().unwrap().is_empty());
+    // A fight stays as it is when its creature is thrown away.
+    t.s.pc.delete(&slime).unwrap();
+    assert_eq!(names(&t.s.pc, Scope::World(&t.world)), ["Ash Hound"]);
+    assert_eq!(t.list(), ["- Slime 12 22/22+0"]);
+    t.s.pc.restore_from_trash(&slime).unwrap();
+    assert_eq!(names(&t.s.pc, Scope::World(&t.world)).len(), 2);
+    for wrong in [creature(&t.world, " ", 3), creature(&t.world, "Slime", -3)] {
+        assert!(t.s.pc.add(wrong).is_err());
+    }
+}

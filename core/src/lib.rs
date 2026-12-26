@@ -29,7 +29,7 @@ pub use answer::{About, Answer, Asked, Passage, Reply};
 pub use atlas::{MapPage, PinOpens, PinRow, PlacePage, RoadRow};
 pub use backup::{Backup, BackupKind};
 pub use campaign::{CampaignLabel, Proposal, Proposed, SessionPage};
-pub use combat::{Combat, FighterChange};
+pub use combat::{Combat, FighterChange, Known};
 pub use defaults::{category_id, relation_id, template_id};
 pub use drive::{Connection, DriveTransport, Request, Response};
 pub use model::{
@@ -50,7 +50,7 @@ pub use view::{
 
 /// Version of the stored and synchronized data. A computer that meets a higher
 /// number stops writing until the application is updated.
-pub const DATA_VERSION: u32 = 8;
+pub const DATA_VERSION: u32 = 9;
 
 pub const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 /// Record history and extra backups are kept this long.

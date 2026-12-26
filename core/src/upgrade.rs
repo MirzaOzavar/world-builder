@@ -35,6 +35,12 @@ const STEPS: &[Step] = &[
     |_| {},
     // 8: fights and those in them are new kinds of items. Nothing that was there changes.
     |_| {},
+    // 9: creatures are a new kind of item, and a fighter can be one of them.
+    |body| {
+        if body["kind"] == "fighter" {
+            body["creature"] = Value::Null;
+        }
+    },
 ];
 
 const _: () = assert!(STEPS.len() + 1 == DATA_VERSION as usize);

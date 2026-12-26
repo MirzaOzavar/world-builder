@@ -598,6 +598,10 @@ impl Writer<'_> {
                 line!(out, "- {}", self.link(&record.id, &title(record)));
             }
         }
+        // A world has its creatures, and a campaign uses them.
+        if self.view.campaign().is_none() {
+            self.creatures(&mut out)?;
+        }
         for combat in self.view.combats()? {
             self.combat(&mut out, &combat.id)?;
         }
@@ -612,6 +616,47 @@ impl Writer<'_> {
             }
         }
         Ok(out)
+    }
+
+    /// The creatures the user wrote, with all that is known of them.
+    fn creatures(&self, out: &mut String) -> Result<()> {
+        for creature in self.view.creatures()? {
+            let Body::Creature {
+                name,
+                about,
+                armor,
+                hp,
+                initiative,
+                challenge,
+                text,
+                ..
+            } = &creature.body
+            else {
+                continue;
+            };
+            line!(out, "\n## Creature: {}\n", plain(name));
+            if !about.is_empty() {
+                line!(out, "*{}*\n", plain(about));
+            }
+            let numbers = [
+                ("AC", armor.map(|n| n.to_string())),
+                ("HP", hp.map(|n| n.to_string())),
+                ("Initiative", initiative.map(|n| format!("{n:+}"))),
+                (
+                    "CR",
+                    Some(challenge.clone()).filter(|c| !c.trim().is_empty()),
+                ),
+            ];
+            for (what, number) in numbers {
+                if let Some(number) = number {
+                    line!(out, "- {what} {}", plain(&number));
+                }
+            }
+            for text in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+                line!(out, "\n{}", plain(text));
+            }
+        }
+        Ok(())
     }
 
     /// A fight as a table, in the order of those who take part.

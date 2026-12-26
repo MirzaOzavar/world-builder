@@ -343,12 +343,30 @@ pub enum Body {
         /// The fighter whose turn it is. It may have been taken out since.
         turn: Option<Id>,
     },
+    /// A creature the user wrote down, to be used in the fights of every campaign.
+    Creature {
+        world: Id,
+        name: String,
+        /// Its size and kind, in one line.
+        about: String,
+        armor: Option<i64>,
+        hp: Option<i64>,
+        /// What it adds to its initiative.
+        initiative: Option<i64>,
+        /// How dangerous it is, such as "1/4".
+        challenge: String,
+        /// Everything else, a line for each ability or action.
+        text: String,
+    },
     /// Somebody who takes part in a fight. Its position is its place in the order.
     Fighter {
         combat: Id,
         part: Part,
         /// The character it was added from.
         record: Option<Id>,
+        /// What kind of creature it is: one the user wrote, which may be gone by now,
+        /// or one of the ready ones that come with the application.
+        creature: Option<Id>,
         /// Empty until the user wrote one.
         name: String,
         /// The same for enemies that were added together, which are of one kind.
@@ -471,6 +489,7 @@ impl Body {
             Body::Session { .. } => "session",
             Body::Stop { .. } => "stop",
             Body::Secret { .. } => "secret",
+            Body::Creature { .. } => "creature",
             Body::Combat { .. } => "combat",
             Body::Fighter { .. } => "fighter",
             Body::Membership { .. } => "membership",
@@ -493,6 +512,7 @@ impl Body {
             Body::Calendar { world, .. }
             | Body::Relation { world, .. }
             | Body::Template { world, .. }
+            | Body::Creature { world, .. }
             | Body::Campaign { world, .. } => refs.push((world, "world")),
             Body::Category {
                 world,

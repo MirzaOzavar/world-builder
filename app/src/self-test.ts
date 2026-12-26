@@ -1435,8 +1435,11 @@ export async function run() {
   });
 
   await check("choice screen when both changed", async () => {
-    // Changes here wait a moment before they are sent; the other is faster.
     await until("quiet", () => state().overview.others_have_everything && state().sync.phase === "done");
+    // Changes here wait a moment before they are sent; the other is faster. Right after
+    // a synchronization, so that the next one does not bring its text before this is saved.
+    const before = state().sync.last_done;
+    await until("a synchronization", () => state().sync.last_done !== before && state().sync.phase === "done");
     atEnd();
     await type(" Mine.");
     await backend.otherComputer("Akçakale", "Theirs.");

@@ -44,6 +44,8 @@ export type Condition = { name: string; round: number; level: number | null };
 export type Fighter = Named & {
   part: "player" | "enemy" | "lair";
   record: string | null;
+  /** What it is: a ready creature, or one of the user, which may be gone by now. */
+  creature: string | null;
   number: number | null;
   initiative: number | null;
   armor: number | null;
@@ -54,8 +56,21 @@ export type Fighter = Named & {
 };
 /** `players` are the player characters who are not in it. */
 export type Combat = Named & { round: number; turn: string | null; fighters: Fighter[]; players: Named[] };
+/** Something an enemy can be. `text` has a line for each ability or action. */
+export type Creature = Named & {
+  about: string;
+  armor: number | null;
+  hp: number | null;
+  /** What it adds to its initiative. */
+  initiative: number | null;
+  challenge: string;
+  text: string;
+};
+/** What an enemy begins with when it is such a creature. */
+export type Known = { creature: string; name: string; armor: number | null; hp: number | null };
 export type FighterChange =
   | { what: "name" | "add_condition" | "remove_condition"; to: string }
+  | { what: "creature"; to: string | null }
   | { what: "initiative" | "armor" | "hp" | "max_hp"; to: number | null }
   | { what: "temp_hp" | "hurt" | "heal"; to: number }
   | { what: "level"; to: [string, number] };
@@ -64,6 +79,7 @@ export type CombatStep =
   | { do: "rename" | "add_lair"; name: string }
   | { do: "add_players"; records: string[] }
   | { do: "add_enemies"; count: number }
+  | { do: "add_known"; known: Known; count: number }
   | { do: "change"; fighter: string; change: FighterChange }
   | { do: "move"; fighter: string; after: string | null }
   | { do: "remove" | "bring_back"; fighter: string };
@@ -144,7 +160,7 @@ export type TemplateField = Named & { expects: FieldKind };
 export type Template = Named & { fields: TemplateField[]; used: number };
 export type Note = { id: string; text: string; at: number };
 export type Gap = { record: string; name: string; undecided: string[]; empty: string[]; only_a_name: boolean };
-export type Deleted = Named & { kind: "record" | "section" | "category" | "pin" | "note" | "template" | "field" | "relation" | "link" | "map" | "political_map" | "road" | "name" | "event" | "picture" | "combat" | "fighter"; at: number };
+export type Deleted = Named & { kind: "record" | "section" | "category" | "pin" | "note" | "template" | "field" | "relation" | "link" | "map" | "political_map" | "road" | "name" | "event" | "picture" | "combat" | "fighter" | "creature"; at: number };
 export type When = {
   from: { year: number; month: number | null; day: number | null } | null;
   to: When["from"];
@@ -287,6 +303,11 @@ export const backend = {
   deleteCombat: (combat: string) => call<void>("delete_combat", { combat }),
   /** Does one step in a fight and gives back what it is like then. */
   stepCombat: (combat: string, step: CombatStep) => call<Combat>("step_combat", { combat, step }),
+  /** Those the user wrote in this world. */
+  creatures: () => call<Creature[]>("creatures"),
+  /** Without `id` it is a new one. */
+  saveCreature: (id: string | null, creature: Omit<Creature, "id">) => call<string>("save_creature", { id, creature }),
+  deleteCreature: (id: string) => call<void>("delete_creature", { id }),
   network: () => call<Tie[]>("network"),
   timeline: () => call<Timeline>("timeline"),
   addEvent: (name: string, when: When) => call<string>("add_event", { name, when }),

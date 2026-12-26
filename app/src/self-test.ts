@@ -2069,6 +2069,104 @@ export async function run() {
     equal(document.getElementById("combats")!.hidden, true, "in the world");
   });
 
+  await check("enemies come from the ready creatures and from the user's own", async () => {
+    await openWorld(state().worlds.find((w) => w.id === table)!.campaigns.find((c) => c.name === "The Long Road")!.id);
+    const rows = () => [...document.querySelectorAll<HTMLElement>(".fighters li")];
+    const cell = (row: number, column: string) => rows()[row].querySelector<HTMLInputElement>(`[data-cell="${column}"]`)!;
+    const column = (name: string) => rows().map((_, i) => cell(i, name)?.value ?? "");
+    const found = () => [...document.querySelectorAll(".found .pick strong")].map((e) => e.textContent);
+    const find = async (words: string, first: string) => {
+      fill(".find input", words);
+      document.querySelector(".find input")!.dispatchEvent(new Event("input"));
+      await until(`“${words}”`, () => found()[0] === first);
+    };
+    const beside = () => document.getElementById("beside")!;
+    const open = () => (beside().hidden ? null : beside().querySelector("h2")!.textContent);
+    click("#combats");
+    await until("the combats", () => heading() === texts.combats);
+    click("#page > button", texts.addCombat);
+    fill("#ask form input", "In the crypt");
+    submit("#ask form");
+    await until("the combat", () => heading() === "In the crypt" && document.querySelector(".tracker"));
+
+    click(".tracker .add");
+    await until("nothing to choose yet", () => document.querySelector(".creatures > p")?.textContent === texts.creatureHint);
+    await until("the creatures", () => {
+      const input = document.querySelector<HTMLInputElement>(".find input")!;
+      input.value = "zombie";
+      input.dispatchEvent(new Event("input"));
+      return found().length > 1;
+    });
+    equal(found(), ["Zombie", "Ogre Zombie"], "by name");
+    await find("undead cr 21", "Lich");
+    await timed("finding a creature", 1000, async () => {
+      await find("gob", "Goblin Boss");
+      await drawn();
+    });
+    await find("skeleton", "Skeleton");
+    click(".found .look");
+    await until("its details", () => open() === "Skeleton");
+    equal(beside().querySelectorAll(".abilities > div").length, 6, "abilities");
+    const heads = [...beside().querySelectorAll("h3")].map((e) => e.textContent);
+    equal(heads, ["Actions"], "parts");
+    const says = beside().querySelector(".source")!.textContent!;
+    equal([says.includes("SRD 5.2.1"), says.includes("Creative Commons Attribution 4.0")], [true, true], "the license");
+    fill('.find input[type="number"]', "2");
+    submit(".find");
+    await until("two of them", () => rows().length === 2);
+    equal(column("name"), ["Skeleton 1", "Skeleton 2"], "names");
+    equal([cell(1, "armor").value, cell(1, "hp").value, cell(1, "max_hp").value], ["14", "13", "13"], "its numbers");
+    equal(cell(0, "initiative").placeholder, "+3", "what to add to the die");
+
+    // One that is not in the list is typed in the fight and then kept.
+    click(".tracker .enemies button");
+    await until("an empty row", () => rows().length === 3);
+    const write = (row: number, name: string, text: string) => {
+      cell(row, name).focus();
+      cell(row, name).value = text;
+      cell(row, name).blur();
+    };
+    write(2, "name", "Lantern Wight");
+    write(2, "max_hp", "40");
+    await until("typed", () => column("max_hp")[2] === "40" && column("name")[2] === "Lantern Wight");
+    rows()[2].querySelector<HTMLElement>(".kind")!.click();
+    await until("a form for it", () => document.querySelector("form.creature"));
+    const fields = () => [...document.querySelectorAll<HTMLInputElement>("form.creature :is(input, textarea)")];
+    equal(fields().map((f) => f.value), ["Lantern Wight", "", "", "40", "", "", ""], "what is known already");
+    const text = document.querySelector<HTMLTextAreaElement>("form.creature textarea")!;
+    text.value = "Lantern Wight\nMedium Undead, Neutral\nAC 15 Initiative +4 (14)\nHP 44 (8d8 + 8)\nCR 3 (XP 700)\nActions\nCold Light. It shines.";
+    text.dispatchEvent(new Event("paste"));
+    await until("read from the text", () => fields()[2].value === "15");
+    equal(fields().slice(0, 6).map((f) => f.value), ["Lantern Wight", "Medium Undead, Neutral", "15", "40", "+4", "3"], "only what was empty");
+    submit("form.creature");
+    await until("it is kept", () => open() === "Lantern Wight" && cell(2, "armor").value === "15");
+    equal(cell(2, "initiative").placeholder, "+4", "it knows what it is");
+    await find("lantern", "Lantern Wight");
+    equal(document.querySelector(".found .own")?.textContent, texts.ownCreature, "marked");
+
+    // What is open follows the turn.
+    write(0, "initiative", "9");
+    write(2, "initiative", "15");
+    await until("the first", () => column("name")[0] === "Lantern Wight");
+    click("#next-turn");
+    await until("its turn", () => rows()[0].classList.contains("acts"));
+    equal(open(), "Lantern Wight", "the first");
+    click("#next-turn");
+    await until("the next one", () => open() === "Skeleton");
+
+    rows()[0].querySelector<HTMLElement>(".kind")!.click();
+    await until("open again", () => open() === "Lantern Wight");
+    click("#beside .foot button", texts.delete);
+    await until("out of the list", () => open() === null && !document.querySelector(".found .own"));
+    equal(rows().length, 3, "the fight stays");
+    click(".tracker .undo button", texts.undo);
+    await until("back", () => rows()[0].querySelector(".kind.known"));
+    rows()[1].querySelector<HTMLElement>(".kind")!.click();
+    await until("a ready one", () => open() === "Skeleton");
+    await openWorld(table);
+    equal([open(), document.body.hasAttribute("data-beside")], [null, false], "closed with the fight");
+  });
+
   await check("events stand in the order of the world's own calendar", async () => {
     click("#timeline");
     await until("the timeline", () => heading() === texts.timeline);

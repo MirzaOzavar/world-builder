@@ -511,6 +511,7 @@ function hidePage() {
 
 /** It needs more room than a page of text. */
 function showTracker(now: Tracker | undefined) {
+  if (tracker !== now) tracker?.leave();
   tracker = now;
   document.body.toggleAttribute("data-tracker", !!now);
 }

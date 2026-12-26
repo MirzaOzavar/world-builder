@@ -5,7 +5,7 @@ use crate::{Answer, App, read, write};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 use world_builder_core::{
-    Body, Condition, Error, FighterChange, Id, Part, Result, Scope, Store, Viewer,
+    Body, Condition, Error, FighterChange, Id, Known, Part, Result, Scope, Store, Viewer,
 };
 
 /// A fight in the list of them.
@@ -35,6 +35,8 @@ pub struct FighterView {
     pub part: Part,
     /// Its page, if there is one.
     pub record: Option<Id>,
+    /// Which creature it is. One the user wrote may be gone by now.
+    pub creature: Option<Id>,
     pub name: String,
     pub number: Option<u32>,
     pub initiative: Option<i64>,
@@ -53,6 +55,7 @@ pub enum Step {
     Rename { name: String },
     AddPlayers { records: Vec<Id> },
     AddEnemies { count: usize },
+    AddKnown { known: Known, count: usize },
     AddLair { name: String },
     Change { fighter: Id, change: FighterChange },
     Move { fighter: Id, after: Option<Id> },
@@ -95,6 +98,7 @@ pub fn combat(store: &Store, campaign: &str, id: &str) -> Result<CombatView> {
         let Body::Fighter {
             part,
             record,
+            creature,
             name,
             number,
             initiative,
@@ -117,6 +121,7 @@ pub fn combat(store: &Store, campaign: &str, id: &str) -> Result<CombatView> {
             id: shown.id,
             part,
             record,
+            creature,
             name,
             number,
             initiative,
@@ -145,6 +150,7 @@ fn take(s: &mut Store, campaign: &str, combat: &str, step: Step) -> Result<()> {
         Step::Rename { name } => s.rename_combat(campaign, combat, &name),
         Step::AddPlayers { records } => s.add_players(campaign, combat, &records),
         Step::AddEnemies { count } => s.add_enemies(campaign, combat, count).map(drop),
+        Step::AddKnown { known, count } => s.add_known(campaign, combat, &known, count).map(drop),
         Step::AddLair { name } => s.add_lair(campaign, combat, &name).map(drop),
         Step::Change { fighter, change } => s.change_fighter(campaign, &fighter, change),
         Step::Move { fighter, after } => {
@@ -193,6 +199,113 @@ pub fn step_combat(app: State<App>, place: Id, combat: Id, step: Step) -> Answer
             take(s, &place, &combat, step)?;
             self::combat(s, &place, &combat)
         })
+    })
+}
+
+/// A creature the user wrote. `id` is not asked for when it is saved.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CreatureView {
+    #[serde(default)]
+    pub id: Id,
+    pub name: String,
+    pub about: String,
+    pub armor: Option<i64>,
+    pub hp: Option<i64>,
+    pub initiative: Option<i64>,
+    pub challenge: String,
+    pub text: String,
+}
+
+fn own_creatures(store: &Store, place: &str) -> Result<Vec<CreatureView>> {
+    let view = store.view(store.scope_of(place)?, Viewer::Owner)?;
+    let found = view.creatures()?.into_iter();
+    Ok(found
+        .filter_map(|shown| match shown.body {
+            Body::Creature {
+                name,
+                about,
+                armor,
+                hp,
+                initiative,
+                challenge,
+                text,
+                ..
+            } => Some(CreatureView {
+                id: shown.id,
+                name,
+                about,
+                armor,
+                hp,
+                initiative,
+                challenge,
+                text,
+            }),
+            _ => None,
+        })
+        .collect())
+}
+
+/// The creature itself, if it is one of this world.
+fn need_creature(store: &Store, place: &str, id: &str) -> Result<()> {
+    let view = store.view(store.scope_of(place)?, Viewer::Owner)?;
+    match view.item(id)? {
+        Some(shown) if matches!(shown.body, Body::Creature { .. }) => Ok(()),
+        _ => Err(Error::NotFound(format!("creature {id}"))),
+    }
+}
+
+/// Writes a new creature, or `id` anew.
+fn put_creature(
+    store: &mut Store,
+    place: &str,
+    id: Option<Id>,
+    creature: CreatureView,
+) -> Result<Id> {
+    let world = {
+        let view = store.view(store.scope_of(place)?, Viewer::Owner)?;
+        view.world().to_string()
+    };
+    let body = Body::Creature {
+        world,
+        name: creature.name.trim().into(),
+        about: creature.about.trim().into(),
+        armor: creature.armor,
+        hp: creature.hp,
+        initiative: creature.initiative,
+        challenge: creature.challenge.trim().into(),
+        text: creature.text.trim().into(),
+    };
+    match id {
+        Some(id) => {
+            need_creature(store, place, &id)?;
+            store.put(&id, &body)?;
+            Ok(id)
+        }
+        None => store.add(body),
+    }
+}
+
+/// The creatures the user wrote in this world, by name.
+#[tauri::command(async)]
+pub fn creatures(app: State<App>, place: Id) -> Answer<Vec<CreatureView>> {
+    read(&app, |s| own_creatures(s, &place))
+}
+
+#[tauri::command(async)]
+pub fn save_creature(
+    app: State<App>,
+    place: Id,
+    id: Option<Id>,
+    creature: CreatureView,
+) -> Answer<Id> {
+    write(&app, |s| put_creature(s, &place, id, creature))
+}
+
+#[tauri::command(async)]
+pub fn delete_creature(app: State<App>, place: Id, id: Id) -> Answer<()> {
+    write(&app, |s| {
+        need_creature(s, &place, &id)?;
+        s.delete(&id)
     })
 }
 
@@ -260,5 +373,44 @@ mod tests {
             [("combat", "At the ferry".to_string())]
         );
         assert!(names(&store, &world).is_empty());
+    }
+
+    #[test]
+    fn the_window_keeps_creatures_and_adds_them_to_a_fight() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open(dir.path(), "PC", Arc::new(SystemClock)).unwrap();
+        let world = store.create_world("Sample World").unwrap();
+        let mode = CampaignMode::KeepDifferences;
+        let campaign = store
+            .create_campaign(&world, "The Salt Road", mode)
+            .unwrap();
+        let other = store.create_world("Another World").unwrap();
+        let fight = store.add_combat(&campaign, "At the ferry").unwrap();
+        let slime = json!({"name": " Slime ", "about": "", "armor": 8, "hp": 22,
+            "initiative": null, "challenge": "1/4", "text": "Actions\nSlap. It hits."});
+        let mut slime: CreatureView = serde_json::from_value(slime).unwrap();
+        let id = put_creature(&mut store, &campaign, None, slime.clone()).unwrap();
+        slime.hp = Some(30);
+        let same = put_creature(&mut store, &campaign, Some(id.clone()), slime.clone()).unwrap();
+        assert_eq!(same, id);
+        assert!(put_creature(&mut store, &other, Some(id.clone()), slime.clone()).is_err());
+        assert!(put_creature(&mut store, &campaign, Some(fight.clone()), slime).is_err());
+        let own = own_creatures(&store, &world).unwrap();
+        assert_eq!((own[0].name.as_str(), own[0].hp), ("Slime", Some(30)));
+        assert!(own_creatures(&store, &other).unwrap().is_empty());
+
+        let step = json!({"do": "add_known", "count": 2,
+            "known": {"creature": id, "name": "Slime", "armor": 8, "hp": 30}});
+        let step = serde_json::from_value(step).unwrap();
+        take(&mut store, &campaign, &fight, step).unwrap();
+        let fighters = combat(&store, &campaign, &fight).unwrap().fighters;
+        assert_eq!(fighters[1].name, "Slime 2");
+        assert_eq!(fighters[1].creature.as_ref(), Some(&id));
+        assert_eq!((fighters[1].armor, fighters[1].hp), (Some(8), Some(30)));
+
+        store.delete(&id).unwrap();
+        let gone = trash(&store, &world).unwrap();
+        assert_eq!((gone[0].kind, gone[0].name.as_str()), ("creature", "Slime"));
+        assert!(trash(&store, &other).unwrap().is_empty());
     }
 }

@@ -292,6 +292,16 @@ fn fill(s: &mut Store) -> Result<()> {
         section: fate_id.clone(),
         learned_in: Some(ship.clone()),
     })?;
+    let guard = s.add(Body::Creature {
+        world: world.clone(),
+        name: "Drowned Guard".into(),
+        about: "Medium Undead".into(),
+        armor: Some(18),
+        hp: Some(103),
+        initiative: Some(-1),
+        challenge: "1/2".into(),
+        text: "Speed 20 ft.\n\nActions\nRusty Halberd. It hits.".into(),
+    })?;
     let combat = s.add(Body::Combat {
         campaign: campaign.clone(),
         name: "At the old lighthouse".into(),
@@ -311,6 +321,7 @@ fn fill(s: &mut Store) -> Result<()> {
             combat: combat.clone(),
             part,
             record: (part == Part::Player).then(|| king.clone()),
+            creature: enemy.then(|| guard.clone()),
             name: name.into(),
             group: enemy.then(|| "drowned guards".into()),
             number: enemy.then_some(1),

@@ -1,0 +1,52 @@
+/* The chat, at the right edge over the map. */
+#chat {
+  position: absolute;
+  z-index: 1150;
+  inset: var(--gap) var(--gap) var(--gap) auto;
+  width: var(--chat);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--line), 0 10px 40px rgb(2 6 16 / 60%);
+}
+#chat > header { grid-column: auto; gap: 6px; padding: 12px 12px 10px 18px; border-bottom: 1px solid var(--line); box-shadow: none; }
+#chat h2 { flex: 1; margin: 0; font: 600 18px var(--writing); }
+#chat > header button { padding: 0 9px; background: none; color: var(--soft); }
+#chat-log { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#chat-log > * { flex: none; }
+#chat p { margin: 0 0 8px; overflow-wrap: anywhere; }
+#chat .question { align-self: end; max-width: 88%; margin: 0; padding: 7px 13px; border-radius: 13px 13px 3px 13px; background: color-mix(in srgb, var(--accent) 22%, var(--paper)); }
+#chat .answer { min-width: 0; padding: 12px 14px; border-radius: 3px 13px 13px 13px; background: var(--field); }
+#chat .answer > :last-child { margin-bottom: 0; }
+#chat .soft { color: var(--soft); font-size: 13px; }
+#chat h3 { margin: 14px 0 6px; }
+#chat .subject { display: flex; gap: 9px; align-items: center; margin-top: 0; color: var(--topic); }
+#chat .subject .record { font: 600 19px/1.25 var(--writing); }
+#chat .record { padding: 0; border: 0; background: none; text-align: left; font-weight: 600; color: var(--topic, var(--text)); overflow-wrap: anywhere; }
+#chat .record:hover { text-decoration: underline; text-underline-offset: 3px; }
+#chat .names { display: flex; flex-wrap: wrap; gap: 6px; }
+#chat .names button { padding: 2px 10px; border-radius: 12px; background: var(--paper); font-size: 13.5px; }
+#chat blockquote { margin: 0 0 10px; padding: 2px 0 2px 12px; border-left: 3px solid var(--line); white-space: pre-line; }
+#chat blockquote p { margin: 0 0 3px; }
+#chat blockquote footer { font-size: 13px; white-space: normal; }
+#chat blockquote small { margin-left: 8px; color: var(--soft); }
+#chat .whole { container-type: inline-size; overflow: hidden; }
+#chat .whole.cut { mask-image: linear-gradient(#000 calc(100% - 50px), transparent); }
+#chat .whole > :last-child { margin-bottom: 0; }
+#chat .rest { display: block; margin-top: 6px; padding: 2px 10px; background: none; font-size: 13.5px; }
+/* A narrow place: the name of a field stands above what it says. */
+#chat .field { display: block; margin-bottom: 10px; }
+#chat .field h2, #chat article h2 { margin: 0 0 2px; padding: 0; font: 600 13.5px var(--interface); color: var(--soft); }
+#chat article { display: block; margin-bottom: 12px; }
+#chat .field .chip { background: var(--paper); }
+#chat .welcome { color: var(--soft); }
+#chat .example { display: block; margin: 0 0 6px; padding: 5px 12px; border-radius: 13px; text-align: left; font-size: 14px; color: var(--text); }
+#chat-form { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--line); }
+#chat-input { flex: 1; min-width: 0; height: 38px; padding: 0 14px; border-color: transparent; }
+#send-chat { display: grid; place-content: center; width: 42px; padding: 0; border-color: transparent; background: var(--accent); color: var(--on-accent); }
+/* What stands at the right edge of the map makes room, if there is some. */
+@media (min-width: 1251px) {
+  body[data-chat] main { --taken: calc(var(--chat) + var(--gap)); }
+}

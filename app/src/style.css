@@ -122,7 +122,7 @@ nav.changing .records { overflow: hidden; }
 #version:hover { background: var(--paper); }
 
 /* ---- the map, and the page over it ---- */
-main { position: relative; min-width: 0; min-height: 0; overflow: hidden; border-radius: 12px 0 0 0; background: var(--water); }
+main { --taken: 0px; position: relative; min-width: 0; min-height: 0; overflow: hidden; border-radius: 12px 0 0 0; background: var(--water); }
 #map-area { position: absolute; inset: 0; --free: 0px; }
 body[data-page] #map-area { --free: calc(var(--page) + var(--gap)); }
 #map { position: absolute !important; inset: 0; background: var(--water); }
@@ -142,12 +142,12 @@ body[data-wide] #cast { display: none; }
 #page-area { container-type: inline-size; height: 100%; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 #page-controls { position: absolute; z-index: 1; top: 14px; right: 18px; display: flex; gap: 8px; }
 #page-controls button { display: grid; place-content: center; width: 34px; height: 34px; padding: 0; border-color: transparent; border-radius: 9px; background: color-mix(in srgb, var(--back) 82%, transparent); }
-#map-bar { position: absolute; z-index: 1000; top: var(--gap); right: var(--gap); left: calc(var(--free) + var(--gap)); display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; pointer-events: none; }
+#map-bar { position: absolute; z-index: 1000; top: var(--gap); right: calc(var(--gap) + var(--taken)); left: calc(var(--free) + var(--gap)); display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; pointer-events: none; }
 #map-bar > * { height: 36px; border-color: transparent; border-radius: 8px; background: var(--paper); box-shadow: 0 2px 8px rgb(0 0 0 / 35%); pointer-events: auto; }
 #map-bar select { max-width: 200px; }
 #map-mark:empty { display: none; }
 #map-mark .mark { height: 100%; min-width: 36px; }
-#map-foot { position: absolute; z-index: 1000; bottom: var(--gap); left: calc(var(--free) + var(--gap)); max-width: calc(100% - var(--free) - 90px); display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 12px; border-radius: 8px; background: color-mix(in srgb, var(--paper) 88%, transparent); font-size: 13px; color: var(--soft); }
+#map-foot { position: absolute; z-index: 1000; bottom: var(--gap); left: calc(var(--free) + var(--gap)); max-width: calc(100% - var(--free) - var(--taken) - 90px); display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 12px; border-radius: 8px; background: color-mix(in srgb, var(--paper) 88%, transparent); font-size: 13px; color: var(--soft); }
 #map-foot button { padding: 1px 8px; font-size: 13px; }
 #map-foot strong { color: var(--text); }
 /* Without a map there is only this to read. */
@@ -176,7 +176,7 @@ body[data-page][data-wide] :is(#map-bar, #map-foot) { visibility: hidden; }
 #map-foot .way .before { opacity: 0.65; }
 #map-foot .way .away { text-decoration: underline dotted; text-underline-offset: 3px; }
 #add-road[aria-pressed="true"], #journey[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
-.leaflet-top.leaflet-left { inset: auto var(--gap) var(--gap) auto; }
+.leaflet-top.leaflet-left { inset: auto calc(var(--gap) + var(--taken)) var(--gap) auto; }
 .leaflet-top.leaflet-left .leaflet-bar { margin: 0; border: 0; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgb(0 0 0 / 35%); }
 .leaflet-container .leaflet-bar a, .leaflet-container .leaflet-bar a:hover { border-color: var(--line); background: var(--paper); color: var(--text); }
 .leaflet-container .leaflet-bar a.leaflet-disabled { color: var(--soft); }
@@ -193,7 +193,7 @@ body[data-page][data-wide] :is(#map-bar, #map-foot) { visibility: hidden; }
   outline: 1px solid var(--line);
   transition: left 0.38s cubic-bezier(0.3, 0.7, 0.2, 1), width 0.38s cubic-bezier(0.3, 0.7, 0.2, 1);
 }
-body[data-page] #web { left: calc(var(--page) + 2 * var(--gap)); width: calc(100% - var(--page) - 3 * var(--gap)); }
+body[data-page] #web { left: calc(var(--page) + 2 * var(--gap)); width: calc(100% - var(--page) - 3 * var(--gap) - var(--taken)); }
 body[data-page][data-wide] #web { left: calc(var(--page-wide) + 2 * var(--gap)); width: calc(100% - (var(--page-wide)) - 3 * var(--gap)); }
 @media (prefers-reduced-motion: reduce) { #web { transition: none; } }
 /* As large as it can become, so that it is not made anew while the network moves. */
@@ -475,7 +475,7 @@ article:not(:hover, :focus-within) > .aside > button { opacity: 0; }
 .relief .pin.behind { opacity: 0.3; }
 .relief .pin.unnamed:not(:hover, :focus-visible) span { visibility: hidden; }
 .relief.shaping .pin { pointer-events: none; opacity: 0.6; }
-#shaping { position: absolute; z-index: 1000; top: calc(var(--gap) + 46px); right: var(--gap); width: 250px; display: grid; gap: 12px; padding: 14px; border-radius: 10px; background: var(--paper); box-shadow: 0 4px 16px rgb(0 0 0 / 45%); font-size: 14px; }
+#shaping { position: absolute; z-index: 1000; top: calc(var(--gap) + 46px); right: calc(var(--gap) + var(--taken)); width: 250px; display: grid; gap: 12px; padding: 14px; border-radius: 10px; background: var(--paper); box-shadow: 0 4px 16px rgb(0 0 0 / 45%); font-size: 14px; }
 #shaping[hidden] { display: none; }
 #shaping.icons { width: 340px; max-height: calc(100% - 2 * var(--gap) - 46px); grid-template-rows: auto minmax(0, 1fr) auto; }
 #shaping.icons .signs { grid-template-rows: auto minmax(0, 1fr); }

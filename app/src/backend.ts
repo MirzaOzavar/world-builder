@@ -202,6 +202,27 @@ export type PlaceTabs = {
 /** A link as a line of the network. `name` is what `from` says of it, and `inverse` what
  * `to` does. `key` tells which ready type it is of, whatever that is called now. */
 export type Tie = { id: string; from: string; to: string; key: string | null; name: string; inverse: string; details: Details };
+/** A part of a text, without its links. */
+export type Passage = { record: Named; title: string; text: string };
+/** What is written on a question. `turkish` is its language, if it can be told. */
+export type Answer = { turkish: boolean | null } & (
+  | {
+      reply: "about";
+      record: Named;
+      /** Its name was written with another letter. */
+      guessed: boolean;
+      /** The parts of its page that answer. Without them everything was asked for. */
+      parts: string[] | null;
+      not_written: boolean;
+      elsewhere: Passage[];
+      more: boolean;
+    }
+  | { reply: "between"; first: Named; second: Named; links: LinkRow[]; shared: Named[]; passages: Passage[] }
+  | { reply: "list"; name: string | null; of: Named | null; listed: "records" | "events" | "sessions"; records: Named[] }
+  | { reply: "which"; records: Named[] }
+  | { reply: "passages"; passages: Passage[] }
+  | { reply: "nothing" | "greeting" }
+);
 export type Found = { record: string; name: string; text: string };
 export type Side = { device_name: string; last_update: number; changed_items: number };
 export type Question = { this: Side; other: Side; changed_on_both: string[] };
@@ -352,6 +373,8 @@ export const backend = {
   renameRecord: (record: string, name: string) => call<void>("rename_record", { record, name }),
   deleteRecord: (record: string) => call<void>("delete_record", { record }),
   trash: () => call<Deleted[]>("trash"),
+  /** `before` is the record that the last answer was about. */
+  ask: (question: string, before: string | null) => call<Answer>("ask", { question, before }),
   search: (query: string, forPlayers = false) => call<Found[]>("search", { query, forPlayers }),
 
   addMap: (name: string, image: ArrayBuffer) =>

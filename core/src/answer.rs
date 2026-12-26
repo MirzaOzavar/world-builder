@@ -814,6 +814,10 @@ impl View<'_> {
             let linked: BTreeSet<Id> = self.links(&of.id)?.into_iter().map(|l| l.record).collect();
             ordered.retain(|r| linked.contains(&r.id));
         }
+        // "Tell me about the realm" may mean one with this word in its name.
+        if ordered.is_empty() && !asks && name.is_none() {
+            return Ok(None);
+        }
         // "Which dragon killed the king" has more to say than a list.
         let telling = rest.len() > nouns.len() && name.is_none();
         if telling

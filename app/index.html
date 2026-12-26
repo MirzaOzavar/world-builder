@@ -12,6 +12,7 @@
       <input id="search" type="search" />
       <div id="tools" role="toolbar">
         <button id="notes"></button>
+        <button id="ask-world"></button>
         <button id="timeline"></button>
         <button id="network"></button>
         <button id="templates"></button>
@@ -58,6 +59,11 @@
       <section id="panel" hidden>
         <div id="page-area"><div id="page"></div></div>
         <div id="page-controls"><button id="widen-page"></button><button id="close-page"></button></div>
+      </section>
+      <section id="chat" hidden>
+        <header><h2></h2><button id="clear-chat"></button><button id="close-chat"></button></header>
+        <div id="chat-log" role="log"></div>
+        <form id="chat-form"><input id="chat-input" autocomplete="off" /><button id="send-chat"></button></form>
       </section>
     </main>
     <section id="players" hidden></section>

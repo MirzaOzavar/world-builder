@@ -18,6 +18,7 @@ import {
   type World,
 } from "./backend";
 import { Coast } from "./coast-map";
+import { Chat } from "./chat";
 import { showCorrecting } from "./coast-tools";
 import { combatsPage, takeDeleted, Tracker } from "./combats";
 import { newCampaign, proposalsPage, sessionLine, sessionsPage, showCast, showMapBeside, standingLine } from "./campaigns";
@@ -95,6 +96,7 @@ let shownRoads: string | undefined;
 let roads: Roads;
 let journey: Journey;
 let network: Network;
+let chat: Chat;
 /** The clean map of the map that is shown, also while its picture is shown. */
 let coast: { map: string; now: Coast } | undefined;
 /** The political map that lies over it. */
@@ -385,6 +387,7 @@ async function enter(id: string) {
   hidePage();
   await showCast(undefined, undefined);
   await refresh();
+  chat.enter();
   showMapFoot();
 }
 
@@ -457,7 +460,8 @@ async function showOverview() {
 }
 
 /** The buttons at the top, with those marked that show something now. */
-const showToolsNow = () => showTools(overview, [openTool(), network.isOpen ? "network" : undefined]);
+const showToolsNow = () => 
+  showTools(overview, [openTool(), network.isOpen ? "network" : undefined, chat.isOpen ? "ask-world" : undefined]);
 
 /** Everything has its own colors again. */
 function afterPlayerView() {
@@ -822,12 +826,15 @@ const showKnowledge = (): Promise<void> =>
 const showProposals = (): Promise<void> =>
   showOwn("for-the-world", () => proposalsPage(overview, openRecord, (work) => run(work().then(showProposals))));
 
+const orSoon = (saving: Promise<unknown>) =>
+  Promise.race([saving, new Promise((done) => setTimeout(done, SAVED_BY_THEN))]);
+
 async function search(query: string) {
   if (!query.trim()) return openPage ? open(openPage) : closePage();
   const turn = ++opening;
   // What was just written should be found too, but saving it may have to wait
   // for a large synchronization, and then the search goes first.
-  await Promise.race([closeEditors(), new Promise((done) => setTimeout(done, SAVED_BY_THEN))]);
+  await orSoon(closeEditors());
   const found = await backend.search(query);
   if (turn !== opening) return;
   const list = make("ul", "", "results");
@@ -1486,11 +1493,19 @@ function setUp() {
       map?.cover(covered());
     },
   });
+  chat = new Chat({
+    overview: () => overview,
+    openPage: () => openPage,
+    openRecord: (id) => run(open(id)),
+    written: () => orSoon(saveAll()),
+    changed: showToolsNow,
+  });
   $("add-map").textContent = texts.addMap;
   $("new-name").setAttribute("aria-label", texts.newRecord);
   $("world").onclick = showWorlds;
   setUpTools({
     notes: openNotes,
+    "ask-world": () => (chat.isOpen ? chat.close() : chat.open()),
     timeline: () => run(showTimeline()),
     network: () => (network.isOpen ? network.close() : run(network.open())),
     templates: () => run(showTemplates()),

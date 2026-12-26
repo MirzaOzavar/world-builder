@@ -10,6 +10,7 @@ type Tool = Look & { text: string; help?: string };
 /** No two that stand side by side have colors that look alike. */
 const TOOLS = {
   notes: { color: "nation", sign: "note", text: texts.quickNote, help: texts.quickNoteKeys },
+  "ask-world": { color: "culture", sign: "chat", text: texts.chat, help: texts.chatHelp },
   timeline: { color: "system", sign: "hourglass", text: texts.timeline },
   network: { color: "organization", sign: "network", text: texts.network, help: texts.networkHelp },
   templates: { color: "nature", sign: "template", text: texts.templates },

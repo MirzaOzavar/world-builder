@@ -184,6 +184,11 @@ fn the_longest_name_is_meant() {
 fn a_part_of_a_name_is_enough() {
     let s = sample();
     assert_eq!(s.about("Doran kim?").record.name, "Doran Akkaya");
+    // It is also a word for a kind, of which there is nothing.
+    assert_eq!(
+        s.about("Tell me about the tarikat").record.name,
+        "Kılıç Tarikatı"
+    );
     let Reply::Which(which) = s.ask("Akkaya hakkında bilgi ver").reply else {
         panic!("not a choice");
     };

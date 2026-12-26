@@ -226,7 +226,7 @@ export async function run() {
   await check("the tools stand in the top bar, with their names as far as there is room", async () => {
     const header = document.querySelector<HTMLElement>("header")!;
     const shown = () => [...document.querySelectorAll<HTMLElement>("#tools button")].filter((b) => !b.hidden);
-    equal(shown().map((b) => b.id), ["notes", "timeline", "network", "templates", "similar", "gaps", "trash"], "tools of a world");
+    equal(shown().map((b) => b.id), ["notes", "ask-world", "timeline", "network", "templates", "similar", "gaps", "trash"], "tools of a world");
     const fits = () => {
       const edges = [...header.children].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
       edges.forEach((r, i) => {
@@ -244,7 +244,7 @@ export async function run() {
         fits();
         const place = header.dataset.names!;
         if (places.at(-1) !== place) places.push(place);
-        equal(named(), place === "none" ? 0 : 7, `names in ${width} pixels`);
+        equal(named(), place === "none" ? 0 : 8, `names in ${width} pixels`);
       }
       // The widest it can become: a question from the other computer as well.
       attention.hidden = false;
@@ -2257,6 +2257,7 @@ export async function run() {
   });
   const sample = state().worlds.find((w) => w.name === "Sample World")!.id;
   await network();
+  await chat();
   await openWorld(sample);
   await speed();
 
@@ -2403,6 +2404,57 @@ async function network() {
   });
 }
 
+/** Questions in the world of the network, which is still open. */
+async function chat() {
+  const log = document.getElementById("chat-log")!;
+  /** The last answer, once it is there. */
+  const ask = async (question: string) => {
+    const before = log.querySelectorAll(".answer").length;
+    fill("#chat-input", question);
+    submit("#chat-form");
+    return until(`an answer to ${question}`, () => {
+      const all = log.querySelectorAll<HTMLElement>(".answer");
+      const last = all[all.length - 1];
+      return all.length > before && last.textContent !== "…" && last;
+    });
+  };
+  const names = (answer: HTMLElement) => [...answer.querySelectorAll(".names button")].map((b) => b.textContent);
+  await check("a question about a record is answered with what is written", async () => {
+    await backend.addSection(recordId("Old Duke"), "Tarihçe").then((id) => backend.saveText(id, "Kuleyi o yaptırdı."));
+    click("#ask-world");
+    equal(document.getElementById("chat")!.hidden, false, "open");
+    if (!log.querySelector(".example")) throw new Error("no examples");
+    const all = await ask("Old Duke konusu hakkında bilgileri ver");
+    equal(all.querySelector(".subject")!.textContent, "Old Duke", "subject");
+    for (const part of ["Kuleyi o yaptırdı.", "Green Realm", "Red Realm", "Blue League"]) {
+      if (!all.textContent!.includes(part)) throw new Error(`${part} is missing`);
+    }
+    const some = await ask("Peki düşmanları kim?");
+    equal([...some.querySelectorAll(".chip button")].map((b) => b.textContent), ["Red Realm"], "enemies");
+  });
+  await check("two records, a list, a choice and nothing", async () => {
+    const both = await ask("What is between Red Realm and Old Duke?");
+    equal(both.querySelector(".tie")!.textContent, "Red Realm enemy of Old Duke", "tie");
+    equal(names(await ask("Tell me about realm")), ["Green Realm", "Red Realm"], "choice");
+    log.querySelector<HTMLElement>(".answer:last-child .names button")!.click();
+    await until("the chosen one", () => log.querySelector(".answer:last-child .subject")?.textContent === "Green Realm");
+    equal((await ask("Zorblax hakkında bilgi ver")).textContent, texts.answers.tr.nothing, "nothing");
+    equal((await ask("Who is Zorblax?")).textContent, texts.answers.en.nothing, "nothing in English");
+  });
+  await check("an answer leads to the page, and the chat stays", async () => {
+    await ask("Old Duke");
+    log.querySelector<HTMLElement>(".answer:last-child .subject .record")!.click();
+    await opened("Old Duke");
+    equal(document.getElementById("chat")!.hidden, false, "still open");
+    click("#clear-chat");
+    equal(log.querySelectorAll(".answer").length, 0, "answers");
+    click("#close-page");
+    await until("the whole map", () => !pageShown());
+    click("#ask-world");
+    equal(document.getElementById("chat")!.hidden, true, "closed");
+  });
+}
+
 /** The same work with a world far larger than a notebook. */
 async function speed() {
   let large = "";
@@ -2488,5 +2540,18 @@ async function speed() {
     });
     fill("#search", "");
     await opened("First place");
+  });
+  await check("asking it", async () => {
+    click("#ask-world");
+    const answers = document.getElementById("chat-log")!;
+    for (const question of ["First place hakkında bilgi ver", "kale orman deniz köprü nerede", "Hangi karakterler var?"]) {
+      const before = answers.querySelectorAll(".answer").length;
+      await timed("answering a question", 1500, async () => {
+        fill("#chat-input", question);
+        submit("#chat-form");
+        await until("the answer", () => answers.querySelectorAll(".answer").length > before && !answers.textContent!.endsWith("…"));
+      });
+    }
+    click("#ask-world");
   });
 }

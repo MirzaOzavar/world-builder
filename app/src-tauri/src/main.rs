@@ -2,6 +2,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod answer;
 mod background;
 mod campaigns;
 mod combats;
@@ -1928,6 +1929,7 @@ fn main() {
             delete_record,
             trash,
             search,
+            answer::ask,
             add_map,
             save_relief,
             forget_relief,

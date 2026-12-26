@@ -100,6 +100,8 @@
   --page: clamp(400px, 38vw, 620px);
   --page-wide: min(1100px, 100% - 32px);
   --gap: 16px;
+  /* The chat, at the right edge. */
+  --chat: min(390px, 100% - 32px);
   /* How far the network reaches over the map while no page is open. */
   --web: 66%;
 }

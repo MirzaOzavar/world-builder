@@ -373,6 +373,7 @@ fn fill(s: &mut Store) -> Result<()> {
         image: new.clone(),
         relief: Some(s.save_image(b"heights")?),
         coast: Some(s.save_image(b"coast")?),
+        size: Some([1_200_000, 800_500]),
         position: 1,
         visibility: Visibility::Open,
         home: Home::World,

@@ -28,6 +28,8 @@ export interface MapScreen extends Surface {
   trace(trail: Trail | undefined): void;
   /** Shows only this part, from 0 to 1, of the way that is looked at. */
   travel(part: number): void;
+  /** Shows the places that are measured, and the way between them. */
+  survey(ends: Place[], line: Place[]): void;
   /** The width of the map as a part of its height, once it is ready. */
   readonly aspect: number;
   /** The page covers this many pixels on the left. */
@@ -47,6 +49,8 @@ export type Options = {
   /** Without these two the map is only looked at. */
   movePin?: (id: string, x: number, y: number) => void;
   addPin?: (x: number, y: number) => void;
+  /** A click on the map beside its pins. The answer is whether it was meant for something. */
+  clickMap?: (x: number, y: number) => boolean;
   /** A right-click on a pin. */
   changePin?: (id: string) => void;
   /** A click on a road. Without it roads are only looked at. */
@@ -69,6 +73,7 @@ export class WorldMap implements MapScreen {
   private marked: string[] = [];
   private markedRoad: string | undefined;
   private renderer: L.Renderer | undefined;
+  private measuredRenderer: L.Renderer | undefined;
   private trailRenderer: L.Renderer | undefined;
   private pins: Pin[] = [];
   private passes = (_: Pin) => true;
@@ -83,6 +88,7 @@ export class WorldMap implements MapScreen {
   private roads: { id: string; top: L.Polyline }[] = [];
   private paving: L.LayerGroup | undefined;
   private trail: { now: Place[]; party?: Place; group: L.LayerGroup; lines: L.Polyline[]; token: L.Marker } | undefined;
+  private measured: L.LayerGroup | undefined;
   private painted: { political: Political; layer: L.Layer } | undefined;
   /** Where the right button was pressed while something is painted. */
   private moving: { x: number; y: number } | undefined;
@@ -128,6 +134,11 @@ export class WorldMap implements MapScreen {
         this.map.on("dblclick", (e) => {
           const { x, y } = this.parts(e.latlng);
           options.addPin?.(x, y);
+        });
+        this.map.on("click", (e) => {
+          if (!bounds.contains(e.latlng)) return;
+          const { x, y } = this.parts(e.latlng);
+          options.clickMap?.(x, y);
         });
         resolve();
       };
@@ -265,6 +276,20 @@ export class WorldMap implements MapScreen {
     const at = part < 1 ? walked.at(-1) : party && this.places([party])[0];
     if (at) token.setLatLng(at).addTo(group);
     else group.removeLayer(token);
+  }
+
+  survey(ends: Place[], line: Place[]) {
+    this.measured?.remove();
+    const pane = this.map.getPane("measured") ?? this.map.createPane("measured");
+    pane.style.zIndex = "470";
+    pane.style.pointerEvents = "none";
+    const renderer = (this.measuredRenderer ??= L.svg({ pane: "measured", padding: 0.5 }));
+    const lines = (line.length ? ["measured-edge", "measured-line"] : []).map((className) =>
+      L.polyline(this.places(line), { renderer, pane: "measured", className, interactive: false, smoothFactor: 0.5 }),
+    );
+    const icon = L.divIcon({ className: "measured-end", iconSize: [34, 34] });
+    const marks = this.places(ends).map((at) => L.marker(at, { icon, pane: "measured", interactive: false, keyboard: false }));
+    this.measured = L.layerGroup([...lines, ...marks]).addTo(this.map);
   }
 
   private places(line: Place[]) {

@@ -8,7 +8,7 @@ import { copy, groundOf, load } from "./ground";
 import { CELL, cellsOf, HIGHEST, LOWEST, type Relief } from "./heights";
 import { Overlay } from "./overlay";
 import type { Political } from "./political";
-import { beginning, PARTS, pathOf } from "./lines";
+import { beginning, PARTS, pathOf, type Place } from "./lines";
 import type { MapScreen, Options, Trail } from "./map";
 import { buildingOf } from "./buildings";
 import { prepare, tallOf } from "./models";
@@ -105,6 +105,8 @@ export class ReliefMap implements MapScreen {
   private shaded = { x: 0, z: 0, around: 0 };
   private readonly roads = new RoadBands((u, v) => this.surfaceAt(u, v));
   private readonly way = new WayBands((u, v) => this.surfaceAt(u, v));
+  private readonly measured = new WayBands((u, v) => this.surfaceAt(u, v));
+  private ends: { element: HTMLElement; spot: Place; ground: THREE.Vector3 }[] = [];
   private readonly token = make("div", "", "party");
   private trail: Trail | undefined;
   /** Which part of the way is shown. */
@@ -185,7 +187,7 @@ export class ReliefMap implements MapScreen {
     Object.assign(this.controls, { enableDamping: !calm(), dampingFactor: 0.14, zoomToCursor: true, maxPolarAngle: 1.45, minDistance: 1 });
     this.controls.addEventListener("change", () => this.wake());
     this.controls.addEventListener("start", () => (this.flight = undefined));
-    scene.add(new THREE.HemisphereLight(0xe9efff, 0x8f806a, 2.3), sun, sun.target, ground, this.base, this.sides, circle, this.scenery.group, this.roads.mesh, this.way.mesh, this.way.hidden);
+    scene.add(new THREE.HemisphereLight(0xe9efff, 0x8f806a, 2.3), sun, sun.target, ground, this.base, this.sides, circle, this.scenery.group, this.roads.mesh, this.way.mesh, this.way.hidden, this.measured.mesh, this.measured.hidden);
     this.token.append(partyToken());
     addGround(ground.material, this.look);
     addWater(ground.material, this.clock);
@@ -338,6 +340,8 @@ export class ReliefMap implements MapScreen {
     this.scenery.settle();
     this.roads.settle();
     this.way.settle();
+    this.measured.settle();
+    for (const { spot, ground } of this.ends) this.point(spot[0], spot[1], ground);
     this.travel(this.walked);
     this.renderer.shadowMap.needsUpdate = true;
     this.wake();
@@ -509,7 +513,10 @@ export class ReliefMap implements MapScreen {
     box.addEventListener("click", (e) => {
       // Turning the map ends with a click too, and pins answer for themselves.
       const turned = pressed && Math.hypot(e.clientX - pressed.clientX, e.clientY - pressed.clientY) > 4;
-      const road = options.openRoad && !turned && !(e.target as Element).closest(".pin") && roadAt(e);
+      if (turned || (e.target as Element).closest(".pin")) return;
+      const spot = options.clickMap && !this.brush && this.under(e);
+      if (spot && options.clickMap!(Math.round(spot.u * PARTS), Math.round(spot.v * PARTS))) return;
+      const road = options.openRoad && roadAt(e);
       if (road) options.openRoad!(road);
     });
     box.addEventListener("dblclick", (e) => {
@@ -820,6 +827,23 @@ export class ReliefMap implements MapScreen {
     this.travel(1);
   }
 
+  survey(ends: Place[], line: Place[]) {
+    for (const { element } of this.ends) element.remove();
+    this.ends = ends.map((spot) => ({ element: make("div", "", "measured-end"), spot, ground: this.point(spot[0], spot[1]) }));
+    this.labels.append(...this.ends.map((end) => end.element));
+    this.measured.showMeasured(line, this.wide, this.deep);
+    this.wake();
+  }
+
+  private layEnds(width: number, height: number) {
+    for (const { element, ground } of this.ends) {
+      const spot = ground.clone().project(this.camera);
+      element.hidden = spot.z >= 1;
+      const [x, y] = [((spot.x + 1) / 2) * width, ((1 - spot.y) / 2) * height];
+      element.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
+    }
+  }
+
   travel(part: number) {
     const { trail } = this;
     this.walked = part;
@@ -951,6 +975,7 @@ export class ReliefMap implements MapScreen {
       taken.push([x - 12, y - 11, x + 12, y + 11]);
     });
     this.layParty(width, height, seen);
+    this.layEnds(width, height);
     for (const { shown, x, y } of seen) {
       const { pin, element, ground, width: long } = shown;
       const marked = this.marked.includes(pin.id);
@@ -1159,6 +1184,7 @@ export class ReliefMap implements MapScreen {
     this.overlay.close();
     this.roads.close();
     this.way.close();
+    this.measured.close();
     this.controls.dispose();
     for (const thing of [this.ground, this.base, this.sides, this.circle]) {
       thing.geometry.dispose();

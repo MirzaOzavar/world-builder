@@ -397,6 +397,9 @@ pub enum Body {
         /// What is land, sea and fresh water, in a file that is kept like an
         /// image. The window draws a clean map from it, once the user asked for one.
         coast: Option<String>,
+        /// How wide and high the land on it is, in thousandths of a mile, once the
+        /// user said so.
+        size: Option<[u32; 2]>,
         position: i64,
         visibility: Visibility,
         home: Home,

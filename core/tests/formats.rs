@@ -163,3 +163,17 @@ fn a_map_of_an_earlier_version_keeps_its_relief_and_has_no_coast() {
         assert_eq!(heights, (version == 2).then(|| b"heights".to_vec()));
     }
 }
+
+#[test]
+fn a_map_has_a_size_since_the_tenth_version() {
+    for version in 1..=DATA_VERSION {
+        let s = setup();
+        let dir = s.dir.path().join("old");
+        copy_folder(&sample(version).join("backup"), &dir);
+        let store = Store::open(&dir, "PC", s.pc_clock.clone()).unwrap();
+        let Body::Map { size, .. } = store.all("map").unwrap().remove(0).body else {
+            unreachable!()
+        };
+        assert_eq!(size, (version >= 10).then_some([1_200_000, 800_500]));
+    }
+}

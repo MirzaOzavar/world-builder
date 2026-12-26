@@ -388,6 +388,18 @@ impl Store {
         Ok(file)
     }
 
+    /// Keeps how wide and high the land on a map is, in thousandths of a mile.
+    pub fn set_map_size(&mut self, scope: Scope, map: &str, to: [u32; 2]) -> Result<()> {
+        if to.contains(&0) {
+            return Err(Error::NotAllowed("a map cannot be 0 miles wide".into()));
+        }
+        self.change_map(scope, map, |body| {
+            if let Body::Map { size, .. } = body {
+                *size = Some(to);
+            }
+        })
+    }
+
     /// Keeps the colors of a political map, relative to the image of its map. Gives
     /// back the name of the file.
     pub fn set_colors(&mut self, scope: Scope, political: &str, points: &[u8]) -> Result<String> {

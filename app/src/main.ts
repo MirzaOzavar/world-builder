@@ -192,9 +192,10 @@ async function showReceived() {
     await findWorlds();
     return;
   }
+  const world = worldHere();
   await readWorlds();
   // The open one may have been deleted on the other computer.
-  if (!isThere(place)) return findWorlds();
+  if (!isThere(place)) return leaveDeleted(world);
   await refresh();
   if (tracker) return showCombat(tracker.id);
   if (!openPage || $<HTMLInputElement>("search").value) return;
@@ -289,13 +290,15 @@ function showWorlds() {
   };
   const rows = worlds.flatMap((w) => {
     const ofWorld = row(w, (name) => backend.renameWorld(w.id, name));
-    ofWorld.append(button(texts.delete, () => askToDelete(w)));
+    ofWorld.append(button(texts.delete, () => run(askToDelete(w, undefined, showWorlds))));
     const inside = w.campaigns.map((c) => {
       const ofCampaign = row(c, (name) => backend.renameCampaign(c.id, name));
-      ofCampaign.classList.add("inside");
+      ofCampaign.append(button(texts.delete, () => run(askToDelete(c, w, showWorlds))));
       return ofCampaign;
     });
-    return [ofWorld, ...inside];
+    const deleted = w.deleted_campaigns.map((c) => deletedRow(c, `${c.name} (${texts.deleted})`));
+    for (const row of [...inside, ...deleted]) row.classList.add("inside");
+    return [ofWorld, ...inside, ...deleted];
   });
   const { form } = nameForm(texts.newWorldName, texts.createWorld, (name) => {
     if (worlds.some((w) => sameName.compare(w.name, name) === 0)) {
@@ -327,19 +330,21 @@ const addCampaign = () => newCampaign(worlds, worldHere(), (id) => run(id.then(o
 
 const deletedRows = (): HTMLElement[] => {
   if (!deletedWorlds.length) return [];
-  const rows = deletedWorlds.map((w) => {
-    const row = make("div", "", "row");
-    const back = async () => {
-      $<HTMLDialogElement>("ask").close();
-      await backend.bringBack(w.id);
-      await readWorlds();
-      await enter(w.id);
-    };
-    row.append(make("span", w.name), button(texts.bringBack, () => run(back())));
-    return row;
-  });
-  return [make("h3", texts.deletedWorlds), ...rows];
+  return [make("h3", texts.deletedWorlds), ...deletedWorlds.map((w) => deletedRow(w, w.name))];
 };
+
+/** A deleted world or campaign, which opens when it is brought back. */
+function deletedRow({ id }: Named, text: string): HTMLElement {
+  const row = make("div", "", "row");
+  const back = async () => {
+    $<HTMLDialogElement>("ask").close();
+    await saveAll();
+    await backend.bringBack(id);
+    await openWorld(id);
+  };
+  row.append(make("span", text), button(texts.bringBack, () => run(back())));
+  return row;
+}
 
 async function createWorld(name: string) {
   await openWorld(await backend.createWorld(name));
@@ -351,20 +356,39 @@ export async function openWorld(id: string) {
   await enter(id);
 }
 
-function askToDelete(w: Named) {
+/** Asks before a world is deleted, or a campaign of `world`, and says what goes with
+ * it. `back` shows what was there before the question. */
+async function askToDelete(what: Named, world: Named | undefined, back: () => void) {
+  // What is being written belongs to it and comes back with it.
+  await saveAll();
+  const goes = await backend.goesWith(what.id);
   const remove = async () => {
-    // What is being written belongs to the world and comes back with it.
     await saveAll();
-    await backend.deleteWorld(w.id);
+    const wasOpen = what.id === place || what.id === worldHere();
+    await backend.deletePlace(what.id);
     $<HTMLDialogElement>("ask").close();
-    if (w.id === worldHere()) return findWorlds();
+    if (wasOpen) return leaveDeleted(world?.id);
     await readWorlds();
-    showWorlds();
+    // The page may be of a record that the campaign had proposed.
+    await (openPage ? open(openPage) : refresh());
+    back();
   };
-  ask(texts.deleteWorldTitle(w.name), texts.deleteWorldText, [
+  const [title, text] = world
+    ? [texts.deleteCampaignTitle(what.name), texts.deleteCampaignText(goes)]
+    : [texts.deleteWorldTitle(what.name), texts.deleteWorldText(goes)];
+  ask(title, text, [
+    ...(world ? [make("p", texts.worldStays(world.name, goes.stay))] : []),
     button(texts.delete, () => run(remove())),
-    button(texts.cancel, showWorlds),
+    button(texts.cancel, back),
   ]);
+}
+
+/** The open world or campaign is gone. After a campaign its world opens, if that is
+ * still there. */
+async function leaveDeleted(world: string | undefined) {
+  await readWorlds();
+  if (world && isThere(world)) return enter(world);
+  await findWorlds();
 }
 
 async function enter(id: string) {
@@ -732,6 +756,7 @@ async function showTrash() {
         return bringBack(item.id);
       }
       await backend.bringBack(item.id);
+      if (item.kind === "campaign") await readWorlds();
       if (openPage && item.kind !== "pin") await open(openPage);
       else await refresh();
       await showTrash();
@@ -1431,6 +1456,14 @@ function setUp() {
     enter: (id) => run(enter(id)),
     newCampaign: addCampaign,
     renameCampaign: (id, name) => run(backend.renameCampaign(id, name).then(readWorlds).then(refresh)),
+    deleteCampaign: (campaign) =>
+      run(
+        askToDelete(
+          campaign,
+          worlds.find((w) => w.id === worldHere()),
+          () => $<HTMLDialogElement>("ask").close(),
+        ),
+      ),
   });
   $("new-template").setAttribute("aria-label", texts.template);
   const input = $<HTMLInputElement>("search");

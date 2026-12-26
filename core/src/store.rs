@@ -280,14 +280,12 @@ impl Store {
 
     /// Moves an item to the trash. What refers to it stays, so that restoring
     /// brings back its links, pins and campaign notes too.
+    ///
+    /// That holds for a whole world or campaign as well. While a campaign is in
+    /// the trash, [`View`](crate::View) shows nothing of it in its world but what
+    /// became part of the world.
     pub fn delete(&mut self, id: &str) -> Result<()> {
         let item = self.get(id)?;
-        if matches!(item.body, Body::Campaign { .. }) {
-            // What happens to its differences and records is still undecided.
-            return Err(Error::NotAllowed(
-                "a whole campaign cannot be deleted yet".into(),
-            ));
-        }
         self.write(id, &item.body, true)
     }
 

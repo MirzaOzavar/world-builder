@@ -19,7 +19,9 @@ export type Standing = "from" | "not_yet" | "own" | "differs" | null;
 export type RecordRow = Named & { standing: Standing; template: string | null };
 /** `key` tells which ready one it was, whatever it is called now. */
 export type TemplateRow = Named & { key: string | null };
-export type World = Named & { campaigns: Named[] };
+export type World = Named & { campaigns: Named[]; deleted_campaigns: Named[] };
+/** What disappears with a world or campaign, and the records that stay in the world. */
+export type GoesWith = Record<"records" | "maps" | "campaigns" | "sessions" | "combats" | "stay", number>;
 export type Mode = "keep_differences" | "change_world" | "separate_copy";
 export type Progress = "planned" | "happened" | "cancelled";
 export type Session = { id: string; number: number; played_on: string | null; progress: Progress };
@@ -160,7 +162,7 @@ export type TemplateField = Named & { expects: FieldKind };
 export type Template = Named & { fields: TemplateField[]; used: number };
 export type Note = { id: string; text: string; at: number };
 export type Gap = { record: string; name: string; undecided: string[]; empty: string[]; only_a_name: boolean };
-export type Deleted = Named & { kind: "record" | "section" | "category" | "pin" | "note" | "template" | "field" | "relation" | "link" | "map" | "political_map" | "road" | "name" | "event" | "picture" | "combat" | "fighter" | "creature"; at: number };
+export type Deleted = Named & { kind: "campaign" | "record" | "section" | "category" | "pin" | "note" | "template" | "field" | "relation" | "link" | "map" | "political_map" | "road" | "name" | "event" | "picture" | "combat" | "fighter" | "creature"; at: number };
 export type When = {
   from: { year: number; month: number | null; day: number | null } | null;
   to: When["from"];
@@ -270,7 +272,9 @@ export const backend = {
   openTokenPage: () => invoke<void>("open_token_page"),
   saveUpdateToken: (token: string) => invoke<Check>("save_update_token", { token }),
   createWorld: (name: string) => invoke<string>("create_world", { name }),
-  deleteWorld: (id: string) => invoke<void>("delete_world", { id }),
+  /** Deletes a world or campaign. */
+  deletePlace: (id: string) => invoke<void>("delete_place", { id }),
+  goesWith: (id: string) => invoke<GoesWith>("goes_with", { id }),
   renameWorld: (id: string, name: string) => invoke<void>("rename_world", { id, name }),
   createCampaign: (world: string, name: string, mode: Mode) =>
     invoke<string>("create_campaign", { world, name, mode }),
@@ -406,9 +410,9 @@ export const backend = {
     listen("closing", () => void save().finally(() => invoke("finish"))),
 
   /** Another computer, in the self-test only. Gives back the text it has. */
-  otherComputer: (record: string, text?: string, deleteWorld?: string) =>
+  otherComputer: (record: string, text?: string, place?: string) =>
     invoke<string>("other_computer", {
-      does: { record, text: text ?? null, delete_world: deleteWorld ?? null },
+      does: { record, text: text ?? null, delete: place ?? null },
     }),
   /** In the self-test only. */
   largeWorld: (name: string, records: number, image: string) =>

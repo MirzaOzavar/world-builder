@@ -23,6 +23,7 @@ cargo run --release --example measure     # speed with 50,000 sections
 | `index.rs`, `search.rs`, `turkish.rs` | Search, names offered after `@`, backlinks |
 | `export.rs` | Everything as JSON, pages as Markdown, and reading the JSON back |
 | `backup.rs` | Full backup, backups before a choice or an upgrade, restoring |
+| `recover.rs` | Opening a backup in the place of damaged data, mending pictures |
 | `sync.rs` | Sending, receiving, the choice screen's question, merging |
 | `transport.rs` | The few operations needed from the cloud, and a folder that stands in for it |
 | `drive.rs` | Those operations with the user's own Google Drive. The application still has to provide the internet connection and the sign-in; so far it has only been tested against a simulated Drive (`tests/common/drive.rs`). |

@@ -118,6 +118,13 @@ export const texts = {
     other_computer: "Other computer before a choice",
     before_return: "Before going back",
   },
+  recovered: "Your data was damaged and has been replaced",
+  recoveredFrom: (date: string) =>
+    `The file on this computer could not be read any more, for example after a power failure. The backup of ${date} is open now.`,
+  recoveredEmpty: "The file on this computer could not be read any more, for example after a power failure, and there was no backup.",
+  recoveredRest: "What was sent to Google Drive comes back with the next synchronization.",
+  recoveredKept: (folder: string) => `The damaged file is kept for 30 days in ${folder}`,
+  backupFailed: (why: string) => `There has been no full backup for days (${why})`,
   exportText:
     "You can also save everything as files: your pages as texts that any program can read, the pictures, and the complete data.",
   exportNow: "Save as files",

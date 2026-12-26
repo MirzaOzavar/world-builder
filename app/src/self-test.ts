@@ -690,8 +690,12 @@ export async function run() {
     equal(same((await coastFromFile(file)).kinds, corrected.kinds), true, "read from its file");
 
     if (has3d) {
-      click("#map-3d");
-      await until("the clean map in 3D", () => document.querySelector(".relief .pin"));
+      // The first map in 3D of the run: what draws it is loaded and prepared now, which
+      // takes a busy computer longer. The steps after this one need it closed again.
+      await timed("opening the first map in 3D", 20_000, async () => {
+        click("#map-3d");
+        await until("the clean map in 3D", () => document.querySelector(".relief .pin"), 20);
+      });
       equal(relief()!.heightAt(0.03, 0.03) < 0 && relief()!.heightAt(0.47, 0.6) > 0, true, "land above the sea");
       click("#map-3d");
       await until("the flat map", () => document.querySelector(".clean-map"));
@@ -769,7 +773,7 @@ export async function run() {
 
     if (has3d) {
       click("#map-3d");
-      await until("the map in 3D", () => document.querySelector(".relief .pin"));
+      await until("the map in 3D", () => document.querySelector(".relief .pin"), 20);
       await until("the colors in 3D", () => state().political && !document.getElementById("paint-map")!.hidden);
       click("#paint-map");
       await until("the tools", () => document.querySelector("#shaping .colors"));

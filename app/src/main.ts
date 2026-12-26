@@ -45,6 +45,7 @@ import { sections } from "./sections";
 import { askOther, similarPage } from "./similar";
 import { tabOf, tabs } from "./tabs";
 import { templatesPage } from "./templates";
+import { secretsOfSession, secretsPage } from "./secrets";
 import { asRelief, isClean, isIn3d, load3d, politicalOf, setClean, setIn3d, setPolitical, showScreen } from "./screens";
 import { endShaping, showShaping } from "./shape";
 import { texts } from "./texts";
@@ -432,6 +433,7 @@ async function showOverview() {
   $("world").textContent = campaign ? `${campaign.world.name} › ${overview.name}` : overview.name;
   document.body.toggleAttribute("data-campaign", !!campaign);
   $("sessions").hidden = !campaign;
+  $("knowledge").hidden = !campaign;
   $("templates").hidden = !!campaign;
   $("similar").hidden = !!campaign;
   $("for-the-world").hidden = campaign?.mode !== "keep_differences";
@@ -572,6 +574,7 @@ export async function open(record: string) {
   const top = [
     ...sessionLine(page, options),
     ...stopsOf(page.id, options, showWay),
+    ...secretsOfSession(page.id, page.links.map((l) => l.record), options),
     about,
     ...visitsOf(page.id, options),
     ...pictures.rest,
@@ -764,6 +767,10 @@ const showGaps = () => showOwn("gaps", () => gapsPage(openRecord));
 const showTimeline = (): Promise<void> =>
   showOwn("timeline", () => timelinePage(overview, openRecord, (work) => run(work().then(showTimeline))));
 const showSessions = () => showOwn("sessions", async () => sessionsPage(overview, openRecord, run));
+const showKnowledge = (): Promise<void> =>
+  showOwn("knowledge", async () =>
+    secretsPage(overview, { overview: () => overview, openRecord, change: (work) => run(work().then(showKnowledge)) }),
+  );
 const showProposals = (): Promise<void> =>
   showOwn("proposals", () => proposalsPage(overview, openRecord, (work) => run(work().then(showProposals))));
 
@@ -1387,6 +1394,7 @@ function setUp() {
     ["timeline", "timeline", texts.timeline],
     ["templates", "template", texts.templates],
     ["sessions", "book", texts.sessions],
+    ["knowledge", "key", texts.playersKnow],
     ["for-the-world", "globe", texts.forTheWorld],
     ["similar", "same", texts.similar],
     ["gaps", "gap", texts.gaps],
@@ -1439,6 +1447,7 @@ function setUp() {
   $("timeline").onclick = () => run(showTimeline());
   $("templates").onclick = () => run(showTemplates());
   $("sessions").onclick = () => run(showSessions());
+  $("knowledge").onclick = () => run(showKnowledge());
   $("for-the-world").onclick = () => run(showProposals());
   $("similar").onclick = () => run(showSimilar());
   $("gaps").onclick = () => run(showGaps());

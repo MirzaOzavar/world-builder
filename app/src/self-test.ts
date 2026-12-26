@@ -1835,6 +1835,45 @@ export async function run() {
     equal(document.getElementById("journey")!.hidden, true, "in the world");
   });
 
+  await check("a campaign keeps what its players know, and since which session", async () => {
+    await openWorld(state().worlds.find((w) => w.id === table)!.campaigns.find((c) => c.name === "The Long Road")!.id);
+    const secrets = () => state().overview.campaign!.secrets;
+    const session = state().overview.campaign!.sessions[0].record;
+    await openRecord("Grey Inn");
+    const key = () => document.querySelector<HTMLElement>("article .mark.secret")!;
+    equal(key().getAttribute("aria-pressed"), "false", "not marked yet");
+    key().click();
+    await until("the secret", () => secrets().length === 1 && key().getAttribute("aria-pressed") === "true");
+    equal([secrets()[0].record.name, secrets()[0].learned_in], ["Grey Inn", null], "what is secret");
+
+    click("#knowledge");
+    await until("the list", () => heading() === texts.playersKnow);
+    equal(document.querySelector("#page > h2")!.textContent, texts.notYetLearned(1), "its first part");
+    equal(document.querySelector(".secrets")!.textContent!.includes("It burned down."), true, "what it says");
+    click(".secrets button", "Grey Inn");
+    await opened("Grey Inn");
+
+    // The inn is in this session.
+    await openRecord("Smoke on the hill");
+    equal(document.querySelector(".knowledge h3")!.textContent, texts.couldLearn, "what could be learned");
+    click(".knowledge button", texts.learnedHere);
+    await until("learned here", () => secrets()[0].learned_in === session && document.querySelector(".knowledge h3")!.textContent === texts.learnedNow);
+    click("#knowledge");
+    await until("the list again", () => document.querySelector("#page > h2")?.textContent?.includes("Smoke on the hill"));
+    click(".secrets button", texts.change);
+    click("#ask button", texts.notLearned);
+    await until("not known again", () => secrets()[0].learned_in === null && document.querySelector("#page > h2")?.textContent === texts.notYetLearned(1));
+
+    await openRecord("Grey Inn");
+    key().click();
+    click("#ask button", texts.noSecret);
+    await until("no secret", () => !secrets().length && key().getAttribute("aria-pressed") === "false");
+    await openWorld(table);
+    equal(document.getElementById("knowledge")!.hidden, true, "in the world");
+    await openRecord("Grey Inn");
+    equal(document.querySelector(".mark.secret"), null, "a key in the world");
+  });
+
   await check("events stand in the order of the world's own calendar", async () => {
     click("#timeline");
     await until("the timeline", () => heading() === texts.timeline);

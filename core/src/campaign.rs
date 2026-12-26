@@ -374,6 +374,37 @@ impl Store {
         })
     }
 
+    /// Marks a text as something the players of a campaign do not know, or that
+    /// they learned in a session.
+    pub fn set_secret(
+        &mut self,
+        campaign: &str,
+        section: &str,
+        learned_in: Option<&str>,
+    ) -> Result<()> {
+        self.atomically(|s| {
+            {
+                let view = s.view(Scope::Campaign(campaign), Viewer::Owner)?;
+                for item in [Some(section), learned_in].into_iter().flatten() {
+                    view.need(item)?;
+                }
+            }
+            s.put(
+                &id_for("secret", campaign, section),
+                &Body::Secret {
+                    campaign: campaign.into(),
+                    section: section.into(),
+                    learned_in: learned_in.map(String::from),
+                },
+            )
+        })
+    }
+
+    /// The text is no longer a secret or clue of the campaign.
+    pub fn forget_secret(&mut self, campaign: &str, section: &str) -> Result<()> {
+        self.delete(&id_for("secret", campaign, section))
+    }
+
     pub(crate) fn mode(&self, campaign: &str) -> Result<(Id, CampaignMode)> {
         match self.get(campaign)?.body {
             Body::Campaign { world, mode, .. } => Ok((world, mode)),
@@ -1004,6 +1035,7 @@ impl View<'_> {
                 }
                 | Body::Session { .. }
                 | Body::Stop { .. }
+                | Body::Secret { .. }
                 | Body::Note { .. } => None,
                 _ => {
                     return Err(Error::NotAllowed(

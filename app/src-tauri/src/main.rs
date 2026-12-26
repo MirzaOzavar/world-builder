@@ -442,6 +442,19 @@ fn add_stop(app: State<App>, place: Id, session: Id, record: Id) -> Answer<Id> {
     write(&app, |s| s.add_stop(&place, &session, &record))
 }
 
+/// Marks a text as one that the players do not know, or learned in a session.
+#[tauri::command(async)]
+fn set_secret(app: State<App>, place: Id, section: Id, learned_in: Option<Id>) -> Answer<()> {
+    write(&app, |s| {
+        s.set_secret(&place, &section, learned_in.as_deref())
+    })
+}
+
+#[tauri::command(async)]
+fn forget_secret(app: State<App>, place: Id, section: Id) -> Answer<()> {
+    write(&app, |s| s.forget_secret(&place, &section))
+}
+
 // ---- the timeline and the calendar -----------------------------------------------------------
 
 #[tauri::command(async)]
@@ -1839,6 +1852,8 @@ fn main() {
             approve,
             add_session,
             add_stop,
+            set_secret,
+            forget_secret,
             save_session,
             timeline,
             add_event,

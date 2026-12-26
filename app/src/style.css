@@ -346,14 +346,34 @@ article:not(:hover, :focus-within) > .aside > button { opacity: 0; }
 #page .journey h2 { flex: 1; margin: 0; font: 600 18px var(--writing); }
 .journey p { margin: 2px 0 8px; color: var(--soft); font-size: 14px; }
 .journey ol { margin: 0 0 10px; padding: 0; list-style: none; counter-reset: stop; }
-.journey li { display: flex; gap: 6px; align-items: center; padding: 2px 0; counter-increment: stop; }
-.journey li::before { content: counter(stop); flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--way); color: #fff; font: 600 11.5px/20px var(--interface); text-align: center; }
-.journey li > button:first-child { border: 0; background: none; padding: 2px 4px; color: var(--topic); font-weight: 600; }
-.journey li small { color: var(--soft); }
-.journey li > button:not(:first-child) { padding: 0 7px; color: var(--soft); }
-.journey li > button:nth-last-child(3) { margin-left: auto; }
+.journey ol li { display: flex; gap: 6px; align-items: center; padding: 2px 0; counter-increment: stop; }
+.journey ol li::before { content: counter(stop); flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--way); color: #fff; font: 600 11.5px/20px var(--interface); text-align: center; }
+.journey ol li > button:first-child { border: 0; background: none; padding: 2px 4px; color: var(--topic); font-weight: 600; }
+.journey ol li small { color: var(--soft); }
+.journey ol li > button:not(:first-child) { padding: 0 7px; color: var(--soft); }
+.journey ol li > button:nth-last-child(3) { margin-left: auto; }
 .journey form { display: flex; gap: 6px; }
 .journey form input { flex: 1; min-width: 0; }
+/* What the players know. */
+.mark.secret .icon { width: 15px; height: 15px; }
+.mark.secret[aria-pressed="true"] { color: var(--attention); }
+.mark.secret.learned { color: var(--known); }
+#page > h2 { margin: 22px 0 8px; font: 600 20px var(--writing); }
+#page > h2 button { padding: 0; border: 0; background: none; font: inherit; color: var(--accent); }
+.secrets { margin: 0 0 10px; padding: 0; list-style: none; display: grid; gap: 8px; }
+.secrets li { padding: 8px 12px; border-left: 3px solid var(--topic); border-radius: 4px 9px 9px 4px; background: var(--field); }
+.secrets .head { align-items: center; margin: 0; }
+.secrets .head button { flex: none; padding: 1px 9px; font-size: 13px; }
+.secrets .head .name { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 0 8px; padding: 0; border: 0; background: none; text-align: left; font-size: 15px; }
+.secrets .name strong { color: var(--topic); }
+.secrets .name span { color: var(--soft); }
+.secrets p { margin: 3px 0 0; font: 15px/1.5 var(--writing); color: var(--text); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.knowledge h3 { margin: 8px 0 6px; font-size: 13.5px; font-weight: 500; color: var(--soft); }
+.knowledge summary { color: var(--soft); font-size: 14px; cursor: pointer; }
+.knowledge details .secrets { margin-top: 8px; }
+.learned-in { display: grid; gap: 6px; max-height: 50vh; margin-bottom: 12px; overflow: auto; }
+.learned-in button { text-align: left; }
+.learned-in [aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 #cast { padding: 16px 20px; }
 #cast h2 { flex: 1; margin: 0; font: 600 20px var(--writing); }
 #cast .head button { margin: 0; }

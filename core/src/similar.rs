@@ -239,7 +239,8 @@ impl Store {
             }
             Body::Link { .. } if self.is_link_known(&body)? => return drop(self, joined),
             Body::Section { record, .. } if record == gone => {
-                let campaigns_say = !self.pointing_to("difference", &item.id)?.is_empty();
+                let campaigns_say = !self.pointing_to("difference", &item.id)?.is_empty()
+                    || !self.pointing_to("secret", &item.id)?.is_empty();
                 if !campaigns_say && self.says_nothing_new(keep, &body)? {
                     return drop(self, joined);
                 }
@@ -333,6 +334,7 @@ impl Store {
                 && plain(t) == plain(title)
                 && is_empty(content)
                 && self.pointing_to("difference", &there.id)?.is_empty()
+                && self.pointing_to("secret", &there.id)?.is_empty()
             {
                 return Ok(Some(there));
             }

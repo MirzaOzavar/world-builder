@@ -311,6 +311,26 @@ export const texts = {
   play: "Play",
   stopPlaying: "Stop",
 
+  // What the players know
+  playersKnow: "What the players know",
+  playersKnowText: "Secrets and clues of this campaign. The key beside a text on any page adds it here. The eye says whether the player view shows it.",
+  noSecrets: "Nothing is marked yet. Open a page and click the key beside a text to mark it as a secret or clue. Then you see here what the players do not know yet, and what they learned in which session.",
+  makeSecret: (name: string) => `Mark “${name}” as a secret or clue that the players do not know yet`,
+  notLearned: "The players do not know it yet",
+  notYetLearned: (count: number) => `Not known yet (${count})`,
+  allLearned: "The players know everything that is marked.",
+  learnedIn: (session: number) => `Learned in session ${session}`,
+  learnedOnce: "Learned in a session that was deleted",
+  learnedWhen: "They learned it…",
+  whenLearned: (name: string) => `When did the players learn “${name}”?`,
+  noSecret: "Not a secret or clue",
+  change: "Change",
+  learnedNow: "Learned in this session",
+  couldLearn: "Not known yet, about what is in this session",
+  otherSecrets: (count: number) => `Not known yet, about something else (${count})`,
+  learnedHere: "Learned now",
+  notHere: "Not learned",
+
   // Dates, the timeline and the calendar
   timeline: "Timeline",
   noEvents: "Nothing has a date yet. Add an event here, or a date on the page of any record.",

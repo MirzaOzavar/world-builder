@@ -299,6 +299,10 @@ A road is shown in 2D and in 3D, where no trees stand on it. It is called after 
 
 Each stop is an item of its own, from data version 6 on, and always belongs to the campaign alone: it is never proposed to the world, and players do not see it. Showing the journey in the player view is not decided.
 
+**What the players know.** In a campaign a key beside a text marks it as a secret or clue that the players do not know yet. The list "What the players know" shows first everything that they do not know, then what they learned, session by session. The page of a session has the same for that session: what was learned in it, and what could still be learned, first about those and that which is in the session or on its way. One click says that it was learned now. This is only a note for the person who leads the game: it does not change who may see a text, so the list also shows whether the player view shows it.
+
+Each mark is an item of its own, from data version 7 on, and belongs to one campaign: the players of another campaign in the same world can know other things. It is never proposed to the world, and players do not see it.
+
 **3D view of a map.** Every map has a switch between 2D and 3D. In 3D the picture lies over a landscape and the same pins stand on it: they open records, can be dragged and added, and follow the same filter. 2D stays the first view, and each computer remembers which maps it shows in 3D. The player view has the same switch.
 
 The heights are estimated on the user's computer from the picture: which parts are land or water, and where mountains are drawn. No service on the internet is asked. A picture cannot tell everything, so a brush raises, lowers or smooths the land, each stroke can be undone, and the user can go back to the estimate. Only corrected heights are kept, as one more file beside the pictures (about 150 KB), so they are synchronized, backed up and exported with them. A campaign can have its own heights without changing those of its world.

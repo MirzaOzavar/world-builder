@@ -31,6 +31,8 @@ const STEPS: &[Step] = &[
     |_| {},
     // 6: the stops of a session are a new kind of item. Nothing that was there changes.
     |_| {},
+    // 7: the secrets of a campaign are a new kind of item. Nothing that was there changes.
+    |_| {},
 ];
 
 const _: () = assert!(STEPS.len() + 1 == DATA_VERSION as usize);

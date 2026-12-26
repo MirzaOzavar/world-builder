@@ -30,7 +30,11 @@ export type Campaign = {
   session_link: string | null;
   /** The latest first. */
   sessions: (Session & { record: string; name: string; stops: Stop[] })[];
+  secrets: Secret[];
 };
+/** A text that the players do not know at first. `learned_in` is the page of the
+ * session in which they learned it. */
+export type Secret = { section: string; record: Named; title: string; text: string; open: boolean; learned_in: string | null };
 /** Where the party came during a session. `record` is that of the place. */
 export type Stop = Named & { record: string };
 /** A record's place on the timeline. */
@@ -242,6 +246,9 @@ export const backend = {
     call<void>("save_session", { session, played, state }),
   /** Adds a place to the end of the party's way in a session. */
   addStop: (session: string, record: string) => call<string>("add_stop", { session, record }),
+  /** Without a session the players do not know it yet. */
+  setSecret: (section: string, learnedIn: string | null) => call<void>("set_secret", { section, learnedIn }),
+  forgetSecret: (section: string) => call<void>("forget_secret", { section }),
   timeline: () => call<Timeline>("timeline"),
   addEvent: (name: string, when: When) => call<string>("add_event", { name, when }),
   saveEvent: (record: string, event: string | null, when: When, state: Progress) =>

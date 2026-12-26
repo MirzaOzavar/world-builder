@@ -3,6 +3,7 @@
 import { backend, type Marks, type Overview } from "./backend";
 import { askDetails, detailsText } from "./details";
 import { $, ask, button, make } from "./dom";
+import { secretMark } from "./secrets";
 import { texts } from "./texts";
 
 const EYE = "M1.5 8S4 3.5 8 3.5 14.500 8 14.500 8 12 12.500 8 12.500 1.500 8 1.500 8Z M8 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z";
@@ -97,6 +98,7 @@ export function marks(
       change(async () => backend.setUndecided(await identity(), !undecided)),
     ),
   );
+  if (now) both.append(...secretMark(name, now.id, options));
   if (now) {
     both.append(detailsMark(name, now, options));
     both.append(eye(name, now.open, (open) => change(async () => backend.setOpen(await identity(), open))));

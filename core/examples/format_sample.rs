@@ -287,6 +287,11 @@ fn fill(s: &mut Store) -> Result<()> {
         place: king.clone(),
         position: 1 << 20,
     })?;
+    s.add(Body::Secret {
+        campaign: campaign.clone(),
+        section: fate_id.clone(),
+        learned_in: Some(ship.clone()),
+    })?;
     for category in [&characters, &npcs] {
         s.add(Body::Membership {
             record: king.clone(),

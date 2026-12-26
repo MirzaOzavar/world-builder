@@ -461,6 +461,12 @@ impl Store {
             Body::Stop { session, .. } if self.children("session", session)?.is_empty() => {
                 no("only a session has stops")
             }
+            Body::Secret {
+                learned_in: Some(session),
+                ..
+            } if self.children("session", session)?.is_empty() => {
+                no("a secret is learned in a session")
+            }
             Body::Difference {
                 change: model::Change::Instead(instead),
                 world_version,

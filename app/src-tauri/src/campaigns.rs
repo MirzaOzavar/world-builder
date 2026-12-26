@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use world_builder_core::{
     Body, CampaignMode, Change, Content, Error, Home, Id, Mark, Month, Progress, Proposal,
-    Proposed, Result, Scope, Stop, Store, View, Viewer, relation_id,
+    Proposed, Result, Scope, Stop, Store, View, Viewer, Visibility, relation_id,
 };
 
 /// The campaign that is open.
@@ -21,6 +21,21 @@ pub struct CampaignView {
     pub session_link: Option<Id>,
     /// The latest first.
     pub sessions: Vec<SessionRow>,
+    pub secrets: Vec<SecretView>,
+}
+
+/// A text that the players do not know at first.
+#[derive(Debug, Serialize)]
+pub struct SecretView {
+    pub section: Id,
+    pub record: Named,
+    pub title: String,
+    /// How it begins.
+    pub text: String,
+    /// Whether the player view shows it.
+    pub open: bool,
+    /// The record of the session in which they learned it.
+    pub learned_in: Option<Id>,
 }
 
 #[derive(Debug, Serialize)]
@@ -105,7 +120,29 @@ pub fn campaign(view: &View, store: &Store) -> Result<Option<CampaignView>> {
         mode,
         session_link,
         sessions,
+        secrets: secrets(view, store)?,
     }))
+}
+
+/// So much of a secret is shown in lists.
+const BEGINNING: usize = 400;
+
+fn secrets(view: &View, store: &Store) -> Result<Vec<SecretView>> {
+    let calendar = store.calendar(view.world())?;
+    let secrets = view.secrets()?.into_iter();
+    secrets
+        .map(|secret| {
+            let text = content(view, &secret.section.body, &calendar)?;
+            Ok(SecretView {
+                record: secret.record.into(),
+                title: name_of(&secret.section.body),
+                text: text.chars().take(BEGINNING).collect(),
+                open: secret.section.body.visibility() == Some(Visibility::Open),
+                section: secret.section.id,
+                learned_in: secret.learned_in,
+            })
+        })
+        .collect()
 }
 
 fn stop(stop: Stop) -> StopView {

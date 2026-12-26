@@ -351,6 +351,14 @@ impl Writer<'_> {
                 .map(|s| self.link(&s.place.id, &s.place.name));
             line!(out, "- Journey: {}", way.collect::<Vec<_>>().join(" → "));
         }
+        for secret in &page.learned {
+            let title = match &secret.section.body {
+                Body::Section { title, .. } => plain(title),
+                _ => String::new(),
+            };
+            let of = self.link(&secret.record.id, &secret.record.name);
+            line!(out, "- The players learned: {title} ({of})");
+        }
         for field in &page.fields {
             for value in &field.values {
                 self.field(&mut out, &field.name, value);

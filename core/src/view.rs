@@ -87,6 +87,17 @@ pub struct Stop {
     pub place: Named,
 }
 
+/// A text that the players of the campaign do not know at first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Secret {
+    pub id: Id,
+    pub record: Named,
+    /// With the name of its field as its title, if it has none.
+    pub section: Shown,
+    /// The record of the session in which they learned it.
+    pub learned_in: Option<Id>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Page {
     pub record: Shown,
@@ -104,6 +115,8 @@ pub struct Page {
     pub session: Option<Shown>,
     /// Where the party came in this session, in order.
     pub stops: Vec<Stop>,
+    /// What the players learned in this session.
+    pub learned: Vec<Secret>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -324,6 +337,9 @@ impl View<'_> {
             }
             Body::Road { map, from, to, .. } => here(map)? && here(from)? && here(to)?,
             Body::Difference { campaign, .. } => Some(campaign) == own,
+            Body::Secret {
+                campaign, section, ..
+            } => Some(campaign) == own && here(section)?,
             Body::Note {
                 world, campaign, ..
             } => match own {
@@ -380,6 +396,7 @@ impl View<'_> {
             }
             Body::Session { .. }
             | Body::Stop { .. }
+            | Body::Secret { .. }
             | Body::Note { .. }
             | Body::Difference { .. } => false,
             _ => true,
@@ -709,8 +726,47 @@ impl View<'_> {
             event: self.parts("event", record)?.pop(),
             session: self.parts("session", record)?.pop(),
             stops: self.stops(record)?,
+            learned: self.secrets_among(self.store.pointing_to("secret", record)?)?,
             record: shown,
         })
+    }
+
+    /// The secrets and clues of the campaign, by the names of their records.
+    pub fn secrets(&self) -> Result<Vec<Secret>> {
+        match self.campaign() {
+            Some(campaign) => self.secrets_among(self.store.children("secret", campaign)?),
+            None => Ok(vec![]),
+        }
+    }
+
+    fn secrets_among(&self, items: Vec<Item>) -> Result<Vec<Secret>> {
+        let mut secrets = vec![];
+        for shown in self.shown(items)? {
+            let Body::Secret {
+                section,
+                learned_in,
+                ..
+            } = shown.body
+            else {
+                continue;
+            };
+            let section = self.titled(self.need(&section)?)?;
+            if let Body::Section { record, .. } = &section.body
+                && let Some(name) = self.name(record)?
+            {
+                secrets.push(Secret {
+                    id: shown.id,
+                    record: Named {
+                        id: record.clone(),
+                        name,
+                    },
+                    section,
+                    learned_in,
+                });
+            }
+        }
+        secrets.sort_by_cached_key(|s| (turkish::order(&s.record.name), s.section.body.position()));
+        Ok(secrets)
     }
 
     /// Where the party came in a session, in order.

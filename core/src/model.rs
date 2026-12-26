@@ -306,6 +306,13 @@ pub enum Body {
         place: Id,
         position: i64,
     },
+    /// A secret or clue: a text that the players of a campaign do not know at first.
+    Secret {
+        campaign: Id,
+        section: Id,
+        /// The record of the session in which they learned it.
+        learned_in: Option<Id>,
+    },
     Membership {
         record: Id,
         category: Id,
@@ -413,6 +420,7 @@ impl Body {
             Body::Event { .. } => "event",
             Body::Session { .. } => "session",
             Body::Stop { .. } => "stop",
+            Body::Secret { .. } => "secret",
             Body::Membership { .. } => "membership",
             Body::Map { .. } => "map",
             Body::PoliticalMap { .. } => "political_map",
@@ -479,6 +487,14 @@ impl Body {
             }
             Body::Stop { session, place, .. } => {
                 refs.extend([(session, "record"), (place, "record")]);
+            }
+            Body::Secret {
+                campaign,
+                section,
+                learned_in,
+            } => {
+                refs.extend([(campaign, "campaign"), (section, "section")]);
+                refs.extend(learned_in.iter().map(|s| (s, "record")));
             }
             Body::Membership { record, category } => {
                 refs.extend([(record, "record"), (category, "category")]);

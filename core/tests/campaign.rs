@@ -671,6 +671,71 @@ fn a_session_has_the_stops_of_the_party_in_order() {
 }
 
 #[test]
+fn a_campaign_knows_what_its_players_learned_and_when() {
+    let mut x = sample();
+    let (main, second) = (x.main.clone(), x.second.clone());
+    let scope = Scope::Campaign(&main);
+    let pc = &mut x.s.pc;
+    let truth = pc.add_section(&x.king, "The truth", "He is dead.").unwrap();
+    let clue = pc
+        .create(scope, section(&x.king, "The ring", "It is a copy."), true)
+        .unwrap();
+    let session = pc.create_session(&main, "The feast").unwrap();
+    let list = |store: &Store, campaign: &Id| -> Vec<(String, Option<Id>)> {
+        let view = store
+            .view(Scope::Campaign(campaign), Viewer::Owner)
+            .unwrap();
+        let secrets = view.secrets().unwrap().into_iter();
+        let title = |s: &Secret| match &s.section.body {
+            Body::Section { title, .. } => title.clone(),
+            _ => String::new(),
+        };
+        secrets.map(|s| (title(&s), s.learned_in)).collect()
+    };
+    let pair = |title: &str, learned: Option<&Id>| (title.to_string(), learned.cloned());
+    pc.set_secret(&main, &truth, None).unwrap();
+    pc.set_secret(&main, &clue, None).unwrap();
+    pc.set_secret(&main, &truth, Some(&session)).unwrap();
+    let expected = [pair("The truth", Some(&session)), pair("The ring", None)];
+    assert_eq!(list(pc, &main), expected);
+    let page = pc
+        .view(scope, Viewer::Owner)
+        .unwrap()
+        .page(&session)
+        .unwrap();
+    assert_eq!(page.learned.len(), 1);
+    assert_eq!(page.learned[0].record.id, x.king);
+
+    // Each campaign has its own players, and nobody else hears of it.
+    pc.set_secret(&second, &truth, None).unwrap();
+    assert_eq!(list(pc, &second), [pair("The truth", None)]);
+    assert!(pc.set_secret(&second, &clue, None).is_err());
+    assert!(pc.set_secret(&second, &truth, Some(&session)).is_err());
+    assert!(pc.set_secret(&main, &truth, Some(&x.king)).is_err());
+    let players = pc.view(scope, Viewer::Player).unwrap();
+    assert!(players.secrets().unwrap().is_empty());
+    let known: Vec<_> = pc
+        .proposals(&main)
+        .unwrap()
+        .into_iter()
+        .map(|p| p.change)
+        .collect();
+    assert!(known.iter().all(|c| !format!("{c:?}").contains("Secret")));
+
+    // It goes and returns with its text.
+    pc.delete(&truth).unwrap();
+    assert_eq!(list(pc, &main), [pair("The ring", None)]);
+    pc.restore_from_trash(&truth).unwrap();
+    pc.forget_secret(&main, &clue).unwrap();
+    assert_eq!(list(pc, &main), expected[..1]);
+    pc.set_secret(&main, &clue, None).unwrap();
+    assert_eq!(list(pc, &main), expected);
+    x.s.pc.sync(&x.s.cloud).unwrap();
+    x.s.mac.sync(&x.s.cloud).unwrap();
+    assert_eq!(list(&x.s.mac, &main), expected);
+}
+
+#[test]
 fn undecided_steps_are_refused_for_now() {
     let mut x = sample();
     let main = x.main.clone();

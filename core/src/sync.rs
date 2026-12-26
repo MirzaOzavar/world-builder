@@ -13,7 +13,7 @@
 //! folder. No step here holds the database while it waits for the network. Only
 //! one synchronization may run at a time.
 
-use crate::model::{Body, Id, Item};
+use crate::model::{Body, Home, Id, Item, Standing};
 use crate::store::Store;
 use crate::transport::{FileKind, Transport};
 use crate::{DATA_VERSION, DAY_MS, Error, KEEP_MS, Result, model, upgrade};
@@ -1199,8 +1199,33 @@ fn old_copy() -> Error {
     )
 }
 
+/// What an item needs to be shown. Something that became part of the world does not
+/// need the campaign it came from.
 fn targets(body: &Body) -> Vec<Id> {
-    body.refs().into_iter().map(|(id, _)| id.clone()).collect()
+    if let Body::Difference {
+        campaign,
+        item,
+        change,
+        ..
+    } = body
+    {
+        let mut needed = vec![campaign.clone(), item.clone()];
+        if let model::Change::Instead(instead) = change {
+            needed.extend(targets(instead));
+        }
+        return needed;
+    }
+    let of_world = matches!(
+        body.home(),
+        Some(Home::Campaign {
+            standing: Standing::Canon,
+            ..
+        })
+    );
+    let refs = body.refs().into_iter();
+    refs.filter(|(_, kind)| !(of_world && *kind == "campaign"))
+        .map(|(id, _)| id.clone())
+        .collect()
 }
 
 fn version(item: Item) -> Version {

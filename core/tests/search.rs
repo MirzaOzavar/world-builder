@@ -611,4 +611,9 @@ fn what_has_no_page_is_found_too() {
             .unwrap();
         assert!(found.is_empty(), "{query}");
     }
+    // What a deleted campaign has is not found from the world.
+    known.s.pc.delete(&campaign).unwrap();
+    for query in ["Combat", "cellar", "winter"] {
+        assert!(known.find(query).is_empty(), "{query}");
+    }
 }

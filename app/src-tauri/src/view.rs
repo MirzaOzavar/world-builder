@@ -8,8 +8,8 @@ use std::collections::HashMap;
 use world_builder_core::model::id_for;
 use world_builder_core::{
     BackupKind, Body, Change, Content, FieldKind, GapKind, Home, Id, Item, Mark, Match, MatchKind,
-    Month, Page, PinRow, PlacePage, Question, Related, Result, RoadRow, Scope, Shown, Side, Store,
-    Through, Tie, View, Viewer, Visibility, Writing,
+    Month, Page, PinRow, PlacePage, Question, Related, Result, RoadRow, Scope, Shown, Side,
+    Standing, Store, Through, Tie, View, Viewer, Visibility, Writing,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -33,6 +33,21 @@ pub struct WorldView {
     #[serde(flatten)]
     pub world: Named,
     pub campaigns: Vec<Named>,
+    /// The one deleted last comes first.
+    pub deleted_campaigns: Vec<Named>,
+}
+
+/// What disappears together with a world or campaign, and what does not.
+#[derive(Debug, Default, PartialEq, Serialize)]
+pub struct GoesWith {
+    /// Without those that are sessions.
+    pub records: usize,
+    pub maps: usize,
+    pub campaigns: usize,
+    pub sessions: usize,
+    pub combats: usize,
+    /// Records that began in the campaign and became part of the world.
+    pub stay: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -425,13 +440,44 @@ pub struct QuestionView {
 
 pub fn worlds(store: &Store) -> Result<Vec<WorldView>> {
     let mut found = vec![];
+    let mut deleted = store.trash()?;
+    deleted.retain(|i| matches!(i.body, Body::Campaign { .. }));
     for world in store.all("world")? {
         let campaigns = store.children("campaign", &world.id)?;
+        let deleted = deleted
+            .iter()
+            .filter(|c| matches!(&c.body, Body::Campaign { world: of, .. } if *of == world.id));
         found.push(WorldView {
             campaigns: campaigns.into_iter().map(named).collect(),
+            deleted_campaigns: deleted.cloned().map(named).collect(),
             world: named(world),
         });
     }
+    Ok(found)
+}
+
+pub fn goes_with(store: &Store, place: &str) -> Result<GoesWith> {
+    let view = store.view(store.scope_of(place)?, Viewer::Owner)?;
+    let mut found = GoesWith::default();
+    let Some(own) = view.campaign() else {
+        found.records = view.records()?.len();
+        found.maps = view.maps()?.len();
+        found.campaigns = store.children("campaign", place)?.len();
+        return Ok(found);
+    };
+    for session in store.all("session")? {
+        found.sessions += usize::from(view.item(&session.id)?.is_some());
+    }
+    found.combats = store.children("combat", own)?.len();
+    let goes = |mark: &Mark| matches!(mark, Mark::CampaignOnly | Mark::NotYetCanon(_));
+    let records = view.records()?;
+    found.stay = records
+        .iter()
+        .filter(|r| matches!(&r.mark, Mark::From(from) if from == own))
+        .count();
+    let records = records.iter().filter(|r| goes(&r.mark)).count();
+    found.records = records.saturating_sub(found.sessions);
+    found.maps = view.maps()?.iter().filter(|m| goes(&m.mark)).count();
     Ok(found)
 }
 
@@ -493,7 +539,14 @@ pub fn trash(store: &Store, place: &str) -> Result<Vec<Deleted>> {
         // The world also lists records that campaigns brought into it.
         let hidden = match view.campaign() {
             Some(own) => from.is_none_or(|c| c != own),
-            None => from.is_some() && item.body.home().is_none(),
+            None => match (from, item.body.home()) {
+                (None, _) => false,
+                // Without its campaign it would not be seen in the world.
+                (Some(from), Some(Home::Campaign { standing, .. })) => {
+                    *standing != Standing::Canon && store.get(from).is_err()
+                }
+                _ => true,
+            },
         };
         if hidden {
             continue;
@@ -527,6 +580,9 @@ fn name_in_trash(store: &Store, view: &View, body: &Body) -> Result<Option<Strin
             world: of, name, ..
         }
         | Body::Relation {
+            world: of, name, ..
+        }
+        | Body::Campaign {
             world: of, name, ..
         } if of == world => name.clone(),
         Body::Field { template, name, .. } => match store.get_any(template)?.map(|t| t.body) {

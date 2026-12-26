@@ -1392,7 +1392,7 @@ export async function run() {
     click("#world");
     const row = () => [...document.querySelectorAll<HTMLElement>("#ask .row")].find((r) => r.textContent!.includes("Trial"))!;
     [...row().querySelectorAll("button")].find((b) => b.textContent === texts.delete)!.click();
-    equal(dialog("ask").querySelector("h2")!.textContent, texts.deleteWorldTitle("Trial"), "question");
+    await until("question", () => dialog("ask").querySelector("h2")!.textContent === texts.deleteWorldTitle("Trial"));
     click("#ask button", texts.delete);
     await until("first world", () => world() === first && !dialog("ask").open);
     click("#world");
@@ -1464,8 +1464,11 @@ export async function run() {
   });
 
   await check("choice screen when both changed", async () => {
-    // Changes here wait a moment before they are sent; the other is faster.
     await until("quiet", () => state().overview.others_have_everything && state().sync.phase === "done");
+    // Changes here wait a moment before they are sent; the other is faster. Right after
+    // a synchronization, so that the next one does not bring its text before this is saved.
+    const before = state().sync.last_done;
+    await until("a synchronization", () => state().sync.last_done !== before && state().sync.phase === "done");
     atEnd();
     await type(" Mine.");
     await backend.otherComputer("Akçakale", "Theirs.");
@@ -1854,6 +1857,85 @@ export async function run() {
     await still();
     equal(sheets(), 1, "sheets at the end");
     equal(listed(".category").slice(0, ofWorld.length), ofWorld, "the world's list as it was left");
+  });
+
+  await check("a campaign can be deleted and brought back, and its world stays", async () => {
+    const [road, long] = ["Table › The Short Road", "Table › The Long Road"];
+    const { campaigns } = state().worlds.find((w) => w.id === table)!;
+    const short = campaigns.find((c) => c.name === "The Short Road")!;
+    const names = () => state().overview.records.map((r) => r.name);
+    const before = names();
+    await openWorld(short.id);
+    await addRecord("The Lamplighter");
+    atEnd();
+    await type("Knows every street.");
+    await saved();
+    await openWorld(table);
+    equal(names().includes("The Lamplighter"), true, "what the campaign proposes is in the world");
+    await openRecord("The Lamplighter");
+    const question = texts.deleteCampaignTitle("The Short Road");
+    const asked = () => until("the question", () => dialog("ask").open && dialog("ask").querySelector("h2")!.textContent === question);
+
+    // From the list of campaigns, while it is open.
+    await openWorld(short.id);
+    click("#campaign-name");
+    const row = [...document.querySelectorAll("#records li")].find((r) => r.textContent!.includes("The Short Road"))!;
+    row.querySelector<HTMLElement>(".edit")!.click();
+    click("#ask button", texts.deleteCampaign);
+    await asked();
+    if (!dialog("ask").textContent!.includes("1 record")) throw new Error("it does not say what goes with it");
+    click("#ask button", texts.cancel);
+    equal([dialog("ask").open, world()], [false, road], "after thinking again");
+    row.querySelector<HTMLElement>(".edit")!.click();
+    click("#ask button", texts.deleteCampaign);
+    await asked();
+    click("#ask button", texts.delete);
+    await until("its world", () => world() === "Table" && !dialog("ask").open);
+    equal(names(), before, "records of the world");
+    click("#campaign-side");
+    await until("the campaign that is left", () => world() === long);
+
+    click("#world");
+    click("#ask .row.inside button", texts.bringBack);
+    await until("the campaign again", () => world() === road);
+    equal(await stored("The Lamplighter"), "Knows every street.", "text");
+
+    // From the list of worlds, while its world and a page of it are open.
+    await openWorld(table);
+    await openRecord("The Lamplighter");
+    click("#world");
+    const inList = [...document.querySelectorAll("#ask .row.inside")].find((r) => r.textContent!.includes("The Short Road"))!;
+    [...inList.querySelectorAll("button")].find((b) => b.textContent === texts.delete)!.click();
+    await asked();
+    click("#ask button", texts.delete);
+    await until("the list of worlds", () => document.querySelector("#ask .row.inside > span")?.textContent?.includes("The Short Road"));
+    click("#ask button", texts.close);
+    equal(names(), before, "records of the world");
+    equal(document.getElementById("page")!.textContent!.includes(texts.recordGone), true, "the open page");
+    click("#trash");
+    const deleted = await until("it in the trash", () =>
+      [...document.querySelectorAll<HTMLElement>("#ask .row")].find((r) => r.textContent!.includes("The Short Road")),
+    );
+    deleted.querySelector("button")!.click();
+    await until("the world with it", () => names().includes("The Lamplighter"));
+    click("#ask button", texts.close);
+
+    // On the other computer, while it is open here.
+    await openWorld(short.id);
+    // It has the text from before, so that does not tell when it has all the rest.
+    const quiet = () => state().overview.others_have_everything && state().sync.phase === "done";
+    for (let i = 0; i < 40 && !quiet(); i++) {
+      await wait(250);
+      await backend.otherComputer("The Lamplighter");
+    }
+    await until("quiet", quiet);
+    await backend.otherComputer("The Lamplighter", undefined, "The Short Road");
+    await until("its world", () => world() === "Table");
+    equal(names(), before, "records of the world");
+    equal(document.getElementById("status")!.classList.contains("error"), false, "error shown");
+    await backend.bringBack(short.id);
+    await openWorld(table);
+    equal(names().includes("The Lamplighter"), true, "back again");
   });
 
   await check("the party's way leads over the map, session by session", async () => {

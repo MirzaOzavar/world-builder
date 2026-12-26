@@ -755,10 +755,9 @@ fn a_campaign_knows_what_its_players_learned_and_when() {
 }
 
 #[test]
-fn undecided_steps_are_refused_for_now() {
+fn the_mode_of_a_campaign_cannot_be_changed() {
     let mut x = sample();
     let main = x.main.clone();
-    assert!(x.s.pc.delete(&main).is_err());
     let body = Body::Campaign {
         world: x.world.clone(),
         name: "Main".into(),

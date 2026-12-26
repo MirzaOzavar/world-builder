@@ -223,6 +223,13 @@ export const texts = {
 
   // Campaigns
   newCampaign: "New campaign",
+  worldSide: "World",
+  campaignSide: "Campaigns",
+  campaignSideHelp: "Each campaign played in this world has categories of its own.",
+  otherCampaign: "Choose another campaign",
+  noCampaigns: "No campaign is played in this world yet.",
+  /** The part of a campaign's list that holds its world. */
+  fromWorld: (world: string) => `From ${world}`,
   campaignText: "A campaign is played in a world and has a workspace of its own.",
   campaignName: "Name of the campaign",
   campaignWorld: "Its world",

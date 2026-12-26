@@ -1703,6 +1703,59 @@ export async function run() {
     if (document.body.hasAttribute("data-campaign")) throw new Error("it still looks like a campaign");
   });
 
+  await check("the lists of a world and of its campaigns change places like two sheets", async () => {
+    const nav = document.querySelector("nav")!;
+    const still = () => until("the sheets to lie still", () => !nav.classList.contains("changing"));
+    const sheets = () => document.querySelectorAll(".sheet").length;
+    const road = "Table › The Long Road";
+    click("#by-category");
+    toggle("World Atlas");
+    const ofWorld = listed(".category");
+    click("#campaign-side");
+    await until("the only campaign", () => world() === road);
+    const moves = nav.classList.contains("changing");
+    equal(sheets(), moves ? 2 : 1, "sheets on the way");
+    equal(document.querySelector("nav")!.querySelectorAll("#records").length, 1, "lists that can be used");
+    await still();
+    equal(sheets(), 1, "sheets");
+    const own = listed(".category");
+    // Mira the Smith is of the campaign and in no category.
+    equal(own.length, 14 + 2, "the campaign's categories, those without one, and its world");
+    equal(own.includes("World Atlas"), false, "a category of the world");
+    toggle(texts.fromWorld("Table"));
+    equal(listed(".category").includes("World Atlas"), true, "the world's categories below");
+    toggle(texts.fromWorld("Table"));
+
+    // A new record goes where the user is.
+    toggle("Factions & Reputation");
+    toggle("Allies");
+    await addRecord("The Ferrymen");
+    equal(category("Allies").querySelector("small")?.textContent, "1", "records in it");
+
+    click("#campaign-name");
+    equal(listed(".record"), ["The Long Road"], "campaigns to choose from");
+    click("#records .add button");
+    fill("#ask form input", "The Short Road");
+    document.querySelector<HTMLInputElement>("#ask input[value=keep_differences]")!.checked = true;
+    submit("#ask form");
+    await until("the second campaign", () => world() === "Table › The Short Road");
+    equal(category("Factions & Reputation").querySelector("small"), null, "records of the other campaign");
+    click("#campaign-name");
+    click("#records .record", "The Long Road");
+    await until("the first campaign", () => world() === road);
+
+    // Two quick clicks leave nothing half way.
+    click("#world-side");
+    await until("the world", () => world() === "Table");
+    click("#campaign-side");
+    await until("the campaign that was open last", () => world() === road);
+    click("#world-side");
+    await until("the world again", () => world() === "Table");
+    await still();
+    equal(sheets(), 1, "sheets at the end");
+    equal(listed(".category").slice(0, ofWorld.length), ofWorld, "the world's list as it was left");
+  });
+
   await check("events stand in the order of the world's own calendar", async () => {
     click("#timeline");
     await until("the timeline", () => heading() === texts.timeline);

@@ -712,6 +712,43 @@ fn a_campaign_arranges_its_own_pages_and_brings_things_back() {
     assert_eq!(content, Content::Text("The campaign's words".into()));
 }
 
+/// They are for any game. What earlier versions gave a campaign is still among them.
+#[test]
+fn a_new_campaign_has_ready_categories() {
+    let t = sample();
+    let view =
+        t.s.pc
+            .view(Scope::Campaign(&t.main), Viewer::Owner)
+            .unwrap();
+    let own: Vec<_> = view
+        .categories()
+        .unwrap()
+        .into_iter()
+        .filter(|row| matches!(&row.category.body, Body::Category { campaign, .. } if campaign.is_some()))
+        .collect();
+    assert_eq!(own.iter().filter(|row| row.depth == 0).count(), 14);
+    let leads_to = |key: &str| {
+        let id = category_id(&t.main, key);
+        let row = own.iter().find(|row| row.category.id == id).expect(key);
+        match &row.category.body {
+            Body::Category { maps_to, .. } => maps_to.clone(),
+            _ => unreachable!(),
+        }
+    };
+    for (key, of_world) in [
+        ("characters_npcs", Some("characters")),
+        ("player_characters", Some("characters")),
+        ("campaign_locations", Some("world_atlas")),
+        ("factions_reputation", Some("organizations_factions")),
+        ("storyline_dm_dashboard/session_overview", None),
+        ("campaign_chronicle/sessions", None),
+        ("handouts_player_knowledge", None),
+        ("table_house_rules", None),
+    ] {
+        assert_eq!(leads_to(key), of_world.map(|w| category_id(&t.world, w)));
+    }
+}
+
 #[test]
 fn a_campaign_has_categories_of_its_own() {
     let mut t = sample();

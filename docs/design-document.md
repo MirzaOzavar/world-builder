@@ -127,9 +127,13 @@ Campaigns & Stories is a separate workspace area. A world may have multiple link
 
 **Creating a campaign.** Before a campaign can be opened, the user must choose how it interacts with its world (Section 5.4). If more than one world exists, the user must also choose which world is its base.
 
+**The campaign window.** A world has two sheets of categories at the left: its own, and that of its campaigns. The tab "Campaigns" opens the campaign that was open last, or lists them to choose from and to add one. The two sheets then change places like papers on a desk, and the way back is the reverse. A campaign shows only its own categories; what it has from its world opens in a part below them. A new campaign starts with the main categories below. A campaign made by an earlier version keeps what it has.
+
 - **Storyline & DM Dashboard:** Session preparation, session details, encounter tracking and ongoing notes. A session page shows the preparation notes beside the characters, places and encounters of that session.
 
 - **Party Management:** Parties, headquarters, properties, personnel, assignments, resources, inventory, treasury, income and expenses.
+
+- **Player Characters:** Backgrounds, personal goals and character arcs.
 
 - **Campaign Chronicle:** Acts, chapters, sessions, story recaps and temporary narrative notes.
 
@@ -139,11 +143,17 @@ Campaigns & Stories is a separate workspace area. A world may have multiple link
 
 - **Campaign Locations:** Nations, regions, settlements, buildings, visited or planned locations and points of interest.
 
+- **Factions & Reputation:** Allies, rivals and enemies, reputation and favors.
+
 - **Chronological Timeline:** Campaign events with dates, links to relevant entities and chronological ordering.
 
 - **Party Investigations:** Ongoing investigations, clues, discoveries and unresolved mysteries.
 
+- **Handouts & Player Knowledge:** Handouts, known facts and rumors heard.
+
 - **DM Workshop:** Ideas, concepts, homebrew mechanics, encounters, dungeons and puzzles.
+
+- **Table & House Rules:** Players, house rules and schedule.
 
 - **Campaign Archive:** Detailed campaign lore, antagonists' plans, secrets, artifacts and background information.
 
@@ -171,7 +181,7 @@ When relevant world-level content is created within a linked campaign, it must a
 
 ## 5.3 Category Mapping and Provenance
 
-The mapping must preserve the relevant source hierarchy, including user-defined subcategories. When a campaign category has a differently named world counterpart, it must map to the appropriate world category. By default, Characters & NPCs maps to Characters and Campaign Locations maps to World Atlas; other mappings can be added.
+The mapping must preserve the relevant source hierarchy, including user-defined subcategories. When a campaign category has a differently named world counterpart, it must map to the appropriate world category. By default, Characters & NPCs and Player Characters map to Characters, Campaign Locations to World Atlas, and Factions & Reputation to Organizations & Factions; other mappings can be added.
 
 A role such as "side character" describes a character's part in one campaign, not the character. It is stored on the link between the character and the campaign, and the world shows it as a label. The same character can have a different role in another campaign. Campaign roles therefore do not create new subcategories in the world.
 

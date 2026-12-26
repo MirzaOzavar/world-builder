@@ -1,18 +1,34 @@
 // The list on the left: all records, or the tree of categories, which open in
-// place. It decides only what is shown; the rest is told to `main`.
-import { backend, type Category, type Overview, type RecordRow } from "./backend";
-import { $, ask, askName, button, make } from "./dom";
-import { icon, lookOf, lookOfCategory, paint } from "./look";
+// place. A world and its campaigns each have a sheet of their own. It decides only
+// what is shown; the rest is told to `main`.
+import { backend, type Category, type Named, type Overview, type RecordRow } from "./backend";
+import { $, ask, askName, button, make, withIcon } from "./dom";
+import { icon, lookOf, lookOfCategory, paint, type Sign } from "./look";
+import { changeSheets } from "./sheets";
 import { texts } from "./texts";
 
 type Tell = {
   openRecord: (id: string) => void;
   /** Runs a change, then shows everything anew. */
   change: (work: () => Promise<unknown>) => void;
+  /** Those of the open world. */
+  campaigns: () => Named[];
+  /** Opens a campaign, or the world again. */
+  enter: (place: string) => void;
+  newCampaign: () => void;
+  renameCampaign: (id: string, name: string) => void;
 };
 
 /** The list of records that are in no category. */
 const NONE = "none";
+/** In a campaign, what it has from its world, and what of that is in no category. */
+const WORLD = "world";
+const NONE_OF_WORLD = "none of world";
+
+/** How a list was left. */
+type Left = { expanded: Set<string>; here: string | undefined; top: number };
+
+const lastCampaign = (world: string) => `last campaign ${world}`;
 
 export class Navigation {
   private overview: Overview | undefined;
@@ -22,6 +38,13 @@ export class Navigation {
   private expanded = new Set<string>();
   /** The one opened last, where new records go. */
   private here: string | undefined;
+  /** The world or campaign whose list is shown, and how those before were left. */
+  private place = "";
+  private left = new Map<string, Left>();
+  /** Whether the campaigns are listed, to choose one. */
+  private choosing = false;
+  /** What the sheet in front shows: nothing yet, a world, a campaign, or the choice. */
+  private sheet: { world: string; campaign: string | undefined } | undefined;
   /** What the lists show now, and their records. */
   private drawn = "";
   private entries = new Map<string, HTMLElement[]>();
@@ -36,23 +59,59 @@ export class Navigation {
     $("all-records").onclick = show(false);
     $("by-category").textContent = texts.categories;
     $("by-category").onclick = show(true);
+    withIcon($("world-side"), "globe", texts.worldSide).onclick = () => this.toWorld();
+    withIcon($("campaign-side"), "book", texts.campaignSide).onclick = () => this.toCampaign();
+    $("campaign-side").title = texts.campaignSideHelp;
+    $("campaign-name").title = texts.otherCampaign;
+    $("campaign-name").onclick = () => this.choose(!this.choosing);
   }
 
-  /** Another world begins with everything closed. */
-  reset() {
-    this.expanded.clear();
-    this.here = undefined;
+  /** Another world begins with everything closed, and one that was open before as it
+   * was left. */
+  enter(place: string) {
+    this.left.set(this.place, { expanded: this.expanded, here: this.here, top: $("records").scrollTop });
+    const { expanded, here } = this.left.get(place) ?? { expanded: new Set<string>(), here: undefined };
+    this.expanded = expanded;
+    this.here = here;
+    this.place = place;
+    this.choosing = false;
+  }
+
+  private get world() {
+    return this.overview?.campaign?.world.id ?? this.place;
+  }
+
+  private toWorld() {
+    if (this.overview?.campaign) this.tell.enter(this.world);
+    else this.choose(false);
+  }
+
+  /** Opens the campaign that was open last. The first time, and if there is none, the
+   * user chooses. */
+  private toCampaign() {
+    if (this.overview?.campaign || this.choosing) return;
+    const campaigns = this.tell.campaigns();
+    const last = localStorage.getItem(lastCampaign(this.world));
+    const known = campaigns.length === 1 ? campaigns[0] : campaigns.find((c) => c.id === last);
+    if (known) this.tell.enter(known.id);
+    else this.choose(true);
+  }
+
+  private choose(choosing: boolean) {
+    this.choosing = choosing;
+    this.draw();
   }
 
   /** The category that new records are put in. */
   get newRecordsGoTo(): string | undefined {
-    return this.byCategory ? this.category(this.here)?.id : undefined;
+    return this.byCategory && !this.choosing ? this.category(this.here)?.id : undefined;
   }
 
   show(overview: Overview, openPage: string | undefined) {
     const another = openPage !== this.openPage;
     this.overview = overview;
     this.openPage = openPage;
+    if (overview.campaign) localStorage.setItem(lastCampaign(this.world), this.place);
     this.draw();
     if (openPage && another && this.byCategory) this.reveal(openPage);
   }
@@ -64,10 +123,14 @@ export class Navigation {
   /** Opens the categories down to a record that was opened from elsewhere. */
   private reveal(record: string) {
     if (!this.entries.has(record)) {
-      const { categories, records } = this.overview!;
-      if (!records.some((r) => r.id === record)) return;
-      let above = categories.find((c) => c.records.includes(record));
-      if (!above) this.expanded.add(NONE);
+      const { campaign, categories, records } = this.overview!;
+      const row = records.find((r) => r.id === record);
+      if (!row) return;
+      const holds = categories.filter((c) => c.records.includes(record));
+      let above: Category | undefined = holds.find((c) => c.own) ?? holds[0];
+      const ofWorld = !!campaign && (above ? !above.own : !isOwn(row));
+      if (ofWorld) this.expanded.add(WORLD);
+      if (!above) this.expanded.add(ofWorld ? NONE_OF_WORLD : NONE);
       for (; above; above = this.category(above.parent)) this.expanded.add(above.id);
       this.draw();
     }
@@ -84,11 +147,14 @@ export class Navigation {
   private draw() {
     const overview = this.overview;
     if (!overview) return;
-    const { records, categories } = overview;
+    const { records, categories, campaign } = overview;
     const looks = records.map((r) => lookOf(r.id).sign);
-    const toDraw = JSON.stringify([this.byCategory, this.here, [...this.expanded], records, looks, categories]);
+    const list = this.choosing
+      ? [this.place, this.tell.campaigns()]
+      : [this.byCategory, this.here, [...this.expanded], records, looks, categories];
+    const toDraw = JSON.stringify([this.choosing, overview.name, campaign?.world, ...list]);
     // Opening a page changes only which one is marked.
-    if (toDraw !== this.drawn) this.drawAll(overview);
+    if (toDraw !== this.drawn) this.turnSheet(overview);
     this.drawn = toDraw;
     for (const entry of $("records").querySelectorAll('.record[aria-current="true"]')) {
       entry.setAttribute("aria-current", "false");
@@ -98,12 +164,56 @@ export class Navigation {
     $("new-name").setAttribute("placeholder", goTo ? texts.newRecordIn(goTo.name) : texts.newRecord);
   }
 
+  /** Writes the list, on the other sheet if it is that of the other side. */
+  private turnSheet(overview: Overview) {
+    const before = this.sheet;
+    const now = { world: this.world, campaign: overview.campaign ? this.place : undefined };
+    const onCampaigns = this.choosing || !!now.campaign;
+    const were = $("sheets").classList.contains("campaign");
+    const another = before?.campaign !== now.campaign;
+    const turn = before?.world === now.world && (were !== onCampaigns || (another && !!before.campaign && !!now.campaign));
+    const change = turn ? changeSheets(onCampaigns) : undefined;
+    this.sheet = now;
+    for (const id of ["sheet", "sheets"]) $(id).classList.toggle("campaign", onCampaigns);
+    $("world-side").setAttribute("aria-pressed", String(!onCampaigns));
+    $("campaign-side").setAttribute("aria-pressed", String(onCampaigns));
+    $("campaign-name").hidden = !now.campaign;
+    withIcon($("campaign-name"), "book", overview.name);
+    $("campaign-name").setAttribute("aria-expanded", String(this.choosing));
+    $("lists").hidden = this.choosing;
+    this.drawAll(overview);
+    if (before && (another || before.world !== now.world)) $("records").scrollTop = this.left.get(this.place)?.top ?? 0;
+    change?.();
+  }
+
   private drawAll(overview: Overview) {
     this.entries.clear();
     $("all-records").setAttribute("aria-pressed", String(!this.byCategory));
     $("by-category").setAttribute("aria-pressed", String(this.byCategory));
-    const rows = this.byCategory ? this.tree(overview) : overview.records.map((r) => this.record(r, 0));
+    const all = () => overview.records.map((r) => this.record(r, 0));
+    const rows = this.choosing ? this.campaigns() : this.byCategory ? this.tree(overview) : all();
     $("records").replaceChildren(...rows);
+  }
+
+  private campaigns(): HTMLElement[] {
+    const campaigns = this.tell.campaigns();
+    const rows = campaigns.map(({ id, name }) => {
+      const item = paint(make("li"), { color: "campaign", sign: "book" });
+      const here = id === this.place;
+      const entry = button("", () => (here ? this.choose(false) : this.tell.enter(id)), "record");
+      entry.append(icon("book"), make("span", name));
+      entry.setAttribute("aria-current", String(here));
+      const rename = () =>
+        askName(texts.newNameFor(name), texts.rename, name, (now) => this.tell.renameCampaign(id, now));
+      const edit = button("", rename, "edit");
+      edit.append(icon("more"));
+      edit.setAttribute("aria-label", `${texts.rename}: ${name}`);
+      item.append(entry, edit);
+      return item;
+    });
+    const add = make("li", "", "add");
+    add.append(button(texts.newCampaign, this.tell.newCampaign));
+    return [...(rows.length ? rows : [make("li", texts.noCampaigns, "none")]), add];
   }
 
   private record(record: RecordRow, depth: number): HTMLElement {
@@ -126,9 +236,12 @@ export class Navigation {
   private tree(overview: Overview): HTMLElement[] {
     const byId = new Map(overview.records.map((r) => [r.id, r]));
     const order = new Map(overview.records.map((r, i) => [r.id, i]));
+    const inCampaign = !!overview.campaign;
     const branch = (category: Category): HTMLElement[] => {
-      const { id, name, depth } = category;
-      const row = this.row(id, name, countIn(overview, category), depth);
+      const { id, name } = category;
+      const depth = category.depth + (inCampaign && !category.own ? 1 : 0);
+      const sign = category.parent ? "folder" : lookOfCategory(id).sign;
+      const row = this.row(id, name, countIn(overview, category), depth, sign);
       paint(row, lookOfCategory(id));
       if (!this.expanded.has(id)) return [row];
       if (this.mayArrange(category)) {
@@ -145,27 +258,32 @@ export class Navigation {
       return [row, ...below, ...inside];
     };
     const top = overview.categories.filter((c) => !c.parent);
-    const own = top.filter((c) => c.own).flatMap(branch);
-    const rows = top.filter((c) => !c.own).flatMap(branch);
-    // In a campaign its own come first, then those of the world.
-    if (overview.campaign) rows.unshift(make("li", overview.campaign.world.name, "part"));
     const missing = without(overview);
-    if (missing.length) {
-      rows.push(this.row(NONE, texts.withoutCategory, missing.length, 0));
-      if (this.expanded.has(NONE)) rows.push(...missing.map((r) => this.record(r, 1)));
-    }
+    const rest = (id: string, records: RecordRow[], depth: number) => {
+      if (!records.length) return [];
+      const row = this.row(id, texts.withoutCategory, records.length, depth, "page");
+      return this.expanded.has(id) ? [row, ...records.map((r) => this.record(r, depth + 1))] : [row];
+    };
     const add = make("li", "", "add");
     add.append(button(texts.newCategory, () => this.add(null)));
-    return overview.campaign ? [...own, add, ...rows] : [...rows, add];
+    if (!overview.campaign) return [...top.flatMap(branch), ...rest(NONE, missing, 0), add];
+    // A campaign shows its own. What it has from its world opens below them.
+    const own = top.filter((c) => c.own).flatMap(branch);
+    const world = this.row(WORLD, texts.fromWorld(overview.campaign.world.name), 0, 0, "globe");
+    world.classList.add("of-world");
+    const below = this.expanded.has(WORLD)
+      ? [...top.filter((c) => !c.own).flatMap(branch), ...rest(NONE_OF_WORLD, missing.filter((r) => !isOwn(r)), 1)]
+      : [];
+    return [...own, ...rest(NONE, missing.filter(isOwn), 0), add, world, ...below];
   }
 
-  private row(id: string, name: string, count: number, depth: number): HTMLElement {
+  private row(id: string, name: string, count: number, depth: number, sign: Sign): HTMLElement {
     const open = this.expanded.has(id);
     const item = make("li", "", id === this.here ? "category here" : "category");
     item.style.setProperty("--depth", String(depth));
     const entry = button("", () => this.toggle(id));
     entry.setAttribute("aria-expanded", String(open));
-    entry.append(icon(id === NONE ? "page" : depth ? "folder" : lookOfCategory(id).sign), make("span", name));
+    entry.append(icon(sign), make("span", name));
     if (count) entry.append(make("small", String(count)));
     item.append(entry);
     return item;
@@ -223,6 +341,9 @@ export class Navigation {
     ask(category.name, texts.editCategoryText, [buttons]);
   }
 }
+
+/** Whether a record is of the open campaign, and not of its world. */
+const isOwn = ({ standing }: RecordRow) => standing === "own" || standing === "not_yet";
 
 /** A record in several of the subcategories counts once. */
 function countIn(overview: Overview, category: Category): number {

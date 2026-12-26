@@ -144,12 +144,16 @@ const CATEGORIES: Record<string, Look> = {
 
   storyline_dm_dashboard: look("overview", "book"),
   party_management: look("species", "people"),
+  player_characters: look("life", "star"),
   campaign_chronicle: look("event", "clock"),
   quests_objectives: look("nation", "flag"),
   characters_npcs: look("people", "person"),
   campaign_locations: look("place", "map"),
+  factions_reputation: look("organization", "banner"),
   chronological_timeline: look("event", "timeline"),
   party_investigations: look("system", "search"),
+  handouts_player_knowledge: look("faith", "note"),
+  table_house_rules: look("culture", "people"),
   dm_workshop: look("economy", "bolt"),
   campaign_archive: look("archive", "box"),
 };

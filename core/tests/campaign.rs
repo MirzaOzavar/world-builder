@@ -104,6 +104,25 @@ fn set_visibility(body: &mut Body, to: Visibility) {
     }
 }
 
+#[test]
+fn a_campaign_has_its_own_lines_in_the_network() {
+    let mut x = sample();
+    let of_world = x.s.pc.add(x.link(&x.king, &x.town)).unwrap();
+    let guest = x.new_record(&x.main.clone(), "Yelda");
+    let body = x.link(&guest, &x.town);
+    let main = Scope::Campaign(&x.main);
+    let own = x.s.pc.create(main, body, false).unwrap();
+    let lines = |scope| {
+        let view = x.s.pc.view(scope, Viewer::Owner).unwrap();
+        let ties = view.network().unwrap().into_iter();
+        ties.map(|t| t.link.id).collect::<Vec<_>>()
+    };
+    let mut both = vec![of_world.clone(), own];
+    both.sort();
+    assert_eq!(lines(main), both);
+    assert_eq!(lines(Scope::Campaign(&x.second)), [of_world]);
+}
+
 // ---- keeping differences -------------------------------------------------------
 
 #[test]

@@ -1,0 +1,442 @@
+// The network: everything that is linked, over the map or beside the open page.
+import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type Simulation, type SimulationLinkDatum, type SimulationNodeDatum } from "d3-force";
+import { backend, type Overview, type Tie } from "./backend";
+import { detailsText } from "./details";
+import { $, make } from "./dom";
+import { icon, lookOf } from "./look";
+import { colorOf, draw, KINDS, type Camera, type Dot, type Kind, type Line } from "./network-draw";
+import { calm } from "./screens";
+import { texts } from "./texts";
+
+/** Of the ready types of links, by their keys, so that renaming one keeps its color. */
+const OF_KEY: Record<string, Kind> = { allied_with: "ally", enemy_of: "enemy", member_of: "member" };
+export const kindOf = ({ key }: Pick<Tie, "key">): Kind => OF_KEY[key ?? ""] ?? "other";
+
+type Placed = Dot & SimulationNodeDatum & { x: number; y: number };
+type Joined = Line & SimulationLinkDatum<Placed> & { source: Placed; target: Placed };
+
+/** How long the first picture may be worked on before it is shown, in milliseconds. */
+const FIRST = 60;
+/** The same without movement, where there is only the finished one. */
+const FIRST_CALM = 600;
+const BEND = 26;
+const NEAREST = 3;
+/** By itself the camera does not come closer than this. */
+const CLOSE = 1.6;
+const FARTHEST = 0.04;
+/** A smaller movement of the pointer is a click. */
+const CLICK = 4;
+
+export type NetworkOptions = {
+  overview: () => Overview;
+  openRecord: (id: string) => void;
+  /** It was opened or closed. */
+  changed: () => void;
+};
+
+export class Network {
+  private readonly area = $("web");
+  private readonly canvas = this.area.querySelector("canvas")!;
+  private readonly context = this.canvas.getContext("2d")!;
+  private ties: Tie[] = [];
+  /** Which state of the data they are from. */
+  private readFrom = "";
+  private readonly hidden = new Set<Kind>();
+  private dots: Placed[] = [];
+  private lines: Joined[] = [];
+  /** Where they stood, so that nothing jumps when one is added or it is opened again. */
+  private readonly places = new Map<string, { x: number; y: number }>();
+  private simulation: Simulation<Placed, Joined> | undefined;
+  private shown = "";
+  private chosen: string | undefined;
+  private over: string | undefined;
+  private readonly camera: Camera = { x: 0, y: 0, zoom: 1 };
+  /** What the camera keeps in view, until the user moves it. */
+  private follows: "all" | "chosen" | undefined = "all";
+  private frame: number | undefined;
+  private last = 0;
+
+  constructor(private readonly options: NetworkOptions) {
+    this.area.setAttribute("aria-label", texts.network);
+    this.area.querySelector("h2")!.textContent = texts.network;
+    $("web-empty").textContent = texts.networkEmpty;
+    const close = $("close-web");
+    close.append(icon("close"));
+    close.title = texts.closeNetwork;
+    close.setAttribute("aria-label", texts.closeNetwork);
+    close.onclick = () => this.close();
+    const all = $("web-all");
+    all.textContent = texts.wholeNetwork;
+    all.title = texts.wholeNetworkHelp;
+    all.onclick = () => this.follow("all");
+    this.listen();
+    // It also tells each step while the network moves beside a page.
+    new ResizeObserver(() => this.wake()).observe(this.area);
+    new ResizeObserver(() => this.measure()).observe(this.area.parentElement!);
+    void document.fonts.ready.then(() => this.wake());
+  }
+
+  get isOpen() {
+    return !this.area.hidden;
+  }
+
+  async open() {
+    this.area.hidden = false;
+    document.body.toggleAttribute("data-web", true);
+    this.measure();
+    this.options.changed();
+    this.follows = this.chosen ? "chosen" : "all";
+    await this.refresh();
+  }
+
+  close() {
+    if (!this.isOpen) return;
+    this.area.hidden = true;
+    document.body.toggleAttribute("data-web", false);
+    this.simulation?.stop();
+    if (this.frame !== undefined) cancelAnimationFrame(this.frame);
+    this.frame = undefined;
+    this.options.changed();
+  }
+
+  /** Marks the record whose page is open. */
+  choose(record: string | undefined) {
+    if (record === this.chosen) return;
+    this.chosen = record;
+    if (!this.isOpen) return;
+    // One without links stands alone, as long as it is chosen.
+    this.build();
+    this.follow(record ? "chosen" : "all");
+  }
+
+  /** Reads the links again if anything was written since. */
+  async refresh() {
+    if (!this.isOpen) return;
+    const { revision } = this.options.overview();
+    const from = `${backend.openPlace()} ${revision}`;
+    if (from !== this.readFrom) {
+      const ties = await backend.network();
+      // Meanwhile another world may be open.
+      if (from !== `${backend.openPlace()} ${this.options.overview().revision}`) return;
+      this.ties = ties;
+      this.readFrom = from;
+    }
+    this.build();
+  }
+
+  /** For the self-test: where a record stands in the window, and how its links look. */
+  dot(name: string) {
+    const dot = this.dots.find((d) => d.name === name);
+    if (!dot) return undefined;
+    const { left, top } = this.canvas.getBoundingClientRect();
+    const { x, y } = this.onScreen(dot);
+    return { x: left + x, y: top + y };
+  }
+  get state() {
+    return {
+      names: this.dots.map((d) => d.name).sort(),
+      kinds: this.lines.map((l) => l.kind).sort(),
+      chosen: this.chosen,
+      still: this.frame === undefined,
+    };
+  }
+
+  // ---- what there is ----------------------------------------------------------------
+
+  private build() {
+    const { records, calendar } = this.options.overview();
+    const known = new Map(records.map((r) => [r.id, r]));
+    const ties = this.ties.filter((t) => known.has(t.from) && known.has(t.to));
+    this.showKinds(ties);
+    const linked = new Set(ties.flatMap((t) => [t.from, t.to]));
+    $("web-foot").textContent = ties.length ? texts.networkFoot(records.length - linked.size) : "";
+    const seen = ties.filter((t) => !this.hidden.has(kindOf(t)));
+    const degree = new Map<string, number>();
+    const pairs = new Map<string, number>();
+    const pair = (t: Tie) => (t.from < t.to ? `${t.from} ${t.to}` : `${t.to} ${t.from}`);
+    for (const tie of seen) {
+      for (const end of [tie.from, tie.to]) degree.set(end, (degree.get(end) ?? 0) + 1);
+      pairs.set(pair(tie), (pairs.get(pair(tie)) ?? 0) + 1);
+    }
+    if (this.chosen && known.has(this.chosen) && !degree.has(this.chosen)) degree.set(this.chosen, 0);
+    $("web-empty").hidden = degree.size > 0;
+
+    for (const { id, x, y } of this.dots) this.places.set(id, { x, y });
+    const before = new Map(this.dots.map((d) => [d.id, d]));
+    const dots = new Map<string, Placed>();
+    for (const [id, links] of degree) {
+      const now = { id, name: known.get(id)!.name, look: lookOf(id), size: Math.min(24, 9 + 2.2 * Math.sqrt(links)) };
+      // The same object goes on, since it may be held just now.
+      const dot = before.get(id);
+      dots.set(id, dot ? Object.assign(dot, now) : ({ ...now, ...this.places.get(id) } as Placed));
+    }
+    const drawn = new Map<string, number>();
+    this.lines = seen.map((tie) => {
+      const [many, nth] = [pairs.get(pair(tie))!, drawn.get(pair(tie)) ?? 0];
+      drawn.set(pair(tie), nth + 1);
+      return {
+        id: tie.id,
+        source: dots.get(tie.from)!,
+        target: dots.get(tie.to)!,
+        kind: kindOf(tie),
+        name: tie.name,
+        inverse: tie.inverse,
+        unsure: tie.details.truth !== "true",
+        said: detailsText(tie.details, calendar),
+        bend: (nth - (many - 1) / 2) * BEND,
+      };
+    });
+    // New ones begin beside what they are linked to.
+    for (const { source, target } of this.lines) {
+      for (const [one, other] of [[source, target], [target, source]]) {
+        if (one.x === undefined && other.x !== undefined) [one.x, one.y] = [other.x + 40, other.y + 30];
+      }
+    }
+    this.dots = [...dots.values()];
+    const shape = JSON.stringify([this.dots.map((d) => d.id).sort(), this.lines.map((l) => l.id).sort()]);
+    if (shape !== this.shown) this.arrange();
+    this.shown = shape;
+    this.wake();
+  }
+
+  private showKinds(ties: Tie[]) {
+    const count = { ally: 0, enemy: 0, member: 0, other: 0 };
+    for (const tie of ties) count[kindOf(tie)]++;
+    const kinds = KINDS.map((kind) => {
+      const show = make("button", texts.linkKinds[kind]);
+      show.type = "button";
+      show.dataset.kind = kind;
+      show.append(make("small", String(count[kind])));
+      show.style.setProperty("--kind", `var(--${colorOf[kind]})`);
+      show.title = texts.hideLinks(texts.linkKinds[kind], count[kind]);
+      show.setAttribute("aria-pressed", String(!this.hidden.has(kind)));
+      show.onclick = () => {
+        if (!this.hidden.delete(kind)) this.hidden.add(kind);
+        this.build();
+        document.querySelector<HTMLElement>(`#web-kinds [data-kind="${kind}"]`)?.focus();
+      };
+      return show;
+    });
+    $("web-kinds").replaceChildren(...kinds);
+  }
+
+  // ---- where it stands ----------------------------------------------------------------
+
+  private arrange() {
+    this.simulation?.stop();
+    const fresh = this.dots.filter((d) => d.x === undefined).length > this.dots.length / 2;
+    const large = this.dots.length > 600;
+    this.simulation = forceSimulation<Placed, Joined>(this.dots)
+      .force("link", forceLink<Placed, Joined>(this.lines).distance((l) => 150 + l.source.size + l.target.size))
+      .force("apart", forceManyBody<Placed>().strength(-900).distanceMax(1200).theta(large ? 1.2 : 0.9))
+      .force("room", forceCollide<Placed>((d) => d.size + 16))
+      // Groups without a link between them do not drift away.
+      .force("x", forceX<Placed>().strength(0.045))
+      .force("y", forceY<Placed>().strength(0.06))
+      .alpha(fresh ? 1 : 0.35)
+      .alphaDecay(large ? 0.045 : 0.03)
+      .stop();
+    const end = performance.now() + (calm() ? FIRST_CALM : FIRST);
+    while (performance.now() < end && this.moves) this.simulation.tick();
+    if (calm()) this.simulation.alpha(0);
+    if (fresh) this.jump();
+  }
+
+  private get moves() {
+    return !!this.simulation && this.simulation.alpha() > this.simulation.alphaMin();
+  }
+
+  // ---- what is in view ------------------------------------------------------------------
+
+  private get size() {
+    return { width: this.area.clientWidth, height: this.area.clientHeight };
+  }
+
+  private onScreen({ x, y }: { x: number; y: number }) {
+    const { width, height } = this.size;
+    const { camera } = this;
+    return { x: (x - camera.x) * camera.zoom + width / 2, y: (y - camera.y) * camera.zoom + height / 2 };
+  }
+
+  private inWorld(x: number, y: number) {
+    const { width, height } = this.size;
+    const { camera } = this;
+    return { x: (x - width / 2) / camera.zoom + camera.x, y: (y - height / 2) / camera.zoom + camera.y };
+  }
+
+  private follow(what: "all" | "chosen") {
+    this.follows = what;
+    if (calm()) this.jump();
+    this.wake();
+  }
+
+  /** Where the camera has to be for what it follows. */
+  private goal(): Camera | undefined {
+    const chosen = this.dots.find((d) => d.id === this.chosen);
+    let some = this.dots;
+    if (this.follows === "chosen" && chosen) {
+      some = [chosen, ...this.lines.flatMap((l) => (l.source === chosen ? [l.target] : l.target === chosen ? [l.source] : []))];
+    }
+    if (!some.length || !this.follows) return undefined;
+    let [left, right, top, bottom] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (const { x, y } of some) {
+      [left, right] = [Math.min(left, x), Math.max(right, x)];
+      [top, bottom] = [Math.min(top, y), Math.max(bottom, y)];
+    }
+    const { width, height } = this.size;
+    // Room for the names, and for the line of buttons above.
+    const [wide, high] = [Math.max(80, width - 170), Math.max(80, height - 190)];
+    if (this.follows === "chosen" && chosen) {
+      // The chosen one is in the middle.
+      const reach = Math.max(0.01, (2 * Math.max(right - chosen.x, chosen.x - left)) / wide, (2 * Math.max(bottom - chosen.y, chosen.y - top)) / high);
+      return { x: chosen.x, y: chosen.y, zoom: Math.max(0.45, Math.min(CLOSE, 1 / reach)) };
+    }
+    const zoom = Math.max(FARTHEST, Math.min(CLOSE, wide / Math.max(1, right - left), high / Math.max(1, bottom - top)));
+    return { x: (left + right) / 2, y: (top + bottom) / 2, zoom };
+  }
+
+  private jump() {
+    Object.assign(this.camera, this.goal());
+  }
+
+  /** Brings the camera closer to its goal, and tells whether it is there. */
+  private approach(passed: number): boolean {
+    const goal = this.goal();
+    if (!goal) return true;
+    const { camera } = this;
+    const part = 1 - Math.exp(-passed / 110);
+    const far = Math.hypot(goal.x - camera.x, goal.y - camera.y) * camera.zoom > 0.4 || Math.abs(Math.log(goal.zoom / camera.zoom)) > 0.002;
+    if (!far) {
+      Object.assign(camera, goal);
+      return true;
+    }
+    camera.x += (goal.x - camera.x) * part;
+    camera.y += (goal.y - camera.y) * part;
+    camera.zoom *= (goal.zoom / camera.zoom) ** part;
+    return false;
+  }
+
+  // ---- drawing ------------------------------------------------------------------------------
+
+  private measure() {
+    if (!this.isOpen) return;
+    const { clientWidth, clientHeight } = this.area.parentElement!;
+    const [width, height] = [clientWidth, clientHeight].map((n) => Math.round(n * devicePixelRatio));
+    if (this.canvas.width !== width || this.canvas.height !== height) {
+      Object.assign(this.canvas, { width, height });
+      Object.assign(this.canvas.style, { width: `${clientWidth}px`, height: `${clientHeight}px` });
+    }
+    this.wake();
+  }
+
+  /** Draws, and goes on as long as something moves. */
+  private wake() {
+    if (!this.isOpen || this.frame !== undefined) return;
+    this.last = performance.now();
+    this.frame = requestAnimationFrame(() => this.step());
+  }
+
+  private step() {
+    this.frame = undefined;
+    const now = performance.now();
+    // After a pause the first step is a small one.
+    const passed = Math.min(50, Math.max(8, now - this.last));
+    if (this.moves) this.simulation!.tick();
+    const there = this.approach(passed);
+    const { width, height } = this.size;
+    if (this.canvas.width !== Math.round(this.area.parentElement!.clientWidth * devicePixelRatio)) this.measure();
+    draw(this.context, {
+      dots: this.dots,
+      lines: this.lines,
+      camera: this.camera,
+      width,
+      height,
+      focus: this.chosen ?? this.over,
+      over: this.over,
+    });
+    this.last = now;
+    if (this.moves || !there) this.frame ??= requestAnimationFrame(() => this.step());
+  }
+
+  // ---- the pointer -----------------------------------------------------------------------------
+
+  private find(x: number, y: number): Placed | undefined {
+    const at = this.inWorld(x, y);
+    let [nearest, best] = [undefined as Placed | undefined, Infinity];
+    for (const dot of this.dots) {
+      const distance = Math.hypot(dot.x - at.x, dot.y - at.y) - dot.size;
+      if (distance < best) [nearest, best] = [dot, distance];
+    }
+    return best * this.camera.zoom < 6 ? nearest : undefined;
+  }
+
+  private listen() {
+    const { canvas } = this;
+    let held: { dot: Placed | undefined; x: number; y: number; moved: boolean } | undefined;
+    const point = (dot: Placed | undefined) => {
+      canvas.classList.toggle("over", !!dot);
+      if (dot?.id === this.over) return;
+      this.over = dot?.id;
+      this.wake();
+    };
+    const release = () => {
+      if (held?.dot) held.dot.fx = held.dot.fy = null;
+      held = undefined;
+      canvas.classList.remove("held");
+    };
+    canvas.onpointerdown = (event) => {
+      if (event.button) return;
+      held = { dot: this.find(event.offsetX, event.offsetY), x: event.offsetX, y: event.offsetY, moved: false };
+      try {
+        canvas.setPointerCapture(event.pointerId);
+      } catch {
+        // One that a script makes cannot be held.
+      }
+    };
+    canvas.onpointermove = (event) => {
+      const [x, y] = [event.offsetX, event.offsetY];
+      if (!held) return point(this.find(x, y));
+      if (!held.moved && Math.hypot(x - held.x, y - held.y) < CLICK) return;
+      held.moved = true;
+      this.follows = undefined;
+      canvas.classList.add("held");
+      if (held.dot) {
+        const to = this.inWorld(x, y);
+        Object.assign(held.dot, { fx: to.x, fy: to.y, ...to });
+        // The others follow it.
+        if (this.simulation && !calm() && this.simulation.alpha() < 0.2) this.simulation.alpha(0.2);
+      } else {
+        this.camera.x -= (x - held.x) / this.camera.zoom;
+        this.camera.y -= (y - held.y) / this.camera.zoom;
+        [held.x, held.y] = [x, y];
+      }
+      this.wake();
+    };
+    canvas.onpointerup = () => {
+      const clicked = held && !held.moved ? held.dot : undefined;
+      release();
+      if (clicked) this.options.openRecord(clicked.id);
+    };
+    canvas.onpointercancel = release;
+    canvas.onpointerleave = () => {
+      if (!held) point(undefined);
+    };
+    canvas.addEventListener(
+      "wheel",
+      (event) => {
+        event.preventDefault();
+        this.follows = undefined;
+        const before = this.inWorld(event.offsetX, event.offsetY);
+        // Some mice tell of lines and not of pixels. Two fingers that spread tell of little.
+        const by = event.deltaY * (event.deltaMode ? 30 : 1) * (event.ctrlKey ? 0.01 : 0.0016);
+        this.camera.zoom = Math.max(FARTHEST, Math.min(NEAREST, this.camera.zoom * Math.exp(-by)));
+        // What is under the pointer stays there.
+        const after = this.inWorld(event.offsetX, event.offsetY);
+        this.camera.x += before.x - after.x;
+        this.camera.y += before.y - after.y;
+        this.wake();
+      },
+      { passive: false },
+    );
+  }
+}

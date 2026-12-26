@@ -11,6 +11,7 @@ type Tool = Look & { text: string; help?: string };
 const TOOLS = {
   notes: { color: "nation", sign: "note", text: texts.quickNote, help: texts.quickNoteKeys },
   timeline: { color: "system", sign: "hourglass", text: texts.timeline },
+  network: { color: "organization", sign: "network", text: texts.network, help: texts.networkHelp },
   templates: { color: "nature", sign: "template", text: texts.templates },
   sessions: { color: "species", sign: "book", text: texts.sessions },
   knowledge: { color: "cosmos", sign: "key", text: texts.playersKnow },
@@ -44,13 +45,13 @@ export function setUpTools(open: Record<ToolName, () => void>) {
   void document.fonts.ready.then(fitAgain);
 }
 
-/** `shown` is the one whose page is open. */
-export function showTools({ campaign, notes }: Overview, shown: ToolName | undefined) {
+/** `shown` are the one whose page is open, and what lies over the map. */
+export function showTools({ campaign, notes }: Overview, shown: (ToolName | undefined)[]) {
   for (const id of ["sessions", "knowledge", "combats"]) $(id).hidden = !campaign;
   for (const id of ["templates", "similar"]) $(id).hidden = !!campaign;
   $("for-the-world").hidden = campaign?.mode !== "keep_differences";
   name("notes", texts.quickNotes(notes));
-  for (const [id] of all) $(id).setAttribute("aria-current", String(id === shown));
+  for (const [id] of all) $(id).setAttribute("aria-current", String(shown.includes(id)));
   fitTools();
 }
 

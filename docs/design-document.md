@@ -229,7 +229,7 @@ These features work across the applicable world and campaign workspaces.
 
 - **Ready templates:** starting fields for characters, settlements, organizations, deities and encounters. The user can change them. A new world also starts with a set of relationship types, such as governs, member of and parent of. The user reviews both sets once they can be seen on screen.
 
-- **Tools at the top:** quick note, timeline, sessions, what the players know, combats, the list of gaps, the trash and the like are buttons in the bar at the top, each with a small picture and a color that fits what it opens. In a narrow window their names stand below the pictures or, without room for that, appear when the pointer rests on them.
+- **Tools at the top:** quick note, timeline, the network, sessions, what the players know, combats, the list of gaps, the trash and the like are buttons in the bar at the top, each with a small picture and a color that fits what it opens. In a narrow window their names stand below the pictures or, without room for that, appear when the pointer rests on them.
 
 - **Quick Note:** one keyboard shortcut captures an idea, which can be filed in the right place later.
 
@@ -322,6 +322,10 @@ Forests and lakes are kept in the file with the corrected heights. Files from ve
 ## 6.3 Semantic Relationship Graph
 
 The application must provide an interactive, Obsidian-inspired relationship view, showing entities as nodes and their connections as edges. Unlike a graph that only displays page links, connections must be able to carry meaning (e.g., belongs to, governs, located in, allied with, parent of). Every connection must store its type, its direction and the period in which it is valid (Section 6.7). The graph must support navigation to linked entities and planned filtering by entity type, relationship type and historical period. This shared semantic model supports political, personal, familial and other relationships.
+
+**The network.** The button "Network" at the top shows everything that is linked in the open world or campaign, as dots and lines. It lies over the left two thirds of the map. Choosing a dot, or a record in the list, opens the page of the record on the left, and the network moves to its right. Then the links of that record stand out: allied with in green, enemy of in red, member of in blue, every other type in gray, with the words of the link on its line; the rest becomes weaker. A dashed line is a rumor or not true. Each of the four groups can be hidden. The colors belong to the ready types of links and stay when the user renames them.
+
+The dots arrange themselves on the user's computer and are not saved, so the data stays as it was. Records without links are counted but not shown, except for the one that is open. Mentions in texts, filters by type of record or by period, a color for the user's own types of links, a family tree, and a network in the player view are not decided.
 
 ## 6.4 Timeline and Calendar
 
@@ -501,7 +505,7 @@ The first release contains the core only:
 
 - Session page and player view
 
-The relationship graph, AI integration, party economy and sharing with players come in later releases. The rules in Section 6.7 prepare the data for them.
+AI integration, party economy and sharing with players come in later releases. The rules in Section 6.7 prepare the data for them.
 
 **Progress on 24 December 2026.** The window has all points of this scope, the tabs of a place, and suggestions to join similar records. The look of the screens is still to be designed with the creator.
 

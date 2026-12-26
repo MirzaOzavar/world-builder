@@ -181,6 +181,43 @@ body[data-page][data-wide] :is(#map-bar, #map-foot) { visibility: hidden; }
 .leaflet-container .leaflet-bar a, .leaflet-container .leaflet-bar a:hover { border-color: var(--line); background: var(--paper); color: var(--text); }
 .leaflet-container .leaflet-bar a.leaflet-disabled { color: var(--soft); }
 
+/* ---- the network, over the map or beside the page ---- */
+#web {
+  position: absolute;
+  z-index: 1050;
+  contain: strict;
+  inset: var(--gap) auto var(--gap) var(--gap);
+  width: calc(var(--web) - var(--gap));
+  border-radius: 14px;
+  background: radial-gradient(circle at 50% 40%, #131f38, var(--paper) 75%);
+  outline: 1px solid var(--line);
+  transition: left 0.38s cubic-bezier(0.3, 0.7, 0.2, 1), width 0.38s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+body[data-page] #web { left: calc(var(--page) + 2 * var(--gap)); width: calc(100% - var(--page) - 3 * var(--gap)); }
+body[data-page][data-wide] #web { left: calc(var(--page-wide) + 2 * var(--gap)); width: calc(100% - (var(--page-wide)) - 3 * var(--gap)); }
+@media (prefers-reduced-motion: reduce) { #web { transition: none; } }
+/* As large as it can become, so that it is not made anew while the network moves. */
+#web canvas { position: absolute; top: 0; left: 0; cursor: grab; touch-action: none; }
+#web canvas.over { cursor: pointer; }
+#web canvas.held { cursor: grabbing; }
+#web-head { position: absolute; inset: 14px 14px auto 20px; display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; pointer-events: none; }
+#web-head > * { pointer-events: auto; }
+#web-head h2 { margin: 0 8px 0 0; font: 600 20px var(--writing); }
+#web-kinds { display: flex; flex: 1; flex-wrap: wrap; gap: 6px; }
+#web-kinds button { display: flex; gap: 6px; align-items: center; padding: 2px 10px 2px 8px; border-color: transparent; border-radius: 13px; background: color-mix(in srgb, var(--back) 70%, transparent); font-size: 13px; color: var(--text); }
+#web-kinds button::before { content: ""; width: 14px; height: 4px; border-radius: 2px; background: var(--kind); }
+#web-kinds button[aria-pressed="false"] { color: var(--soft); text-decoration: line-through; }
+#web-kinds button[aria-pressed="false"]::before { background: var(--line); }
+#web-kinds small { color: var(--soft); }
+#web-all { height: 30px; padding: 0 10px; border-color: transparent; font-size: 13px; }
+#close-web { display: grid; place-content: center; width: 34px; height: 34px; padding: 0; border-color: transparent; border-radius: 9px; background: color-mix(in srgb, var(--back) 82%, transparent); }
+#web-foot { position: absolute; inset: auto 20px 12px; margin: 0; font-size: 12.5px; color: var(--soft); pointer-events: none; }
+#web-empty { position: absolute; inset: 40% 12% auto; margin: 0; text-align: center; color: var(--soft); }
+/* The tools of the map keep to what can be seen of it. */
+body[data-web]:not([data-page]) #map-area { --free: var(--web); }
+body[data-web][data-page] :is(#map-bar, #map-foot, #shaping, #cast) { visibility: hidden; }
+@media (max-width: 1250px) { body[data-web] :is(#map-bar, #map-foot) { visibility: hidden; } }
+
 /* ---- a page ---- */
 /* A line of text stays comfortable to read on a wide page. */
 #page { --edge: 34px; max-width: calc(780px + 2 * var(--edge)); margin: 0 auto; padding: 24px var(--edge) 32px; }

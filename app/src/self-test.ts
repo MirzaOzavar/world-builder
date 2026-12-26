@@ -226,7 +226,7 @@ export async function run() {
   await check("the tools stand in the top bar, with their names as far as there is room", async () => {
     const header = document.querySelector<HTMLElement>("header")!;
     const shown = () => [...document.querySelectorAll<HTMLElement>("#tools button")].filter((b) => !b.hidden);
-    equal(shown().map((b) => b.id), ["notes", "timeline", "templates", "similar", "gaps", "trash"], "tools of a world");
+    equal(shown().map((b) => b.id), ["notes", "timeline", "network", "templates", "similar", "gaps", "trash"], "tools of a world");
     const fits = () => {
       const edges = [...header.children].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
       edges.forEach((r, i) => {
@@ -244,7 +244,7 @@ export async function run() {
         fits();
         const place = header.dataset.names!;
         if (places.at(-1) !== place) places.push(place);
-        equal(named(), place === "none" ? 0 : 6, `names in ${width} pixels`);
+        equal(named(), place === "none" ? 0 : 7, `names in ${width} pixels`);
       }
       // The widest it can become: a question from the other computer as well.
       attention.hidden = false;
@@ -2227,6 +2227,9 @@ export async function run() {
     await openRecord("Tasköprü");
     equal(titled("Description")?.textContent, "A bridge of stone.", "its own text");
   });
+  const sample = state().worlds.find((w) => w.name === "Sample World")!.id;
+  await network();
+  await openWorld(sample);
   await speed();
 
   const failed = results.filter((r) => r.error);
@@ -2274,6 +2277,104 @@ async function longestPause(work: () => Promise<unknown>): Promise<number> {
   return longest;
 }
 
+/** The dots and lines of what is linked, in a small world of its own. */
+async function network() {
+  const area = document.getElementById("web")!;
+  const canvas = area.querySelector("canvas")!;
+  const net = () => state().network;
+  /** Clicks a dot once it stands still. */
+  const dot = async (name: string) => {
+    await until("a network that stands still", () => net().state.still, 15);
+    const { x, y } = net().dot(name)!;
+    return { x, y };
+  };
+  const press = async (name: string) => {
+    const { x, y } = await dot(name);
+    const at = { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1, isPrimary: true };
+    canvas.dispatchEvent(new PointerEvent("pointerdown", at));
+    canvas.dispatchEvent(new PointerEvent("pointerup", at));
+  };
+  /** Which color most of the strong points around a dot have. */
+  const around = async (name: string) => {
+    const { x, y } = await dot(name);
+    const { left, top } = canvas.getBoundingClientRect();
+    const [r, size] = [devicePixelRatio, 34];
+    const { data } = canvas.getContext("2d")!.getImageData((x - left - size) * r, (y - top - size) * r, 2 * size * r, 2 * size * r);
+    const count = { red: 0, green: 0, blue: 0 };
+    for (let i = 0; i < data.length; i += 4) {
+      const [red, green, blue] = data.subarray(i, i + 3);
+      if (Math.max(red, green, blue) < 170) continue;
+      if (red > green + 90 && red > blue + 90) count.red++;
+      if (green > red + 90 && green > blue + 50) count.green++;
+      if (blue > red + 90 && blue > green + 70) count.blue++;
+    }
+    return Object.entries(count).sort((a, b) => b[1] - a[1])[0][0];
+  };
+  const ids = new Map<string, string>();
+
+  await check("a network shows what is linked, and is empty before", async () => {
+    const realms = await backend.createWorld("Realms");
+    await openWorld(realms);
+    for (const name of ["Red Realm", "Green Realm", "Blue League", "Grey Hill", "Lonely Rock", "Old Duke"]) {
+      ids.set(name, await backend.addRecord(name));
+    }
+    // The window learns of what was not written in it when it opens a world.
+    await openWorld(realms);
+    click("#network");
+    await until("the network", () => !area.hidden && document.getElementById("network")!.getAttribute("aria-current") === "true");
+    await until("how to begin", () => !document.getElementById("web-empty")!.hidden);
+    click("#close-web");
+    equal(area.hidden, true, "closed");
+
+    const relation = (name: string) => state().overview.relations.find((r) => r.name === name)!.id;
+    const link = (from: string, what: string, to: string) => backend.addLink(ids.get(from)!, relation(what), false, ids.get(to)!);
+    await link("Old Duke", "allied with", "Green Realm");
+    await link("Red Realm", "enemy of", "Old Duke");
+    await link("Old Duke", "member of", "Blue League");
+    await link("Old Duke", "lives in", "Grey Hill");
+    await openWorld(realms);
+    click("#network");
+    await until("the lines", () => net().state.kinds.length === 4);
+    equal(net().state.kinds, ["ally", "enemy", "member", "other"], "kinds");
+    equal(net().state.names.includes("Lonely Rock"), false, "one without links");
+    const [web, whole] = [area, area.parentElement!].map((e) => e.getBoundingClientRect());
+    if (Math.abs(web.right - whole.left - whole.width * 0.66) > 2) throw new Error("it does not leave a third to the map");
+  });
+
+  await check("a click on a dot opens its page, and the network moves beside it", async () => {
+    await press("Old Duke");
+    await opened("Old Duke");
+    equal(net().state.chosen, ids.get("Old Duke"), "chosen");
+    const page = () => document.getElementById("panel")!.getBoundingClientRect();
+    await until("its place", () => Math.abs(area.getBoundingClientRect().left - page().right - 16) < 1);
+    const edge = area.parentElement!.getBoundingClientRect().right - area.getBoundingClientRect().right;
+    if (Math.abs(edge - 16) > 1) throw new Error("it does not reach the edge of the window");
+    equal(await around("Green Realm"), "green", "color of an ally");
+    equal(await around("Red Realm"), "red", "color of an enemy");
+    equal(await around("Blue League"), "blue", "color of what it is a member of");
+  });
+
+  await check("a new link appears at once, and one without links stands alone", async () => {
+    await openRecord("Lonely Rock");
+    await until("it alone", () => net().state.names.includes("Lonely Rock"));
+    click("#add-link");
+    const kind = document.querySelector<HTMLSelectElement>('[data-field="links"] select')!;
+    kind.value = [...kind.options].find((o) => o.text === "allied with")!.value;
+    fill('[data-field="links"] form input', "Red Realm");
+    submit('[data-field="links"] form');
+    await until("the line", () => net().state.kinds.length === 5);
+    click("#close-page");
+    await until("the whole network", () => !pageShown() && !net().state.chosen);
+    equal(net().state.names.length, 6, "dots");
+    click('#web-kinds [data-kind="enemy"]');
+    equal(net().state.kinds.includes("enemy"), false, "enemies are hidden");
+    click('#web-kinds [data-kind="enemy"]');
+    equal(net().state.kinds.length, 5, "all kinds again");
+    click("#network");
+    equal(area.hidden, true, "closed by its button");
+  });
+}
+
 /** The same work with a world far larger than a notebook. */
 async function speed() {
   let large = "";
@@ -2311,6 +2412,16 @@ async function speed() {
         await drawn();
       });
     }
+  });
+  await check("the network of it", async () => {
+    await timed("showing the network", 2500, async () => {
+      click("#network");
+      await until("its dots", () => state().network.state.names.length === RECORDS, 20);
+      await drawn();
+    });
+    note("longest pause while it finds its form", await longestPause(() => wait(2500)), 700);
+    await until("the end of it", () => state().network.state.still, 25);
+    click("#network");
   });
   await check("writing in it", async () => {
     atEnd();

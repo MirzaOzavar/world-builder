@@ -26,7 +26,7 @@ use tauri::http::{Response, StatusCode};
 use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 use update::{Check, Updates};
-use view::{Named, Overview, PageView, Sent};
+use view::{Named, Overview, PageView, Sent, TieView};
 use world_builder_core::{
     Body, CampaignMode, Choice, Content, DriveTransport, Error, FieldKind, FolderTransport, Home,
     Id, Joined, Month, Outcome, Period, PinOpens, Progress, Scope, Store, SystemClock, Transport,
@@ -454,6 +454,14 @@ fn set_secret(app: State<App>, place: Id, section: Id, learned_in: Option<Id>) -
 #[tauri::command(async)]
 fn forget_secret(app: State<App>, place: Id, section: Id) -> Answer<()> {
     write(&app, |s| s.forget_secret(&place, &section))
+}
+
+#[tauri::command(async)]
+fn network(app: State<App>, place: Id) -> Answer<Vec<TieView>> {
+    read(&app, |s| {
+        let ties = s.view(s.scope_of(&place)?, Viewer::Owner)?.network()?;
+        Ok(ties.into_iter().map(TieView::from).collect())
+    })
 }
 
 // ---- the timeline and the calendar -----------------------------------------------------------
@@ -1860,6 +1868,7 @@ fn main() {
             combats::delete_combat,
             combats::step_combat,
             save_session,
+            network,
             timeline,
             add_event,
             save_event,

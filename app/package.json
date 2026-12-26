@@ -1,7 +1,7 @@
 {
   "name": "world-builder",
   "private": true,
-  "version": "0.24.0",
+  "version": "0.25.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -19,11 +19,13 @@
     "@tiptap/starter-kit": "^3.35.3",
     "@tiptap/suggestion": "^3.35.3",
     "@types/three": "^0.187.0",
+    "d3-force": "^3.0.1",
     "leaflet": "^1.9.4",
     "three": "^0.187.0"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1",
+    "@types/d3-force": "^3.0.10",
     "@types/leaflet": "^1.9.23",
     "typescript": "^7.1.2",
     "vite": "^8.4.5"

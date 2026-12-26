@@ -37,6 +37,12 @@ export function showPanel(open: boolean) {
   document.body.toggleAttribute("data-page", open);
 }
 
-/** How many pixels of the map, from its left, are behind the page. */
-export const covered = () =>
-  panel().hidden ? 0 : panel().getBoundingClientRect().right - $("map").getBoundingClientRect().left;
+/** How many pixels of the map, from its left, are behind the page, or behind the
+ * network while there is no page. */
+export function covered() {
+  const map = $("map").getBoundingClientRect();
+  if (!panel().hidden) return panel().getBoundingClientRect().right - map.left;
+  // It may still be moving there.
+  const web = parseFloat(getComputedStyle(document.body).getPropertyValue("--web")) / 100;
+  return $("web").hidden ? 0 : map.width * web;
+}

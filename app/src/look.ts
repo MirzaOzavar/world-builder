@@ -88,6 +88,7 @@ const SIGNS = {
   note: "M3 2.500h10v8L9.500 14H3zM5.500 6h5M5.500 8.500h3",
   timeline: "M2 8h12M5 5.500v5M9 5.500v5M13 6.500 14.500 8 13 9.500",
   template: "M2.500 2.500h11v11h-11zM2.500 6h11M6.500 6v7.500",
+  network: "M8 6.500a2 2 0 1 0 0-4 2 2 0 0 0 0 4M3.500 13.500a1.800 1.800 0 1 0 0-3.600 1.800 1.800 0 0 0 0 3.600M12.500 13.500a1.800 1.800 0 1 0 0-3.600 1.800 1.800 0 0 0 0 3.600M7 6.200 4.500 10.200M9 6.200l2.500 4M5.300 11.700h5.400",
   same: "M6 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8M10 5a4 4 0 1 1-4 4",
   gap: "M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12M8 9V8.200c1.800-.7 1.500-3-.1-3-1 0-1.600.6-1.700 1.400M8 11.200v.1",
   trash: "M3 4.500h10M6.500 4.500v-2h3v2M4.500 4.500l.5 9h6l.5-9",
@@ -114,6 +115,14 @@ export function icon(sign: Sign): SVGElement {
   path.setAttribute("d", SIGNS[sign]);
   svg.append(path);
   return svg;
+}
+
+const paths = new Map<Sign, Path2D>();
+/** The same for a drawing. */
+export function signPath(sign: Sign): Path2D {
+  let path = paths.get(sign);
+  if (!path) paths.set(sign, (path = new Path2D(SIGNS[sign])));
+  return path;
 }
 
 /** Another version may have written a sign that this one does not know. */

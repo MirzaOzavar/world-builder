@@ -1,0 +1,86 @@
+/* Creatures: finding one in a fight, reading it beside, and writing one. */
+#beside {
+  position: absolute;
+  z-index: 1100;
+  inset: var(--gap) var(--gap) var(--gap) auto;
+  width: var(--beside);
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  padding: 0 20px 14px;
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--line), 0 10px 40px rgb(2 6 16 / 60%);
+}
+#beside[hidden] { display: none; }
+body[data-beside] {
+  --beside: clamp(300px, 27vw, 440px);
+  --page: min(clamp(620px, 60vw, 1000px), 100% - var(--beside) - 3 * var(--gap));
+  --page-wide: calc(100% - var(--beside) - 3 * var(--gap));
+}
+/* The map has no room left for its own buttons. */
+body[data-beside] :is(#map-bar, #map-foot) { visibility: hidden; }
+#beside .head { position: sticky; z-index: 1; top: 0; display: flex; gap: 10px; align-items: start; margin: 0 -20px; padding: 16px 16px 8px 20px; background: var(--paper); }
+#beside .head > div { flex: 1; min-width: 0; }
+#beside h2 { margin: 0; font: 600 23px/1.2 var(--writing); color: var(--war); overflow-wrap: anywhere; }
+#beside .about { margin: 2px 0 0; font-size: 13.5px; color: var(--soft); }
+#beside .close { display: grid; place-content: center; flex: none; width: 32px; height: 32px; padding: 0; border-color: transparent; border-radius: 9px; background: var(--field); }
+#beside .numbers { display: flex; gap: 6px; margin: 4px 0 10px; }
+#beside .numbers > div { flex: 1; padding: 5px 4px 6px; border-radius: 9px; background: var(--field); text-align: center; }
+#beside .numbers small, .abilities small { display: block; font-size: 11.5px; color: var(--soft); }
+#beside .numbers strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+.stat-block { font-size: 14.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.stat-block p { margin: 0 0 8px; }
+.stat-block .fact { margin-bottom: 3px; font-size: 14px; }
+.stat-block .fact strong { font-weight: 600; color: var(--soft); }
+.stat-block .none { color: var(--soft); }
+.stat-block h3 { margin: 14px 0 7px; padding-bottom: 3px; border-bottom: 1px solid var(--line); font: 600 17px var(--writing); color: var(--war); }
+.stat-block em { color: var(--accent); }
+.stat-block ul { margin: -4px 0 8px; padding-left: 18px; }
+.abilities { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin: 8px 0 10px; text-align: center; font-variant-numeric: tabular-nums; }
+.abilities > div { padding: 4px 0 5px; border-radius: 8px; background: color-mix(in srgb, var(--field) 60%, transparent); }
+.abilities :is(strong, span) { display: block; line-height: 1.3; }
+.abilities span { font-size: 13px; }
+.abilities .save { color: var(--soft); }
+.abilities .save small { display: inline; margin-right: 3px; font-size: 11px; }
+#beside .foot { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+#beside .foot button { padding: 2px 12px; font-size: 14px; }
+#beside .source { flex: 1 0 100%; margin: 4px 0 0; font-size: 11.5px; line-height: 1.4; color: var(--soft); }
+#beside .address { user-select: all; overflow-wrap: anywhere; }
+
+.tracker .creatures { grid-column: 1 / -1; }
+.tracker .creatures > * { flex: 1 0 100%; }
+.tracker .group .find input[type="search"] { flex: 1; width: auto; }
+.tracker .group .find input[type="number"] { width: 62px; }
+.tracker .found { max-height: 250px; margin: 0; padding: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; list-style: none; }
+.tracker .found li { display: flex; gap: 6px; align-items: stretch; border-top: 1px solid var(--line); }
+.tracker .found li:first-child { border-top: 0; }
+.tracker .group .found button { border-color: transparent; background: none; }
+.tracker .group .found button:hover { background: var(--line); }
+.tracker .found .pick { flex: 1; min-width: 0; padding: 4px 8px; text-align: left; }
+.tracker .found .pick strong { font-weight: 600; }
+.tracker .found .pick small { display: block; font-size: 12.5px; color: var(--soft); }
+.tracker .found .own { margin-left: 8px; padding: 0 7px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 22%, transparent); font-size: 11.5px; }
+.tracker .found .look { display: flex; gap: 6px; align-items: center; padding: 0 10px; font-size: 13px; color: var(--soft); }
+.tracker .creatures > button { display: flex; flex: 0 1 auto; gap: 7px; align-items: center; }
+
+.fighters li .kind { flex: none; }
+/* One that has something to read can always be seen, unlike what waits for the pointer. */
+.fighters li:not(:hover, :focus-within) .kind.known { opacity: 0.75; }
+.fighters li:not(:hover, :focus-within) .kind:not(.known) { opacity: 0; }
+.fighters .kind[aria-pressed="true"] { color: var(--war); opacity: 1; }
+
+dialog:has(form.creature) { width: min(680px, 94vw); }
+form.creature input { width: 100%; min-width: 0; }
+form.creature input:invalid:not(:placeholder-shown) { border-color: var(--error); }
+form.creature .numbers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+form.creature textarea { min-height: 180px; }
+form.creature .buttons { display: flex; gap: 8px; }
+
+/* Too narrow for two columns: the creature stands below the fight. */
+@media (max-width: 1240px) {
+  body[data-beside] { --beside: auto; --page: calc(100% - 2 * var(--gap)); --page-wide: var(--page); --below: 40%; }
+  #beside { inset: auto var(--gap) var(--gap); width: auto; height: var(--below); }
+  body[data-beside] #panel { bottom: calc(var(--below) + 2 * var(--gap)); }
+  body[data-beside] .tracker { min-height: calc(0.6 * (100vh - 56px) - 3 * var(--gap) - 24px); }
+}

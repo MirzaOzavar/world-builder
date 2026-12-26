@@ -8,14 +8,14 @@ use crate::model::{Body, Condition, Content, Id, Part, new_id};
 use crate::store::Store;
 use crate::structure::STEP;
 use crate::view::{Named, Scope, Shown, View, Viewer};
-use crate::{Error, Result};
+use crate::{Error, Result, turkish};
 use serde::Deserialize;
 
 /// More than any table can play, and few enough to be shown at once.
 pub const MOST_FIGHTERS: usize = 200;
 /// The number at which a lair acts, after everybody else who has it.
 const LAIR_INITIATIVE: i64 = 20;
-const MOST: i64 = 99_999;
+pub(crate) const MOST: i64 = 99_999;
 
 /// What the user does to one fighter.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -26,6 +26,8 @@ pub enum FighterChange {
     Armor(Option<i64>),
     Hp(Option<i64>),
     MaxHp(Option<i64>),
+    /// Which creature it is. Its name and numbers stay as they are.
+    Creature(Option<Id>),
     TempHp(i64),
     /// Takes hit points, temporary ones first.
     Hurt(i64),
@@ -45,6 +47,15 @@ pub struct Combat {
     pub round: i64,
     pub turn: Option<Id>,
     pub fighters: Vec<Shown>,
+}
+
+/// What an enemy begins with when it is added as a creature that is known.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Known {
+    pub creature: Id,
+    pub name: String,
+    pub armor: Option<i64>,
+    pub hp: Option<i64>,
 }
 
 fn no<T>(why: &str) -> Result<T> {
@@ -86,6 +97,16 @@ impl View<'_> {
             }),
             _ => Err(Error::NotFound(format!("combat {id}"))),
         }
+    }
+
+    /// The creatures the user wrote, by name.
+    pub fn creatures(&self) -> Result<Vec<Shown>> {
+        let mut found = self.parts("creature", self.world())?;
+        found.sort_by_cached_key(|c| match &c.body {
+            Body::Creature { name, .. } => turkish::order(name),
+            _ => vec![],
+        });
+        Ok(found)
     }
 
     /// The records in the campaign's category of player characters. A campaign
@@ -249,6 +270,7 @@ impl Store {
                         combat: combat.into(),
                         part: Part::Player,
                         record: Some(record.clone()),
+                        creature: None,
                         name,
                         group: None,
                         number: None,
@@ -278,6 +300,7 @@ impl Store {
                         combat: combat.into(),
                         part: Part::Enemy,
                         record: None,
+                        creature: None,
                         name: String::new(),
                         number: group.is_some().then_some(number as u32),
                         group: group.clone(),
@@ -295,6 +318,46 @@ impl Store {
         })
     }
 
+    /// Adds enemies that are a known creature, as many as wanted. They are numbered
+    /// on from those of the name who are there.
+    pub fn add_known(
+        &mut self,
+        campaign: &str,
+        combat: &str,
+        known: &Known,
+        count: usize,
+    ) -> Result<Vec<Id>> {
+        self.atomically(|s| {
+            let name = known.name.trim();
+            let there = {
+                let view = s.view(Scope::Campaign(campaign), Viewer::Owner)?;
+                view.combat(combat)?.fighters
+            };
+            let named = FighterChange::Name(name.into());
+            let alone = |f: &Shown| matches!(&f.body, Body::Fighter { name: n, .. } if n == name);
+            let taken = highest_number(&there, &named).max(there.iter().any(alone).into());
+            let added = s.add_enemies(campaign, combat, count)?;
+            for (i, id) in added.iter().enumerate() {
+                let mut body = s.get(id)?.body;
+                apply(&mut body, &named, 0, taken, false)?;
+                if let Body::Fighter { name, creature, .. } = &mut body {
+                    if count > 1 || taken > 0 {
+                        *name = format!("{}{}", numbered(name), taken as usize + i + 1);
+                    }
+                    *creature = Some(known.creature.clone());
+                }
+                for change in [
+                    FighterChange::Armor(known.armor),
+                    FighterChange::MaxHp(known.hp),
+                ] {
+                    apply(&mut body, &change, 0, 0, false)?;
+                }
+                s.put_while_typing(id, &body)?;
+            }
+            Ok(added)
+        })
+    }
+
     /// Adds a line for what the place itself does.
     pub fn add_lair(&mut self, campaign: &str, combat: &str, name: &str) -> Result<Id> {
         self.atomically(|s| {
@@ -302,6 +365,7 @@ impl Store {
                 combat: combat.into(),
                 part: Part::Lair,
                 record: None,
+                creature: None,
                 name: name.into(),
                 group: None,
                 number: None,
@@ -533,6 +597,7 @@ fn still_like(other: &Body, was: &Body, change: &FighterChange) -> bool {
     let empty = |body: &Body| {
         let Body::Fighter {
             name,
+            creature,
             initiative,
             armor,
             hp,
@@ -545,6 +610,7 @@ fn still_like(other: &Body, was: &Body, change: &FighterChange) -> bool {
         match change {
             FighterChange::Name(to) => name.is_empty() && !to.trim().is_empty(),
             FighterChange::Initiative(_) => initiative.is_none(),
+            FighterChange::Creature(_) => creature.is_none(),
             FighterChange::Armor(_) => armor.is_none(),
             FighterChange::Hp(_) | FighterChange::MaxHp(_) => hp.is_none() && max_hp.is_none(),
             _ => false,
@@ -584,6 +650,7 @@ fn apply(
 ) -> Result<()> {
     let Body::Fighter {
         part,
+        creature,
         name,
         number,
         initiative,
@@ -618,6 +685,7 @@ fn apply(
             };
         }
         FighterChange::Initiative(to) => *initiative = within(*to, -MOST)?,
+        FighterChange::Creature(to) => *creature = to.clone(),
         FighterChange::Armor(to) => *armor = within(*to, 0)?,
         FighterChange::Hp(to) => {
             let to = within(*to, 0)?;

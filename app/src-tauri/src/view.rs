@@ -523,6 +523,9 @@ fn name_in_trash(store: &Store, view: &View, body: &Body) -> Result<Option<Strin
         | Body::Template {
             world: of, name, ..
         }
+        | Body::Creature {
+            world: of, name, ..
+        }
         | Body::Relation {
             world: of, name, ..
         } if of == world => name.clone(),
@@ -1130,6 +1133,7 @@ pub fn name_of(body: &Body) -> String {
         | Body::Name { name, .. }
         | Body::Category { name, .. }
         | Body::Template { name, .. }
+        | Body::Creature { name, .. }
         | Body::Combat { name, .. }
         | Body::Fighter { name, .. } => name.clone(),
         Body::Section { title, .. } | Body::Pin { title, .. } => title.clone(),

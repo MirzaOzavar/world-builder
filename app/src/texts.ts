@@ -411,6 +411,7 @@ export const texts = {
 
   // Quick notes and gaps
   quickNote: "Quick note",
+  tools: "Tools",
   quickNotes: (waiting: number) => (waiting ? `Quick notes (${waiting})` : "Quick note"),
   quickNoteKeys: "Ctrl or ⌘ + Shift + N",
   noteHelp: "An idea to keep. You can put it in the right place later.",

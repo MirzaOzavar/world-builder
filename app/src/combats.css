@@ -91,10 +91,15 @@ body[data-tracker] #page { max-width: none; padding-bottom: 0; }
 .tracker #next-turn { padding: 7px 26px; font-weight: 600; }
 .all-conditions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
 .all-conditions button { overflow-wrap: anywhere; }
-/* On a small window everybody has two lines. */
-@container (max-width: 780px) {
-  .tracker .columns { display: none; }
-  .fighters li { grid-template-columns: 26px 46px minmax(90px, 1fr) 42px 214px 46px 26px; padding-block: 5px; }
-  .fighters .conditions { grid-area: 2 / 3 / 3 / -1; }
-  .fighters li > .out { grid-area: 1 / 7; }
+/* On a small window the conditions stand on a second line, for those who have any. */
+@container (max-width: 789px) {
+  .tracker .columns, .fighters li { grid-template-columns: 26px 46px minmax(80px, 1fr) 40px 214px 52px 28px 26px; column-gap: 4px; }
+  .tracker .columns .conditions { display: none; }
+  .fighters li:has(.condition) .conditions { grid-area: 2 / 3 / 3 / -1; padding: 1px 0 3px 8px; }
+  .fighters li > .out { grid-area: 1 / 8; }
+}
+@container (max-width: 620px) {
+  .tracker .columns, .fighters li { grid-template-columns: 24px 40px minmax(80px, 1fr) 34px 196px 44px 28px 24px; column-gap: 2px; }
+  .fighters .hp > input { width: 43px; }
+  .fighters .hp > .amount { width: 34px; }
 }

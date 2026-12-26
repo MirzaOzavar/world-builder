@@ -55,7 +55,7 @@ nav form input { width: 100%; min-width: 0; height: 36px; padding: 0 12px; borde
 nav form select { grid-column: 1 / -1; margin: 0 8px 8px; padding: 2px 6px; font-size: 13px; }
 nav form:not(:focus-within) select { display: none; }
 #sides { display: flex; gap: 4px; padding: 0 8px; }
-#sides button { position: relative; flex: 1 1 0; display: flex; gap: 8px; align-items: center; justify-content: center; min-width: 0; padding: 5px 8px 6px; border: 1px solid transparent; border-bottom: 0; border-radius: 9px 9px 0 0; font-size: 14px; color: var(--soft); }
+#sides button { position: relative; flex: 1 1 auto; display: flex; gap: 6px; align-items: center; justify-content: center; min-width: 0; padding: 5px 5px 6px; border: 1px solid transparent; border-bottom: 0; border-radius: 9px 9px 0 0; font-size: 14px; color: var(--soft); }
 #sides button:hover { color: var(--text); }
 /* The tab of the sheet in front has no line between them. */
 #sides [aria-pressed="true"] { z-index: 2; margin-bottom: -1px; border-color: var(--edge); background: var(--sheet); font-weight: 600; color: var(--text); }
@@ -309,6 +309,8 @@ img.ProseMirror-separator { display: inline !important; width: 0 !important; hei
 .toolbar button { padding: 1px 7px; border-color: transparent; background: none; font-size: 13px; color: var(--soft); }
 .toolbar button[aria-pressed="true"] { background: var(--line); color: var(--text); }
 article:not(:focus-within) > .toolbar { visibility: hidden; }
+/* Without room for both, the buttons for writing cover the end of the name. */
+@container (max-width: 640px) { article > .toolbar { grid-area: 1 / 1 / 2 / 3; justify-self: end; background: var(--paper); } }
 article > .aside > button { border-color: transparent; background: none; color: var(--soft); }
 :is(article, .value, .field):not(:hover, :focus-within) > :is(.aside, .marks) :is(.mark:not([aria-pressed="true"]), .aside > button),
 article:not(:hover, :focus-within) > .aside > button { opacity: 0; }

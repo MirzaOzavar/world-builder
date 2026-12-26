@@ -994,7 +994,7 @@ export async function run() {
     equal([inMiles(1), inMiles(12.34), inMiles(1234.4)], ["1 mile (1.6 km)", "12.3 miles (19.9 km)", "1,234 miles (1,987 km)"], "miles and kilometres");
     equal(sizeInWords([1200, 800.5]), "1,200 × 801 miles (1,931 × 1,288 km)", "the size");
     const foot = paceOf("foot");
-    equal([0.01, 0.05, 0.14, 0.5, 1, 2.4, 12.3].map((days) => timeInWords(days, foot)), ["5 minutes", "25 minutes", "1 hour", "4 hours", "1 day", "2½ days", "12 days"], "times");
+    equal([0.01, 0.05, 0.14, 0.5, 1, 2.4, 12.3, 435.2, 1234.5].map((days) => timeInWords(days, foot)), ["5 minutes", "25 minutes", "1 hour", "4 hours", "1 day", "2½ days", "12 days", "435 days (14½ months)", "1,235 days (3½ years)"], "times");
     near("a day on foot", 24 / daysOf({ line: [], miles: { road: 24, open: 0, forest: 0, mountain: 0, water: 0 } }, "foot"), 24);
   });
 
@@ -1029,10 +1029,14 @@ export async function run() {
     marker("East Mill").click();
     await until("the ways", () => row("air") && line(), 20);
     equal(text().includes("West Mill → East Mill"), true, "both names");
-    equal(row("air").textContent!.includes("240 miles (386 km)"), true, `through the air: ${row("air").textContent}`);
+    // A pin stands on a whole point of the window, so it is not exactly where it was put.
+    const isAbout = (way: string, miles: number) => {
+      const told = Number(row(way).textContent!.match(/(\d+) miles \(\d+ km\)/)?.[1]);
+      equal(Math.abs(told - miles) <= 3, true, `${way}: ${row(way).textContent}`);
+    };
+    isAbout("air", 240);
     // Half of it is 120 miles east and 90 north.
-    const onRoad = Number(row("roads").textContent!.match(/(\d+) miles/)?.[1]);
-    equal(Math.abs(onRoad - 300) <= 2, true, `on the road: ${row("roads").textContent}`);
+    isAbout("roads", 300);
     equal(row("sea").disabled && row("sea").textContent!.includes(texts.noSeaBetween), true, "no ship");
     const before = line();
     row("roads").click();

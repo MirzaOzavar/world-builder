@@ -92,5 +92,8 @@ export function timeInWords(days: number, { hours }: Pace): string {
   const all = days * hours;
   if (all * 60 < 57.5) return count(Math.max(5, Math.round((all * 60) / 5) * 5), "minute");
   if (half(all) < hours) return count(all < 10 ? half(all) : Math.round(all), "hour");
-  return count(days < 9.75 ? half(days) : Math.round(days), "day");
+  if (days < 9.75) return count(half(days), "day");
+  // Hundreds of days say little by themselves.
+  const longer = days < 60 ? "" : days < 700 ? ` (${count(half(days / 30), "month")})` : ` (${count(half(days / 365), "year")})`;
+  return `${round(Math.round(days))} days${longer}`;
 }

@@ -243,7 +243,7 @@ export class Measure {
       written.add(input);
       if (!written.has(other)) {
         const n = input.valueAsNumber * times;
-        other.value = n > 0 ? String(Number(n.toPrecision(4))) : "";
+        other.value = n > 0 ? String(Number(n.toPrecision(6))) : "";
       }
       tell();
     };

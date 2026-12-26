@@ -728,7 +728,7 @@ export const texts = {
     day.road === day.mountain
       ? `${day.road} miles in a day of ${hours} hours`
       : `Miles in a day of ${hours} hours: ${day.road} on a road, ${day.open} over open land, ${day.forest} in a forest, ${day.mountain} in mountains and over water`,
-  travelDay: "On average. A day of travel has 8 hours, that of a courier 10; ships and airships go on day and night.",
+  travelDay: "On average. A day of travel has 8 hours, that of a courier 10; ships and airships go on day and night. A month is counted as 30 days.",
   mapSize: (size: string) => `The map: ${size}`,
   changeSize: "Change",
   mapSizeTitle: (map: string) => `How large is “${map}”?`,

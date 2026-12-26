@@ -1,5 +1,6 @@
 //! Local storage: one SQLite database per computer, image files beside it.
 
+use crate::combat::MOST;
 use crate::model::{self, Body, Id, Item, Month, PIN_RANGE};
 use crate::sync::SHORTEN_AT;
 use crate::timeline::check_dates;
@@ -429,10 +430,24 @@ impl Store {
             | Body::Record { name, .. }
             | Body::Name { name, .. }
             | Body::PoliticalMap { name, .. }
+            | Body::Creature { name, .. }
             | Body::Combat { name, .. }
                 if name.trim().is_empty() =>
             {
                 no("a name is needed")
+            }
+            Body::Creature {
+                armor,
+                hp,
+                initiative,
+                ..
+            } if [armor, hp]
+                .into_iter()
+                .flatten()
+                .any(|n| !(0..=MOST).contains(n))
+                || initiative.is_some_and(|n| n.abs() > MOST) =>
+            {
+                no("this number is too large or too small")
             }
             Body::Calendar { months, .. } => check_months(months),
             Body::Event { .. } | Body::Section { .. } | Body::Name { .. } | Body::Link { .. } => {

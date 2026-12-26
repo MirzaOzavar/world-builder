@@ -334,6 +334,7 @@ impl View<'_> {
             | Body::Relation { world, .. }
             | Body::Template { world, .. }
             | Body::Record { world, .. }
+            | Body::Creature { world, .. }
             | Body::Campaign { world, .. } => *world == self.world,
             Body::Category {
                 world, campaign, ..
@@ -428,6 +429,7 @@ impl View<'_> {
             Body::Session { .. }
             | Body::Stop { .. }
             | Body::Secret { .. }
+            | Body::Creature { .. }
             | Body::Combat { .. }
             | Body::Fighter { .. }
             | Body::Note { .. }

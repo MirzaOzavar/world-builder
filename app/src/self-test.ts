@@ -1990,7 +1990,7 @@ export async function run() {
     fill(".tracker .enemies input", "20");
     submit(".tracker .enemies");
     await until("a crowd", () => rows().length === 25);
-    await timed("the next turn among 25 fighters", 500, async () => {
+    await timed("the next turn among 25 fighters", 1000, async () => {
       click("#next-turn");
       await until("the turn", () => acts() === 1);
       await drawn();

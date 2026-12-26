@@ -23,7 +23,7 @@ pub struct Hit {
 }
 
 /// Words in the data that one typed word should find, with their distance.
-type Term = BTreeMap<String, u32>;
+pub(crate) type Term = BTreeMap<String, u32>;
 
 impl View<'_> {
     pub fn search(&self, query: &str, limit: usize) -> Result<Vec<Hit>> {
@@ -156,7 +156,7 @@ impl View<'_> {
 }
 
 /// The question for the full-text index, with words up to a distance.
-fn expression(terms: &[Term], furthest: u32) -> Option<String> {
+pub(crate) fn expression(terms: &[Term], furthest: u32) -> Option<String> {
     let mut parts = vec![];
     for term in terms {
         let words: Vec<_> = term
@@ -181,7 +181,7 @@ fn distance(terms: &[Term], words: &[String]) -> Option<u32> {
 }
 
 impl Store {
-    fn similar_words(&self, word: &str) -> Result<Term> {
+    pub(crate) fn similar_words(&self, word: &str) -> Result<Term> {
         let mut found = Term::new();
         let mut add = |sql: &str, arg: &str, distance: u32| -> Result<()> {
             let mut query = self.db.prepare_cached(sql)?;

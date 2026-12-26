@@ -19,7 +19,7 @@ pub struct Joined {
 }
 
 /// A name in the form in which it is compared.
-struct Written {
+pub(crate) struct Written {
     record: usize,
     words: Vec<Vec<char>>,
     /// Without the spaces, so that Ak Kale and Akkale are the same.
@@ -27,7 +27,7 @@ struct Written {
 }
 
 impl Written {
-    fn new(record: usize, name: &str) -> Written {
+    pub(crate) fn new(record: usize, name: &str) -> Written {
         let words = words(name);
         Written {
             record,
@@ -36,7 +36,7 @@ impl Written {
         }
     }
 
-    fn is_like(&self, other: &Written) -> bool {
+    pub(crate) fn is_like(&self, other: &Written) -> bool {
         if self.whole == other.whole {
             return !self.whole.is_empty();
         }

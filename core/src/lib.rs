@@ -3,6 +3,7 @@
 //!
 //! It knows nothing about windows or buttons.
 
+mod answer;
 mod atlas;
 pub mod backup;
 pub mod campaign;
@@ -12,6 +13,7 @@ pub mod drive;
 mod export;
 mod index;
 pub mod model;
+mod question;
 pub mod search;
 mod similar;
 pub mod store;
@@ -23,6 +25,7 @@ pub mod turkish;
 mod upgrade;
 pub mod view;
 
+pub use answer::{About, Answer, Asked, Passage, Reply};
 pub use atlas::{MapPage, PinOpens, PinRow, PlacePage, RoadRow};
 pub use backup::{Backup, BackupKind};
 pub use campaign::{CampaignLabel, Proposal, Proposed, SessionPage};
@@ -33,6 +36,7 @@ pub use model::{
     Body, CampaignMode, Certainty, Change, Condition, Content, Date, FieldKind, Home, Id, Item,
     Month, Part, Period, Progress, Standing, Truth, Visibility, When, Writing,
 };
+pub use question::Listed;
 pub use search::Hit;
 pub use similar::Joined;
 pub use store::{Clock, Store, SystemClock};

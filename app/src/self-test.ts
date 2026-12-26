@@ -1090,6 +1090,7 @@ export async function run() {
       const map = relief()!;
       const usual = map.detail;
       const { slowdowns } = await import("./relief");
+      times.push(`   3D: the picture that finds out what draws: ${map.speed.toFixed(1)} ms`);
       times.push(`   3D: detail that the computer has until now: ${usual}${slowdowns.map((s) => `; ${s}`).join("")}`);
       for (const detail of [0, 2, 3]) {
         const before = map.drawings;

@@ -16,6 +16,7 @@ import { dress, partyToken, pinInside, signOf } from "./pins";
 import { RoadBands, WayBands, type Path } from "./roads-3d";
 import { Scenery, type Spot } from "./scenery";
 import { calm, mayMove } from "./screens";
+import { measured, withoutCard } from "./drawer";
 import { sky, surfaces } from "./surfaces";
 import { addGround, AROUND, carve } from "./terrain";
 import { addWater } from "./water";
@@ -171,9 +172,7 @@ export class ReliefMap implements MapScreen {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
     this.saved = view.relief;
     // The processor has to draw. It should not begin with pictures that take seconds.
-    const context = this.renderer.getContext();
-    const names = context.getExtension("WEBGL_debug_renderer_info");
-    if (names && /swiftshader|llvmpipe|basic render|software/i.test(context.getParameter(names.UNMASKED_RENDERER_WEBGL))) quality = DETAIL.length - 1;
+    if (withoutCard(this.renderer)) quality = DETAIL.length - 1;
     const { renderer, box, scene, camera, sun, ground, circle } = this;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
@@ -580,6 +579,11 @@ export class ReliefMap implements MapScreen {
     const { renderer } = this;
     const programs = renderer.info.programs as unknown as { diagnostics?: { runnable: boolean } }[];
     return !renderer.getContext().getError() && programs.every(({ diagnostics }) => diagnostics?.runnable !== false);
+  }
+
+  /** Milliseconds for the picture that tells a graphics card from a processor. */
+  get speed() {
+    return measured(this.renderer);
   }
 
   /** How coarse the picture is now. 0 is the finest. */

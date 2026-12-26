@@ -178,3 +178,43 @@ fn without_an_account_nothing_happens_until_there_is_one() {
     background.connection_changed();
     until("done", || background.state().phase == Phase::Done);
 }
+
+#[test]
+fn a_backup_that_keeps_failing_is_told_and_then_made() {
+    let dir = tempfile::tempdir().unwrap();
+    let open = || Store::open(&dir.path().join("pc"), "pc", Arc::new(SystemClock)).unwrap();
+    let mut store = open();
+    let world = store.create_world("Sample World").unwrap();
+    let image = store.save_image(b"picture").unwrap();
+    let record = Body::Record {
+        world,
+        name: "The coast".into(),
+        template: None,
+        home: Default::default(),
+        copy_of: None,
+        created: 0,
+    };
+    let record = store.add(record).unwrap();
+    let picture = Body::Picture {
+        record,
+        image: image.clone(),
+        caption: String::new(),
+        position: 0,
+        visibility: Default::default(),
+        home: Default::default(),
+    };
+    store.add(picture).unwrap();
+    std::fs::write(dir.path().join("pc/assets").join(image), b"spoiled").unwrap();
+
+    let pace = Pace {
+        regular: Duration::from_millis(50),
+        ..PACE
+    };
+    let background = Background::start(open(), Box::new(|| None), pace, |_| {});
+    until("told", || !background.state().backup_failed.is_empty());
+    let folders = || std::fs::read_dir(dir.path().join("pc/backups")).unwrap();
+    assert!(folders().count() <= 1);
+    store.save_image(b"picture").unwrap();
+    until("made", || store.latest_full_backup().unwrap().is_some());
+    until("all well", || background.state().backup_failed.is_empty());
+}

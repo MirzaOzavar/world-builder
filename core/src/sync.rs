@@ -262,6 +262,11 @@ impl Store {
         self.publish_status(cloud, &statuses)?;
         self.shorten(cloud, sent_before, &listed, &statuses)?;
         self.forget_old_history()?;
+        if let Some(old) = self.meta("replaces")? {
+            self.retire_computer(cloud, &old)?;
+            self.db
+                .execute("DELETE FROM meta WHERE key = 'replaces'", [])?;
+        }
         Ok(Outcome::Done { sent, received })
     }
 

@@ -258,8 +258,10 @@ export type Sync = {
   last_done: number | null;
   question: Question | null;
   received: number;
+  /** Why there has been no full backup for days, or empty. */
+  backup_failed: string;
 };
-export type Start = { worlds: World[]; deleted_worlds: Named[]; google: Account; sync: Sync; self_test: boolean; version: string };
+export type Start = { worlds: World[]; deleted_worlds: Named[]; google: Account; sync: Sync; self_test: boolean; version: string; recovered: { backup: number | null; kept_in: string } | null };
 export type Check =
   | "current"
   | "no_access"

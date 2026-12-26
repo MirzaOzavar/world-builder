@@ -12,6 +12,7 @@ pub mod drive;
 mod export;
 mod index;
 pub mod model;
+mod recover;
 pub mod search;
 mod similar;
 pub mod store;
@@ -35,6 +36,7 @@ pub use model::{
     Body, CampaignMode, Certainty, Change, Condition, Content, Date, FieldKind, Home, Id, Item,
     Month, Part, Period, Progress, Standing, Truth, Visibility, When, Writing,
 };
+pub use recover::Recovered;
 pub use search::{Hit, Place, Through};
 pub use similar::Joined;
 pub use store::{Clock, Store, SystemClock};

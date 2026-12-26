@@ -29,8 +29,8 @@ use update::{Check, Updates};
 use view::{Found, Named, Overview, PageView, Sent, TieView};
 use world_builder_core::{
     Body, CampaignMode, Choice, Content, DriveTransport, Error, FieldKind, FolderTransport, Home,
-    Id, Joined, Month, Outcome, Period, PinOpens, Progress, Scope, Store, SystemClock, Transport,
-    Truth, Viewer, Visibility, When, Writing, new_section,
+    Id, Joined, Month, Outcome, Period, PinOpens, Progress, Recovered, Scope, Store, SystemClock,
+    Transport, Truth, Viewer, Visibility, When, Writing, new_section,
 };
 
 type Answer<T> = Result<T, String>;
@@ -46,6 +46,8 @@ struct App {
     background: Background,
     google: Arc<Google>,
     updates: Updates,
+    /// Set if the data was damaged when the application started.
+    recovered: Option<Recovered>,
     closing: AtomicBool,
     /// Set in the self-test: the folder in place of the cloud and computers.
     self_test: Option<PathBuf>,
@@ -63,7 +65,7 @@ impl App {
         };
         let name = device_name();
         let open = || Store::open(&dir, &name, Arc::new(SystemClock));
-        let store = open()?;
+        let (store, recovered) = Store::open_or_recover(&dir, &name, Arc::new(SystemClock))?;
         let vault = match &self_test {
             Some(dir) => Vault::File(dir.join("sign-in.json")),
             None => Vault::System,
@@ -105,6 +107,7 @@ impl App {
         }
         Ok(App {
             updates,
+            recovered,
             data: Data::new(store, open()?)?,
             joined: Mutex::new(None),
             background,
@@ -221,6 +224,14 @@ struct Start {
     sync: SyncState,
     self_test: bool,
     version: String,
+    recovered: Option<RecoveredView>,
+}
+
+/// The data was damaged and a backup took its place.
+#[derive(Serialize)]
+struct RecoveredView {
+    backup: Option<i64>,
+    kept_in: String,
 }
 
 #[tauri::command(async)]
@@ -233,6 +244,10 @@ fn start(app: State<App>, handle: AppHandle) -> Answer<Start> {
         // The test of an update goes the way of a usual start.
         self_test: app.self_test.is_some() && std::env::var_os("UPDATE_TEST").is_none(),
         version: handle.package_info().version.to_string(),
+        recovered: app.recovered.as_ref().map(|r| RecoveredView {
+            backup: r.backup,
+            kept_in: r.kept_in.display().to_string(),
+        }),
     })
 }
 

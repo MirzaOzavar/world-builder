@@ -35,6 +35,16 @@ export async function showHistory(
   ask(texts.history, rows.length ? texts.historyText : texts.historyEmpty, [...rows, button(texts.close, close)]);
 }
 
+/** Says that the data was damaged, and what is there now. */
+export function showRecovered({ backup, kept_in }: { backup: number | null; kept_in: string }) {
+  const what = backup === null ? texts.recoveredEmpty : texts.recoveredFrom(date.format(backup));
+  ask(texts.recovered, what, [
+    make("p", texts.recoveredRest),
+    make("p", texts.recoveredKept(kept_in)),
+    button(texts.close, close),
+  ]);
+}
+
 /** `run` shows errors, `returned` shows what is there after going back. */
 export async function showBackups(run: (work: Promise<unknown>) => void, returned: () => Promise<void>) {
   const backups = await backend.backups();

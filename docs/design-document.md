@@ -391,6 +391,8 @@ Each change file says what its sender had already received. That, and not whethe
 
 Restoring a backup is recorded as a normal edit, so both computers follow it. A computer that lost its data joins as a new one.
 
+**Damaged data.** At every start the application reads through its database. If it cannot be read, because of a failing disk or a power failure, it is put aside for 30 days and the full backup takes its place; the application says so. What was sent to Google Drive after that backup returns with the next synchronization, and nobody waits for the computer as it was before. Without a readable backup everything comes from Google Drive. Each backup has a checksum, and going back to one that is damaged or incomplete is refused before anything changes. A damaged picture is taken from the backup or from Google Drive again. If no full backup could be made for three days, the status line says why.
+
 ## 7.1 Data Model
 
 The user approved this model on 24 December 2026. It was checked on paper against examples from the two reference notebooks, then used in the prototype and in the core of the first release, with invented data only.
@@ -471,7 +473,7 @@ A small prototype was built to answer five questions. The answers so far come fr
 
 - When a campaign difference is approved for the world, are other campaigns affected correctly? Yes, with the approval rules now in Section 5.4.
 
-- Does search handle Turkish letters (İ/ı) and word endings correctly? Letters and the usual endings of nouns, yes. Slips of the hand are forgiven since version 0.32.0. Verbs and irregular words are not matched.
+- Does search handle Turkish letters (İ/ı) and word endings correctly? Letters and the usual endings of nouns, yes. Slips of the hand are forgiven since version 0.34.0. Verbs and irregular words are not matched.
 
 - Do the text editor and the map work equally well on both systems? In automatic tests, yes. The user's trial on both computers is still needed.
 

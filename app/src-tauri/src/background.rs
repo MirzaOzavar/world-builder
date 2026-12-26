@@ -30,6 +30,8 @@ impl Default for Pace {
     }
 }
 
+/// Then the user is told.
+const LONGEST_WITHOUT_BACKUP: i64 = 3 * DAY_MS;
 const LONGEST_PAUSE: Duration = Duration::from_secs(300);
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -59,6 +61,8 @@ pub struct State {
     pub question: Option<QuestionView>,
     /// Grows whenever something from another computer was stored here.
     pub received: u64,
+    /// Why there has been no full backup for days. Usually empty.
+    pub backup_failed: String,
 }
 
 enum Wake {
@@ -98,6 +102,8 @@ impl Background {
             tell: Box::new(tell),
             question: None,
             failures: 0,
+            failed_backups: 0,
+            next_backup: Instant::now(),
         };
         std::thread::spawn(move || worker.run(&wakes));
         Background { wake, state }
@@ -143,6 +149,9 @@ struct Worker {
     question: Option<Box<Question>>,
     /// In a row.
     failures: u32,
+    /// The same for backups, which take a while and are not tried again at once.
+    failed_backups: u32,
+    next_backup: Instant,
 }
 
 impl Worker {
@@ -192,7 +201,7 @@ impl Worker {
                     s.question = None;
                 }),
             }
-            self.back_up();
+            self.back_up(cloud.as_deref());
             // The window leaves this to us. If it does not work, the next time will.
             let _ = self.store.bring_in_the_log();
             let pause = self.pace.regular * 2u32.pow(self.failures.min(8));
@@ -275,18 +284,37 @@ impl Worker {
     }
 
     /// One full backup a day. If the user writes just then, it does not agree
-    /// with what is there and is made next time.
-    fn back_up(&mut self) {
+    /// with what is there and is made a little later.
+    fn back_up(&mut self, cloud: Option<&dyn Transport>) {
         let made = self.store.latest_full_backup().ok().flatten();
         let made = made.and_then(|p| {
             let name = p.file_name()?.to_str()?;
             name.split_once('-')?.1.parse::<i64>().ok()
         });
         let is_empty = self.store.all("world").is_ok_and(|w| w.is_empty());
-        if !is_empty && made.is_none_or(|at| now_ms() - at > DAY_MS) {
-            match self.store.full_backup() {
-                Ok(_) | Err(Error::Damaged(_)) => {}
-                Err(e) => eprintln!("the daily backup failed: {e}"),
+        if is_empty || made.is_some_and(|at| now_ms() - at <= DAY_MS) {
+            return self.show(|s| s.backup_failed.clear());
+        }
+        if Instant::now() < self.next_backup {
+            return;
+        }
+        let mut result = self.store.full_backup();
+        if result.is_err() && self.store.mend_images(cloud).is_ok() {
+            result = self.store.full_backup();
+        }
+        match result {
+            Ok(_) => {
+                self.failed_backups = 0;
+                self.show(|s| s.backup_failed.clear());
+            }
+            Err(e) => {
+                self.failed_backups += 1;
+                let pause = self.pace.regular * 2u32.pow(self.failed_backups.min(7));
+                self.next_backup = Instant::now() + pause;
+                let is_old = made.is_none_or(|at| now_ms() - at > LONGEST_WITHOUT_BACKUP);
+                if is_old && self.failed_backups > 3 {
+                    self.show(|s| s.backup_failed = e.to_string());
+                }
             }
         }
     }

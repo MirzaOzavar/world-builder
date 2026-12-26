@@ -573,7 +573,8 @@ impl Store {
     pub fn save_image(&self, bytes: &[u8]) -> Result<String> {
         let name = model::sha256(bytes);
         let file = self.dir.join("assets").join(&name);
-        if !file.exists() {
+        // One that was damaged since is replaced.
+        if !fs::read(&file).is_ok_and(|there| there == bytes) {
             write_whole_file(&file, bytes)?;
         }
         Ok(name)

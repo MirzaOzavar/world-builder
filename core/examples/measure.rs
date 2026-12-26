@@ -138,6 +138,18 @@ fn main() -> Result<()> {
     pc.full_backup()?;
     println!("full backup, checked: {:?}", t.elapsed());
     drop((pc, mac));
+    let open = || Store::open_or_recover(&dir.join("pc"), "PC", Arc::new(SystemClock));
+    let t = Instant::now();
+    drop(open()?);
+    println!("open it, looking for damage: {:?}", t.elapsed());
+    std::fs::write(dir.join("pc/world.db"), "damaged")?;
+    let t = Instant::now();
+    let (_, recovered) = open()?;
+    println!(
+        "open the backup in its place ({}): {:?}",
+        recovered.is_some(),
+        t.elapsed()
+    );
     std::fs::remove_dir_all(dir)?;
     Ok(())
 }

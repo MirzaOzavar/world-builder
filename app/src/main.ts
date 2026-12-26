@@ -30,7 +30,7 @@ import { lookOf, paint, readLooks, topic, type Sign } from "./look";
 import type { MapScreen } from "./map";
 import { Political } from "./political";
 import { showPainting } from "./political-tools";
-import { showBackups, showHistory } from "./history";
+import { showBackups, showHistory, showRecovered } from "./history";
 import { Journey, stopsOf, visitsOf } from "./journey";
 import { eye, marks, markState } from "./marks";
 import { Navigation } from "./nav";
@@ -119,6 +119,11 @@ const run = (work: Promise<unknown>) => void work.catch(showError);
 // ---- status ------------------------------------------------------------------
 
 function statusText(): string {
+  const failed = sync.backup_failed && texts.backupFailed(sync.backup_failed);
+  return [syncText(), failed].filter(Boolean).join(". ");
+}
+
+function syncText(): string {
   switch (sync.phase) {
     case "not_connected":
       return texts.notConnected;
@@ -143,7 +148,7 @@ function statusText(): string {
 
 function showStatus(state?: "saving" | "saved") {
   const status = $("status");
-  status.classList.toggle("error", ["update_required", "cloud_full", "problem"].includes(sync.phase));
+  status.classList.toggle("error", ["update_required", "cloud_full", "problem"].includes(sync.phase) || !!sync.backup_failed);
   const text = statusText();
   if (state === "saving" || editors.some((e) => e.waiting)) status.textContent = texts.saving;
   else if (state === "saved") status.textContent = [texts.saved, text].filter(Boolean).join(". ");
@@ -1630,6 +1635,7 @@ async function start() {
   showStatus();
   await findWorlds();
   if (sync.question) showChoice(sync.question);
+  if (now.recovered) showRecovered(now.recovered);
   return now.self_test;
 }
 

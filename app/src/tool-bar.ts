@@ -39,9 +39,9 @@ export function setUpTools(open: Record<ToolName, () => void>) {
     name(id, look.text);
     $(id).onclick = open[id];
   }
-  window.addEventListener("resize", fitTools);
+  window.addEventListener("resize", fitAgain);
   // The names are wider or narrower in the typeface that arrives.
-  void document.fonts.ready.then(fitTools);
+  void document.fonts.ready.then(fitAgain);
 }
 
 /** `shown` is the one whose page is open. */
@@ -54,12 +54,26 @@ export function showTools({ campaign, notes }: Overview, shown: ToolName | undef
   fitTools();
 }
 
+/** What the bar held when it was measured. */
+let measured = "";
+
 /** Shows the names of the buttons beside their signs, below them in a narrower
  * window, or not at all if even that has no room. */
 export function fitTools() {
   const bar = $("tools").parentElement!;
+  // Measuring makes the browser lay out the whole window at once, which takes long
+  // in a large world. So it waits for a change that can make a difference.
+  const parts = [...bar.children, ...$("tools").children] as HTMLElement[];
+  const held = JSON.stringify(parts.map((p) => !p.hidden && p.id !== "status" && [p.textContent, p.className]));
+  if (held === measured) return;
+  measured = held;
   for (const names of ["beside", "below", "none"]) {
     bar.dataset.names = names;
     if (bar.scrollWidth <= bar.clientWidth) return;
   }
+}
+
+function fitAgain() {
+  measured = "";
+  fitTools();
 }

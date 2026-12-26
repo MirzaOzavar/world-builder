@@ -17,6 +17,8 @@ type Tell = {
   enter: (place: string) => void;
   newCampaign: () => void;
   renameCampaign: (id: string, name: string) => void;
+  /** Asks first. */
+  deleteCampaign: (campaign: Named) => void;
 };
 
 /** The list of records that are in no category. */
@@ -203,17 +205,28 @@ export class Navigation {
       const entry = button("", () => (here ? this.choose(false) : this.tell.enter(id)), "record");
       entry.append(icon("book"), make("span", name));
       entry.setAttribute("aria-current", String(here));
-      const rename = () =>
-        askName(texts.newNameFor(name), texts.rename, name, (now) => this.tell.renameCampaign(id, now));
-      const edit = button("", rename, "edit");
+      const edit = button("", () => this.editCampaign({ id, name }), "edit");
       edit.append(icon("more"));
-      edit.setAttribute("aria-label", `${texts.rename}: ${name}`);
+      edit.setAttribute("aria-label", `${texts.edit}: ${name}`);
       item.append(entry, edit);
       return item;
     });
     const add = make("li", "", "add");
     add.append(button(texts.newCampaign, this.tell.newCampaign));
     return [...(rows.length ? rows : [make("li", texts.noCampaigns, "none")]), add];
+  }
+
+  private editCampaign(campaign: Named) {
+    const { id, name } = campaign;
+    const buttons = make("div", "", "buttons");
+    buttons.append(
+      button(texts.rename, () =>
+        askName(texts.newNameFor(name), texts.rename, name, (now) => this.tell.renameCampaign(id, now)),
+      ),
+      button(texts.deleteCampaign, () => this.tell.deleteCampaign(campaign)),
+      button(texts.cancel, () => $<HTMLDialogElement>("ask").close()),
+    );
+    ask(name, "", [buttons]);
   }
 
   private record(record: RecordRow, depth: number): HTMLElement {

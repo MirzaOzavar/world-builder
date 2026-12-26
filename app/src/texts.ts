@@ -1,4 +1,6 @@
 // Every text of the interface, in one place, so that Turkish can be added.
+import type { GoesWith } from "./backend";
+
 const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 
 /** The signs of pins, by what they stand for. */
@@ -15,6 +17,16 @@ const SIGN_GROUPS = {
 type All<T> = T extends [string, infer S] ? S : never;
 type Both<U> = (U extends unknown ? (one: U) => void : never) extends (all: infer I) => void ? I : never;
 type Signs = Both<All<(typeof SIGN_GROUPS)[keyof typeof SIGN_GROUPS]>>;
+
+const list = new Intl.ListFormat("en-GB", { type: "conjunction" });
+const COUNTED = { campaigns: "campaign", records: "record", maps: "map", sessions: "session", combats: "combat" };
+
+/** How much disappears, such as " (1 campaign and 12 records)". */
+function inBrackets(goes: GoesWith): string {
+  const kinds = Object.entries(COUNTED) as [keyof typeof COUNTED, string][];
+  const parts = kinds.flatMap(([key, one]) => (goes[key] ? [`${goes[key]} ${one}${goes[key] === 1 ? "" : "s"}`] : []));
+  return parts.length ? ` (${list.format(parts)})` : "";
+}
 
 export const texts = {
   search: "Search",
@@ -37,9 +49,19 @@ export const texts = {
   newNameFor: (name: string) => `New name for “${name}”`,
   delete: "Delete",
   deleteWorldTitle: (name: string) => `Delete the world “${name}”?`,
-  deleteWorldText:
-    "It disappears with everything in it, also on your other computer. You can bring it back later from the list of worlds.",
+  deleteWorldText: (goes: GoesWith) =>
+    `It disappears with everything in it${inBrackets(goes)}, also on your other computer. You can bring it back later from the list of worlds.`,
   deletedWorlds: "Deleted worlds",
+  deleteCampaign: "Delete the campaign",
+  deleteCampaignTitle: (name: string) => `Delete the campaign “${name}”?`,
+  deleteCampaignText: (goes: GoesWith) =>
+    `It disappears with everything that belongs to it alone${inBrackets(goes)}, also on your other computer. You can bring it back later from the list of worlds.`,
+  /** What a campaign leaves behind. */
+  worldStays: (world: string, records: number) =>
+    records
+      ? `The world “${world}” stays, and so ${records === 1 ? "does 1 record" : `do ${records} records`} of this campaign that became part of it.`
+      : `The world “${world}” stays as it is.`,
+  deleted: "deleted",
   bringBack: "Bring back",
   firstRecord: "This world is empty. Add its first record on the left, or a map at the top right.",
   deleteWithMap: (name: string) => `Delete “${name}”?`,
@@ -49,7 +71,7 @@ export const texts = {
   trash: "Trash",
   trashText: "Whatever you bring back returns with its text, links, pins and maps.",
   trashEmpty: "The trash is empty.",
-  kinds: { record: "Record", section: "Section", category: "Category", pin: "Pin", note: "Note", template: "Template", field: "Field of a template", relation: "Kind of link", link: "Link", map: "Map", political_map: "Political map", road: "Road", combat: "Combat", fighter: "In a combat", name: "Name", event: "Date", picture: "Picture" },
+  kinds: { campaign: "Campaign", record: "Record", section: "Section", category: "Category", pin: "Pin", note: "Note", template: "Template", field: "Field of a template", relation: "Kind of link", link: "Link", map: "Map", political_map: "Political map", road: "Road", combat: "Combat", fighter: "In a combat", name: "Name", event: "Date", picture: "Picture" },
   allRecords: "All records",
 
   // Categories

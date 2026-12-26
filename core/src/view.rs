@@ -173,6 +173,8 @@ pub struct View<'a> {
     pub(crate) world_categories: RefCell<HashMap<Id, Vec<Id>>>,
     /// Categories with those above them.
     pub(crate) paths: RefCell<HashMap<Id, Vec<Item>>>,
+    /// Whether a campaign is there, and not in the trash.
+    campaigns: RefCell<HashMap<Id, bool>>,
 }
 
 impl Store {
@@ -205,6 +207,7 @@ impl Store {
             categories: RefCell::default(),
             world_categories: RefCell::default(),
             paths: RefCell::default(),
+            campaigns: RefCell::default(),
         })
     }
 }
@@ -301,7 +304,7 @@ impl View<'_> {
             at: item.at,
         };
         if let Some(home) = shown.body.home() {
-            match self.mark(home) {
+            match self.mark(home)? {
                 Some(mark) => shown.mark = mark,
                 None => return Ok(None),
             }
@@ -366,18 +369,21 @@ impl View<'_> {
         Ok(part_of_this.then_some(shown))
     }
 
-    fn mark(&self, home: &Home) -> Option<Mark> {
+    fn mark(&self, home: &Home) -> Result<Option<Mark>> {
         let (from, standing) = match home {
             Home::World => {
                 let copy = matches!(self.campaign, Some((_, CampaignMode::SeparateCopy)));
-                return (!copy).then_some(Mark::World);
+                return Ok((!copy).then_some(Mark::World));
             }
             Home::Campaign { campaign, standing } => (campaign, *standing),
         };
-        match &self.campaign {
+        Ok(match &self.campaign {
             None => match standing {
                 Standing::Canon => Some(Mark::From(from.clone())),
-                Standing::Proposed => Some(Mark::NotYetCanon(from.clone())),
+                // What a campaign only proposes goes and comes back with it.
+                Standing::Proposed => self
+                    .is_campaign_there(from)?
+                    .then(|| Mark::NotYetCanon(from.clone())),
                 Standing::Own => None,
             },
             Some((own, _)) if from == own => Some(match standing {
@@ -387,7 +393,16 @@ impl View<'_> {
             }),
             Some((_, mode)) => (standing == Standing::Canon && *mode != CampaignMode::SeparateCopy)
                 .then(|| Mark::From(from.clone())),
+        })
+    }
+
+    fn is_campaign_there(&self, campaign: &str) -> Result<bool> {
+        if let Some(known) = self.campaigns.borrow().get(campaign) {
+            return Ok(*known);
         }
+        let there = self.store.get_any(campaign)?.is_some_and(|c| !c.deleted);
+        self.campaigns.borrow_mut().insert(campaign.into(), there);
+        Ok(there)
     }
 
     // ---- players -----------------------------------------------------------

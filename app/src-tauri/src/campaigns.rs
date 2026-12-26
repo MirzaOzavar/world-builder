@@ -410,7 +410,7 @@ pub fn approve(store: &mut Store, campaign: &str, seals: &[String], keep: &[Id])
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::view::{trash, versions};
+    use crate::view::{GoesWith, goes_with, trash, versions, worlds};
     use std::sync::Arc;
     use world_builder_core::{SystemClock, Truth, new_section};
 
@@ -493,5 +493,66 @@ mod tests {
         let offered = proposals(&store, &campaign).unwrap();
         assert_eq!(offered[0].before, "It stands.");
         assert_eq!(offered[0].after, "It stands.\nRumor");
+    }
+
+    #[test]
+    fn a_deleted_campaign_says_what_went_and_waits_in_the_trash_of_its_world() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open(dir.path(), "PC", Arc::new(SystemClock)).unwrap();
+        let world = store.create_world("Sample World").unwrap();
+        let campaign = store
+            .create_campaign(&world, "The Long Road", CampaignMode::KeepDifferences)
+            .unwrap();
+        let add = |store: &mut Store, name: &str| {
+            let record = Body::Record {
+                world: world.clone(),
+                name: name.into(),
+                template: None,
+                home: Home::World,
+                copy_of: None,
+                created: 0,
+            };
+            let campaign = Scope::Campaign(&campaign);
+            store.create(campaign, record, false).unwrap()
+        };
+        let inn = add(&mut store, "Grey Inn");
+        let offered = store.proposals(&campaign).unwrap();
+        store.approve(&campaign, &offered, &[]).unwrap();
+        let guest = add(&mut store, "The Hooded Guest");
+        let gone = add(&mut store, "The Empty House");
+        store.delete(&gone).unwrap();
+        store.create_session(&campaign, "First evening").unwrap();
+
+        let expected = GoesWith {
+            records: 1,
+            sessions: 1,
+            stay: 1,
+            ..GoesWith::default()
+        };
+        assert_eq!(goes_with(&store, &campaign).unwrap(), expected);
+        let expected = GoesWith {
+            records: 2,
+            campaigns: 1,
+            ..GoesWith::default()
+        };
+        assert_eq!(goes_with(&store, &world).unwrap(), expected);
+        assert!(goes_with(&store, &inn).is_err());
+
+        let names = |store: &Store| -> Vec<String> {
+            let found = trash(store, &world).unwrap();
+            found.into_iter().map(|d| d.name).collect()
+        };
+        assert_eq!(names(&store), ["The Empty House"]);
+        store.delete(&campaign).unwrap();
+        // The house would not be seen without its campaign.
+        assert_eq!(names(&store), ["The Long Road"]);
+        let listed = worlds(&store).unwrap().remove(0);
+        assert!(listed.campaigns.is_empty());
+        assert_eq!(listed.deleted_campaigns[0].id, campaign);
+        assert!(goes_with(&store, &campaign).is_err());
+        store.restore_from_trash(&campaign).unwrap();
+        assert_eq!(names(&store), ["The Empty House"]);
+        let view = store.view(Scope::World(&world), Viewer::Owner).unwrap();
+        assert!(view.item(&guest).unwrap().is_some());
     }
 }

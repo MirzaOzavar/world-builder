@@ -209,7 +209,9 @@ Because lore is often written in a campaign first, the user can approve several 
 
 **How it is shown.** A campaign looks different from its world on the screen, so that the two are not confused. Records and texts that are new in the campaign, belong to it alone, or differ from the world are marked. One page lists everything the campaign could give to the world, with the text before and after; nothing is chosen beforehand. A campaign can follow the world again for a single text, and what it took out can be brought back.
 
-In the first release a campaign's mode cannot be changed after creation, and a whole campaign cannot be deleted. What should happen to its differences and records in those cases remains open.
+**Deleting a campaign.** A whole campaign can be deleted, and so can a whole world. The application asks first and says how much goes with it. With a campaign goes everything that belongs to it alone: its workspace, sessions, combats and notes, its own words about the world, and what it only proposed. What became part of the world stays there. Nothing is erased: the campaign waits in the list of worlds and in the trash of its world, without a time limit, and comes back exactly as it was. The deletion is synchronized like any other. If the other computer worked in the campaign meanwhile, merging keeps the campaign; work on what is part of the world does not bring it back.
+
+A campaign's mode cannot be changed after creation. What should happen to its differences and records in that case remains open.
 
 # 6. Global Features
 
@@ -235,7 +237,7 @@ These features work across the applicable world and campaign workspaces.
 
 - **List of gaps:** collects fields marked "not decided yet" and parts left empty.
 
-- **Trash:** a deleted record goes to the trash first and can be restored with its links, pins and campaign notes.
+- **Trash:** a deleted record goes to the trash first and can be restored with its links, pins and campaign notes. The same holds for a whole campaign or world.
 
 - **Earlier texts:** a page lists what was written on it in the last 30 days, with the date and the computer. Going back to a text keeps the one it replaces in the list.
 
@@ -517,7 +519,7 @@ AI integration, party economy and sharing with players come in later releases. T
 
 - Exact UI layout, navigation and representation of each default category.
 
-- Campaign creation templates, changing the interaction mode later, and deletion of whole campaigns.
+- Campaign creation templates, and changing the interaction mode later.
 
 - Several calendars in one world, and map layer formats.
 
@@ -573,7 +575,7 @@ All decisions below were made on 24 December 2026.
 
 - **Approval and other campaigns:** they are named and can keep the old version; a record another campaign wants to keep is not removed (Section 5.4).
 
-- **Campaigns:** no deletion of a whole campaign and no later change of its mode for now (Section 5.4).
+- **Campaigns:** a whole campaign can be deleted and brought back (added on 26 December 2026); no later change of its mode for now (Section 5.4).
 
 - **Category mapping:** two default mappings (Section 5.3).
 

@@ -241,13 +241,19 @@ fn create_world(app: State<App>, name: String) -> Answer<Id> {
     write(&app, |s| s.create_world(&name))
 }
 
-/// Everything in the world stays and comes back with it.
+/// Deletes a world or campaign. Everything in it is kept and comes back with it.
 #[tauri::command(async)]
-fn delete_world(app: State<App>, id: Id) -> Answer<()> {
-    write(&app, |s| match s.get(&id)?.body {
-        Body::World { .. } => s.delete(&id),
-        _ => Err(Error::NotFound(id)),
+fn delete_place(app: State<App>, id: Id) -> Answer<()> {
+    write(&app, |s| {
+        s.scope_of(&id)?;
+        s.delete(&id)
     })
+}
+
+/// For the question before [`delete_place`].
+#[tauri::command(async)]
+fn goes_with(app: State<App>, id: Id) -> Answer<view::GoesWith> {
+    read(&app, |s| view::goes_with(s, &id))
 }
 
 #[tauri::command(async)]
@@ -1650,8 +1656,8 @@ fn finish(app: State<App>, handle: AppHandle) {
 #[derive(Deserialize)]
 struct Elsewhere {
     record: String,
-    /// A world to delete there, by name.
-    delete_world: Option<String>,
+    /// A world or campaign to delete there, by name.
+    delete: Option<String>,
     text: Option<String>,
 }
 
@@ -1692,10 +1698,15 @@ fn other_computer(app: State<App>, does: Elsewhere) -> Answer<String> {
             }
             store.put(&id, &body)?;
         }
-        for world in store.all("world")? {
-            if matches!(&world.body, Body::World { name } if Some(name) == does.delete_world.as_ref())
+        for place in store
+            .all("world")?
+            .into_iter()
+            .chain(store.all("campaign")?)
+        {
+            if let Body::World { name } | Body::Campaign { name, .. } = &place.body
+                && Some(name) == does.delete.as_ref()
             {
-                store.delete(&world.id)?;
+                store.delete(&place.id)?;
             }
         }
         if let Outcome::Ask(_) = store.sync(&cloud)? {
@@ -1849,7 +1860,8 @@ fn main() {
             open_token_page,
             save_update_token,
             create_world,
-            delete_world,
+            delete_place,
+            goes_with,
             rename_world,
             sign_in,
             cancel_sign_in,

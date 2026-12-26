@@ -64,6 +64,20 @@ pub struct Related {
     pub label: String,
 }
 
+/// A link as a line between two records, seen from neither.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tie {
+    pub link: Shown,
+    pub from: Id,
+    pub to: Id,
+    /// Which ready type it is of, whatever that is called now.
+    pub key: Option<String>,
+    /// "lives in", as `from` says it.
+    pub name: String,
+    /// "home of", as `to` says it.
+    pub inverse: String,
+}
+
 /// A field of the record's template, with its values.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FieldRow {
@@ -866,6 +880,44 @@ impl View<'_> {
             });
         }
         found.sort_by_cached_key(|l| (l.label.clone(), turkish::order(&l.name), l.link.id.clone()));
+        Ok(found)
+    }
+
+    /// Every link between two records that are here.
+    pub fn network(&self) -> Result<Vec<Tie>> {
+        let mut relations = HashMap::new();
+        let mut found = vec![];
+        for link in self.shown(self.store.all("link")?)? {
+            let Body::Link {
+                from, to, relation, ..
+            } = &link.body
+            else {
+                continue;
+            };
+            // It has a line only if it leads somewhere.
+            if from == to {
+                continue;
+            }
+            if !relations.contains_key(relation) {
+                // A deleted type of link still says what it meant.
+                let words = match self.store.get_any(relation)?.map(|r| r.body) {
+                    Some(Body::Relation {
+                        key, name, inverse, ..
+                    }) => (key, name, inverse),
+                    _ => Default::default(),
+                };
+                relations.insert(relation.clone(), words);
+            }
+            let (key, name, inverse) = relations[relation].clone();
+            found.push(Tie {
+                from: from.clone(),
+                to: to.clone(),
+                key,
+                name,
+                inverse,
+                link,
+            });
+        }
         Ok(found)
     }
 

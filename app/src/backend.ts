@@ -199,6 +199,9 @@ export type PlaceTabs = {
   secrets: string[];
   maps: Named[];
 };
+/** A link as a line of the network. `name` is what `from` says of it, and `inverse` what
+ * `to` does. `key` tells which ready type it is of, whatever that is called now. */
+export type Tie = { id: string; from: string; to: string; key: string | null; name: string; inverse: string; details: Details };
 export type Found = { record: string; name: string; text: string };
 export type Side = { device_name: string; last_update: number; changed_items: number };
 export type Question = { this: Side; other: Side; changed_on_both: string[] };
@@ -284,6 +287,7 @@ export const backend = {
   deleteCombat: (combat: string) => call<void>("delete_combat", { combat }),
   /** Does one step in a fight and gives back what it is like then. */
   stepCombat: (combat: string, step: CombatStep) => call<Combat>("step_combat", { combat, step }),
+  network: () => call<Tie[]>("network"),
   timeline: () => call<Timeline>("timeline"),
   addEvent: (name: string, when: When) => call<string>("add_event", { name, when }),
   saveEvent: (record: string, event: string | null, when: When, state: Progress) =>

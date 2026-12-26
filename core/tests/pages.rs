@@ -227,6 +227,50 @@ fn a_link_reads_correctly_from_both_sides() {
 }
 
 #[test]
+fn the_network_holds_every_link_that_is_here() {
+    let mut x = sample();
+    let (king, town) = (x.king.clone(), x.town.clone());
+    let other = x.s.pc.add_record(&x.world, "Demirtepe").unwrap();
+    let governs = x.link(&king, "governs", &town);
+    let allied = x.link(&town, "allied_with", &other);
+    x.link(&town, "part_of", &town);
+    let elsewhere = x.s.pc.create_world("Another World").unwrap();
+    let ends = ["One", "Two"].map(|n| x.s.pc.add_record(&elsewhere, n).unwrap());
+    let mut far = x.s.pc.get(&allied).unwrap().body;
+    if let Body::Link {
+        from, to, relation, ..
+    } = &mut far
+    {
+        [*from, *to] = ends;
+        *relation = relation_id(&elsewhere, "enemy_of");
+    }
+    x.s.pc.add(far).unwrap();
+
+    let ties = x.owner().network().unwrap();
+    assert_eq!(ties.len(), 2);
+    let tie = ties.iter().find(|t| t.link.id == governs).unwrap();
+    assert_eq!((&tie.from, &tie.to), (&king, &town));
+    assert_eq!(tie.key.as_deref(), Some("governs"));
+    assert_eq!((&*tie.name, &*tie.inverse), ("governs", "governed by"));
+    // Players see a line only if it is open, and both of its ends are.
+    assert!(x.player().network().unwrap().is_empty());
+
+    // Its color stays when the user calls it something else.
+    let id = relation_id(&x.world, "allied_with");
+    let mut relation = x.s.pc.get(&id).unwrap().body;
+    if let Body::Relation { name, inverse, .. } = &mut relation {
+        *name = "sworn to".into();
+        *inverse = "sworn to".into();
+    }
+    x.s.pc.put(&id, &relation).unwrap();
+    x.s.pc.delete(&king).unwrap();
+    let ties = x.owner().network().unwrap();
+    assert_eq!(ties.len(), 1);
+    assert_eq!(ties[0].key.as_deref(), Some("allied_with"));
+    assert_eq!(ties[0].name, "sworn to");
+}
+
+#[test]
 fn a_mention_follows_a_rename_and_is_seen_from_the_other_record() {
     let mut x = sample();
     let text = format!("Seen in [Akçakale](record:{})'de.", x.town);

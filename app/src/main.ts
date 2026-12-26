@@ -34,6 +34,7 @@ import { plainText, showBackups, showHistory } from "./history";
 import { Journey, stopsOf, visitsOf } from "./journey";
 import { eye, marks, markState } from "./marks";
 import { Navigation } from "./nav";
+import { Network } from "./network";
 import { namesLine } from "./names";
 import { gapsPage, showNotes } from "./notes";
 import { addPictureButton, gallery } from "./pictures";
@@ -93,6 +94,7 @@ let shownPins: string | undefined;
 let shownRoads: string | undefined;
 let roads: Roads;
 let journey: Journey;
+let network: Network;
 /** The clean map of the map that is shown, also while its picture is shown. */
 let coast: { map: string; now: Coast } | undefined;
 /** The political map that lies over it. */
@@ -442,7 +444,7 @@ async function showOverview() {
   const { campaign } = overview;
   $("world").textContent = campaign ? `${campaign.world.name} › ${overview.name}` : overview.name;
   document.body.toggleAttribute("data-campaign", !!campaign);
-  showTools(overview, openTool());
+  showToolsNow();
   navigation.show(overview, openPage);
   const template = $<HTMLSelectElement>("new-template");
   const chosen = template.value;
@@ -451,8 +453,11 @@ async function showOverview() {
     ...overview.templates.map((t) => new Option(t.name, t.id, false, t.id === chosen)),
   );
   showStatus();
-  await showMap();
+  await Promise.all([showMap(), network.refresh()]);
 }
+
+/** The buttons at the top, with those marked that show something now. */
+const showToolsNow = () => showTools(overview, [openTool(), network.isOpen ? "network" : undefined]);
 
 /** Everything has its own colors again. */
 function afterPlayerView() {
@@ -500,7 +505,8 @@ function hidePage() {
   shownOwn = "";
   $("page").replaceChildren();
   showPanel(false);
-  map?.cover(0);
+  network.choose(undefined);
+  map?.cover(covered());
 }
 
 /** It needs more room than a page of text. */
@@ -514,6 +520,7 @@ function fillPage(...content: HTMLElement[]) {
   showTracker(ready && content.includes(ready.element) ? ready : undefined);
   $("page").replaceChildren(...content);
   showPanel(true);
+  network.choose(openPage);
   map?.cover(covered());
 }
 
@@ -581,6 +588,7 @@ export async function open(record: string) {
   about.append(categoriesAndTemplate(page, options), namesLine(page, options));
   const pictures = gallery(page, options);
   const showWay = () => {
+    network.close();
     showMapBeside();
     journey.show(page.id);
   };
@@ -608,6 +616,7 @@ export async function open(record: string) {
     bottom.push(links);
   }
   const showItsMap = (id: string) => {
+    network.close();
     chosenMap = id;
     run(showMap());
   };
@@ -1469,12 +1478,21 @@ function setUp() {
     openSessions: () => run(showSessions()),
     run,
   });
+  network = new Network({
+    overview: () => overview,
+    openRecord: (id) => run(open(id)),
+    changed: () => {
+      showToolsNow();
+      map?.cover(covered());
+    },
+  });
   $("add-map").textContent = texts.addMap;
   $("new-name").setAttribute("aria-label", texts.newRecord);
   $("world").onclick = showWorlds;
   setUpTools({
     notes: openNotes,
     timeline: () => run(showTimeline()),
+    network: () => (network.isOpen ? network.close() : run(network.open())),
     templates: () => run(showTemplates()),
     sessions: () => run(showSessions()),
     knowledge: () => run(showKnowledge()),
@@ -1540,7 +1558,7 @@ async function start() {
   return now.self_test;
 }
 
-export const state = () => ({ worlds, overview, editors, map, coast, political, sync, page: openPage });
+export const state = () => ({ worlds, overview, editors, map, coast, political, sync, page: openPage, network });
 
 // Not awaited at the top level: the self-test imports this module, and would wait
 // for it for ever in Chromium (WebView2 on Windows). WebKit does not mind.

@@ -41,7 +41,7 @@ pub use sync::{Choice, Computer, Outcome, Question, Side, SyncStatus};
 pub use timeline::EventRow;
 pub use transport::{FileKind, FolderTransport, Transport};
 pub use view::{
-    Gap, GapKind, Mark, Named, Page, Related, Scope, Secret, Shown, Stop, View, Viewer,
+    Gap, GapKind, Mark, Named, Page, Related, Scope, Secret, Shown, Stop, Tie, View, Viewer,
 };
 
 /// Version of the stored and synchronized data. A computer that meets a higher

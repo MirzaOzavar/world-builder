@@ -332,6 +332,16 @@ export const texts = {
   notHere: "Not learned",
 
   // Dates, the timeline and the calendar
+  network: "Network",
+  networkHelp: "Everything that is linked, as dots and lines",
+  closeNetwork: "Close the network",
+  wholeNetwork: "Show all",
+  wholeNetworkHelp: "Move back until everything can be seen",
+  linkKinds: { ally: "Allied", enemy: "Enemies", member: "Members", other: "Other" },
+  hideLinks: (kind: string, count: number) => `${kind}: ${count}. Click to show or hide these links.`,
+  networkFoot: (without: number) =>
+    ["Click a dot to open its page. Drag to move, scroll to zoom.", without && `${without} ${without === 1 ? "record has" : "records have"} no links yet.`].filter(Boolean).join(" "),
+  networkEmpty: "Nothing is linked yet. Open a record and use “Add link”, for example “allied with”, “enemy of” or “member of”. It then appears here.",
   timeline: "Timeline",
   noEvents: "Nothing has a date yet. Add an event here, or a date on the page of any record.",
   newEvent: "New event",

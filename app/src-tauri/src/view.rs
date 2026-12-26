@@ -8,8 +8,8 @@ use std::collections::HashMap;
 use world_builder_core::model::id_for;
 use world_builder_core::{
     BackupKind, Body, Change, Content, FieldKind, GapKind, Home, Id, Item, Mark, Month, Page,
-    PinRow, PlacePage, Question, Related, Result, RoadRow, Scope, Shown, Side, Store, View, Viewer,
-    Visibility, Writing,
+    PinRow, PlacePage, Question, Related, Result, RoadRow, Scope, Shown, Side, Store, Tie, View,
+    Viewer, Visibility, Writing,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -350,6 +350,32 @@ impl From<Related> for LinkView {
             label: r.label,
             record: r.record,
             name: r.name,
+        }
+    }
+}
+
+/// A link as a line of the network.
+#[derive(Debug, Serialize)]
+pub struct TieView {
+    pub id: Id,
+    pub from: Id,
+    pub to: Id,
+    pub key: Option<String>,
+    pub name: String,
+    pub inverse: String,
+    pub details: Details,
+}
+
+impl From<Tie> for TieView {
+    fn from(t: Tie) -> TieView {
+        TieView {
+            details: Details::of(&t.link.body),
+            id: t.link.id,
+            from: t.from,
+            to: t.to,
+            key: t.key,
+            name: t.name,
+            inverse: t.inverse,
         }
     }
 }

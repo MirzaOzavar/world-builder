@@ -29,8 +29,10 @@ export type Campaign = {
   /** The type of link that puts something in a session. */
   session_link: string | null;
   /** The latest first. */
-  sessions: (Session & { record: string; name: string })[];
+  sessions: (Session & { record: string; name: string; stops: Stop[] })[];
 };
+/** Where the party came during a session. `record` is that of the place. */
+export type Stop = Named & { record: string };
 /** A record's place on the timeline. */
 export type EventView = Marks & { id: string; when: When; progress: Progress };
 /** In order, those without a date last. `outside` are records with a date that
@@ -238,6 +240,8 @@ export const backend = {
   addSession: (name: string) => call<string>("add_session", { name }),
   saveSession: (session: string, played: string | null, state: Progress) =>
     call<void>("save_session", { session, played, state }),
+  /** Adds a place to the end of the party's way in a session. */
+  addStop: (session: string, record: string) => call<string>("add_stop", { session, record }),
   timeline: () => call<Timeline>("timeline"),
   addEvent: (name: string, when: When) => call<string>("add_event", { name, when }),
   saveEvent: (record: string, event: string | null, when: When, state: Progress) =>

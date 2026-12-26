@@ -344,6 +344,13 @@ impl Writer<'_> {
             ]);
             line!(out, "- Session {number}{more}");
         }
+        if !page.stops.is_empty() {
+            let way = page
+                .stops
+                .iter()
+                .map(|s| self.link(&s.place.id, &s.place.name));
+            line!(out, "- Journey: {}", way.collect::<Vec<_>>().join(" → "));
+        }
         for field in &page.fields {
             for value in &field.values {
                 self.field(&mut out, &field.name, value);

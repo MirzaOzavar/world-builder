@@ -3,10 +3,14 @@ import "leaflet/dist/leaflet.css";
 import { imageUrl, type MapView, type Pin, type Road } from "./backend";
 import type { Kinds } from "./coast";
 import { make } from "./dom";
-import { PARTS, pathOf } from "./lines";
-import { dress, pinInside } from "./pins";
+import { beginning, PARTS, pathOf, type Place } from "./lines";
+import { dress, partyToken, pinInside } from "./pins";
 import type { Political } from "./political";
 import type { Surface } from "./strokes";
+
+/** The party's way: that of earlier sessions, and that of the one that is looked at.
+ * `party` is where it is at the end, unless that is not on this map. */
+export type Trail = { past: Place[][]; now: Place[]; party?: Place };
 
 /** What the rest of the window does with a map, in 2D and in 3D. */
 export interface MapScreen extends Surface {
@@ -20,6 +24,12 @@ export interface MapScreen extends Surface {
   /** Shows these roads, and `markRoad` which one the user clicked last. */
   pave(roads: Road[]): void;
   markRoad(road: string | undefined): void;
+  /** Shows the party's way, or takes it away. */
+  trace(trail: Trail | undefined): void;
+  /** Shows only this part, from 0 to 1, of the way that is looked at. */
+  travel(part: number): void;
+  /** The width of the map as a part of its height, once it is ready. */
+  readonly aspect: number;
   /** The page covers this many pixels on the left. */
   cover(left: number): void;
   /** Moves the map so that a pin can be seen. One that can be seen well already
@@ -59,6 +69,7 @@ export class WorldMap implements MapScreen {
   private marked: string[] = [];
   private markedRoad: string | undefined;
   private renderer: L.Renderer | undefined;
+  private trailRenderer: L.Renderer | undefined;
   private pins: Pin[] = [];
   private passes = (_: Pin) => true;
   /** The zoom at which the whole map just fits. */
@@ -71,6 +82,7 @@ export class WorldMap implements MapScreen {
   private readonly circle = make("div", "", "brush-circle");
   private roads: { id: string; top: L.Polyline }[] = [];
   private paving: L.LayerGroup | undefined;
+  private trail: { now: Place[]; party?: Place; group: L.LayerGroup; lines: L.Polyline[]; token: L.Marker } | undefined;
   private painted: { political: Political; layer: L.Layer } | undefined;
   /** Where the right button was pressed while something is painted. */
   private moving: { x: number; y: number } | undefined;
@@ -215,6 +227,48 @@ export class WorldMap implements MapScreen {
   markRoad(road: string | undefined) {
     this.markedRoad = road;
     for (const { id, top } of this.roads) top.getElement()?.classList.toggle("marked", id === road);
+  }
+
+  get aspect() {
+    return this.size.width / this.size.height;
+  }
+
+  /** Shows the party's way between the roads and the pins. */
+  trace(trail: Trail | undefined) {
+    this.trail?.group.remove();
+    this.trail = undefined;
+    if (!trail) return;
+    const { past, now, party } = trail;
+    const pane = this.map.getPane("journey") ?? this.map.createPane("journey");
+    pane.style.zIndex = "460";
+    pane.style.pointerEvents = "none";
+    const renderer = (this.trailRenderer ??= L.svg({ pane: "journey", padding: 0.5 }));
+    const group = L.layerGroup();
+    const line = (places: Place[], className: string) =>
+      L.polyline(this.places(places), { renderer, pane: "journey", className, interactive: false, smoothFactor: 0.5 }).addTo(group);
+    for (const places of past) {
+      line(places, "way-edge past");
+      line(places, "way-line past");
+    }
+    const lines = [line(now, "way-edge"), line(now, "way-line")];
+    const icon = L.divIcon({ className: "party", html: partyToken(), iconSize: [26, 32], iconAnchor: [13, 44] });
+    const token = L.marker([0, 0], { icon, interactive: false, keyboard: false, zIndexOffset: 10_000 });
+    this.trail = { now, party, group: group.addTo(this.map), lines, token };
+    this.travel(1);
+  }
+
+  travel(part: number) {
+    if (!this.trail) return;
+    const { now, party, group, lines, token } = this.trail;
+    const walked = this.places(beginning(now, part, this.aspect));
+    for (const line of lines) line.setLatLngs(walked);
+    const at = part < 1 ? walked.at(-1) : party && this.places([party])[0];
+    if (at) token.setLatLng(at).addTo(group);
+    else group.removeLayer(token);
+  }
+
+  private places(line: Place[]) {
+    return line.map(([u, v]) => this.place(u * PARTS, v * PARTS));
   }
 
   /** The page covers this many pixels on the left. */

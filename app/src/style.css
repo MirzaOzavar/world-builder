@@ -143,7 +143,21 @@ body[data-page][data-wide] :is(#map-bar, #map-foot) { visibility: hidden; }
 .road-top.marked { stroke: #ffe9b0; stroke-width: 4.4; }
 .road-area { stroke-opacity: 0; }
 .correcting .road-area { pointer-events: none !important; }
-#add-road[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+/* The party's way: red dashes on a light edge, those of earlier sessions weaker. */
+.way-edge { stroke: var(--way-edge); stroke-width: 6.5; stroke-opacity: 0.95; stroke-dasharray: 11 9; stroke-linecap: round; }
+.way-line { stroke: var(--way); stroke-width: 3.6; stroke-opacity: 1; stroke-dasharray: 11 9; stroke-linecap: round; }
+.way-edge.past { stroke-width: 5; stroke-opacity: 0.45; }
+.way-line.past { stroke-width: 2.6; stroke-opacity: 0.6; }
+.party { pointer-events: none !important; }
+.relief .party { position: absolute; top: 0; left: 0; z-index: 10000; }
+.party-token { position: relative; display: grid; place-content: center; width: 30px; height: 30px; border: 2px solid var(--way-edge); border-radius: 50%; background: var(--way); color: #fff; box-shadow: 0 3px 10px rgb(0 0 0 / 55%); }
+.party-token::after { content: ""; position: absolute; top: calc(100% - 1px); left: 50%; border: 6px solid transparent; border-top-color: var(--way-edge); translate: -50% 0; }
+.party-token .icon { width: 17px; height: 17px; }
+#map-foot .way { display: flex; flex-wrap: wrap; gap: 2px 5px; align-items: center; max-width: 620px; max-height: 76px; overflow: auto; }
+#map-foot .way button { padding: 0 4px; border: 0; background: none; color: var(--topic); font-weight: 600; }
+#map-foot .way .before { opacity: 0.65; }
+#map-foot .way .away { text-decoration: underline dotted; text-underline-offset: 3px; }
+#add-road[aria-pressed="true"], #journey[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .leaflet-top.leaflet-left { inset: auto var(--gap) var(--gap) auto; }
 .leaflet-top.leaflet-left .leaflet-bar { margin: 0; border: 0; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgb(0 0 0 / 35%); }
 .leaflet-container .leaflet-bar a, .leaflet-container .leaflet-bar a:hover { border-color: var(--line); background: var(--paper); color: var(--text); }
@@ -328,6 +342,18 @@ article:not(:hover, :focus-within) > .aside > button { opacity: 0; }
 .tabs small { margin-left: 5px; opacity: 0.75; }
 .backlinks { color: var(--soft); }
 .backlinks button { margin: 0 4px 4px 0; padding: 1px 9px; background: none; font-size: 14px; color: var(--topic, var(--text)); }
+.journey { margin: 4px 0 16px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 10px; }
+#page .journey h2 { flex: 1; margin: 0; font: 600 18px var(--writing); }
+.journey p { margin: 2px 0 8px; color: var(--soft); font-size: 14px; }
+.journey ol { margin: 0 0 10px; padding: 0; list-style: none; counter-reset: stop; }
+.journey li { display: flex; gap: 6px; align-items: center; padding: 2px 0; counter-increment: stop; }
+.journey li::before { content: counter(stop); flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--way); color: #fff; font: 600 11.5px/20px var(--interface); text-align: center; }
+.journey li > button:first-child { border: 0; background: none; padding: 2px 4px; color: var(--topic); font-weight: 600; }
+.journey li small { color: var(--soft); }
+.journey li > button:not(:first-child) { padding: 0 7px; color: var(--soft); }
+.journey li > button:nth-last-child(3) { margin-left: auto; }
+.journey form { display: flex; gap: 6px; }
+.journey form input { flex: 1; min-width: 0; }
 #cast { padding: 16px 20px; }
 #cast h2 { flex: 1; margin: 0; font: 600 20px var(--writing); }
 #cast .head button { margin: 0; }

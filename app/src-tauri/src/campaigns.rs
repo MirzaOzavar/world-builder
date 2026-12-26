@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use world_builder_core::{
     Body, CampaignMode, Change, Content, Error, Home, Id, Mark, Month, Progress, Proposal,
-    Proposed, Result, Scope, Store, View, Viewer, relation_id,
+    Proposed, Result, Scope, Stop, Store, View, Viewer, relation_id,
 };
 
 /// The campaign that is open.
@@ -30,6 +30,16 @@ pub struct SessionRow {
     pub name: String,
     #[serde(flatten)]
     pub session: SessionView,
+    /// Where the party came, in order.
+    pub stops: Vec<StopView>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct StopView {
+    pub id: Id,
+    /// The record of the place.
+    pub record: Id,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -72,6 +82,7 @@ pub fn campaign(view: &View, store: &Store) -> Result<Option<CampaignView>> {
         if let Body::Session { record, .. } = item.body {
             sessions.push(SessionRow {
                 name: view.name(&record)?.unwrap_or_default(),
+                stops: view.stops(&record)?.into_iter().map(stop).collect(),
                 record,
                 session,
             });
@@ -95,6 +106,14 @@ pub fn campaign(view: &View, store: &Store) -> Result<Option<CampaignView>> {
         session_link,
         sessions,
     }))
+}
+
+fn stop(stop: Stop) -> StopView {
+    StopView {
+        id: stop.id,
+        record: stop.place.id,
+        name: stop.place.name,
+    }
 }
 
 pub fn session(id: Id, body: Body) -> Option<SessionView> {

@@ -354,6 +354,26 @@ impl Store {
         })
     }
 
+    /// Adds a place to the end of the party's way in a session. Both must be in
+    /// the campaign.
+    pub fn add_stop(&mut self, campaign: &str, session: &str, place: &str) -> Result<Id> {
+        self.atomically(|s| {
+            {
+                let view = s.view(Scope::Campaign(campaign), Viewer::Owner)?;
+                view.need(session)?;
+                view.need(place)?;
+            }
+            let mut body = Body::Stop {
+                session: session.into(),
+                place: place.into(),
+                position: 0,
+            };
+            let end = s.next_position(&body)?;
+            body.position_mut().into_iter().for_each(|p| *p = end);
+            s.add(body)
+        })
+    }
+
     pub(crate) fn mode(&self, campaign: &str) -> Result<(Id, CampaignMode)> {
         match self.get(campaign)?.body {
             Body::Campaign { world, mode, .. } => Ok((world, mode)),
@@ -983,6 +1003,7 @@ impl View<'_> {
                     campaign: Some(_), ..
                 }
                 | Body::Session { .. }
+                | Body::Stop { .. }
                 | Body::Note { .. } => None,
                 _ => {
                     return Err(Error::NotAllowed(

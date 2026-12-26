@@ -8,12 +8,12 @@ import { copy, groundOf, load } from "./ground";
 import { CELL, cellsOf, HIGHEST, LOWEST, type Relief } from "./heights";
 import { Overlay } from "./overlay";
 import type { Political } from "./political";
-import { PARTS, pathOf } from "./lines";
-import type { MapScreen, Options } from "./map";
+import { beginning, PARTS, pathOf } from "./lines";
+import type { MapScreen, Options, Trail } from "./map";
 import { buildingOf } from "./buildings";
 import { tallOf } from "./models";
-import { dress, pinInside, signOf } from "./pins";
-import { RoadBands, type Path } from "./roads-3d";
+import { dress, partyToken, pinInside, signOf } from "./pins";
+import { RoadBands, WayBands, type Path } from "./roads-3d";
 import { Scenery, type Spot } from "./scenery";
 import { calm, mayMove } from "./screens";
 import { addWater } from "./water";
@@ -89,6 +89,13 @@ export class ReliefMap implements MapScreen {
   private readonly overlay: Overlay;
   private readonly scenery = new Scenery(this.clock, (u, v, to) => this.point(u, v, to));
   private readonly roads = new RoadBands((u, v) => this.surfaceAt(u, v));
+  private readonly way = new WayBands((u, v) => this.surfaceAt(u, v));
+  private readonly token = make("div", "", "party");
+  private trail: Trail | undefined;
+  /** Which part of the way is shown. */
+  private walked = 1;
+  /** Where the party is on the map. */
+  private party: THREE.Vector3 | undefined;
   private readonly focused = () => this.wake();
   private readonly resized: ResizeObserver;
   /** The triangles for each step between the points of the grid. */
@@ -155,7 +162,8 @@ export class ReliefMap implements MapScreen {
     Object.assign(this.controls, { enableDamping: !calm(), dampingFactor: 0.14, zoomToCursor: true, maxPolarAngle: 1.45, minDistance: 1 });
     this.controls.addEventListener("change", () => this.wake());
     this.controls.addEventListener("start", () => (this.flight = undefined));
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8070, 1.75), sun, ground, this.base, circle, this.scenery.group, this.roads.mesh);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8070, 1.75), sun, ground, this.base, circle, this.scenery.group, this.roads.mesh, this.way.mesh, this.way.hidden);
+    this.token.append(partyToken());
     addWater(ground.material, this.clock, this.waterShown);
     this.overlay = new Overlay(renderer, ground.material, () => this.wake());
     sun.position.set(-9, 8, -3);
@@ -294,6 +302,8 @@ export class ReliefMap implements MapScreen {
     for (const shown of this.markers.values()) this.put(shown);
     this.scenery.settle();
     this.roads.settle();
+    this.way.settle();
+    this.travel(this.walked);
     this.renderer.shadowMap.needsUpdate = true;
     this.wake();
   }
@@ -684,6 +694,25 @@ export class ReliefMap implements MapScreen {
     this.wake();
   }
 
+  get aspect() {
+    return this.wide / this.deep;
+  }
+
+  trace(trail: Trail | undefined) {
+    this.trail = trail;
+    this.way.show(trail?.past ?? [], trail?.now ?? [], this.wide, this.deep);
+    this.travel(1);
+  }
+
+  travel(part: number) {
+    const { trail } = this;
+    this.walked = part;
+    this.way.travel(part, trail?.past.length ?? 0);
+    const at = part < 1 && trail ? beginning(trail.now, part, this.aspect).at(-1) : trail?.party;
+    this.party = at && this.point(at[0], at[1]);
+    this.wake();
+  }
+
   private put({ spot, ground }: Shown) {
     this.point(spot.u, spot.v, ground);
   }
@@ -766,6 +795,19 @@ export class ReliefMap implements MapScreen {
 
   /** Puts the pins where they are seen now. Names that would lie over each other
    * wait until the map is closer. */
+  /** Above its pin when it stands there. */
+  private layParty(width: number, height: number, pins: { shown: Shown; x: number; y: number }[]) {
+    const { party, token } = this;
+    if (!party) return token.remove();
+    const pin = pins.find((p) => p.shown.ground.distanceTo(party) < 0.001);
+    if (!token.isConnected) this.labels.append(token);
+    const spot = party.clone().project(this.camera);
+    token.hidden = spot.z >= 1;
+    const x = pin?.x ?? ((spot.x + 1) / 2) * width;
+    const y = pin ? pin.y - 14 : ((1 - spot.y) / 2) * height;
+    token.style.transform = `translate(${x.toFixed(1)}px, ${(y - 6).toFixed(1)}px) translate(-50%, -100%)`;
+  }
+
   private layPins() {
     const { camera } = this;
     const { width, height } = this.size();
@@ -792,6 +834,7 @@ export class ReliefMap implements MapScreen {
       seen.push({ shown, x, y });
       taken.push([x - 12, y - 11, x + 12, y + 11]);
     });
+    this.layParty(width, height, seen);
     for (const { shown, x, y } of seen) {
       const { pin, element, ground, width: long } = shown;
       const marked = this.marked.includes(pin.id);
@@ -999,6 +1042,7 @@ export class ReliefMap implements MapScreen {
     this.scenery.close();
     this.overlay.close();
     this.roads.close();
+    this.way.close();
     this.controls.dispose();
     for (const thing of [this.ground, this.base, this.circle]) {
       thing.geometry.dispose();

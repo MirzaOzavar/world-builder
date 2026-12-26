@@ -298,6 +298,14 @@ pub enum Body {
         played_on: Option<String>,
         progress: Progress,
     },
+    /// A place where the party came during a session. The same place can come again.
+    Stop {
+        /// The session's record.
+        session: Id,
+        /// The record of the place. Its pins say where it is on a map.
+        place: Id,
+        position: i64,
+    },
     Membership {
         record: Id,
         category: Id,
@@ -404,6 +412,7 @@ impl Body {
             Body::Link { .. } => "link",
             Body::Event { .. } => "event",
             Body::Session { .. } => "session",
+            Body::Stop { .. } => "stop",
             Body::Membership { .. } => "membership",
             Body::Map { .. } => "map",
             Body::PoliticalMap { .. } => "political_map",
@@ -467,6 +476,9 @@ impl Body {
                 from, to, relation, ..
             } => {
                 refs.extend([(from, "record"), (to, "record"), (relation, "relation")]);
+            }
+            Body::Stop { session, place, .. } => {
+                refs.extend([(session, "record"), (place, "record")]);
             }
             Body::Membership { record, category } => {
                 refs.extend([(record, "record"), (category, "category")]);
@@ -563,7 +575,8 @@ impl Body {
             | Body::Section { position, .. }
             | Body::Map { position, .. }
             | Body::PoliticalMap { position, .. }
-            | Body::Picture { position, .. } => Some(position),
+            | Body::Picture { position, .. }
+            | Body::Stop { position, .. } => Some(position),
             _ => None,
         }
     }

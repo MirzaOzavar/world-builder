@@ -282,6 +282,11 @@ fn fill(s: &mut Store) -> Result<()> {
         played_on: Some("2026-11-30".into()),
         progress: Progress::Cancelled,
     })?;
+    s.add(Body::Stop {
+        session: ship.clone(),
+        place: king.clone(),
+        position: 1 << 20,
+    })?;
     for category in [&characters, &npcs] {
         s.add(Body::Membership {
             record: king.clone(),

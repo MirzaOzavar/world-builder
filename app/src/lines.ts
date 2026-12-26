@@ -30,3 +30,38 @@ export function nearest(line: Place[], [x, y]: Place): { at: Place; away: number
   }
   return best;
 }
+
+// Below, `aspect` is the width of the map as a part of its height, and lengths are
+// measured in widths of the map.
+
+export const distance = ([ax, ay]: Place, [bx, by]: Place, aspect: number) => Math.hypot(bx - ax, (by - ay) / aspect);
+
+export const lengthOf = (line: Place[], aspect: number) =>
+  line.reduce((sum, at, i) => sum + (i ? distance(line[i - 1], at, aspect) : 0), 0);
+
+/** How far a bow goes to the side, as a part of its length. */
+const BOW = 0.13;
+/** A bow between two places. The way back is another one, beside it. */
+export function arc(from: Place, to: Place, aspect: number): Place[] {
+  const [dx, dy] = [to[0] - from[0], (to[1] - from[1]) / aspect];
+  const parts = 24;
+  return Array.from({ length: parts + 1 }, (_, i): Place => {
+    const part = i / parts;
+    const aside = 4 * BOW * part * (1 - part);
+    return [from[0] + dx * part + dy * aside, from[1] + (dy * part - dx * aside) * aspect];
+  });
+}
+
+/** The first part of a line, from 0 to 1. */
+export function beginning(line: Place[], part: number, aspect: number): Place[] {
+  let left = lengthOf(line, aspect) * part;
+  const cut = line.slice(0, 1);
+  for (let i = 1; i < line.length && left > 0; i++) {
+    const [from, to] = [line[i - 1], line[i]];
+    const long = distance(from, to, aspect);
+    const share = long > left ? left / long : 1;
+    cut.push([from[0] + (to[0] - from[0]) * share, from[1] + (to[1] - from[1]) * share]);
+    left -= long;
+  }
+  return cut;
+}

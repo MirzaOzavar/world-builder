@@ -1,10 +1,15 @@
-// The network: everything that is linked, over the map or beside the open page.
+// The network: everything that is linked, over the map or beside the open page. The
+// family tree and the organization chart are other pictures of the same links.
 import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type Simulation, type SimulationLinkDatum, type SimulationNodeDatum } from "d3-force";
 import { backend, type Overview, type Tie } from "./backend";
+import type { Chart, Said } from "./charts";
+import { drawChart } from "./charts-draw";
 import { detailsText } from "./details";
 import { $, make } from "./dom";
-import { icon, lookOf } from "./look";
+import { familyTree } from "./family";
+import { icon, lookOf, plainLookOf } from "./look";
 import { colorOf, draw, KINDS, type Camera, type Dot, type Kind, type Line } from "./network-draw";
+import { organizationChart } from "./organizations";
 import { calm } from "./screens";
 import { texts } from "./texts";
 
@@ -24,8 +29,14 @@ const NEAREST = 3;
 /** By itself the camera does not come closer than this. */
 const CLOSE = 1.6;
 const FARTHEST = 0.04;
+/** For the cards of a chart, which are larger than dots. */
+const CLOSE_CHART = 1.1;
+const CHART_AROUND_CHOSEN = 0.6;
 /** A smaller movement of the pointer is a click. */
 const CLICK = 4;
+
+const VIEWS = ["links", "family", "organizations"] as const;
+export type View = (typeof VIEWS)[number];
 
 export type NetworkOptions = {
   overview: () => Overview;
@@ -42,6 +53,12 @@ export class Network {
   /** Which state of the data they are from. */
   private readFrom = "";
   private readonly hidden = new Set<Kind>();
+  private view: View = "links";
+  private chart: Chart | undefined;
+  /** What the chart was made from. */
+  private chartFrom = "";
+  private aroundChosen: ReturnType<Chart["around"]> | undefined;
+  private names = new Map<string, string>();
   private dots: Placed[] = [];
   private lines: Joined[] = [];
   /** Where they stood, so that nothing jumps when one is added or it is opened again. */
@@ -58,8 +75,16 @@ export class Network {
 
   constructor(private readonly options: NetworkOptions) {
     this.area.setAttribute("aria-label", texts.network);
-    this.area.querySelector("h2")!.textContent = texts.network;
-    $("web-empty").textContent = texts.networkEmpty;
+    const views = $("web-views");
+    views.setAttribute("aria-label", texts.networkViews);
+    for (const view of VIEWS) {
+      const show = make("button", texts.networkView[view].name);
+      show.type = "button";
+      show.dataset.view = view;
+      show.title = texts.networkView[view].help;
+      show.onclick = () => this.show(view);
+      views.append(show);
+    }
     const close = $("close-web");
     close.append(icon("close"));
     close.title = texts.closeNetwork;
@@ -99,6 +124,18 @@ export class Network {
     this.options.changed();
   }
 
+  private show(view: View) {
+    if (view === this.view) return;
+    this.view = view;
+    this.over = undefined;
+    if (view !== "links") this.simulation?.stop();
+    this.build();
+    this.follows = this.isShown(this.chosen) ? "chosen" : "all";
+    // Another picture has other places, so there is no way from one to the other.
+    this.jump();
+    this.wake();
+  }
+
   /** Marks the record whose page is open. */
   choose(record: string | undefined) {
     if (record === this.chosen) return;
@@ -106,7 +143,12 @@ export class Network {
     if (!this.isOpen) return;
     // One without links stands alone, as long as it is chosen.
     this.build();
-    this.follow(record ? "chosen" : "all");
+    this.follow(this.isShown(record) ? "chosen" : "all");
+  }
+
+  private isShown(record: string | undefined) {
+    if (!record) return false;
+    return this.chart ? this.chart.cards.some((c) => c.record === record) : true;
   }
 
   /** Reads the links again if anything was written since. */
@@ -126,7 +168,7 @@ export class Network {
 
   /** For the self-test: where a record stands in the window, and how its links look. */
   dot(name: string) {
-    const dot = this.dots.find((d) => d.name === name);
+    const dot = this.chart ? this.chart.cards.find((c) => this.names.get(c.record) === name) : this.dots.find((d) => d.name === name);
     if (!dot) return undefined;
     const { left, top } = this.canvas.getBoundingClientRect();
     const { x, y } = this.onScreen(dot);
@@ -136,6 +178,12 @@ export class Network {
     return {
       names: this.dots.map((d) => d.name).sort(),
       kinds: this.lines.map((l) => l.kind).sort(),
+      cards: this.chart?.cards.map(({ record, note, ...place }) => ({
+        ...place,
+        name: this.names.get(record)!,
+        note: this.aroundChosen?.words.get(record) || note,
+      })),
+      strokes: this.chart?.strokes,
       chosen: this.chosen,
       still: this.frame === undefined,
     };
@@ -146,7 +194,13 @@ export class Network {
   private build() {
     const { records, calendar } = this.options.overview();
     const known = new Map(records.map((r) => [r.id, r]));
+    this.names = new Map(records.map((r) => [r.id, r.name]));
     const ties = this.ties.filter((t) => known.has(t.from) && known.has(t.to));
+    for (const show of $("web-views").children as HTMLCollectionOf<HTMLElement>) show.setAttribute("aria-pressed", String(show.dataset.view === this.view));
+    $("web-kinds").hidden = this.view !== "links";
+    $("web-empty").textContent = texts.networkView[this.view].empty;
+    if (this.view !== "links") return this.buildChart(this.view, ties);
+    this.chart = this.aroundChosen = undefined;
     this.showKinds(ties);
     const linked = new Set(ties.flatMap((t) => [t.from, t.to]));
     $("web-foot").textContent = ties.length ? texts.networkFoot(records.length - linked.size) : "";
@@ -199,6 +253,32 @@ export class Network {
     this.wake();
   }
 
+  private buildChart(view: Exclude<View, "links">, ties: Tie[]) {
+    const { calendar } = this.options.overview();
+    const from = `${view} ${this.readFrom}`;
+    if (!this.chart || from !== this.chartFrom) {
+      const said = ties.map((tie): Said => ({ tie, sure: tie.details.truth === "true", said: detailsText(tie.details, calendar) }));
+      const nameOf = (id: string) => this.names.get(id)!;
+      this.chart =
+        view === "family"
+          ? familyTree(said, nameOf)
+          : organizationChart(said, {
+              nameOf,
+              isOrganization: (id) => plainLookOf(id).color === "organization",
+              isRealm: (id) => plainLookOf(id).color === "nation",
+            });
+      this.chartFrom = from;
+    }
+    const { cards } = this.chart;
+    const shown = this.isShown(this.chosen);
+    this.aroundChosen = shown ? this.chart.around(this.chosen!) : undefined;
+    $("web-empty").hidden = cards.length > 0;
+    const { foot, without } = texts.networkView[view];
+    const missing = this.chosen && !shown && this.names.get(this.chosen);
+    $("web-foot").textContent = !cards.length ? "" : missing ? without(missing) : foot;
+    this.wake();
+  }
+
   private showKinds(ties: Tie[]) {
     const count = { ally: 0, enemy: 0, member: 0, other: 0 };
     for (const tie of ties) count[kindOf(tie)]++;
@@ -243,7 +323,7 @@ export class Network {
   }
 
   private get moves() {
-    return !!this.simulation && this.simulation.alpha() > this.simulation.alphaMin();
+    return !this.chart && !!this.simulation && this.simulation.alpha() > this.simulation.alphaMin();
   }
 
   // ---- what is in view ------------------------------------------------------------------
@@ -272,9 +352,12 @@ export class Network {
 
   /** Where the camera has to be for what it follows. */
   private goal(): Camera | undefined {
-    const chosen = this.dots.find((d) => d.id === this.chosen);
-    let some = this.dots;
-    if (this.follows === "chosen" && chosen) {
+    const { chart } = this;
+    const chosen = chart ? chart.cards.find((c) => c.record === this.chosen) : this.dots.find((d) => d.id === this.chosen);
+    let some: { x: number; y: number }[] = chart?.cards ?? this.dots;
+    if (chart && this.follows === "chosen" && chosen) {
+      some = [chosen, ...chart.cards.filter((c) => this.aroundChosen!.nearest.has(c.record))];
+    } else if (this.follows === "chosen" && chosen) {
       some = [chosen, ...this.lines.flatMap((l) => (l.source === chosen ? [l.target] : l.target === chosen ? [l.source] : []))];
     }
     if (!some.length || !this.follows) return undefined;
@@ -284,14 +367,16 @@ export class Network {
       [top, bottom] = [Math.min(top, y), Math.max(bottom, y)];
     }
     const { width, height } = this.size;
+    const [closest, least] = chart ? [CLOSE_CHART, CHART_AROUND_CHOSEN] : [CLOSE, 0.45];
+    if (chart) [left, right, top, bottom] = [left - 100, right + 100, top - 25, bottom + 25];
     // Room for the names, and for the line of buttons above.
-    const [wide, high] = [Math.max(80, width - 170), Math.max(80, height - 190)];
+    const [wide, high] = [Math.max(80, width - (chart ? 40 : 170)), Math.max(80, height - 190)];
     if (this.follows === "chosen" && chosen) {
       // The chosen one is in the middle.
       const reach = Math.max(0.01, (2 * Math.max(right - chosen.x, chosen.x - left)) / wide, (2 * Math.max(bottom - chosen.y, chosen.y - top)) / high);
-      return { x: chosen.x, y: chosen.y, zoom: Math.max(0.45, Math.min(CLOSE, 1 / reach)) };
+      return { x: chosen.x, y: chosen.y, zoom: Math.max(least, Math.min(closest, 1 / reach)) };
     }
-    const zoom = Math.max(FARTHEST, Math.min(CLOSE, wide / Math.max(1, right - left), high / Math.max(1, bottom - top)));
+    const zoom = Math.max(FARTHEST, Math.min(closest, wide / Math.max(1, right - left), high / Math.max(1, bottom - top)));
     return { x: (left + right) / 2, y: (top + bottom) / 2, zoom };
   }
 
@@ -345,7 +430,11 @@ export class Network {
     const there = this.approach(passed);
     const { width, height } = this.size;
     if (this.canvas.width !== Math.round(this.area.parentElement!.clientWidth * devicePixelRatio)) this.measure();
-    draw(this.context, {
+    const { chart, camera } = this;
+    if (chart) {
+      const about = (id: string) => ({ name: this.names.get(id) ?? "", look: lookOf(id) });
+      drawChart(this.context, { chart, camera, width, height, chosen: this.chosen && this.aroundChosen && this.chosen, over: this.over, words: this.aroundChosen?.words, about });
+    } else draw(this.context, {
       dots: this.dots,
       lines: this.lines,
       camera: this.camera,
@@ -360,33 +449,39 @@ export class Network {
 
   // ---- the pointer -----------------------------------------------------------------------------
 
-  private find(x: number, y: number): Placed | undefined {
+  /** The record that is there. */
+  private find(x: number, y: number): { id: string; dot?: Placed } | undefined {
     const at = this.inWorld(x, y);
+    if (this.chart) {
+      const card = this.chart.cards.find((c) => Math.abs(c.x - at.x) <= c.width / 2 && Math.abs(c.y - at.y) <= c.height / 2);
+      return card && { id: card.record };
+    }
     let [nearest, best] = [undefined as Placed | undefined, Infinity];
     for (const dot of this.dots) {
       const distance = Math.hypot(dot.x - at.x, dot.y - at.y) - dot.size;
       if (distance < best) [nearest, best] = [dot, distance];
     }
-    return best * this.camera.zoom < 6 ? nearest : undefined;
+    return nearest && best * this.camera.zoom < 6 ? { id: nearest.id, dot: nearest } : undefined;
   }
 
   private listen() {
     const { canvas } = this;
-    let held: { dot: Placed | undefined; x: number; y: number; moved: boolean } | undefined;
-    const point = (dot: Placed | undefined) => {
+    let held: { found: ReturnType<Network["find"]>; x: number; y: number; moved: boolean } | undefined;
+    const point = (dot: { id: string } | undefined) => {
       canvas.classList.toggle("over", !!dot);
       if (dot?.id === this.over) return;
       this.over = dot?.id;
       this.wake();
     };
     const release = () => {
-      if (held?.dot) held.dot.fx = held.dot.fy = null;
+      const dot = held?.found?.dot;
+      if (dot) dot.fx = dot.fy = null;
       held = undefined;
       canvas.classList.remove("held");
     };
     canvas.onpointerdown = (event) => {
       if (event.button) return;
-      held = { dot: this.find(event.offsetX, event.offsetY), x: event.offsetX, y: event.offsetY, moved: false };
+      held = { found: this.find(event.offsetX, event.offsetY), x: event.offsetX, y: event.offsetY, moved: false };
       try {
         canvas.setPointerCapture(event.pointerId);
       } catch {
@@ -400,9 +495,10 @@ export class Network {
       held.moved = true;
       this.follows = undefined;
       canvas.classList.add("held");
-      if (held.dot) {
+      const dot = held.found?.dot;
+      if (dot) {
         const to = this.inWorld(x, y);
-        Object.assign(held.dot, { fx: to.x, fy: to.y, ...to });
+        Object.assign(dot, { fx: to.x, fy: to.y, ...to });
         // The others follow it.
         if (this.simulation && !calm() && this.simulation.alpha() < 0.2) this.simulation.alpha(0.2);
       } else {
@@ -413,7 +509,7 @@ export class Network {
       this.wake();
     };
     canvas.onpointerup = () => {
-      const clicked = held && !held.moved ? held.dot : undefined;
+      const clicked = held && !held.moved ? held.found : undefined;
       release();
       if (clicked) this.options.openRecord(clicked.id);
     };

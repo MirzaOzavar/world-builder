@@ -355,7 +355,7 @@ export const texts = {
 
   // Dates, the timeline and the calendar
   network: "Network",
-  networkHelp: "Everything that is linked, as dots and lines",
+  networkHelp: "Everything that is linked, family trees and organizations",
   closeNetwork: "Close the network",
   wholeNetwork: "Show all",
   wholeNetworkHelp: "Move back until everything can be seen",
@@ -363,7 +363,40 @@ export const texts = {
   hideLinks: (kind: string, count: number) => `${kind}: ${count}. Click to show or hide these links.`,
   networkFoot: (without: number) =>
     ["Click a dot to open its page. Drag to move, scroll to zoom.", without && `${without} ${without === 1 ? "record has" : "records have"} no links yet.`].filter(Boolean).join(" "),
-  networkEmpty: "Nothing is linked yet. Open a record and use “Add link”, for example “allied with”, “enemy of” or “member of”. It then appears here.",
+  networkViews: "What the network shows",
+  networkView: {
+    links: {
+      name: "Links",
+      help: "Everything that is linked, as dots and lines",
+      empty: "Nothing is linked yet. Open a record and use “Add link”, for example “allied with”, “enemy of” or “member of”. It then appears here.",
+    },
+    family: {
+      name: "Family tree",
+      help: "Drawn from the links “parent of”, “married to” and “sibling of”",
+      empty: "Nobody has a family yet. Open a character and use “Add link” with “parent of”, “child of”, “married to” or “sibling of”. The tree then draws itself.",
+      foot: "Drawn from “parent of”, “married to” and “sibling of”. A dashed line is a rumor or not true. Click a card to see who the others are to that person.",
+      without: (name: string) => `${name} is in no family yet. Add a link such as “parent of”, “child of” or “married to” on the page.`,
+    },
+    organizations: {
+      name: "Organizations",
+      help: "Drawn from the links “part of”, “member of”, “leads”, “governs”, “serves” and “owns”",
+      empty: "No organization has a member or a leader yet. Open one and use “Add link” with “has member”, “led by” or “consists of”. The chart then draws itself.",
+      foot: "Drawn from “part of”, “member of”, “leads”, “governs”, “serves” and “owns”. A remark on a link, such as “treasurer”, stands on the card.",
+      without: (name: string) => `${name} is in no organization yet. Add a link such as “member of”, “leads” or “part of” on the page.`,
+    },
+  },
+  /** What somebody is who is reached by so many steps up to a common ancestor and so
+   * many down again. */
+  kin: (up: number, down: number) => {
+    const great = (steps: number) => "great-".repeat(Math.max(0, steps));
+    if (!down) return up === 1 ? "parent" : `${great(up - 2)}grandparent`;
+    if (!up) return down === 1 ? "child" : `${great(down - 2)}grandchild`;
+    if (up === 1) return down === 1 ? "sibling" : `${great(down - 2)}niece or nephew`;
+    if (down === 1) return `${great(up - 2)}aunt or uncle`;
+    return up === 2 && down === 2 ? "cousin" : "distant cousin";
+  },
+  spouse: "married",
+  shownElsewhere: "its own part is shown elsewhere",
   timeline: "Timeline",
   noEvents: "Nothing has a date yet. Add an event here, or a date on the page of any record.",
   newEvent: "New event",

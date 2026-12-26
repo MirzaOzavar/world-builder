@@ -269,10 +269,12 @@ fn slips(typed: &[char], word: &str) -> Option<u32> {
     }
     let fits = |end: usize| {
         let rest: String = word.chars().skip(end).collect();
-        // The slip of a short word is inside it, not where an ending would begin.
-        length >= 6
-            || rest.is_empty()
+        // The slip of a word is inside it, not where an ending would begin. Only a
+        // longer one can be the beginning of any other, and not with another first
+        // letter: "winter" is not meant by "international".
+        rest.is_empty()
             || letters[end - 1] == typed[length - 1] && turkish::is_ending(&rest)
+            || length >= 6 && letters[0] == typed[0]
     };
     (0..columns)
         .filter(|end| *end > 0 && last[*end] <= allowed && last[*end] > 0 && fits(*end))
@@ -374,6 +376,8 @@ mod tests {
             ("orman", "ordu", None),
             ("kara", "kargo", None),
             ("oda12", "oda13", None),
+            ("winter", "international", None),
+            ("akcakl", "akcakoyunlu", Some(1)),
         ] {
             assert_eq!(between(typed, word), expected, "{typed} {word}");
         }

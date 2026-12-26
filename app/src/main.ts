@@ -51,6 +51,7 @@ import { asRelief, isClean, isIn3d, load3d, politicalOf, setClean, setIn3d, setP
 import { endShaping, showShaping } from "./shape";
 import { texts } from "./texts";
 import { eventLine, timelinePage } from "./timeline";
+import { fitTools, setUpTools, showTools, type ToolName } from "./tool-bar";
 import { updateFirst } from "./updates";
 
 /** The choice screen does not open over somebody who is writing. */
@@ -151,7 +152,9 @@ function showStatus(state?: "saving" | "saved") {
   const attention = $<HTMLButtonElement>("attention");
   attention.hidden = !sync.question && sync.phase !== "sign_in";
   attention.textContent = sync.question ? texts.chooseVersion : texts.signInAgain;
+  for (const part of [attention, $("drive")]) part.title = part.textContent;
   attention.onclick = () => (sync.question ? showChoice(sync.question) : openDrive());
+  fitTools();
 }
 
 function openDrive() {
@@ -439,13 +442,7 @@ async function showOverview() {
   const { campaign } = overview;
   $("world").textContent = campaign ? `${campaign.world.name} › ${overview.name}` : overview.name;
   document.body.toggleAttribute("data-campaign", !!campaign);
-  $("sessions").hidden = !campaign;
-  $("knowledge").hidden = !campaign;
-  $("combats").hidden = !campaign;
-  $("templates").hidden = !!campaign;
-  $("similar").hidden = !!campaign;
-  $("for-the-world").hidden = campaign?.mode !== "keep_differences";
-  withIcon($("notes"), "note", texts.quickNotes(overview.notes));
+  showTools(overview, openTool());
   navigation.show(overview, openPage);
   const template = $<HTMLSelectElement>("new-template");
   const chosen = template.value;
@@ -767,6 +764,10 @@ async function showOwn(what: string, read: () => Promise<HTMLElement[]>) {
   await Promise.all([showOverview(), showCast(undefined, undefined)]);
 }
 
+/** The button at the top whose page is shown. One combat is a page of its own. */
+const openTool = () =>
+  openPage === undefined ? ((shownOwn.startsWith("combat ") ? "combats" : shownOwn) as ToolName) : undefined;
+
 const openRecord = (id: string) => run(open(id));
 const showTemplates = (): Promise<void> =>
   showOwn("templates", () =>
@@ -810,7 +811,7 @@ const showKnowledge = (): Promise<void> =>
     secretsPage(overview, { overview: () => overview, openRecord, change: (work) => run(work().then(showKnowledge)) }),
   );
 const showProposals = (): Promise<void> =>
-  showOwn("proposals", () => proposalsPage(overview, openRecord, (work) => run(work().then(showProposals))));
+  showOwn("for-the-world", () => proposalsPage(overview, openRecord, (work) => run(work().then(showProposals))));
 
 async function search(query: string) {
   if (!query.trim()) return openPage ? open(openPage) : closePage();
@@ -1428,15 +1429,6 @@ function setUp() {
   for (const [id, sign, text] of [
     ["sync", "sync", texts.sync],
     ["add-record", "plus", texts.add],
-    ["trash", "trash", texts.trash],
-    ["timeline", "timeline", texts.timeline],
-    ["templates", "template", texts.templates],
-    ["sessions", "book", texts.sessions],
-    ["knowledge", "key", texts.playersKnow],
-    ["combats", "battle", texts.combats],
-    ["for-the-world", "globe", texts.forTheWorld],
-    ["similar", "same", texts.similar],
-    ["gaps", "gap", texts.gaps],
     ["player-view", "eye", texts.playerView],
   ] as [string, Sign, string][]) {
     withIcon($(id), sign, text);
@@ -1479,18 +1471,19 @@ function setUp() {
   });
   $("add-map").textContent = texts.addMap;
   $("new-name").setAttribute("aria-label", texts.newRecord);
-  $("trash").onclick = () => run(showTrash());
   $("world").onclick = showWorlds;
-  $("notes").onclick = openNotes;
-  $("notes").title = texts.quickNoteKeys;
-  $("timeline").onclick = () => run(showTimeline());
-  $("templates").onclick = () => run(showTemplates());
-  $("sessions").onclick = () => run(showSessions());
-  $("knowledge").onclick = () => run(showKnowledge());
-  $("combats").onclick = () => run(showCombats());
-  $("for-the-world").onclick = () => run(showProposals());
-  $("similar").onclick = () => run(showSimilar());
-  $("gaps").onclick = () => run(showGaps());
+  setUpTools({
+    notes: openNotes,
+    timeline: () => run(showTimeline()),
+    templates: () => run(showTemplates()),
+    sessions: () => run(showSessions()),
+    knowledge: () => run(showKnowledge()),
+    combats: () => run(showCombats()),
+    "for-the-world": () => run(showProposals()),
+    similar: () => run(showSimilar()),
+    gaps: () => run(showGaps()),
+    trash: () => run(showTrash()),
+  });
   $("player-view").title = texts.playerViewHelp;
   $("player-view").onclick = () => run(saveAll().then(() => showPlayerView(overview.name, showError, afterPlayerView)));
   document.addEventListener("keydown", (event) => {

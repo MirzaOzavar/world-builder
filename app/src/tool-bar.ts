@@ -1,0 +1,79 @@
+// The buttons at the top that open something of the whole world or campaign, each
+// with a sign and a color of its own. What they open is decided in `main`.
+import type { Overview } from "./backend";
+import { $, withIcon } from "./dom";
+import { paint, type Look } from "./look";
+import { texts } from "./texts";
+
+type Tool = Look & { text: string; help?: string };
+
+/** No two that stand side by side have colors that look alike. */
+const TOOLS = {
+  notes: { color: "nation", sign: "note", text: texts.quickNote, help: texts.quickNoteKeys },
+  timeline: { color: "system", sign: "hourglass", text: texts.timeline },
+  templates: { color: "nature", sign: "template", text: texts.templates },
+  sessions: { color: "species", sign: "book", text: texts.sessions },
+  knowledge: { color: "cosmos", sign: "key", text: texts.playersKnow },
+  combats: { color: "war", sign: "swords", text: texts.combats },
+  "for-the-world": { color: "place", sign: "globe", text: texts.forTheWorld },
+  similar: { color: "cosmos", sign: "same", text: texts.similar },
+  gaps: { color: "faith", sign: "gap", text: texts.gaps },
+  trash: { color: "archive", sign: "trash", text: texts.trash },
+} satisfies Record<string, Tool>;
+export type ToolName = keyof typeof TOOLS;
+
+const all = Object.entries(TOOLS) as [ToolName, Tool][];
+
+function name(id: ToolName, text: string) {
+  const { help } = TOOLS[id] as Tool;
+  // Without room for its name a button still tells it.
+  $(id).title = help ? `${text} (${help})` : text;
+  $(id).setAttribute("aria-label", text);
+  withIcon($(id), TOOLS[id].sign, text);
+}
+
+export function setUpTools(open: Record<ToolName, () => void>) {
+  $("tools").setAttribute("aria-label", texts.tools);
+  for (const [id, look] of all) {
+    paint($(id), look);
+    name(id, look.text);
+    $(id).onclick = open[id];
+  }
+  window.addEventListener("resize", fitAgain);
+  // The names are wider or narrower in the typeface that arrives.
+  void document.fonts.ready.then(fitAgain);
+}
+
+/** `shown` is the one whose page is open. */
+export function showTools({ campaign, notes }: Overview, shown: ToolName | undefined) {
+  for (const id of ["sessions", "knowledge", "combats"]) $(id).hidden = !campaign;
+  for (const id of ["templates", "similar"]) $(id).hidden = !!campaign;
+  $("for-the-world").hidden = campaign?.mode !== "keep_differences";
+  name("notes", texts.quickNotes(notes));
+  for (const [id] of all) $(id).setAttribute("aria-current", String(id === shown));
+  fitTools();
+}
+
+/** What the bar held when it was measured. */
+let measured = "";
+
+/** Shows the names of the buttons beside their signs, below them in a narrower
+ * window, or not at all if even that has no room. */
+export function fitTools() {
+  const bar = $("tools").parentElement!;
+  // Measuring makes the browser lay out the whole window at once, which takes long
+  // in a large world. So it waits for a change that can make a difference.
+  const parts = [...bar.children, ...$("tools").children] as HTMLElement[];
+  const held = JSON.stringify(parts.map((p) => !p.hidden && p.id !== "status" && [p.textContent, p.className]));
+  if (held === measured) return;
+  measured = held;
+  for (const names of ["beside", "below", "none"]) {
+    bar.dataset.names = names;
+    if (bar.scrollWidth <= bar.clientWidth) return;
+  }
+}
+
+function fitAgain() {
+  measured = "";
+  fitTools();
+}

@@ -229,6 +229,8 @@ These features work across the applicable world and campaign workspaces.
 
 - **Ready templates:** starting fields for characters, settlements, organizations, deities and encounters. The user can change them. A new world also starts with a set of relationship types, such as governs, member of and parent of. The user reviews both sets once they can be seen on screen.
 
+- **Tools at the top:** quick note, timeline, sessions, what the players know, combats, the list of gaps, the trash and the like are buttons in the bar at the top, each with a small picture and a color that fits what it opens. In a narrow window their names stand below the pictures or, without room for that, appear when the pointer rests on them.
+
 - **Quick Note:** one keyboard shortcut captures an idea, which can be filed in the right place later.
 
 - **List of gaps:** collects fields marked "not decided yet" and parts left empty.

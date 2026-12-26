@@ -223,6 +223,48 @@ export async function run() {
     click("#ask button", texts.close);
   });
 
+  await check("the tools stand in the top bar, with their names as far as there is room", async () => {
+    const header = document.querySelector<HTMLElement>("header")!;
+    const shown = () => [...document.querySelectorAll<HTMLElement>("#tools button")].filter((b) => !b.hidden);
+    equal(shown().map((b) => b.id), ["notes", "timeline", "templates", "similar", "gaps", "trash"], "tools of a world");
+    const fits = () => {
+      const edges = [...header.children].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
+      edges.forEach((r, i) => {
+        if (i && r.left < edges[i - 1].right) throw new Error(`part ${i} of the bar lies over the one before`);
+      });
+      if (edges.at(-1)!.right > header.getBoundingClientRect().right) throw new Error("the bar is cut off");
+    };
+    const attention = document.getElementById("attention")!;
+    const named = () => shown().filter((b) => b.querySelector("span")!.getClientRects().length).length;
+    try {
+      const places: string[] = [];
+      for (let width = 2000; width >= 800; width -= 40) {
+        header.style.width = `${width}px`;
+        window.dispatchEvent(new Event("resize"));
+        fits();
+        const place = header.dataset.names!;
+        if (places.at(-1) !== place) places.push(place);
+        equal(named(), place === "none" ? 0 : 6, `names in ${width} pixels`);
+      }
+      // The widest it can become: a question from the other computer as well.
+      attention.hidden = false;
+      attention.textContent = texts.chooseVersion;
+      window.dispatchEvent(new Event("resize"));
+      fits();
+      equal(places, ["beside", "below", "none"], "places of the names from wide to narrow");
+      for (const b of shown()) if (!b.title || !b.querySelector(".icon")) throw new Error(`${b.id} has no sign or name`);
+    } finally {
+      attention.hidden = true;
+      header.style.width = "";
+      window.dispatchEvent(new Event("resize"));
+    }
+    fits();
+    click("#timeline");
+    await until("its button", () => document.querySelector('#tools [aria-current="true"]')?.id === "timeline");
+    click("#close-page");
+    await until("no button", () => !document.querySelector('#tools [aria-current="true"]'));
+  });
+
   await check("records in Turkish alphabetical order", async () => {
     for (const name of ["The Grey Heron", "Işık Limanı", "Akçakale", "İnci Koyu"]) await addRecord(name);
     click("#all-records");

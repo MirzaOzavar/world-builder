@@ -1089,7 +1089,8 @@ export async function run() {
     await check("the finest and the coarser pictures in 3D can be drawn", async () => {
       const map = relief()!;
       const usual = map.detail;
-      times.push(`   3D: detail that the computer has until now: ${usual}`);
+      const { slowdowns } = await import("./relief");
+      times.push(`   3D: detail that the computer has until now: ${usual}${slowdowns.map((s) => `; ${s}`).join("")}`);
       for (const detail of [0, 2, 3]) {
         const before = map.drawings;
         const from = performance.now();
@@ -1097,7 +1098,16 @@ export async function run() {
         await until("the picture", () => map.drawings > before, 40);
         // It waits for the graphics card.
         equal(map.sound, true, `drawn without errors, detail ${detail}`);
-        times.push(`   3D: the first picture with detail ${detail}: ${Math.round(performance.now() - from)} ms`);
+        const first = Math.round(performance.now() - from);
+        const next: number[] = [];
+        for (let last = performance.now(); next.length < 12 && last - from < 6000 && map.detail === detail; ) {
+          map.surface.dispatchEvent(new WheelEvent("wheel", { deltaY: next.length < 6 ? -60 : 60, clientX: 700, clientY: 400, bubbles: true, cancelable: true }));
+          await new Promise(requestAnimationFrame);
+          const now = performance.now();
+          next.push(Math.round(now - last));
+          last = now;
+        }
+        times.push(`   3D: pictures with detail ${detail}: ${[first, ...next].join(" ")} ms`);
       }
       map.setQuality(usual);
       await wait(300);

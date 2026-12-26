@@ -45,6 +45,8 @@ type Stroke =
 
 /** What this computer can do. Every map after the first one starts from it. */
 let quality = 0;
+/** Each time it became coarser: to what, and how long the pictures before took. */
+export const slowdowns: string[] = [];
 /** Pixels per point of the screen at most, which points of the grid are used, and
  * whether there are shadows, and stone and grass on the ground. The last one is for computers without a graphics card. */
 const DETAIL = [
@@ -700,11 +702,14 @@ export class ReliefMap implements MapScreen {
     const enough = this.slow.length >= 24 || (this.slow.length >= 6 && this.watched > 1200) || far;
     if (!enough) return;
     const usual = this.slow.sort((a, b) => a - b)[this.slow.length >> 1];
+    const all = this.slow.map((part) => Math.round(part * limit)).join(" ");
     this.slow = [];
     this.watched = 0;
     if (usual <= 1) return;
     const to = Math.min(DETAIL.length - 1, quality + (far ? 3 : usual > 4 ? 2 : 1));
-    if (to > quality) this.setQuality(to);
+    if (to === quality) return;
+    slowdowns.push(`${to} after ${all} ms`);
+    this.setQuality(to);
   }
 
   /** The page covers this many pixels on the left. */

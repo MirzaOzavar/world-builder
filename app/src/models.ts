@@ -49,7 +49,7 @@ const [PAVED, EARTH, GREEN] = [0x958b7b, 0x8d7651, 0x73803f];
 const yard = (surface: Yard["surface"], color: number, radius: number): Yard => ({ surface, color, radius });
 export const YARDS: Partial<Record<Building, Yard>> = {
   village: yard("dirt", EARTH, 0.19), town: yard("cobble", PAVED, 0.25), city: yard("cobble", PAVED, 0.35), castle: yard("dirt", EARTH, 0.27),
-  tower: yard("dirt", EARTH, 0.13), farm: yard("dirt", EARTH, 0.24), camp: yard("dirt", EARTH, 0.19), mine: yard("dirt", EARTH, 0.25),
+  tower: yard("dirt", EARTH, 0.13), farm: yard("dirt", EARTH, 0.24), camp: yard("dirt", EARTH, 0.19), army: yard("dirt", EARTH, 0.31), mine: yard("dirt", EARTH, 0.25),
   temple: yard("cobble", 0xb3a88f, 0.24), ruin: yard("dirt", EARTH, 0.21), stones: yard("grass", GREEN, 0.25), grave: yard("grass", GREEN, 0.22),
   palace: yard("cobble", 0xb3a88f, 0.32), fort: yard("dirt", EARTH, 0.26), cabin: yard("dirt", EARTH, 0.18), inn: yard("dirt", EARTH, 0.19),
   market: yard("cobble", PAVED, 0.2), mage: yard("dirt", EARTH, 0.17), library: yard("cobble", 0xb3a88f, 0.23), arena: yard("dirt", 0xb8a072, 0.26),

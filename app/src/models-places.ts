@@ -147,6 +147,100 @@ const tent = (x: number, z: number, size: number, turn: number, of = LINEN) => {
   );
 };
 
+const fire = (x: number, z: number, size = 1) =>
+  put(
+    [
+      ...around(9, 0.0165, (a, b) => [rock(a, b, 0.0062, ROCK, 0.002)]),
+      ...[0, 1, 2, 3].map((i) => bar([Math.cos(i * 1.57) * 0.012, 0.002, Math.sin(i * 1.57) * 0.012], [0, 0.018, 0], 0.0036, WOOD)),
+      ...[0, 1, 2].map((i) => turned([[0.0055 - i * 0.001, 0], [0.0062 - i * 0.001, 0.006], [0.0008, 0.024 + i * 0.006]], stuff("plain", [0xe8541c, 0xf59a2c, 0xffd860][i], { glow: 1 }), { x: (i - 1) * 0.004, y: 0.004, z: (i % 2) * 0.004, count: 7 })),
+    ],
+    { x, z, size },
+  );
+
+/** The large round tent of a commander, in stripes. */
+const pavilion = (x: number, z: number, color: number) => {
+  const [stripes, r] = [14, 0.062];
+  const [bright, dark] = [stuff("cloth", 0xe9dcbc), stuff("cloth", color)];
+  return put(
+    [
+      ...Array.from({ length: stripes }, (_, i) => {
+        const [of, other] = i % 2 ? [bright, dark] : [dark, bright];
+        const arc = { count: 3, from: (i / stripes) * TURN, angle: TURN / stripes };
+        return [
+          turned([[r * 1.04, -0.03], [r, 0.02], [r * 0.98, 0.052]], of, arc),
+          turned([[r * 1.1, 0.05], [r * 0.72, 0.071], [r * 0.4, 0.097], [r * 0.16, 0.129], [0.0015, 0.16]], of, arc),
+          ...near(() => [turned([[r * 1.105, 0.0415], [r * 1.105, 0.0505]], other, arc)]),
+        ];
+      }).flat(),
+      ball(0.0052, GOLD, { y: 0.163 }, 2),
+      ...flag(0, 0.155, 0, RED, 1.9),
+      slab([[-0.015, 0], [0.015, 0], [0.011, 0.04], [-0.011, 0.04]], 0.003, DARK, { z: r * 0.985 }),
+      ...near(() => [
+        ...[-1, 1].flatMap((s) => [
+          bar([s * 0.021, -0.01, r * 1.35], [s * 0.021, 0.047, r * 1.35], 0.0026, WOOD),
+          ball(0.0026, GOLD, { x: s * 0.021, y: 0.049, z: r * 1.35 }, 1),
+        ]),
+        ...around(stripes, r * 1.07, (a, b) => [bar([a, 0.05, b], [a * 1.42, 0, b * 1.42], 0.0009, LINEN)], TURN / stripes / 2),
+      ]),
+      // The roof over the way in.
+      part(new THREE.PlaneGeometry(0.046, r * 0.42, 1, 1).rotateX(-Math.PI / 2 + 0.06).translate(0, 0.0485, r * 1.16), dark),
+    ],
+    { x, z },
+  );
+};
+
+/** A long flag that hangs from a pole. */
+const standard = (x: number, z: number, color: number, tall = 0.11) => [
+  bar([x, -0.03, z], [x, tall, z], 0.0032, WOOD),
+  bar([x - 0.014, tall * 0.94, z + 0.002], [x + 0.014, tall * 0.94, z + 0.002], 0.0022, WOOD),
+  slab([[-0.0115, 0], [0.0115, 0], [0.0115, -0.05], [0, -0.041], [-0.0115, -0.05]], 0.0012, stuff("cloth", color), { x, y: tall * 0.94, z: z + 0.0035 }),
+  ...near(() => [slab([[0, -0.012], [0.0055, -0.02], [0, -0.028], [-0.0055, -0.02]], 0.0022, GOLD, { x, y: tall * 0.94, z: z + 0.0035 }), ball(0.0032, GOLD, { x, y: tall + 0.002, z }, 1)]),
+];
+
+/** Pointed stakes that keep horses away. */
+const spikes = (how: { x: number; z: number; turn: number }) =>
+  put(
+    [
+      bar([-0.031, 0.013, 0], [0.031, 0.013, 0], 0.0052, WOOD),
+      ...[-0.024, -0.012, 0, 0.012, 0.024].flatMap((x, i) => {
+        const side = i % 2 ? -1 : 1;
+        return [bar([x, -0.006, -side * 0.017], [x, 0.031, side * 0.017], 0.0036, dyed(WOOD, 0x8d6840))];
+      }),
+    ],
+    how,
+  );
+
+/** Spears and shields that lean on a rack. */
+const weapons = (how: { x: number; z: number; turn: number }) =>
+  put(
+    [
+      ...[-0.024, 0.024].map((x) => bar([x, -0.01, 0], [x, 0.031, 0], 0.0032, WOOD)),
+      bar([-0.027, 0.029, 0], [0.027, 0.029, 0], 0.0028, WOOD),
+      ...near(() => [
+        ...[-0.018, -0.009, 0, 0.009, 0.018].flatMap((x) => [bar([x, 0, 0.013], [x, 0.054, -0.008], 0.0015, BEAM), bar([x, 0.054, -0.008], [x, 0.063, -0.0115], 0.0028, IRON, 0.001)]),
+        ...[-0.016, 0.0, 0.016].flatMap((x, i) => [
+          part(new THREE.CylinderGeometry(0.0085, 0.0085, 0.0018, 14).rotateX(Math.PI / 2 - 0.35), stuff("cloth", i % 2 ? 0xe0cfa2 : 0xa53a30), { x, y: 0.0085, z: 0.0165 }),
+          ball(0.0024, GOLD, { x, y: 0.0092, z: 0.0178 }, 1),
+        ]),
+      ]),
+    ],
+    how,
+  );
+
+const catapult = (how: { x: number; z: number; turn: number }) =>
+  put(
+    [
+      ...[-0.015, 0.015].flatMap((x) => [bar([x, 0.011, -0.037], [x, 0.011, 0.037], 0.0052, WOOD), bar([x, 0.011, 0.012], [x, 0.043, 0.002], 0.0045, WOOD), bar([x, 0.011, -0.014], [x, 0.043, 0.002], 0.0045, WOOD)]),
+      ...[-0.03, 0.0, 0.03].map((z) => bar([-0.017, 0.011, z], [0.017, 0.011, z], 0.0042, WOOD)),
+      bar([-0.018, 0.043, 0.002], [0.018, 0.043, 0.002], 0.0045, BEAM),
+      bar([0, 0.012, 0.004], [0, 0.05, -0.043], 0.0045, dyed(WOOD, 0x8d6840)),
+      cupola(0.0078, -0.006, IRON, { y: 0.053, z: -0.045 }, 10),
+      rock(0, -0.045, 0.0062, ROCK, 0.0535),
+      ...[-1, 1].flatMap((s) => [-0.025, 0.025].map((z) => part(new THREE.CylinderGeometry(0.0112, 0.0112, 0.0042, 14).rotateZ(Math.PI / 2), PLANKS, { x: s * 0.0215, y: 0.0102, z, smooth: 0.6 }))),
+    ],
+    how,
+  );
+
 const palisade = (count: number, radius: number, gap: number) =>
   around(count, radius, (x, z, angle, i) => {
     if (Math.abs(((angle - Math.PI / 2 + 3 * Math.PI) % TURN) - Math.PI) < gap) return [];
@@ -310,13 +404,34 @@ export const PLACES: Partial<Record<Building, () => Part[]>> = {
     ...tent(-0.085, -0.03, 0.07, 0.35),
     ...tent(0.082, -0.045, 0.06, 2.6, dyed(LINEN, 0xc9a86e)),
     ...tent(0.055, 0.09, 0.052, 1.9, stuff("cloth", 0xb25a40)),
-    ...around(9, 0.0165, (x, z) => [rock(x - 0.022, z + 0.055, 0.0062, ROCK, 0.002)]),
-    ...[0, 1, 2, 3].map((i) => bar([-0.022 + Math.cos(i * 1.57) * 0.012, 0.002, 0.055 + Math.sin(i * 1.57) * 0.012], [-0.022, 0.018, 0.055], 0.0036, WOOD)),
-    ...[0, 1, 2].map((i) => turned([[0.0055 - i * 0.001, 0], [0.0062 - i * 0.001, 0.006], [0.0008, 0.024 + i * 0.006]], stuff("plain", [0xe8541c, 0xf59a2c, 0xffd860][i], { glow: 1 }), { x: -0.022 + (i - 1) * 0.004, y: 0.004, z: 0.055 + (i % 2) * 0.004, count: 7 })),
+    ...fire(-0.022, 0.055),
     ...near(() => [bar([-0.058, 0.006, 0.05], [-0.043, 0.006, 0.087], 0.0085, WOOD), bar([-0.003, 0.006, 0.09], [0.016, 0.006, 0.062], 0.0085, WOOD)]),
     ...flag(0.0, 0, -0.085, RED, 3.6),
     ...crate(0.018, -0.03, 0.013),
     ...barrel(0.034, -0.012, 0.007),
+  ],
+  army: () => [
+    ...pavilion(0, -0.045, 0xa3352b),
+    // Rows of tents on both sides of the way to the commander.
+    ...[-1, 1].flatMap((side) =>
+      [0, 1, 2, 3].flatMap((i) => [
+        ...tent(side * 0.14, -0.13 + i * 0.073, 0.043, side > 0 ? 0 : Math.PI, [LINEN, dyed(LINEN, 0xc9b07c)][i % 2]),
+        ...(i ? tent(side * 0.224, -0.108 + i * 0.066, 0.038, side > 0 ? 0 : Math.PI, dyed(LINEN, i % 2 ? 0xb9a377 : 0xd3c095)) : []),
+      ]),
+    ),
+    ...[-0.062, 0, 0.062].flatMap((x) => tent(x, -0.195, 0.04, Math.PI / 2, dyed(LINEN, x ? 0xc9b07c : 0xd8c79c))),
+    ...fire(-0.062, 0.072, 0.85),
+    ...fire(0.07, 0.06, 0.85),
+    ...weapons({ x: -0.075, z: 0.012, turn: 0.5 }),
+    ...weapons({ x: 0.078, z: 0.008, turn: -0.5 }),
+    ...catapult({ x: 0.075, z: 0.142, turn: 0.2 }),
+    ...catapult({ x: 0.15, z: 0.155, turn: 0.35 }),
+    ...[[-0.092, 0.145], [-0.108, 0.137], [-0.099, 0.16]].flatMap(([x, z]) => crate(x, z, 0.0145)),
+    ...crate(-0.1, 0.146, 0.012, 0.0145),
+    ...[[-0.072, 0.15], [-0.076, 0.168], [-0.125, 0.155]].flatMap(([x, z]) => barrel(x, z, 0.0078)),
+    // Stakes all around, with a way in at the front.
+    ...around(26, 0.285, (x, z, angle) => (Math.abs(x) < 0.05 && z > 0 ? [] : spikes({ x, z: z * 0.86, turn: Math.PI / 2 - angle }))),
+    ...[-1, 1].flatMap((side) => [...standard(side * 0.043, 0.243, 0xa3352b, 0.125), ...standard(side * 0.036, 0.17, 0x35507f), ...standard(side * 0.036, 0.105, 0xa3352b)]),
   ],
   mine: () => [
     ...hollow(),

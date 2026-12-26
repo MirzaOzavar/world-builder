@@ -3,7 +3,7 @@
 import type { Sign } from "./look";
 
 export type Building =
-  | "village" | "town" | "city" | "castle" | "tower" | "harbour" | "lighthouse" | "farm" | "camp" | "mine"
+  | "village" | "town" | "city" | "castle" | "tower" | "harbour" | "lighthouse" | "farm" | "camp" | "army" | "mine"
   | "temple" | "ruin" | "cave" | "bridge" | "stones" | "tree" | "ship" | "portal" | "grave"
   | "palace" | "fort" | "cabin" | "inn" | "market" | "mage" | "library" | "arena" | "smithy"
   | "gate" | "church" | "pagoda" | "shrine" | "pyramid" | "obelisk" | "statue" | "crystal" | "volcano"
@@ -22,6 +22,7 @@ const BUILDINGS: Partial<Record<Sign, Building>> = {
   lighthouse: "lighthouse",
   farm: "farm",
   camp: "camp",
+  army: "army",
   mine: "mine",
   temple: "temple",
   ruin: "ruin",

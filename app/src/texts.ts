@@ -3,7 +3,7 @@ const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digi
 
 /** The signs of pins, by what they stand for. */
 const SIGN_GROUPS = {
-  settlements: ["Settlements", { village: "Village", settlement: "Town", city: "City", castle: "Castle", palace: "Palace", fort: "Wooden fort", cabin: "Cabin", camp: "Camp" }],
+  settlements: ["Settlements", { village: "Village", settlement: "Town", city: "City", castle: "Castle", palace: "Palace", fort: "Wooden fort", cabin: "Cabin", camp: "Camp", army: "Army encampment" }],
   buildings: ["Buildings", { tower: "Watchtower", gate: "Gate", bridge: "Bridge", inn: "Inn", market: "Market", smithy: "Smithy", library: "Library", arena: "Arena", farm: "Farm", mine: "Mine" }],
   faith: ["Faith and magic", { temple: "Temple", church: "Cathedral", pagoda: "Pagoda", shrine: "Shrine", pyramid: "Pyramid", obelisk: "Obelisk", statue: "Statue", stones: "Standing stones", mage: "Mage tower", portal: "Portal", crystal: "Crystals", grave: "Grave", ruin: "Ruin" }],
   nature: ["Nature", { mountain: "Mountain", volcano: "Volcano", cave: "Cave", forest: "Forest", tree: "Great tree", mushroom: "Giant mushrooms", oasis: "Oasis", spring: "Hot spring", bones: "Bones" }],

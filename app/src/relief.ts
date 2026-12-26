@@ -11,11 +11,13 @@ import type { Political } from "./political";
 import { beginning, PARTS, pathOf } from "./lines";
 import type { MapScreen, Options, Trail } from "./map";
 import { buildingOf } from "./buildings";
-import { tallOf } from "./models";
+import { prepare, tallOf } from "./models";
 import { dress, partyToken, pinInside, signOf } from "./pins";
 import { RoadBands, WayBands, type Path } from "./roads-3d";
 import { Scenery, type Spot } from "./scenery";
 import { calm, mayMove } from "./screens";
+import { sky, surfaces } from "./surfaces";
+import { addGround, AROUND, carve } from "./terrain";
 import { addWater } from "./water";
 
 /** The longer side of every map, in the units of the scene. */
@@ -44,12 +46,12 @@ type Stroke =
 /** What this computer can do. Every map after the first one starts from it. */
 let quality = 0;
 /** Pixels per point of the screen at most, which points of the grid are used, and
- * whether there are shadows. The last one is for computers without a graphics card. */
+ * whether there are shadows, and stone and grass on the ground. The last one is for computers without a graphics card. */
 const DETAIL = [
-  { pixels: 2, step: 1, shadows: true, groves: 1500, moves: true },
-  { pixels: 1, step: 2, shadows: true, groves: 700, moves: true },
-  { pixels: 0.75, step: 2, shadows: false, groves: 300, moves: false },
-  { pixels: 0.5, step: 4, shadows: false, groves: 100, moves: false },
+  { pixels: 2, step: 1, shadows: true, groves: 1500, moves: true, surface: 1 },
+  { pixels: 1, step: 2, shadows: true, groves: 700, moves: true, surface: 1 },
+  { pixels: 0.75, step: 2, shadows: false, groves: 300, moves: false, surface: 0 },
+  { pixels: 0.5, step: 4, shadows: false, groves: 100, moves: false, surface: 0 },
 ];
 
 /** Water needs no more pictures in a second, and this many cost little power. */
@@ -74,7 +76,7 @@ export class ReliefMap implements MapScreen {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(VIEW, 1, 0.1, 200);
   private readonly controls: OrbitControls;
-  private readonly sun = new THREE.DirectionalLight(0xfff0d8, 2.1);
+  private readonly sun = new THREE.DirectionalLight(0xffecd2, 2.5);
   private readonly ground = new THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>(
     new THREE.BufferGeometry(),
     new THREE.MeshLambertMaterial(),
@@ -87,7 +89,18 @@ export class ReliefMap implements MapScreen {
   private readonly clock = { value: 0 };
   private readonly waterShown = { value: 1 };
   private readonly overlay: Overlay;
-  private readonly scenery = new Scenery(this.clock, (u, v, to) => this.point(u, v, to));
+  private readonly look = { high: { value: 1 }, detail: { value: 1 }, bare: { value: 0 } };
+  private readonly scenery = new Scenery(
+    this.clock,
+    (u, v, to) => this.point(u, v, to),
+    (u, v) => this.surfaceAt(u, v),
+    () => ({ wide: this.wide, deep: this.deep }),
+  );
+  /** The sides of the piece of land. */
+  private readonly sides = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  private shine: THREE.WebGLRenderTarget | undefined;
+  /** What of the map the shadows were drawn for: its middle, and how far around it. */
+  private shaded = { x: 0, z: 0, around: 0 };
   private readonly roads = new RoadBands((u, v) => this.surfaceAt(u, v));
   private readonly way = new WayBands((u, v) => this.surfaceAt(u, v));
   private readonly token = make("div", "", "party");
@@ -102,6 +115,8 @@ export class ReliefMap implements MapScreen {
   private meshes = new Map<number, THREE.BufferAttribute>();
 
   private relief: Relief = { width: 2, height: 2, strength: 60, heights: new Float32Array(4), lakes: new Uint8Array(4), forest: new Uint8Array(1) };
+  /** The heights as they are drawn: water has cut the slopes. */
+  private shown = new Float32Array(4);
   /** The size of the map in the scene. */
   private wide = LONG;
   private deep = LONG;
@@ -162,14 +177,13 @@ export class ReliefMap implements MapScreen {
     Object.assign(this.controls, { enableDamping: !calm(), dampingFactor: 0.14, zoomToCursor: true, maxPolarAngle: 1.45, minDistance: 1 });
     this.controls.addEventListener("change", () => this.wake());
     this.controls.addEventListener("start", () => (this.flight = undefined));
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8070, 1.75), sun, ground, this.base, circle, this.scenery.group, this.roads.mesh, this.way.mesh, this.way.hidden);
+    scene.add(new THREE.HemisphereLight(0xe9efff, 0x8f806a, 1.1), sun, sun.target, ground, this.base, this.sides, circle, this.scenery.group, this.roads.mesh, this.way.mesh, this.way.hidden);
     this.token.append(partyToken());
+    addGround(ground.material, this.look);
     addWater(ground.material, this.clock, this.waterShown);
     this.overlay = new Overlay(renderer, ground.material, () => this.wake());
-    sun.position.set(-9, 8, -3);
     sun.shadow.mapSize.set(2048, 2048);
-    Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 32 });
-    sun.shadow.normalBias = 0.02;
+    this.sides.receiveShadow = true;
     ground.castShadow = ground.receiveShadow = true;
     ground.frustumCulled = circle.frustumCulled = false;
     circle.visible = false;
@@ -184,13 +198,17 @@ export class ReliefMap implements MapScreen {
   }
 
   private async start() {
-    const picture = await load(this.view.image);
+    const [picture] = await Promise.all([load(this.view.image), surfaces()]);
     const relief = await this.heights(picture);
+    await prepare(this.view.pins.flatMap((pin) => buildingOf(signOf(pin)) ?? []), () => this.closed);
     if (this.closed) return;
     const longer = Math.max(picture.naturalWidth, picture.naturalHeight);
     this.wide = (LONG * picture.naturalWidth) / longer;
     this.deep = (LONG * picture.naturalHeight) / longer;
     this.ground.material.map = this.texture(this.options.clean?.canvas ?? picture);
+    this.look.bare.value = Number(!!this.options.clean);
+    this.shine = sky(this.renderer);
+    this.scene.environment = this.shine.texture;
     this.use(relief);
     this.loaded = true;
     this.resized.observe(this.element);
@@ -238,6 +256,7 @@ export class ReliefMap implements MapScreen {
     const same = width === this.relief.width && height === this.relief.height && this.meshes.size;
     this.relief = relief;
     if (!same) {
+      this.shown = new Float32Array(width * height);
       const { geometry } = this.ground;
       const count = width * height;
       const [at, uv] = [new Float32Array(count * 3), new Float32Array(count * 2)];
@@ -264,13 +283,19 @@ export class ReliefMap implements MapScreen {
 
   /** Brings a part of the heights into the scene. */
   private fill(x0: number, y0: number, x1: number, y1: number) {
-    const { width, height, heights, lakes } = this.relief;
+    const { width, height, lakes, heights: known } = this.relief;
+    const heights = this.shown;
     const { position, normal, water } = this.ground.geometry.attributes as Record<string, THREE.BufferAttribute>;
     const [at, up] = [position.array, normal.array];
     const [across, down] = [this.wide / (width - 1), this.deep / (height - 1)];
-    // The slope of a point depends on its neighbors.
-    [x0, y0] = [Math.max(0, x0 - 1), Math.max(0, y0 - 1)];
-    [x1, y1] = [Math.min(width, x1 + 1), Math.min(height, y1 + 1)];
+    // A point depends on those around it.
+    const wider = (by: number) => {
+      [x0, y0] = [Math.max(0, x0 - by), Math.max(0, y0 - by)];
+      [x1, y1] = [Math.min(width, x1 + by), Math.min(height, y1 + by)];
+    };
+    wider(AROUND);
+    carve(this.relief, heights, [x0, y0, x1, y1], across);
+    wider(1);
     for (let y = y0; y < y1; y++) {
       for (let x = x0, i = y * width + x0; x < x1; x++, i++) {
         const [left, right] = [x ? 1 : 0, x < width - 1 ? 1 : 0];
@@ -279,7 +304,7 @@ export class ReliefMap implements MapScreen {
         const b = (heights[i - above * width] - heights[i + below * width]) / ((above + below) * down);
         const length = Math.hypot(a, 1, b);
         at[i * 3 + 1] = heights[i];
-        water.array[i] = lakes[i] ? 160 : Math.min(255, Math.max(0, -heights[i] * 2550));
+        water.array[i] = lakes[i] ? 160 : Math.min(255, Math.max(0, -known[i] * 2550));
         up[i * 3] = a / length;
         up[i * 3 + 1] = 1 / length;
         up[i * 3 + 2] = b / length;
@@ -300,6 +325,7 @@ export class ReliefMap implements MapScreen {
   /** After the ground changed: pins stand on it, and shadows fall elsewhere. */
   private settle() {
     for (const shown of this.markers.values()) this.put(shown);
+    this.edge();
     this.scenery.settle();
     this.roads.settle();
     this.way.settle();
@@ -308,8 +334,38 @@ export class ReliefMap implements MapScreen {
     this.wake();
   }
 
+  /** The sides go from the edge of the ground down to the base. */
+  private edge() {
+    const { width, height } = this.relief;
+    const [low, high] = [this.base.position.y + 0.14, this.high];
+    const around: [number, number][] = [
+      ...Array.from({ length: width }, (_, x): [number, number] => [x, height - 1]),
+      ...Array.from({ length: height }, (_, y): [number, number] => [width - 1, height - 1 - y]),
+      ...Array.from({ length: width }, (_, x): [number, number] => [width - 1 - x, 0]),
+      ...Array.from({ length: height }, (_, y): [number, number] => [0, y]),
+    ];
+    const { geometry } = this.sides;
+    if (geometry.getAttribute("position")?.count !== around.length * 2) {
+      geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(around.length * 6), 3));
+      geometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(around.length * 6), 3));
+      geometry.setIndex(around.slice(1).flatMap((_, i) => [2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 2, 2 * i + 1, 2 * i + 3]));
+    }
+    const [at, color] = [geometry.getAttribute("position"), geometry.getAttribute("color")] as THREE.BufferAttribute[];
+    around.forEach(([x, y], i) => {
+      const h = this.shown[y * width + x] * high;
+      const [px, pz] = [(x / (width - 1) - 0.5) * this.wide, (y / (height - 1) - 0.5) * this.deep];
+      at.setXYZ(2 * i, px, h, pz);
+      at.setXYZ(2 * i + 1, px, Math.min(low, h), pz);
+      const [top, foot] = h < 0 ? [0x2c6277, 0x14304a] : [0x7a6244, 0x3a2f28];
+      color.set(new THREE.Color(top).toArray(), 6 * i);
+      color.set(new THREE.Color(foot).toArray(), 6 * i + 3);
+    });
+    at.needsUpdate = color.needsUpdate = true;
+    geometry.computeVertexNormals();
+  }
+
   private plant() {
-    this.scenery.plant(this.relief, DETAIL[quality].groves, this.cleared);
+    this.scenery.plant(this.relief, DETAIL[quality].groves, this.cleared, !DETAIL[quality].surface);
     this.renderer.shadowMap.needsUpdate = true;
     this.wake();
   }
@@ -320,14 +376,15 @@ export class ReliefMap implements MapScreen {
 
   private setStrength(percent: number) {
     this.relief.strength = percent;
-    this.ground.scale.y = Math.max(this.high, 0.001);
+    this.ground.scale.y = this.look.high.value = Math.max(this.high, 0.001);
     this.base.position.y = LOWEST * this.high * 0.6 - 0.16;
     this.settle();
   }
 
   /** The height at a point of the map, from 0 to 1 each way. */
   heightAt(u: number, v: number) {
-    const { width, height, heights } = this.relief;
+    const { width, height } = this.relief;
+    const heights = this.shown;
     const x = Math.min(Math.max(u * (width - 1), 0), width - 1.001);
     const y = Math.min(Math.max(v * (height - 1), 0), height - 1.001);
     const i = Math.floor(y) * width + Math.floor(x);
@@ -338,7 +395,8 @@ export class ReliefMap implements MapScreen {
 
   /** The height of what is drawn there, which has fewer points on slow computers. */
   private surfaceAt(u: number, v: number) {
-    const { width, height, heights } = this.relief;
+    const { width, height } = this.relief;
+    const heights = this.shown;
     const { step } = DETAIL[quality];
     const part = (n: number, count: number) => {
       const at = Math.min(Math.max(n * (count - 1), 0), count - 1.001);
@@ -522,6 +580,7 @@ export class ReliefMap implements MapScreen {
     this.slow = [];
     this.watched = 0;
     this.waterShown.value = Number(DETAIL[to].moves);
+    this.look.detail.value = DETAIL[to].surface;
     this.plant();
     this.resize();
   }
@@ -584,11 +643,34 @@ export class ReliefMap implements MapScreen {
     camera.position.z += target.z - z;
     controls.update();
     camera.updateMatrixWorld();
-    if (changedView) this.layPins();
+    if (changedView) {
+      this.layPins();
+      this.scenery.look(camera);
+      this.aimSun();
+    }
     this.renderer.render(this.scene, camera);
     this.measure(now, changedView ? SLOW_FRAME : 2 * WATER_FRAME);
     if (this.flight) this.wake();
     if (moves) this.next();
+  }
+
+  /** Shadows are drawn for the part that is looked at, so that they are sharp from near.
+   * That is done again only after the eye went some way. */
+  private aimSun() {
+    const { sun, controls, camera, shaded } = this;
+    const { target } = controls;
+    const around = Math.min(11, Math.max(1.6, camera.position.distanceTo(target) * 0.8));
+    const away = Math.hypot(target.x - shaded.x, target.z - shaded.z);
+    const fits = shaded.around === 11 ? around > 8 : around < shaded.around && around > shaded.around * 0.55 && away < shaded.around * 0.3;
+    if (fits) return;
+    const wide = around > 8 ? 11 : around * 1.3;
+    this.shaded = wide === 11 ? { x: 0, z: 0, around: 11 } : { x: target.x, z: target.z, around: wide };
+    sun.target.position.set(this.shaded.x, 0, this.shaded.z);
+    sun.position.set(-9, 8, -3).setLength(16).add(sun.target.position);
+    Object.assign(sun.shadow.camera, { left: -wide, right: wide, top: wide, bottom: -wide, near: 1, far: 32 });
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.normalBias = 0.0018 * wide;
+    this.renderer.shadowMap.needsUpdate = true;
   }
 
   /** Pictures that follow each other show how fast the computer is. */
@@ -1044,11 +1126,12 @@ export class ReliefMap implements MapScreen {
     this.roads.close();
     this.way.close();
     this.controls.dispose();
-    for (const thing of [this.ground, this.base, this.circle]) {
+    for (const thing of [this.ground, this.base, this.sides, this.circle]) {
       thing.geometry.dispose();
       thing.material.dispose();
     }
     this.ground.material.map?.dispose();
+    this.shine?.dispose();
     this.sun.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();

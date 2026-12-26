@@ -1,6 +1,7 @@
 // Roads and the party's way on a map in 3D: bands that lie on the ground.
 import * as THREE from "three";
 import { nearest, type Place } from "./lines";
+import { earthen } from "./terrain";
 
 export type Path = { id: string; line: Place[] };
 
@@ -40,6 +41,7 @@ class Bands {
       polygonOffsetFactor: -2 * layer.before,
       polygonOffsetUnits: -8 * layer.before,
     });
+    earthen(this.material);
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
     this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;

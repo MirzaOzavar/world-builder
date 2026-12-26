@@ -1,10 +1,13 @@
 // Lets the water of a map move: small waves that glitter, and foam along the coast.
 import type * as THREE from "three";
 import type { Clock } from "./scenery";
+import { layerOf } from "./surfaces";
 
-/** The ground needs a value `water` at each point: 0 on land, and else the depth. */
+/** Comes after `addGround`, whose surfaces it uses. The ground needs a value `water` at each point: 0 on land, and else the depth. */
 export function addWater(material: THREE.MeshLambertMaterial, clock: Clock, shown: { value: number }) {
-  material.onBeforeCompile = (shader) => {
+  const before = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
     Object.assign(shader.uniforms, { time: clock, waterShown: shown });
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nattribute float water;\nvarying float depth;\nvarying vec2 spot;")
@@ -41,6 +44,11 @@ export function addWater(material: THREE.MeshLambertMaterial, clock: Clock, show
         if (wet > 0.0) {
           vec2 g = wave(vec2(0.96, 0.29), 9.0, 1.5, 0.055) + wave(vec2(-0.37, 0.93), 13.0, -1.9, 0.05)
             + wave(vec2(0.75, -0.66), 21.0, 2.4, 0.045) + wave(vec2(0.2, 0.98), 37.0, 3.1, 0.035);
+          // Small ones on top, that go two ways.
+          vec2 fine = texture(surfaceRelief, vec3(spot * 1.1 + time * vec2(0.012, 0.017), ${layerOf("ripples")}.0)).rg
+            + texture(surfaceRelief, vec3(spot.yx * 2.3 - time * vec2(0.021, 0.011), ${layerOf("ripples")}.0)).rg - 1.0;
+          // From far away one would see how they repeat.
+          g -= fine * mix(0.16, 0.03, smoothstep(5.0, 13.0, length(vViewPosition)));
           normal = normalize(normal - (viewMatrix * vec4(g.x, 0.0, g.y, 0.0)).xyz * wet);
         }`,
       )
@@ -48,8 +56,13 @@ export function addWater(material: THREE.MeshLambertMaterial, clock: Clock, show
         "#include <opaque_fragment>",
         `#if NUM_DIR_LIGHTS > 0
         if (wet > 0.0) {
-          vec3 middle = normalize(directionalLights[0].direction + normalize(vViewPosition));
-          outgoingLight += vec3(1.0, 0.96, 0.86) * 0.35 * wet * pow(max(dot(middle, normal), 0.0), 60.0);
+          vec3 eye = normalize(vViewPosition);
+          // The lower one looks over the water, the more of the sky is in it.
+          float sky = 0.02 + 0.5 * pow(1.0 - max(dot(eye, normal), 0.0), 4.0);
+          outgoingLight = mix(outgoingLight, vec3(0.34, 0.46, 0.58), sky * wet);
+          vec3 middle = normalize(directionalLights[0].direction + eye);
+          float shine = max(dot(middle, normal), 0.0);
+          outgoingLight += vec3(1.0, 0.94, 0.82) * wet * (0.22 * pow(shine, 60.0) + 0.7 * pow(shine, 420.0));
         }
         #endif
         #include <opaque_fragment>`,

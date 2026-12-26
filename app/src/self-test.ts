@@ -1089,6 +1089,7 @@ export async function run() {
     await check("the finest and the coarser pictures in 3D can be drawn", async () => {
       const map = relief()!;
       const usual = map.detail;
+      times.push(`   3D: detail that the computer has until now: ${usual}`);
       for (const detail of [0, 2, 3]) {
         const before = map.drawings;
         const from = performance.now();

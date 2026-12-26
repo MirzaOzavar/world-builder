@@ -695,13 +695,15 @@ export class ReliefMap implements MapScreen {
     this.slow.push(took / limit);
     this.watched += took;
     // Very slow computers are not kept waiting for many of them.
-    const enough = this.slow.length >= 24 || (this.slow.length >= 6 && this.watched > 1200) || (this.slow.length >= 2 && this.watched > 1600);
+    // A few pictures at the beginning are slow on every computer, so all of them have to be.
+    const far = this.slow.length >= 3 && Math.min(...this.slow) > 12;
+    const enough = this.slow.length >= 24 || (this.slow.length >= 6 && this.watched > 1200) || far;
     if (!enough) return;
     const usual = this.slow.sort((a, b) => a - b)[this.slow.length >> 1];
     this.slow = [];
     this.watched = 0;
     if (usual <= 1) return;
-    const to = Math.min(DETAIL.length - 1, quality + (usual > 12 ? 3 : usual > 4 ? 2 : 1));
+    const to = Math.min(DETAIL.length - 1, quality + (far ? 3 : usual > 4 ? 2 : 1));
     if (to > quality) this.setQuality(to);
   }
 

@@ -10,6 +10,8 @@
   ${If} $0 = 1
     Delete "${folder}\${SHOWNNAME}.lnk"
     Rename "${folder}\${PRODUCTNAME}.lnk" "${folder}\${SHOWNNAME}.lnk"
+    ; Otherwise the desktop can go on showing the earlier name (SHCNE_RENAMEITEM, SHCNF_PATHW).
+    System::Call 'shell32::SHChangeNotify(i 1, i 0x1005, w "${folder}\${PRODUCTNAME}.lnk", w "${folder}\${SHOWNNAME}.lnk")'
   ${EndIf}
 !macroend
 

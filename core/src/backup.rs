@@ -1,11 +1,13 @@
 //! Backups, and going back to one.
 
 use crate::model::{Body, Id};
-use crate::store::{Clock, Store};
-use crate::{Error, KEEP_MS, Result, model};
+use crate::recover::DAMAGED;
+use crate::store::{Clock, Store, write_whole_file};
+use crate::{DAY_MS, Error, KEEP_MS, Result, model};
 use rusqlite::Connection;
 use std::collections::BTreeSet;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -14,6 +16,16 @@ const THIS: &str = "choice-this-";
 const OTHER: &str = "choice-other-";
 const BEFORE_UPGRADE: &str = "before-upgrade-";
 const BEFORE_RETURN: &str = "before-return-";
+const KINDS: [(&str, BackupKind); 4] = [
+    (FULL, BackupKind::Full),
+    (THIS, BackupKind::ThisComputer),
+    (OTHER, BackupKind::OtherComputer),
+    (BEFORE_RETURN, BackupKind::BeforeReturn),
+];
+/// Copies of the database for a moment, while a backup is read.
+const READING: &str = "reading-";
+/// Holds the checksum of the database beside it.
+const SEAL: &str = "world.db.sha256";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BackupKind {
@@ -36,6 +48,66 @@ pub struct Backup {
     pub at: i64,
 }
 
+/// Gives the copy of a database in `dir` a new device identity.
+fn begin_anew(dir: &Path, clock: Arc<dyn Clock>) -> Result<()> {
+    let mut store = Store::open_db(&dir.join("world.db"), dir, clock)?;
+    store.check_health()?;
+    // Every item can be read.
+    store.content()?;
+    store.atomically(|s| {
+        let new_id = model::new_id();
+        // Changes that were never sent now belong to the new device.
+        s.db.execute(
+            "UPDATE change SET device = ?1, batch = NULL WHERE device = ?2 AND
+             (batch IS NULL OR batch IN (SELECT seq FROM batch WHERE device = ?2 AND NOT sent))",
+            [&new_id, &s.device],
+        )?;
+        s.db.execute(
+            "DELETE FROM batch WHERE device = ?1 AND NOT sent",
+            [&s.device],
+        )?;
+        s.db.execute(
+            "DELETE FROM meta WHERE key IN ('status', 'received_by_all', 'must_send')",
+            [],
+        )?;
+        // The others need not wait for the one that broke down.
+        s.set_meta("replaces", &s.device)?;
+        s.set_meta("device", &new_id)
+    })?;
+    store.db.close().map_err(|(_, e)| e)?;
+    Ok(())
+}
+
+/// What the name of a backup's folder tells. An unfinished one has another
+/// ending than its time.
+pub(crate) fn kind_and_time(name: &str) -> Option<(BackupKind, i64)> {
+    KINDS.iter().find_map(|(prefix, kind)| {
+        let at = name.strip_prefix(prefix)?.parse().ok()?;
+        Some((*kind, at))
+    })
+}
+
+/// Notes the checksum of a finished backup. SQLite notices a broken structure,
+/// but not a changed letter.
+fn seal(backup: &Path) -> Result<()> {
+    let sum = model::sha256(&fs::read(backup.join("world.db"))?);
+    write_whole_file(&backup.join(SEAL), sum.as_bytes())
+}
+
+/// Backups of earlier versions of the application have no checksum.
+fn check_seal(backup: &Path) -> Result<()> {
+    let damaged = || Error::Damaged("the backup cannot be read".into());
+    let sum = match fs::read(backup.join(SEAL)) {
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+        sum => sum?,
+    };
+    let there = fs::read(backup.join("world.db")).map_err(|_| damaged())?;
+    match model::sha256(&there).as_bytes() == sum {
+        true => Ok(()),
+        false => Err(damaged()),
+    }
+}
+
 impl Store {
     fn backups(&self) -> PathBuf {
         self.dir.join("backups")
@@ -50,12 +122,11 @@ impl Store {
         if part.exists() {
             fs::remove_dir_all(&part)?;
         }
-        fs::create_dir_all(part.join("assets"))?;
-        self.copy_database(&part.join("world.db"))?;
-        for image in self.images()? {
-            fs::write(part.join("assets").join(&image), self.image(&image)?)?;
+        if let Err(e) = self.write_backup(&part) {
+            // It would take as much room again at every attempt.
+            let _ = fs::remove_dir_all(&part);
+            return Err(e);
         }
-        self.check_backup(&part)?;
         fs::rename(&part, &done)?;
         for old in self.named(FULL)? {
             if old != done {
@@ -64,6 +135,16 @@ impl Store {
         }
         self.remove_old_backups()?;
         Ok(done)
+    }
+
+    fn write_backup(&self, dir: &Path) -> Result<()> {
+        fs::create_dir_all(dir.join("assets"))?;
+        self.copy_database(&dir.join("world.db"))?;
+        for image in self.images()? {
+            fs::write(dir.join("assets").join(&image), self.image(&image)?)?;
+        }
+        self.check_backup(dir)?;
+        seal(dir)
     }
 
     pub fn latest_full_backup(&self) -> Result<Option<PathBuf>> {
@@ -76,22 +157,10 @@ impl Store {
     /// Every backup that can be gone back to, newest first.
     pub fn all_backups(&self) -> Result<Vec<Backup>> {
         let mut found = vec![];
-        for (prefix, kind) in [
-            (FULL, BackupKind::Full),
-            (THIS, BackupKind::ThisComputer),
-            (OTHER, BackupKind::OtherComputer),
-            (BEFORE_RETURN, BackupKind::BeforeReturn),
-        ] {
-            for dir in self.named(prefix)? {
-                let name = dir.file_name().unwrap_or_default().to_string_lossy();
-                // An unfinished one has another ending than its time.
-                if let Ok(at) = name[prefix.len()..].parse() {
-                    found.push(Backup {
-                        name: name.into_owned(),
-                        kind,
-                        at,
-                    });
-                }
+        for entry in fs::read_dir(self.backups())? {
+            let name = entry?.file_name().to_string_lossy().into_owned();
+            if let Some((kind, at)) = kind_and_time(&name) {
+                found.push(Backup { name, kind, at });
             }
         }
         found.sort_by_key(|b| -b.at);
@@ -104,6 +173,15 @@ impl Store {
         if !self.all_backups()?.iter().any(|b| b.name == name) {
             return Err(Error::NotFound(format!("backup {name}")));
         }
+        let backup = self.backups().join(name);
+        // Before anything is written: whether all of it can be read.
+        self.reading(&backup, |old| {
+            old.content()?;
+            for image in old.images()? {
+                self.image(&image).or_else(|_| old.image(&image))?;
+            }
+            Ok(())
+        })?;
         let mut at = self.clock.now();
         let mut before = self.backups().join(format!("{BEFORE_RETURN}{at:015}"));
         while before.exists() {
@@ -112,7 +190,8 @@ impl Store {
         }
         fs::create_dir_all(&before)?;
         self.copy_database(&before.join("world.db"))?;
-        self.restore_backup(&self.backups().join(name))
+        seal(&before)?;
+        self.restore_backup(&backup)
     }
 
     /// The two versions from before the last choice screen: this computer's
@@ -141,31 +220,45 @@ impl Store {
         let mut copy = Store::open_db(&other.join("world.db"), &other, self.clock.clone())?;
         become_other(&mut copy)?;
         copy.db.close().map_err(|(_, e)| e)?;
+        seal(&this)?;
+        seal(&other)?;
         self.remove_old_backups()
     }
 
     /// Makes the content equal to a backup. It is done as ordinary changes, so
     /// the other computer follows and nothing in the sync numbering repeats.
     pub fn restore_backup(&mut self, backup: &Path) -> Result<usize> {
-        // A copy is read, because opening an old backup would upgrade it.
-        let copy = self.backups().join(format!("reading-{}", model::new_id()));
+        let then = self.reading(backup, |old| {
+            for image in old.images()? {
+                if self.image(&image).is_err() {
+                    self.save_image(&old.image(&image)?)?;
+                }
+            }
+            old.content()
+        })?;
+        self.take_over(&then)
+    }
+
+    /// Opens a copy of a backup, because opening an old one would upgrade it.
+    fn reading<T>(&self, backup: &Path, work: impl FnOnce(&Store) -> Result<T>) -> Result<T> {
+        check_seal(backup)?;
+        let copy = self.backups().join(format!("{READING}{}", model::new_id()));
         fs::create_dir_all(&copy)?;
-        let result = fs::copy(backup.join("world.db"), copy.join("world.db"))
+        let file = copy.join("world.db");
+        let result = fs::copy(backup.join("world.db"), &file)
             .map_err(Error::from)
-            .and_then(|_| self.take_over(&copy, backup));
+            .and_then(|_| {
+                let old = Store::open_db(&file, backup, self.clock.clone())?;
+                old.check_health()?;
+                let result = work(&old);
+                old.db.close().map_err(|(_, e)| e)?;
+                result
+            });
         fs::remove_dir_all(&copy)?;
         result
     }
 
-    fn take_over(&mut self, copy: &Path, backup: &Path) -> Result<usize> {
-        let old = Store::open_db(&copy.join("world.db"), backup, self.clock.clone())?;
-        for image in old.images()? {
-            if !self.has_image(&image) {
-                self.save_image(&old.image(&image)?)?;
-            }
-        }
-        let then = old.content()?;
-        old.db.close().map_err(|(_, e)| e)?;
+    fn take_over(&mut self, then: &[(Id, Body, bool)]) -> Result<usize> {
         let ids: BTreeSet<&Id> = then.iter().map(|(id, ..)| id).collect();
         self.atomically(|s| {
             let mut changed = 0;
@@ -175,7 +268,7 @@ impl Store {
                     changed += 1;
                 }
             }
-            for (id, body, deleted) in &then {
+            for (id, body, deleted) in then {
                 let now = s.get_any(id)?;
                 if now.is_none_or(|n| n.body != *body || n.deleted != *deleted) {
                     s.write(id, body, *deleted)?;
@@ -195,36 +288,33 @@ impl Store {
         device_name: &str,
         clock: Arc<dyn Clock>,
     ) -> Result<Store> {
-        if dir.join("world.db").exists() {
+        let file = dir.join("world.db");
+        if file.exists() {
             return Err(Error::NotAllowed("there is already data here".into()));
         }
+        check_seal(backup)?;
         fs::create_dir_all(dir.join("assets"))?;
-        for image in fs::read_dir(backup.join("assets"))? {
-            let image = image?;
-            fs::copy(image.path(), dir.join("assets").join(image.file_name()))?;
+        fs::create_dir_all(dir.join("backups"))?;
+        // Only the full backup has images of its own.
+        if backup.join("assets").exists() {
+            for image in fs::read_dir(backup.join("assets"))? {
+                let image = image?;
+                fs::copy(image.path(), dir.join("assets").join(image.file_name()))?;
+            }
         }
-        fs::copy(backup.join("world.db"), dir.join("world.db"))?;
-        let mut store = Store::open(dir, device_name, clock)?;
-        let new_id = model::new_id();
-        store.atomically(|s| {
-            // Changes that were never sent now belong to the new device.
-            s.db.execute(
-                "UPDATE change SET device = ?1, batch = NULL WHERE device = ?2 AND
-                 (batch IS NULL OR batch IN (SELECT seq FROM batch WHERE device = ?2 AND NOT sent))",
-                [&new_id, &s.device],
-            )?;
-            s.db.execute(
-                "DELETE FROM batch WHERE device = ?1 AND NOT sent",
-                [&s.device],
-            )?;
-            s.db.execute(
-                "DELETE FROM meta WHERE key IN ('status', 'received_by_all', 'must_send')",
-                [],
-            )?;
-            s.set_meta("device", &new_id)
-        })?;
-        store.device = new_id;
-        Ok(store)
+        // It gets its name when it is ready. Otherwise a power failure in between
+        // could leave a copy that goes on under the old identity.
+        let new = dir
+            .join("backups")
+            .join(format!("{READING}{}", model::new_id()));
+        fs::create_dir_all(&new)?;
+        let made = fs::copy(backup.join("world.db"), new.join("world.db"))
+            .map_err(Error::from)
+            .and_then(|_| begin_anew(&new, clock.clone()))
+            .and_then(|()| Ok(fs::rename(new.join("world.db"), &file)?));
+        fs::remove_dir_all(&new)?;
+        made?;
+        Store::open(dir, device_name, clock)
     }
 
     /// Keeps the database as an earlier version of the application left it.
@@ -235,6 +325,7 @@ impl Store {
             fs::create_dir_all(&dir)?;
             fs::write(dir.join("data-version.txt"), version.to_string())?;
             self.copy_database(&dir.join("world.db"))?;
+            seal(&dir)?;
         }
         Ok(())
     }
@@ -265,7 +356,7 @@ impl Store {
     }
 
     /// All images in use, including those in the trash and in the history.
-    fn images(&self) -> Result<BTreeSet<String>> {
+    pub(crate) fn images(&self) -> Result<BTreeSet<String>> {
         let mut query = self.db.prepare(
             "SELECT body FROM item WHERE kind IN ('map', 'political_map', 'picture', 'difference')
              UNION SELECT body FROM change WHERE kind IN ('map', 'political_map', 'picture', 'difference')",
@@ -279,8 +370,15 @@ impl Store {
     }
 
     fn remove_old_backups(&self) -> Result<()> {
+        for left in self.named(READING)? {
+            // Another connection may be reading one just now.
+            let age = fs::metadata(&left)?.modified()?.elapsed();
+            if age.is_ok_and(|age| age.as_millis() as i64 > DAY_MS) {
+                fs::remove_dir_all(left)?;
+            }
+        }
         let oldest = self.clock.now() - KEEP_MS;
-        for prefix in [THIS, OTHER, BEFORE_UPGRADE, BEFORE_RETURN] {
+        for prefix in [THIS, OTHER, BEFORE_UPGRADE, BEFORE_RETURN, DAMAGED] {
             for dir in self.named(prefix)? {
                 let name = dir.file_name().unwrap_or_default().to_string_lossy();
                 let made: Option<i64> = name[prefix.len()..].parse().ok();

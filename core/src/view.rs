@@ -80,6 +80,13 @@ pub struct Named {
     pub name: String,
 }
 
+/// A place where the party came during a session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stop {
+    pub id: Id,
+    pub place: Named,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Page {
     pub record: Shown,
@@ -95,6 +102,8 @@ pub struct Page {
     pub pictures: Vec<Shown>,
     pub event: Option<Shown>,
     pub session: Option<Shown>,
+    /// Where the party came in this session, in order.
+    pub stops: Vec<Stop>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -306,6 +315,7 @@ impl View<'_> {
             | Body::Session { record, .. }
             | Body::Map { record, .. }
             | Body::Picture { record, .. } => here(record)?,
+            Body::Stop { session, place, .. } => here(session)? && here(place)?,
             Body::Membership { record, category } => here(record)? && here(category)?,
             Body::Link { from, to, .. } => here(from)? && here(to)?,
             Body::PoliticalMap { map, .. } => here(map)?,
@@ -368,7 +378,10 @@ impl View<'_> {
             Body::Road { map, from, to, .. } => {
                 self.is_open(map)? && self.is_open(from)? && self.is_open(to)?
             }
-            Body::Session { .. } | Body::Note { .. } | Body::Difference { .. } => false,
+            Body::Session { .. }
+            | Body::Stop { .. }
+            | Body::Note { .. }
+            | Body::Difference { .. } => false,
             _ => true,
         })
     }
@@ -695,8 +708,26 @@ impl View<'_> {
             pictures: self.parts("picture", record)?,
             event: self.parts("event", record)?.pop(),
             session: self.parts("session", record)?.pop(),
+            stops: self.stops(record)?,
             record: shown,
         })
+    }
+
+    /// Where the party came in a session, in order.
+    pub fn stops(&self, session: &str) -> Result<Vec<Stop>> {
+        let mut stops = vec![];
+        for shown in self.parts("stop", session)? {
+            if let Body::Stop { place, .. } = shown.body
+                && let Some(name) = self.name(&place)?
+            {
+                let place = Named { id: place, name };
+                stops.push(Stop {
+                    id: shown.id,
+                    place,
+                });
+            }
+        }
+        Ok(stops)
     }
 
     fn fields(&self, template: &str) -> Result<Vec<FieldRow>> {

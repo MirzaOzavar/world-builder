@@ -436,6 +436,12 @@ fn save_session(
     })
 }
 
+/// Adds a place to the end of the party's way in a session.
+#[tauri::command(async)]
+fn add_stop(app: State<App>, place: Id, session: Id, record: Id) -> Answer<Id> {
+    write(&app, |s| s.add_stop(&place, &session, &record))
+}
+
 // ---- the timeline and the calendar -----------------------------------------------------------
 
 #[tauri::command(async)]
@@ -999,7 +1005,7 @@ fn set_tab(app: State<App>, place: Id, section: Id, tab: String) -> Answer<()> {
     })
 }
 
-/// Moves a section or picture to just after another one, or to the start.
+/// Moves a section, picture or stop to just after another one, or to the start.
 #[tauri::command(async)]
 fn move_part(app: State<App>, place: Id, part: Id, after: Option<Id>) -> Answer<()> {
     write(&app, |s| {
@@ -1007,7 +1013,7 @@ fn move_part(app: State<App>, place: Id, part: Id, after: Option<Id>) -> Answer<
     })
 }
 
-/// Deletes a section, picture, other name, political map or road.
+/// Deletes a section, picture, other name, political map, road or stop.
 #[tauri::command(async)]
 fn delete_part(app: State<App>, place: Id, part: Id) -> Answer<()> {
     write(&app, |s| {
@@ -1017,7 +1023,8 @@ fn delete_part(app: State<App>, place: Id, part: Id) -> Answer<()> {
             | Body::Picture { .. }
             | Body::Name { .. }
             | Body::PoliticalMap { .. }
-            | Body::Road { .. } => s.remove(scope, &part),
+            | Body::Road { .. }
+            | Body::Stop { .. } => s.remove(scope, &part),
             _ => Err(Error::NotFound(part)),
         }
     })
@@ -1831,6 +1838,7 @@ fn main() {
             proposals,
             approve,
             add_session,
+            add_stop,
             save_session,
             timeline,
             add_event,

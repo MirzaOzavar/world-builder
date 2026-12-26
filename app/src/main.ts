@@ -19,7 +19,7 @@ import {
 } from "./backend";
 import { Coast } from "./coast-map";
 import { showCorrecting } from "./coast-tools";
-import { newCampaign, proposalsPage, sessionLine, sessionsPage, showCast, standingLine } from "./campaigns";
+import { newCampaign, proposalsPage, sessionLine, sessionsPage, showCast, showMapBeside, standingLine } from "./campaigns";
 import { $, ask, askName, button, make, menu, nameForm, withIcon } from "./dom";
 import { showDrive } from "./drive";
 import type { SectionEditor } from "./editor";
@@ -30,6 +30,7 @@ import type { MapScreen } from "./map";
 import { Political } from "./political";
 import { showPainting } from "./political-tools";
 import { plainText, showBackups, showHistory } from "./history";
+import { Journey, stopsOf, visitsOf } from "./journey";
 import { eye, marks, markState } from "./marks";
 import { Navigation } from "./nav";
 import { namesLine } from "./names";
@@ -83,6 +84,7 @@ let shownMap: string | undefined;
 let shownPins: string | undefined;
 let shownRoads: string | undefined;
 let roads: Roads;
+let journey: Journey;
 /** The clean map of the map that is shown, also while its picture is shown. */
 let coast: { map: string; now: Coast } | undefined;
 /** The political map that lies over it. */
@@ -364,6 +366,7 @@ async function enter(id: string) {
   openPage = undefined;
   // A campaign is played on the maps of its world.
   if (worldHere() !== before) chosenMap = undefined;
+  journey.forget();
   $("welcome").hidden = true;
   $<HTMLInputElement>("search").value = "";
   hidePage();
@@ -562,9 +565,15 @@ export async function open(record: string) {
   const about = make("div", "", "meta");
   about.append(categoriesAndTemplate(page, options), namesLine(page, options));
   const pictures = gallery(page, options);
+  const showWay = () => {
+    showMapBeside();
+    journey.show(page.id);
+  };
   const top = [
     ...sessionLine(page, options),
+    ...stopsOf(page.id, options, showWay),
     about,
+    ...visitsOf(page.id, options),
     ...pictures.rest,
     ...(page.event ? [eventLine(page, options)] : []),
     ...(ofTemplate.elements.length ? [facts] : []),
@@ -598,7 +607,9 @@ export async function open(record: string) {
   );
   if (another) $("page-area").scrollTop = 0;
   await Promise.all([showOverview(), showCast(page, options)]);
-  if (another && turn === opening) showItsPin(page.id);
+  if (!another || turn !== opening) return;
+  showItsPin(page.id);
+  if (page.session) journey.follow(page.id);
 }
 
 /** A campaign's first own words make a text differ from the world, and private.
@@ -802,7 +813,7 @@ function drawMap(view: MapView, in3d: boolean) {
   try {
     const now = showScreen($("map"), view, in3d, {
       clean: isClean(view.id) ? coast?.now : undefined,
-      openPin: (pin) => void (roads.pick(pin) || run(openPin(pin))),
+      openPin: (pin) => void (roads.pick(pin) || journey.pick(pin) || run(openPin(pin))),
       openRoad: (road) => roads.open(road),
       movePin: (pin, x, y) => run(backend.movePin(pin, x, y).then(refresh).then(() => roads.follow(pin))),
       // Two quick strokes are no double-click.
@@ -863,6 +874,7 @@ async function findCoast(view: MapView) {
 /** The switches between 2D and 3D, and between the picture and the clean map, and what corrects the heights. */
 function showMapTools(view: MapView | undefined) {
   roads.offer();
+  journey.draw();
   const in3d = !!view && isIn3d(view.id);
   const other = $("map-3d");
   other.hidden = !view;
@@ -990,6 +1002,7 @@ async function showMap() {
     shownRoads = lines;
     map.pave(view?.roads ?? []);
   }
+  journey.draw();
 }
 
 // ---- political maps -------------------------------------------------------------------
@@ -1087,6 +1100,7 @@ function askPolitical(view: MapView) {
 /** One set of tools at a time. */
 function closeTools() {
   roads.stop();
+  journey.stop();
   if (endCorrecting) stopCorrecting();
   const relief = asRelief(map);
   if (relief && !$("shaping").hidden) {
@@ -1174,6 +1188,7 @@ function openMap(map: MapView, open: boolean) {
 function showMapFoot(...content: HTMLElement[]) {
   if (!content.length) markPins();
   map?.markRoad(undefined);
+  if (!content.length) content = journey.row();
   const { maps, records } = overview;
   const mapHelp = asRelief(map) ? texts.map3dHelp : texts.mapHelp;
   const help = make("span", maps.length ? mapHelp : records.length ? texts.noMap : texts.firstRecord);
@@ -1398,6 +1413,21 @@ function setUp() {
     refresh: () => saveMap().then(() => refresh()),
     mark: markPins,
     begin: closeTools,
+    run,
+  });
+  journey = new Journey($("journey"), {
+    view: shownView,
+    map: () => map,
+    overview: () => overview,
+    foot: showMapFoot,
+    refresh: async () => {
+      await saveMap();
+      if (openPage) await open(openPage);
+      else await refresh();
+    },
+    begin: closeTools,
+    open: (id) => run(open(id)),
+    openSessions: () => run(showSessions()),
     run,
   });
   $("add-map").textContent = texts.addMap;

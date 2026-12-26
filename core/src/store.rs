@@ -458,6 +458,9 @@ impl Store {
                 }
                 Ok(())
             }
+            Body::Stop { session, .. } if self.children("session", session)?.is_empty() => {
+                no("only a session has stops")
+            }
             Body::Difference {
                 change: model::Change::Instead(instead),
                 world_version,

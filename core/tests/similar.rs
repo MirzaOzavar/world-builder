@@ -258,6 +258,8 @@ fn what_campaigns_say_comes_along() {
         *name = "Ash".into();
     }
     pc.edit(scope, &gone, &was, &renamed).unwrap();
+    let session = pc.create_session(&campaign, "The ruins").unwrap();
+    pc.add_stop(&campaign, &session, &gone).unwrap();
 
     pc.join(&world, &keep, &gone).unwrap();
     let in_world = texts(&x.page(Scope::World(&world), &keep));
@@ -268,6 +270,7 @@ fn what_campaigns_say_comes_along() {
         pair("Session 3", "They slept here."),
     ];
     assert_eq!(in_campaign, expected);
+    assert_eq!(x.page(scope, &session).stops[0].place.id, keep);
     // The other computer gets all of it.
     x.s.pc.sync(&x.s.cloud).unwrap();
     x.s.mac.sync(&x.s.cloud).unwrap();

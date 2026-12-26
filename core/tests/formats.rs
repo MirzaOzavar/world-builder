@@ -53,11 +53,12 @@ fn images_are_there(store: &Store, version: u32) {
 fn every_version_has_a_sample_with_every_kind_of_item() {
     for version in 1..=DATA_VERSION {
         let kinds: BTreeSet<_> = expected(version).iter().map(|(_, b, _)| b.kind()).collect();
-        // Political maps came with version 4, and roads with version 5.
+        // Political maps came with version 4, roads with 5, and stops with 6.
         let expected = match version {
             ..4 => 19,
             4 => 20,
-            _ => 21,
+            5 => 21,
+            _ => 22,
         };
         assert_eq!(kinds.len(), expected, "version {version}: {kinds:?}");
     }

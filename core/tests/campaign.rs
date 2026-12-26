@@ -621,6 +621,56 @@ fn a_session_page_shows_its_cast_and_stays_in_the_campaign() {
 }
 
 #[test]
+fn a_session_has_the_stops_of_the_party_in_order() {
+    let mut x = sample();
+    let (main, world) = (x.main.clone(), x.world.clone());
+    let scope = Scope::Campaign(&main);
+    let pc = &mut x.s.pc;
+    let harbour = pc.add_record(&world, "Harbour").unwrap();
+    let hollow = pc.create(scope, record(&world, "Hollow"), true).unwrap();
+    let session = pc.create_session(&main, "The harbour").unwrap();
+    // The party comes back to where it began.
+    let stops = [&harbour, &hollow, &harbour].map(|to| pc.add_stop(&main, &session, to).unwrap());
+    let way = |store: &Store| {
+        let view = store.view(scope, Viewer::Owner).unwrap();
+        let page = view.page(&session).unwrap();
+        let way: Vec<_> = page.stops.into_iter().map(|s| s.place.name).collect();
+        way.join(", ")
+    };
+    assert_eq!(way(pc), "Harbour, Hollow, Harbour");
+    pc.arrange(scope, &stops[2], None).unwrap();
+    assert_eq!(way(pc), "Harbour, Harbour, Hollow");
+    pc.remove(scope, &stops[2]).unwrap();
+    assert_eq!(way(pc), "Harbour, Hollow");
+    pc.bring_back(scope, &stops[2]).unwrap();
+    assert_eq!(way(pc), "Harbour, Harbour, Hollow");
+    // It leads to a place while that is there.
+    pc.delete(&harbour).unwrap();
+    assert_eq!(way(pc), "Hollow");
+    pc.restore_from_trash(&harbour).unwrap();
+    assert_eq!(way(pc), "Harbour, Harbour, Hollow");
+
+    // Only a session has stops, and only at places that the campaign knows.
+    assert!(pc.add_stop(&main, &harbour, &hollow).is_err());
+    let other = pc.create_session(&x.second, "Another table").unwrap();
+    assert!(pc.add_stop(&main, &other, &harbour).is_err());
+    assert!(pc.add_stop(&x.second, &other, &hollow).is_err());
+
+    // It is the campaign's own, and players do not see it.
+    assert!(
+        pc.proposals(&main)
+            .unwrap()
+            .iter()
+            .all(|p| !stops.contains(&p.item))
+    );
+    let players = pc.view(scope, Viewer::Player).unwrap();
+    assert!(stops.iter().all(|s| players.item(s).unwrap().is_none()));
+    x.s.pc.sync(&x.s.cloud).unwrap();
+    x.s.mac.sync(&x.s.cloud).unwrap();
+    assert_eq!(way(&x.s.mac), "Harbour, Harbour, Hollow");
+}
+
+#[test]
 fn undecided_steps_are_refused_for_now() {
     let mut x = sample();
     let main = x.main.clone();

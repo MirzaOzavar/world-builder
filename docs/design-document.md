@@ -295,6 +295,10 @@ What is land and water is kept as one more small file beside the picture (about 
 
 A road is shown in 2D and in 3D, where no trees stand on it. It is called after its pins until it gets a name. When a pin is moved its roads find a new way, and after the land was changed the user can have a road looked for again. Without one of its pins a road is not shown, and it returns with the pin. Each road is an item of its own, from data version 5 on, with a history, a place in the trash, and its own visibility: players see it only when the map and both pins are open too. A campaign can have roads that its world does not have, and proposes them. Bending a road by hand, other kinds of roads and sea routes are not decided.
 
+**The party's journey.** A campaign shows on the map where its party went, session by session. The page of a session lists its stops in order; a stop is the page of a place, so it is seen on every map that has a pin of that place. Stops are added by name, or by clicking pins one after the other; a pin without a page gets one. A session begins where the one before it ended. Between two stops the line follows the main roads if they join both pins without a long detour, and is otherwise a bow, because the party may have sailed or taken a path of its own. This is found anew each time and not saved, so new roads are used at once. Under the map the user steps from session to session, or lets the party walk the whole way. Earlier sessions stay visible, but weaker; planned ones can be looked at too, and cancelled ones are left out. It is the same in 2D and 3D. The page of a place says in which sessions the party was there.
+
+Each stop is an item of its own, from data version 6 on, and always belongs to the campaign alone: it is never proposed to the world, and players do not see it. Showing the journey in the player view is not decided.
+
 **3D view of a map.** Every map has a switch between 2D and 3D. In 3D the picture lies over a landscape and the same pins stand on it: they open records, can be dragged and added, and follow the same filter. 2D stays the first view, and each computer remembers which maps it shows in 3D. The player view has the same switch.
 
 The heights are estimated on the user's computer from the picture: which parts are land or water, and where mountains are drawn. No service on the internet is asked. A picture cannot tell everything, so a brush raises, lowers or smooths the land, each stroke can be undone, and the user can go back to the estimate. Only corrected heights are kept, as one more file beside the pictures (about 150 KB), so they are synchronized, backed up and exported with them. A campaign can have its own heights without changing those of its world.
@@ -376,6 +380,8 @@ The user approved this model on 24 December 2026. It was checked on paper agains
 - **Link:** a typed, directed relationship between two records, with a period of validity.
 
 - **Event:** a development with participants and a date. It is marked as planned, happened or cancelled, so a session plan is not mistaken for history.
+
+- **Stop:** a place where the party came during a session, with its order in that session.
 
 - **Category:** a view that lists records. A record can be in several.
 

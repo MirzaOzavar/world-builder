@@ -29,6 +29,8 @@ const STEPS: &[Step] = &[
     |_| {},
     // 5: roads are a new kind of item. Nothing that was there changes.
     |_| {},
+    // 6: the stops of a session are a new kind of item. Nothing that was there changes.
+    |_| {},
 ];
 
 const _: () = assert!(STEPS.len() + 1 == DATA_VERSION as usize);

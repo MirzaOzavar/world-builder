@@ -5,6 +5,7 @@
 import { backend } from "./backend";
 import { fromFile as coastFromFile, FRESH, LAND, SEA } from "./coast";
 import { fromFile as colorsFromFile } from "./colors";
+import { waysOf } from "./journey";
 import { cellsOf, fromFile, toFile, type Relief } from "./heights";
 import { openWorld, state } from "./main";
 import type { WorldMap } from "./map";
@@ -1754,6 +1755,84 @@ export async function run() {
     await still();
     equal(sheets(), 1, "sheets at the end");
     equal(listed(".category").slice(0, ofWorld.length), ofWorld, "the world's list as it was left");
+  });
+
+  await check("the party's way leads over the map, session by session", async () => {
+    const campaign = state().worlds.find((w) => w.id === table)!.campaigns.find((c) => c.name === "The Long Road")!.id;
+    await openWorld(campaign);
+    click("#add-map");
+    const files = new DataTransfer();
+    files.items.add(await drawing());
+    const input = document.querySelector<HTMLInputElement>("#ask input[type=file]")!;
+    input.files = files.files;
+    input.dispatchEvent(new Event("change"));
+    submit("#ask form");
+    await until("the map", () => document.querySelector<HTMLImageElement>(".leaflet-image-layer")?.naturalWidth, 20);
+    if (pageShown()) click("#close-page");
+    await addPin(0.3, 0.5, "Old Ferry");
+    await addPin(0.45, 0.35, "High Bridge");
+    await addPin(0.62, 0.6, "Salt Cave");
+    const [ferry, bridge] = ["Old Ferry", "High Bridge"].map((name) => pinNamed(name)!);
+    const bend: [number, number] = [340_000, 380_000];
+    await backend.addRoad(state().overview.maps[0].id, ferry.id, bridge.id, [[ferry.x, ferry.y], bend, [bridge.x, bridge.y]]);
+    await openWorld(campaign);
+    await until("the road", () => document.querySelector(".road-top"));
+
+    const foot = () => document.getElementById("map-foot")!.textContent!;
+    const session = () => state().overview.campaign!.sessions[0];
+    const stops = () => session().stops.map((s) => s.name).join(", ");
+    const lines = () => document.querySelectorAll(".way-line").length;
+    click("#journey");
+    await until("the session under the map", () => foot().includes("Smoke on the hill") && foot().includes(texts.noStops));
+    click("#map-foot button", texts.addStops);
+    // Its pins have no pages yet, and get them.
+    for (const name of ["Old Ferry", "High Bridge", "Salt Cave"]) {
+      marker(name).click();
+      await until(`the stop ${name}`, () => stops().endsWith(name) && foot().includes(name));
+    }
+    equal(dialog("ask").open, false, "no question about a record");
+    click("#map-foot button", texts.undoStop);
+    await until("the last one is gone", () => stops() === "Old Ferry, High Bridge" && !foot().includes("Salt Cave"));
+    marker("Salt Cave").click();
+    await until("it is there again", () => stops() === "Old Ferry, High Bridge, Salt Cave" && lines() === 1);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    equal(foot().includes(texts.clickStops), false, "ended with Escape");
+
+    const [way] = waysOf(state().overview.campaign!.sessions, state().overview.maps[0], 1.5);
+    equal(way.line[1], bend.map((n) => n / 1e6), "along the road");
+    equal(way.line.length > 10, true, "a bow where there is no road");
+    equal(way.line.at(-1), way.party, "where it ends");
+    const party = document.querySelector(".party-token")!.getBoundingClientRect();
+    const cave = marker("Salt Cave").getBoundingClientRect();
+    equal(Math.abs(party.left + party.width / 2 - cave.left - cave.width / 2) < 3 && party.bottom <= cave.top + 4, true, "the party above its pin");
+    click("#play-journey");
+    await until("it walks", () => foot().includes(texts.stopPlaying));
+    click("#play-journey");
+    await until("it stands", () => foot().includes(texts.play));
+
+    click("#map-foot button", texts.openPage);
+    await opened("Smoke on the hill");
+    const listedStops = () => [...document.querySelectorAll(".journey li > button:first-child")].map((b) => b.textContent);
+    equal(listedStops(), ["Old Ferry", "High Bridge", "Salt Cave"], "on the page of the session");
+    click(`.journey li:last-child [title="${texts.stopEarlier}"]`);
+    await until("the new order", () => stops() === "Old Ferry, Salt Cave, High Bridge" && listedStops()[1] === "Salt Cave");
+    click(`.journey [title="${texts.removeStop("Salt Cave")}"]`);
+    await until("one stop less", () => stops() === "Old Ferry, High Bridge" && listedStops().length === 2);
+    await openRecord("Old Ferry");
+    equal(document.querySelector("#page .visits")?.textContent?.includes(texts.session(session().number)), true, "the sessions of a place");
+    click("#close-page");
+    await until("the whole map", () => !pageShown());
+
+    if (has3d) {
+      click("#map-3d");
+      await until("the party in 3D", () => document.querySelector(".relief .party:not([hidden])"), 20);
+      click("#map-3d");
+      await until("the flat map", () => lines() === 1);
+    }
+    click("#journey");
+    equal(lines(), 0, "put away");
+    await openWorld(table);
+    equal(document.getElementById("journey")!.hidden, true, "in the world");
   });
 
   await check("events stand in the order of the world's own calendar", async () => {

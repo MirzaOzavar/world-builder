@@ -28,6 +28,13 @@ export function pinInside(pin: Pin): HTMLElement {
   return inside;
 }
 
+/** Stands above the place where the party is. */
+export const partyToken = () => {
+  const token = make("div", "", "party-token");
+  token.append(icon("banner"));
+  return token;
+};
+
 /** Gives a pin its color, or that of its topic. */
 export function dress(element: HTMLElement, pin: Pin, marked: boolean) {
   const color = pinColor(pin.color);

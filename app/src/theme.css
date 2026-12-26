@@ -59,6 +59,10 @@
   --campaign-sheet: #17130f;
   --campaign-edge: #6d4a22;
 
+  /* The party's way on the map, and the paper it is drawn on. */
+  --way: #e8322a;
+  --way-edge: #fff3df;
+
   /* What a page is about. */
   --place: #6db6ff;
   --people: #f3b562;

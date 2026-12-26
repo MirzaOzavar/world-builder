@@ -129,6 +129,9 @@ const reading = new Reading();
 /** Which session the panel shows, so that it keeps its place. */
 let beside: string | undefined;
 let showsMap = false;
+let turn = (_toMap: boolean) => {};
+/** Shows the map beside an open session, in the place of what is linked to it. */
+export const showMapBeside = () => turn(true);
 
 /** Shows what is linked to an open session in the place of the map. */
 export async function showCast(page: Page | undefined, options: FieldsOptions | undefined) {
@@ -138,6 +141,7 @@ export async function showCast(page: Page | undefined, options: FieldsOptions | 
   if (!page?.session || !options || !link) {
     panel.hidden = back.hidden = true;
     beside = undefined;
+    turn = () => {};
     reading.close();
     panel.replaceChildren();
     return;
@@ -168,7 +172,7 @@ export async function showCast(page: Page | undefined, options: FieldsOptions | 
   });
   panel.replaceChildren(head, picker, ...(cards.length ? cards : [make("p", texts.inThisSessionText)]));
   back.textContent = texts.showCast;
-  const turn = (toMap: boolean) => {
+  turn = (toMap) => {
     showsMap = toMap;
     panel.hidden = toMap;
     back.hidden = !toMap;

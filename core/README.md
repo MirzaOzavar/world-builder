@@ -21,6 +21,7 @@ cargo run --release --example measure     # speed with 50,000 sections
 | `atlas.rs` | Maps, pins, the page of a place with its tabs |
 | `view.rs` | Everything a screen reads. Decides what belongs where and what a player may see. |
 | `index.rs`, `search.rs`, `turkish.rs` | Search, names offered after `@`, backlinks |
+| `answer.rs`, `question.rs` | A question in plain Turkish or English, answered with what is written, without a model |
 | `export.rs` | Everything as JSON, pages as Markdown, and reading the JSON back |
 | `backup.rs` | Full backup, backups before a choice or an upgrade, restoring |
 | `sync.rs` | Sending, receiving, the choice screen's question, merging |

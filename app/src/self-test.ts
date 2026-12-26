@@ -2258,6 +2258,7 @@ export async function run() {
   const sample = state().worlds.find((w) => w.name === "Sample World")!.id;
   await network();
   await chat();
+  await charts();
   await openWorld(sample);
   await speed();
 
@@ -2452,6 +2453,150 @@ async function chat() {
     await until("the whole map", () => !pageShown());
     click("#ask-world");
     equal(document.getElementById("chat")!.hidden, true, "closed");
+  });
+}
+
+/** The family tree and the organization chart, in a small world of its own. */
+async function charts() {
+  const net = () => state().network;
+  const canvas = document.querySelector<HTMLCanvasElement>("#web canvas")!;
+  const view = (name: "links" | "family" | "organizations") => click(`#web-views [data-view="${name}"]`);
+  const cards = () => net().state.cards ?? [];
+  const card = (name: string) => {
+    const found = cards().find((c) => c.name === name);
+    if (!found) throw new Error(`no card ${name}`);
+    return found;
+  };
+  const foot = () => document.getElementById("web-foot")!.textContent!;
+  const press = async (name: string) => {
+    await until("a chart that stands still", () => net().state.still, 15);
+    const { x, y } = net().dot(name)!;
+    const at = { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1, isPrimary: true };
+    canvas.dispatchEvent(new PointerEvent("pointerdown", at));
+    canvas.dispatchEvent(new PointerEvent("pointerup", at));
+  };
+  const noneOverlap = () => {
+    const all = cards();
+    all.forEach((a, i) => {
+      for (const b of all.slice(i + 1)) {
+        const apart = Math.abs(a.x - b.x) >= (a.width + b.width) / 2 - 0.5 || Math.abs(a.y - b.y) >= (a.height + b.height) / 2 - 0.5;
+        if (!apart) throw new Error(`${a.name} lies over ${b.name}`);
+      }
+    });
+  };
+  const ids = new Map<string, string>();
+  let house = "";
+  const link = async (from: string, what: string, to: string) => {
+    const relation = state().overview.relations.find((r) => r.name === what)!.id;
+    await backend.addLink(ids.get(from)!, relation, false, ids.get(to)!);
+  };
+
+  await check("a family tree draws itself from the links", async () => {
+    house = await backend.createWorld("House");
+    await openWorld(house);
+    click("#network");
+    view("family");
+    equal(document.getElementById("web-empty")!.textContent, texts.networkView.family.empty, "how to begin");
+    for (const name of ["Aldo", "Berta", "Carl", "Dora", "Nora", "Finn", "Sven", "Guild", "Office", "Lone Rock"]) {
+      ids.set(name, await backend.addRecord(name));
+    }
+    await link("Aldo", "married to", "Berta");
+    for (const child of ["Carl", "Dora"]) for (const parent of ["Aldo", "Berta"]) await link(parent, "parent of", child);
+    await link("Carl", "married to", "Nora");
+    for (const parent of ["Carl", "Nora"]) await link(parent, "parent of", "Finn");
+    await link("Dora", "parent of", "Sven");
+    await openWorld(house);
+    await until("the cards", () => cards().length === 7);
+    noneOverlap();
+    const row = (name: string) => card(name).y;
+    equal([row("Aldo") === row("Berta"), row("Carl") === row("Dora"), row("Carl") === row("Nora"), row("Finn") === row("Sven")], [true, true, true, true], "same generation");
+    if (!(row("Aldo") < row("Carl") && row("Carl") < row("Finn"))) throw new Error("the parents are not above");
+    equal(net().state.strokes!.filter((s) => s.kind === "couple").length, 2, "couples");
+    equal(cards().some((c) => c.name === "Lone Rock"), false, "one without a family");
+  });
+
+  await check("a card opens its page, and the others say what they are to it", async () => {
+    await press("Finn");
+    await opened("Finn");
+    const notes = cards().map((c) => `${c.name} ${c.note}`).sort();
+    equal(notes, ["Aldo grandparent", "Berta grandparent", "Carl parent", "Dora aunt or uncle", "Finn ", "Nora parent", "Sven cousin"], "relatives");
+    await openRecord("Lone Rock");
+    equal(foot(), texts.networkView.family.without("Lone Rock"), "one without a family");
+    // What contradicts itself still shows everyone.
+    await link("Finn", "parent of", "Aldo");
+    click("#close-page");
+    await until("the page is closed", () => !pageShown());
+    await openWorld(house);
+    await until("the circle", () => net().state.strokes?.some((s) => s.of.includes(ids.get("Finn")!) && s.of.includes(ids.get("Aldo")!)));
+    equal(cards().length, 7, "cards with a circle");
+    noneOverlap();
+  });
+
+  await check("an organization chart draws itself from the links", async () => {
+    view("organizations");
+    equal(document.getElementById("web-empty")!.textContent, texts.networkView.organizations.empty, "how to begin");
+    await link("Office", "part of", "Guild");
+    await link("Aldo", "leads", "Guild");
+    await link("Dora", "leads", "Office");
+    for (const name of ["Dora", "Carl"]) await link(name, "member of", "Guild");
+    for (const name of ["Finn", "Sven"]) await link(name, "member of", "Office");
+    await link("Nora", "serves", "Dora");
+    await openWorld(house);
+    await until("the cards", () => cards().length === 8);
+    noneOverlap();
+    equal(cards().map((c) => c.name).sort(), ["Aldo", "Carl", "Dora", "Finn", "Guild", "Nora", "Office", "Sven"], "each of them once");
+    equal([card("Aldo").note, card("Aldo").joined, card("Dora").joined], ["leads", true, true], "who leads");
+    const order = ["Guild", "Aldo", "Office", "Dora", "Finn"].map((name) => card(name).y);
+    equal(order, [...order].sort((a, b) => a - b), "from top to bottom");
+    if (card("Nora").y < card("Dora").y) throw new Error("who serves the leader of the office is not below it");
+    // A click on the member opens the page here too, and a new link appears at once.
+    await press("Carl");
+    await opened("Carl");
+    click("#add-link");
+    const kind = document.querySelector<HTMLSelectElement>('[data-field="links"] select')!;
+    kind.value = [...kind.options].find((o) => o.text === "leads")!.value;
+    fill('[data-field="links"] form input', "Guild");
+    submit('[data-field="links"] form');
+    await until("a second leader", () => cards().some((c) => c.name === "Carl" && c.joined));
+    equal(cards().length, 8, "a leader is not named as a member again");
+    click("#close-page");
+    await until("the page is closed", () => !pageShown());
+    view("links");
+    equal([net().state.cards, net().state.names.length], [undefined, 9], "the links again");
+    click("#network");
+  });
+
+  await check("a family of 1,000 is drawn quickly", async () => {
+    const { familyTree } = await import("./family");
+    const ties: Parameters<typeof familyTree>[0] = [];
+    const tie = (from: number, key: string, to: number) => {
+      const details = { truth: "true" as const, believed_by: "", from: null, to: null, note: "" };
+      ties.push({ sure: true, said: "", tie: { id: `${from} ${key} ${to}`, from: `${from}`, to: `${to}`, key, name: key, inverse: key, details } });
+    };
+    // Each couple has three children, who marry someone from outside.
+    let [couples, next] = [[[0, 1]], 2];
+    while (next < 1000) {
+      const younger: number[][] = [];
+      for (const [a, b] of couples) {
+        tie(a, "married_to", b);
+        for (let i = 0; i < 3; i++, next += 2) {
+          tie(a, "parent_of", next);
+          tie(b, "parent_of", next);
+          younger.push([next, next + 1]);
+        }
+      }
+      couples = younger;
+    }
+    const from = performance.now();
+    const chart = familyTree(ties, (id) => id);
+    note("arranging a large family", performance.now() - from, 1500);
+    const rows = new Map<number, number[]>();
+    for (const { x, y } of chart.cards) rows.set(y, [...(rows.get(y) ?? []), x]);
+    for (const row of rows.values()) {
+      row.sort((a, b) => a - b).forEach((x, i) => {
+        if (i && x - row[i - 1] < chart.cards[0].width) throw new Error("cards lie over each other");
+      });
+    }
   });
 }
 

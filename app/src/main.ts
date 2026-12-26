@@ -8,7 +8,7 @@ import {
   type Content,
   type MapView,
   type Marks,
-  type Named,
+  type Found, Named,
   type Opens,
   type Overview,
   type PinLook,
@@ -30,7 +30,7 @@ import { lookOf, paint, readLooks, topic, type Sign } from "./look";
 import type { MapScreen } from "./map";
 import { Political } from "./political";
 import { showPainting } from "./political-tools";
-import { plainText, showBackups, showHistory } from "./history";
+import { showBackups, showHistory } from "./history";
 import { Journey, stopsOf, visitsOf } from "./journey";
 import { eye, marks, markState } from "./marks";
 import { Navigation } from "./nav";
@@ -40,6 +40,8 @@ import { gapsPage, showNotes } from "./notes";
 import { addPictureButton, gallery } from "./pictures";
 import { showPinIcons, type PinIcons } from "./pin-icons";
 import { askPinLook, filterOptions, passes } from "./pins";
+import { askCreature } from "./creatures";
+import { chooseByKeys, resultsPage } from "./results";
 import { Roads } from "./roads";
 import { covered, setUpPanel, showPanel } from "./panel";
 import { showPlayerView } from "./players";
@@ -52,7 +54,7 @@ import { asRelief, isClean, isIn3d, load3d, politicalOf, setClean, setIn3d, setP
 import { endShaping, showShaping } from "./shape";
 import { texts } from "./texts";
 import { eventLine, timelinePage } from "./timeline";
-import { fitTools, setUpTools, showTools, type ToolName } from "./tool-bar";
+import { fitTools, setUpTools, showTools, toolsNamed, type ToolName } from "./tool-bar";
 import { updateFirst } from "./updates";
 
 /** The choice screen does not open over somebody who is writing. */
@@ -489,6 +491,17 @@ let chosenTab = { page: "", tab: "main" };
 /** A section that was just added or moved, whose tab opens with the page. */
 let toFollow: string | undefined;
 
+/** The part of a page that the search found, until the page is open. */
+let toShow: string | undefined;
+
+function showPart(parts: Map<string, HTMLElement>) {
+  const part = parts.get(toShow ?? "");
+  toShow = undefined;
+  if (!part) return;
+  part.scrollIntoView({ block: "nearest" });
+  part.classList.add("found-part");
+}
+
 /** Leaves the whole map to be seen. */
 async function closePage() {
   opening++;
@@ -632,6 +645,7 @@ export async function open(record: string) {
     ...tabs(page, { before: top, after: bottom }, free.elements, chosenTab, { ...options, showMap: showItsMap }),
   );
   if (another) $("page-area").scrollTop = 0;
+  showPart(free.elements);
   await Promise.all([showOverview(), showCast(page, options)]);
   if (!another || turn !== opening) return;
   showItsPin(page.id);
@@ -831,23 +845,37 @@ async function search(query: string) {
   await Promise.race([closeEditors(), new Promise((done) => setTimeout(done, SAVED_BY_THEN))]);
   const found = await backend.search(query);
   if (turn !== opening) return;
-  const list = make("ul", "", "results");
-  for (const hit of found) {
-    const text = plainText(hit.text).slice(0, 160);
-    const entry = button("", () => {
-      $<HTMLInputElement>("search").value = "";
-      run(open(hit.record));
-    });
-    paint(entry, lookOf(hit.record));
-    entry.append(make("strong", hit.name), make("span", text));
-    const item = make("li");
-    item.append(entry);
-    list.append(item);
+  const campaigns = worlds.find((w) => w.id === place)?.campaigns ?? [];
+  const inCampaign = (campaign: string, then: () => void) => run(enter(campaign).then(then));
+  const screens = toolsNamed(query, campaigns, inCampaign);
+  $("page").style.removeProperty("--topic");
+  fillPage(...resultsPage(query, found, (one) => run(openFound(one)), screens));
+}
+
+/** Opens something that was found, in the campaign where it is. */
+async function openFound({ kind, id, name, item, campaign }: Found) {
+  if (kind === "campaign") return enter(id);
+  if (campaign) await enter(campaign.id);
+  $<HTMLInputElement>("search").value = "";
+  switch (kind) {
+    case "record":
+      toFollow = toShow = item ?? undefined;
+      return open(id);
+    case "combat":
+      return showCombat(id);
+    case "category":
+      await (openPage ? open(openPage) : closePage());
+      return navigation.openCategory(id);
+    case "note":
+      await (openPage ? open(openPage) : closePage());
+      return openNotes();
+    case "creature": {
+      await (openPage ? open(openPage) : closePage());
+      const creature = (await backend.creatures()).find((c) => c.id === id);
+      if (!creature) return;
+      askCreature(texts.openCreature(name), id, creature, (now) => run(backend.saveCreature(id, now)));
+    }
   }
-  fillPage(
-    make("h1", texts.results(query)),
-    found.length ? list : make("p", texts.nothingFound),
-  );
 }
 
 // ---- the map -----------------------------------------------------------------------
@@ -1511,10 +1539,23 @@ function setUp() {
     const busy = document.querySelector("dialog[open]") || !$("players").hidden || !place;
     if (!busy) openNotes();
   });
+  document.addEventListener("keydown", (event) => {
+    if (event.shiftKey || event.altKey || !(event.ctrlKey || event.metaKey) || event.code !== "KeyK") return;
+    event.preventDefault();
+    if (document.querySelector("dialog[open]") || !place) return;
+    const field = $("players").hidden ? input : $("players").querySelector("input");
+    field?.focus();
+    field?.select();
+  });
   $("maps").setAttribute("aria-label", texts.mapName);
   $("pin-filter").setAttribute("aria-label", texts.whichPins);
   $("pin-filter").onchange = () => run(showMap());
   let timer: number | undefined;
+  input.title = texts.searchKeys;
+  chooseByKeys(input, () => $("page"), () => {
+    clearTimeout(timer);
+    return search(input.value).catch(showError);
+  });
   input.oninput = () => {
     clearTimeout(timer);
     timer = window.setTimeout(() => run(search(input.value)), 150);

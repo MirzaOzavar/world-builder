@@ -17,6 +17,8 @@ mod similar;
 pub mod store;
 mod structure;
 pub mod sync;
+mod term;
+mod things;
 mod timeline;
 pub mod transport;
 pub mod turkish;
@@ -33,11 +35,12 @@ pub use model::{
     Body, CampaignMode, Certainty, Change, Condition, Content, Date, FieldKind, Home, Id, Item,
     Month, Part, Period, Progress, Standing, Truth, Visibility, When, Writing,
 };
-pub use search::Hit;
+pub use search::{Hit, Place, Through};
 pub use similar::Joined;
 pub use store::{Clock, Store, SystemClock};
 pub use structure::new_section;
 pub use sync::{Choice, Computer, Outcome, Question, Side, SyncStatus};
+pub use things::{Match, MatchKind};
 pub use timeline::EventRow;
 pub use transport::{FileKind, FolderTransport, Transport};
 pub use view::{

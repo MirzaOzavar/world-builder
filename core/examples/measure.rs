@@ -86,7 +86,14 @@ fn main() -> Result<()> {
     mac.sync(&cloud)?;
     println!("one edit to the other computer: {:?}", t.elapsed());
 
-    for query in ["değişiklik", "kitap", "şehrin", "kale orman köprü"] {
+    for query in [
+        "değişiklik",
+        "kitap",
+        "şehrin",
+        "kale orman köprü",
+        "kiatp",
+        "ka",
+    ] {
         let t = Instant::now();
         let hits = mac
             .view(Scope::World(&world), Viewer::Owner)?

@@ -218,7 +218,24 @@ export type PlaceTabs = {
 /** A link as a line of the network. `name` is what `from` says of it, and `inverse` what
  * `to` does. `key` tells which ready type it is of, whatever that is called now. */
 export type Tie = { id: string; from: string; to: string; key: string | null; name: string; inverse: string; details: Details };
-export type Found = { record: string; name: string; text: string };
+/** Something that the search found. */
+export type Found = {
+  kind: "record" | "combat" | "creature" | "category" | "campaign" | "note";
+  id: string;
+  name: string;
+  /** The part of a page that fits best, with its title. */
+  item: string | null;
+  title: string;
+  text: string;
+  /** The words that were found, as they are written. */
+  words: string[];
+  /** What has the words that are not on the page itself. */
+  through: { by: "category" | "linked" | "says"; name: string }[];
+  /** Typed words that it does not have. Only when nothing has them all. */
+  missing: string[];
+  /** The campaign it is in, if that is not the open one. */
+  campaign: Named | null;
+};
 export type Side = { device_name: string; last_update: number; changed_items: number };
 export type Question = { this: Side; other: Side; changed_on_both: string[] };
 export type Account = { registered: boolean; signed_in: boolean; name: string };

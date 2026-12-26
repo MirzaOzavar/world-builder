@@ -26,7 +26,7 @@ use tauri::http::{Response, StatusCode};
 use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 use update::{Check, Updates};
-use view::{Named, Overview, PageView, Sent, TieView};
+use view::{Found, Named, Overview, PageView, Sent, TieView};
 use world_builder_core::{
     Body, CampaignMode, Choice, Content, DriveTransport, Error, FieldKind, FolderTransport, Home,
     Id, Joined, Month, Outcome, Period, PinOpens, Progress, Scope, Store, SystemClock, Transport,
@@ -1231,26 +1231,14 @@ fn trash(app: State<App>, place: Id) -> Answer<Vec<view::Deleted>> {
     read(&app, |s| view::trash(s, &place))
 }
 
-#[derive(Serialize)]
-struct Found {
-    record: Id,
-    name: String,
-    text: String,
-}
+/// Enough for a long list. Another word finds the rest.
+const MOST_FOUND: usize = 100;
 
 #[tauri::command(async)]
 fn search(app: State<App>, place: Id, query: String, for_players: bool) -> Answer<Vec<Found>> {
     read(&app, |s| {
-        let view = s.view(s.scope_of(&place)?, viewer(for_players))?;
-        let hits = view.search(&query, 30)?;
-        Ok(hits
-            .into_iter()
-            .map(|h| Found {
-                record: h.record,
-                name: h.record_name,
-                text: h.text,
-            })
-            .collect())
+        let found = s.search(&place, viewer(for_players), &query, MOST_FOUND)?;
+        Ok(found.into_iter().map(Found::from).collect())
     })
 }
 

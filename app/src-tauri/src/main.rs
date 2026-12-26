@@ -1295,6 +1295,7 @@ fn add_map(app: State<App>, request: Request) -> Answer<Id> {
                 image,
                 relief: None,
                 coast: None,
+                size: None,
                 position: 0,
                 visibility: Visibility::Private,
                 home: Home::World,
@@ -1339,6 +1340,12 @@ fn save_coast(app: State<App>, request: Request) -> Answer<String> {
     };
     let (place, map) = (sent_name(&request, "place")?, sent_name(&request, "map")?);
     write(&app, |s| s.set_coast(s.scope_of(&place)?, &map, kinds))
+}
+
+/// How wide and high the land on a map is, in thousandths of a mile.
+#[tauri::command(async)]
+fn set_map_size(app: State<App>, place: Id, map: Id, size: [u32; 2]) -> Answer<()> {
+    write(&app, |s| s.set_map_size(s.scope_of(&place)?, &map, size))
 }
 
 /// Back to the heights estimated from the picture.
@@ -1951,6 +1958,7 @@ fn main() {
             forget_relief,
             map_file,
             save_coast,
+            set_map_size,
             add_political_map,
             rename_political_map,
             save_colors,

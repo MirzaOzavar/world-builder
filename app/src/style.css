@@ -175,7 +175,14 @@ body[data-page][data-wide] :is(#map-bar, #map-foot) { visibility: hidden; }
 #map-foot .way button { padding: 0 4px; border: 0; background: none; color: var(--topic); font-weight: 600; }
 #map-foot .way .before { opacity: 0.65; }
 #map-foot .way .away { text-decoration: underline dotted; text-underline-offset: 3px; }
-#add-road[aria-pressed="true"], #journey[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.measured-edge { stroke: var(--measured-edge); stroke-width: 7; stroke-opacity: 0.9; }
+.measured-line { stroke: var(--measured); stroke-width: 3.6; stroke-opacity: 1; }
+.measured-end { display: grid; place-content: center; width: 34px; height: 34px; border: 3px solid var(--measured); border-radius: 50%; box-shadow: 0 0 0 2px var(--measured-edge), inset 0 0 0 2px var(--measured-edge); pointer-events: none !important; }
+.measured-end::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--measured); box-shadow: 0 0 0 2px var(--measured-edge); }
+.measured-end[hidden] { display: none; }
+.relief .measured-end { position: absolute; top: 0; left: 0; box-sizing: border-box; }
+body[data-measuring] :is(.leaflet-container, .relief, .relief .pin, .leaflet-marker-icon.pin, .road-area) { cursor: crosshair; }
+#add-road[aria-pressed="true"], #measure[aria-pressed="true"], #journey[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .leaflet-top.leaflet-left { inset: auto var(--gap) var(--gap) auto; }
 .leaflet-top.leaflet-left .leaflet-bar { margin: 0; border: 0; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgb(0 0 0 / 35%); }
 .leaflet-container .leaflet-bar a, .leaflet-container .leaflet-bar a:hover { border-color: var(--line); background: var(--paper); color: var(--text); }
@@ -218,7 +225,7 @@ body[data-page][data-wide] #web { left: calc(var(--page-wide) + 2 * var(--gap));
 #web-empty { position: absolute; inset: 40% 12% auto; margin: 0; text-align: center; color: var(--soft); }
 /* The tools of the map keep to what can be seen of it. */
 body[data-web]:not([data-page]) #map-area { --free: var(--web); }
-body[data-web][data-page] :is(#map-bar, #map-foot, #shaping, #cast) { visibility: hidden; }
+body[data-web][data-page] :is(#map-bar, #map-foot, #shaping, #measured, #cast) { visibility: hidden; }
 @media (max-width: 1250px) { body[data-web] :is(#map-bar, #map-foot) { visibility: hidden; } }
 
 /* ---- a page ---- */
@@ -494,6 +501,27 @@ article:not(:hover, :focus-within) > .aside > button { opacity: 0; }
 .relief.shaping .pin { pointer-events: none; opacity: 0.6; }
 #shaping { position: absolute; z-index: 1000; top: calc(var(--gap) + 46px); right: var(--gap); width: 250px; display: grid; gap: 12px; padding: 14px; border-radius: 10px; background: var(--paper); box-shadow: 0 4px 16px rgb(0 0 0 / 45%); font-size: 14px; }
 #shaping[hidden] { display: none; }
+#measured { position: absolute; z-index: 1000; top: calc(var(--gap) + 46px); right: var(--gap); width: 390px; max-width: calc(100% - 2 * var(--gap)); max-height: calc(100% - 2 * var(--gap) - 46px); overflow: auto; display: grid; gap: 10px; padding: 14px; border-radius: 10px; background: var(--paper); box-shadow: 0 4px 16px rgb(0 0 0 / 45%); font-size: 14px; }
+#measured[hidden] { display: none; }
+#measured:not([hidden]) ~ #map-foot { visibility: hidden; }
+#measured h3 { margin: 0; font: 600 18px/1.25 var(--writing); overflow-wrap: anywhere; }
+#measured h4 { margin: 4px 0 0; font-size: 12.5px; font-weight: 600; color: var(--soft); }
+#measured small { color: var(--soft); }
+#measured .ways { display: grid; gap: 4px; }
+#measured .ways button { display: flex; flex-wrap: wrap; gap: 0 12px; justify-content: space-between; padding: 6px 10px; text-align: left; }
+#measured .ways button:disabled { opacity: 1; cursor: default; border-color: transparent; background: none; color: var(--soft); }
+#measured .ways [aria-pressed="true"] { border-color: var(--measured); box-shadow: inset 3px 0 0 var(--measured); }
+#measured .times { display: grid; gap: 4px; margin: 0; padding: 0 10px; }
+#measured .times div { display: flex; justify-content: space-between; gap: 12px; }
+#measured .times dd { margin: 0; font-weight: 600; white-space: nowrap; }
+#measured .scale { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+#measured .scale button { flex: none; padding: 1px 8px; font-size: 13px; }
+#measured .actions { display: flex; justify-content: flex-end; }
+.map-size { display: grid; grid-template-columns: auto auto; gap: 12px; justify-content: start; }
+.map-size .sides { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.map-size .sides label { display: grid; gap: 4px; }
+.map-size .sides input { width: 100%; min-width: 0; }
+.map-size small { grid-column: 1 / -1; color: var(--soft); }
 #shaping.icons { width: 340px; max-height: calc(100% - 2 * var(--gap) - 46px); grid-template-rows: auto minmax(0, 1fr) auto; }
 #shaping.icons .signs { grid-template-rows: auto minmax(0, 1fr); }
 #shaping.icons .tiles { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); max-height: min(560px, 60vh); margin: 0; }

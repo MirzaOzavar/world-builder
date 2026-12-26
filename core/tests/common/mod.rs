@@ -217,6 +217,7 @@ impl Quick for Store {
             image,
             relief: None,
             coast: None,
+            size: None,
             position: 0,
             visibility: Visibility::Private,
             home: Home::World,

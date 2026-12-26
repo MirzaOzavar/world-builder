@@ -639,7 +639,7 @@ mod tests {
     #[test]
     fn one_kind_of_a_large_world_is_found_without_reading_the_rest() {
         let dir = tempfile::tempdir().unwrap();
-        // As a version before 0.35.0 left it.
+        // As a version before 0.37.0 left it.
         drop(Store::open(dir.path(), "PC", Arc::new(crate::SystemClock)).unwrap());
         let old = Connection::open(dir.path().join("world.db")).unwrap();
         old.execute_batch(

@@ -12,6 +12,7 @@ import type { WorldMap } from "./map";
 import type { ReliefMap } from "./relief";
 import { letMove } from "./screens";
 import { texts } from "./texts";
+import { daysOf, inMiles, measure, milesOf, paceOf, sizeInWords, timeInWords, type Measured } from "./travel";
 import { findWay } from "./way";
 
 /** The map that is shown, in the kind that it now is. */
@@ -943,6 +944,140 @@ export async function run() {
     for (const name of ["North Gate", "South Gate", "Lone Rock"]) await backend.removePin(pinNamed(name)!.id);
     await openWorld(state().worlds.find((w) => w.name === "Sample World")!.id);
     await until("the road has gone with its pins", () => !pinNamed("North Gate") && !roads().length && !lines());
+  });
+
+  await check("ways are measured in the air, on roads, over land and by sea, and take their time", async () => {
+    const [width, height] = [201, 101];
+    const ground = (at: (x: number, y: number) => number, wet: (x: number, y: number) => boolean = () => false): Relief => {
+      const each = <T>(of: (x: number, y: number) => T) => Array.from({ length: width * height }, (_, i) => of(i % width, Math.floor(i / width)));
+      const { across, down } = cellsOf({ width, height });
+      const [heights, lakes] = [Float32Array.from(each(at)), Uint8Array.from(each((x, y) => Number(wet(x, y))))];
+      return { width, height, strength: 60, heights, lakes, forest: new Uint8Array(across * down) };
+    };
+    const size: [number, number] = [400, 200];
+    const [from, to]: [number, number][] = [[0.1, 0.3], [0.9, 0.7]];
+    const miles = (found: Measured) => Object.fromEntries(Object.entries(found).map(([way, there]) => [way, there && milesOf(there)]));
+    const near = (what: string, actual: number | undefined, expected: number, part = 0.01) => {
+      if (!(Math.abs((actual ?? NaN) - expected) <= expected * part)) throw new Error(`${what}: expected ${expected} miles, got ${actual}`);
+    };
+    const straight = Math.hypot(320, 80);
+
+    // Over an empty plain it is as far as through the air, in every direction.
+    const plain = await measure({ relief: ground(() => 0.1), from, to, roads: [], size });
+    near("flying", miles(plain).air, straight, 1e-6);
+    near("over the plain", miles(plain).land, straight);
+    equal([plain.roads, plain.sea], [undefined, undefined], "without roads and sea");
+    // A map that is drawn narrower than the land is.
+    near("wide land", miles(await measure({ relief: ground(() => 0.1), from, to, roads: [], size: [4000, 200] })).land, Math.hypot(3200, 80));
+
+    // One road goes a long way around, and another begins in the middle of it.
+    const bend: [number, number][] = [from, [0.1, 0.9], [0.9, 0.9], to];
+    const branch: [number, number][] = [[0.5, 0.9], [0.5, 0.5]];
+    const paved = await measure({ relief: ground(() => 0.1), from, to, roads: [bend, branch], size });
+    near("the road", miles(paved).roads, 120 + 320 + 40);
+    equal(paved.roads!.miles.road, milesOf(paved.roads!), "only road");
+    near("beside the road", miles(paved).land, straight);
+    if (milesOf(paved.both!) > milesOf(paved.roads!)) throw new Error("with open land it is longer than on roads alone");
+    const turn = await measure({ relief: ground(() => 0.1), from, to: [0.5, 0.5], roads: [bend, branch], size });
+    near("the road that branches off", miles(turn).roads, 120 + 160 + 80);
+    equal((await measure({ relief: ground(() => 0.1), from, to: [0.5, 0.2], roads: [bend, branch], size })).roads, undefined, "a place without a road");
+    // A straight road through mountains is better than none.
+    const pass = await measure({ relief: ground(() => 0.8), from, to, roads: [[from, to]], size });
+    near("the road through the mountains", pass.both!.miles.road, straight, 0.02);
+    near("mountains beside it", pass.land!.miles.mountain, straight, 0.02);
+    equal(daysOf(pass.land!, "foot") > daysOf(pass.both!, "foot") * 1.25, true, "mountains take longer");
+
+    // An island in the west and one in the east, and a peninsula between them.
+    const islands = ground((x, y) => (x < 40 || x > 160 || (Math.abs(x - 100) < 10 && y < 80) ? 0.1 : -0.05));
+    const crossing = await measure({ relief: islands, from: [0.18, 0.5], to: [0.82, 0.5], roads: [], size });
+    equal([crossing.land, crossing.both, crossing.roads], [undefined, undefined, undefined], "over the sea on foot");
+    // Around the peninsula: 32 miles wide, and its end is 60 miles further south.
+    near("around the peninsula", miles(crossing).sea, 2 * Math.hypot(108, 60) + 40, 0.03);
+    equal((await measure({ relief: islands, from: [0.02, 0.5], to: [0.82, 0.5], roads: [], size })).sea, undefined, "a ship from inland");
+
+    equal([inMiles(1), inMiles(12.34), inMiles(1234.4)], ["1 mile (1.6 km)", "12.3 miles (19.9 km)", "1,234 miles (1,987 km)"], "miles and kilometres");
+    equal(sizeInWords([1200, 800.5]), "1,200 × 801 miles (1,931 × 1,288 km)", "the size");
+    const foot = paceOf("foot");
+    equal([0.01, 0.05, 0.14, 0.5, 1, 2.4, 12.3, 435.2, 1234.5].map((days) => timeInWords(days, foot)), ["5 minutes", "25 minutes", "1 hour", "4 hours", "1 day", "2½ days", "12 days", "435 days (14½ months)", "1,235 days (3½ years)"], "times");
+    near("a day on foot", 24 / daysOf({ line: [], miles: { road: 24, open: 0, forest: 0, mountain: 0, water: 0 } }, "foot"), 24);
+  });
+
+  await check("two places on the map are measured, after its size was told", async () => {
+    const panel = () => document.getElementById("measured")!;
+    const text = () => panel().textContent!;
+    const row = (way: string) => panel().querySelector<HTMLButtonElement>(`[data-way="${way}"]`)!;
+    const pressed = () => document.getElementById("measure")!.getAttribute("aria-pressed");
+    const line = () => document.querySelector(".measured-line")?.getAttribute("d") ?? "";
+    await addPin(0.4, 0.6, "West Mill");
+    await addPin(0.6, 0.6, "East Mill");
+    const [west, east] = ["West Mill", "East Mill"].map((name) => pinNamed(name)!);
+    await backend.addRoad(state().overview.maps[0].id, west.id, east.id, [[west.x, west.y], [500_000, 500_000], [east.x, east.y]]);
+    await openWorld(state().worlds.find((w) => w.name === "Sample World")!.id);
+    await until("the road", () => document.querySelector(".road-top"));
+    if (pageShown()) click("#close-page");
+
+    click("#measure");
+    equal(dialog("ask").open, true, "asks for the size first");
+    const [wide, high] = document.querySelectorAll<HTMLInputElement>(".map-size input");
+    wide.value = "1200";
+    wide.dispatchEvent(new Event("input", { bubbles: true }));
+    equal(high.value, "800", "the height follows from the picture");
+    high.value = "900.5";
+    high.dispatchEvent(new Event("input", { bubbles: true }));
+    equal([wide.value, high.value], ["1200", "900.5"], "both can be written");
+    submit("#ask form");
+    await until("what to click", () => text().includes(texts.measureFrom));
+    equal(state().overview.maps[0].size, [1_200_000, 900_500], "the size is kept");
+    marker("West Mill").click();
+    equal([text().includes(texts.measureTo), pageShown()], [true, false], "the first place, and no page");
+    marker("East Mill").click();
+    await until("the ways", () => row("air") && line(), 20);
+    equal(text().includes("West Mill → East Mill"), true, "both names");
+    // A pin stands on a whole point of the window, so it is not exactly where it was put.
+    const isAbout = (way: string, miles: number) => {
+      const told = Number(row(way).textContent!.match(/(\d+) miles \(\d+ km\)/)?.[1]);
+      equal(Math.abs(told - miles) <= 3, true, `${way}: ${row(way).textContent}`);
+    };
+    isAbout("air", 240);
+    // Half of it is 120 miles east and 90 north.
+    isAbout("roads", 300);
+    equal(row("sea").disabled && row("sea").textContent!.includes(texts.noSeaBetween), true, "no ship");
+    const before = line();
+    row("roads").click();
+    equal([row("roads").getAttribute("aria-pressed"), text().includes(texts.travellers.caravan)], ["true", true], "the chosen way");
+    await until("its line", () => line() !== before);
+    row("air").click();
+    equal([text().includes(texts.travellers.mount), text().includes(texts.travellers.caravan)], [true, false], "who flies");
+
+    // Any place will do, and one that is no pin asks for no name.
+    const box = document.querySelector(".leaflet-image-layer")!.getBoundingClientRect();
+    const at = (x: number, y: number) => ({ clientX: box.left + box.width * x, clientY: box.top + box.height * y, bubbles: true, cancelable: true });
+    const press = (x: number, y: number) => {
+      const target = document.getElementById("map")!;
+      for (const kind of ["mousedown", "mouseup", "click"]) target.dispatchEvent(new MouseEvent(kind, at(x, y)));
+    };
+    press(0.5, 0.4);
+    await until("it begins anew", () => text().includes(texts.measureTo) && text().includes(texts.somewhere));
+    document.getElementById("map")!.dispatchEvent(new MouseEvent("dblclick", at(0.5, 0.4)));
+    equal(dialog("ask").open, false, "no new pin meanwhile");
+    marker("West Mill").click();
+    await until("the ways again", () => row("air"), 20);
+    if (has3d) {
+      click("#map-3d");
+      await until("both places in 3D", () => document.querySelectorAll(".relief .measured-end").length === 2 && row("air"), 20);
+      click("#map-3d");
+      await until("the flat map", () => document.querySelectorAll(".leaflet-marker-icon.measured-end").length === 2 && row("air"), 20);
+    }
+
+    // One set of tools at a time.
+    click("#pin-icons");
+    equal([panel().hidden, pressed(), line()], [true, "false", ""], "put away for the icons");
+    click("#measure");
+    equal([document.getElementById("shaping")!.hidden, panel().hidden], [true, false], "the icons put away");
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    equal([panel().hidden, pressed()], [true, "false"], "ended with Escape");
+    for (const name of ["West Mill", "East Mill"]) await backend.removePin(pinNamed(name)!.id);
+    await openWorld(state().worlds.find((w) => w.name === "Sample World")!.id);
   });
 
   const button3d = () => click("#map-3d");

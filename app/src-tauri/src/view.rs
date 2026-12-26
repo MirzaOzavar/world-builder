@@ -172,6 +172,8 @@ pub struct MapView {
     pub relief: Option<String>,
     /// The file that says what is land and water, if there is a clean map.
     pub coast: Option<String>,
+    /// How wide and high the land on it is, in thousandths of a mile.
+    pub size: Option<[u32; 2]>,
     /// What is painted over the clean map.
     pub political: Vec<PoliticalView>,
     pub open: bool,
@@ -725,9 +727,14 @@ fn records_and_maps(view: &View, store: &Store) -> Result<(Vec<RecordRow>, Vec<M
     for record in view.records()? {
         for map in maps_of.remove(&record.id).unwrap_or_default() {
             let page = view.map(&map.id)?;
-            let (relief, coast) = match &map.body {
-                Body::Map { relief, coast, .. } => (relief.clone(), coast.clone()),
-                _ => (None, None),
+            let (relief, coast, size) = match &map.body {
+                Body::Map {
+                    relief,
+                    coast,
+                    size,
+                    ..
+                } => (relief.clone(), coast.clone(), *size),
+                _ => (None, None, None),
             };
             maps.push(MapView {
                 open: marks(&map).open,
@@ -735,6 +742,7 @@ fn records_and_maps(view: &View, store: &Store) -> Result<(Vec<RecordRow>, Vec<M
                 image: map.body.image().unwrap_or_default().into(),
                 relief,
                 coast,
+                size,
                 political: page.political.into_iter().map(political_view).collect(),
                 pins: page.pins.into_iter().filter_map(pin_view).collect(),
                 roads: page.roads.into_iter().filter_map(road_view).collect(),

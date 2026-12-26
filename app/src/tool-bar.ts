@@ -1,7 +1,7 @@
 // The buttons at the top that open something of the whole world or campaign, each
 // with a sign and a color of its own. What they open is decided in `main`.
-import type { Overview } from "./backend";
-import { $, withIcon } from "./dom";
+import type { Named, Overview } from "./backend";
+import { $, button, withIcon } from "./dom";
 import { paint, type Look } from "./look";
 import { texts } from "./texts";
 
@@ -23,6 +23,8 @@ const TOOLS = {
 } satisfies Record<string, Tool>;
 export type ToolName = keyof typeof TOOLS;
 
+/** Only a campaign has these. */
+const inCampaigns: ToolName[] = ["sessions", "knowledge", "combats"];
 const all = Object.entries(TOOLS) as [ToolName, Tool][];
 
 function name(id: ToolName, text: string) {
@@ -47,12 +49,30 @@ export function setUpTools(open: Record<ToolName, () => void>) {
 
 /** `shown` are the one whose page is open, and what lies over the map. */
 export function showTools({ campaign, notes }: Overview, shown: (ToolName | undefined)[]) {
-  for (const id of ["sessions", "knowledge", "combats"]) $(id).hidden = !campaign;
+  for (const id of inCampaigns) $(id).hidden = !campaign;
   for (const id of ["templates", "similar"]) $(id).hidden = !!campaign;
   $("for-the-world").hidden = campaign?.mode !== "keep_differences";
   name("notes", texts.quickNotes(notes));
   for (const [id] of all) $(id).setAttribute("aria-current", String(shown.includes(id)));
   fitTools();
+}
+
+/** Buttons for the tools that are called so. In a world, those that only its
+ * campaigns have lead there: `enter` opens a campaign and then the tool. */
+export function toolsNamed(query: string, campaigns: Named[], enter: (campaign: string, open: () => void) => void) {
+  const letters = (text: string) => text.toLocaleLowerCase("en").trim();
+  const wanted = letters(query);
+  if (wanted.length < 3) return [];
+  const entry = (id: ToolName, text: string, onclick: () => void) =>
+    paint(withIcon(button("", onclick), TOOLS[id].sign, text), TOOLS[id]);
+  return all
+    .filter(([, { text }]) => letters(text).startsWith(wanted) || letters(text).includes(` ${wanted}`))
+    .flatMap(([id, { text }]) => {
+      const open = () => $(id).click();
+      if (!$(id).hidden) return [entry(id, text, open)];
+      if (!inCampaigns.includes(id)) return [];
+      return campaigns.map((c) => entry(id, `${text} › ${c.name}`, () => enter(c.id, open)));
+    });
 }
 
 /** What the bar held when it was measured. */

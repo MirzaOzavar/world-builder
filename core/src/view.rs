@@ -839,7 +839,7 @@ impl View<'_> {
     }
 
     /// Gives a value without a title the name of the field it was written for.
-    fn titled(&self, mut section: Shown) -> Result<Shown> {
+    pub(crate) fn titled(&self, mut section: Shown) -> Result<Shown> {
         if let Body::Section {
             field: Some(field),
             title,
@@ -938,7 +938,7 @@ impl View<'_> {
         Ok(found)
     }
 
-    fn mentioned_in(&self, record: &str) -> Result<Vec<Named>> {
+    pub(crate) fn mentioned_in(&self, record: &str) -> Result<Vec<Named>> {
         let mut sections: BTreeSet<Id> = BTreeSet::new();
         for kind in ["section", "difference"] {
             for item in self.store.pointing_to(kind, record)? {

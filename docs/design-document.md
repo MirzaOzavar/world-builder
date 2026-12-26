@@ -219,7 +219,7 @@ These features work across the applicable world and campaign workspaces.
 
 ## 6.1 Navigation and Content
 
-- **Global Search:** A central search facility for quickly finding lore, characters, events, locations and other accessible records across categories and linked campaigns.
+- **Global Search:** A central search facility for quickly finding lore, characters, events, locations and other accessible records across categories and linked campaigns. It covers everything the user can make: pages with or without links, combats, creatures, quick notes, categories and campaigns. What has the words in its name comes first, then what has them in its text, then what is linked directly to a page with that name, marked as such. Words can stand in different parts of a page, and slips of the hand are forgiven when little else is found.
 
 - **Rich Text Editor:** Structured and formatted written content with links to entities.
 
@@ -473,7 +473,7 @@ A small prototype was built to answer five questions. The answers so far come fr
 
 - When a campaign difference is approved for the world, are other campaigns affected correctly? Yes, with the approval rules now in Section 5.4.
 
-- Does search handle Turkish letters (İ/ı) and word endings correctly? Letters and the usual endings of nouns, yes. Verbs, irregular words and typing mistakes are not matched.
+- Does search handle Turkish letters (İ/ı) and word endings correctly? Letters and the usual endings of nouns, yes. Slips of the hand are forgiven since version 0.34.0. Verbs and irregular words are not matched.
 
 - Do the text editor and the map work equally well on both systems? In automatic tests, yes. The user's trial on both computers is still needed.
 

@@ -124,8 +124,6 @@ const KNOWN_MISSES: &[(&str, &str)] = &[
     ("ölmek", "öldü"),
     // Pronouns are irregular.
     ("ben", "bana"),
-    // Typing mistakes are not corrected.
-    ("krallık", "karllık"),
 ];
 
 fn search(s: &Setup, query: &str, scope: Scope, viewer: Viewer) -> Result<Vec<Hit>> {
@@ -195,8 +193,8 @@ fn text_from_a_mac_with_separate_accents_is_the_same() {
 fn closest_words_come_first() {
     let mut s = setup();
     let world = s.pc.add_world("Sample World").unwrap();
-    let record = s.pc.add_record(&world, "Notes").unwrap();
     for text in ["atölye", "atlar", "sinir", "at", "sınır"] {
+        let record = s.pc.add_record(&world, "Notes").unwrap();
         s.pc.add_section(&record, "", text).unwrap();
     }
     let find = |q: &str| -> Vec<String> {
@@ -218,9 +216,10 @@ fn all_words_must_occur() {
             .unwrap();
     s.pc.add_section(&record, "", "Kuzey rüzgârı.").unwrap();
     let hits = search(&s, "kuzey kapı", Scope::World(&world), Viewer::Owner).unwrap();
-    // The name first, then the section with both words.
-    assert_eq!(hits.len(), 2);
-    assert_eq!((&hits[0].item, &hits[1].item), (&None, &Some(both)));
+    // One page, however many of its parts have the words.
+    assert_eq!(hits.len(), 1);
+    assert_eq!((hits[0].place, &hits[0].item), (Place::Name, &None));
+    assert!(hits[0].parts.contains(&both));
 }
 
 #[test]
@@ -255,6 +254,21 @@ fn hidden_sections_cannot_be_found_by_a_player() {
     let hidden = s.pc.add_record(&world, "Mortal Enemy").unwrap();
     s.pc.add_section(&hidden, "", "A plan.").unwrap();
     let count = |q: &str, v| search(&s, q, Scope::World(&world), v).unwrap().len();
+    let parts = |q: &str, v| {
+        search(&s, q, Scope::World(&world), v).unwrap()[0]
+            .parts
+            .len()
+    };
+    assert_eq!(
+        (
+            parts("lunara goddess", Viewer::Player),
+            parts("lunara mortal", Viewer::Owner)
+        ),
+        (2, 2)
+    );
+    // Not even that there is something more.
+    let hits = search(&s, "lunara mortal", Scope::World(&world), Viewer::Player).unwrap();
+    assert_eq!(hits[0].missing, ["mortal"]);
     assert_eq!(count("moon", Viewer::Player), 1);
     assert_eq!(count("Lunara", Viewer::Player), 1);
     assert_eq!(count("mortal", Viewer::Owner), 2);
@@ -372,4 +386,234 @@ fn a_very_common_word_gives_the_best_results_only() {
     let hits = search(&s, "kale", Scope::World(&world), Viewer::Owner).unwrap();
     assert_eq!(hits.len(), 50);
     assert_eq!(hits[0].record, kale);
+}
+
+// ---- finding what is meant ---------------------------------------------------------
+
+/// A small invented world.
+struct Known {
+    s: Setup,
+    world: Id,
+}
+
+impl Known {
+    fn new() -> Known {
+        let mut s = setup();
+        let world = s.pc.create_world("Sample World").unwrap();
+        let mut known = Known { s, world };
+        let heron = known.page("The Grey Heron", "A ship with a torn sail.");
+        let yelda = known.page("Yelda", "Captain of a ship. Afraid of the storm.");
+        let town = known.page("Akçakale", "A harbour town in the north.");
+        known.page("Ozalliren", "An old tower.");
+        known.page("Kuzey Kapısı", "A gate.");
+        known.page("Lonely Hill", "Nobody has linked this to anything.");
+        known.link("leads", &yelda, &heron);
+        known.link("lives_in", &yelda, &town);
+        let characters = category_id(&known.world, "characters");
+        let record = yelda;
+        known
+            .s
+            .pc
+            .add(Body::Membership {
+                record,
+                category: characters,
+            })
+            .unwrap();
+        known
+    }
+
+    fn page(&mut self, name: &str, text: &str) -> Id {
+        let id = self.s.pc.add_record(&self.world, name).unwrap();
+        self.s.pc.add_section(&id, "Description", text).unwrap();
+        id
+    }
+
+    fn link(&mut self, relation: &str, from: &Id, to: &Id) {
+        let body = Body::Link {
+            from: from.clone(),
+            to: to.clone(),
+            relation: relation_id(&self.world, relation),
+            note: String::new(),
+            period: Period::default(),
+            visibility: Visibility::Private,
+            truth: Truth::default(),
+            home: Home::World,
+        };
+        self.s.pc.add(body).unwrap();
+    }
+
+    fn all(&self, place: &str, query: &str) -> Vec<Match> {
+        let found = self.s.pc.search(place, Viewer::Owner, query, 50);
+        found.unwrap()
+    }
+
+    fn find(&self, query: &str) -> Vec<String> {
+        let found = self.all(&self.world, query).into_iter();
+        found.map(|m| m.name).collect()
+    }
+
+    fn first(&self, query: &str) -> String {
+        self.find(query).into_iter().next().unwrap_or_default()
+    }
+}
+
+#[test]
+fn the_page_that_is_meant_comes_first() {
+    let known = Known::new();
+    for (query, name) in [
+        // Slips of the hand, also before an ending
+        ("akcakle", "Akçakale"),
+        ("Akçaklaede", "Akçakale"),
+        ("yleda", "Yelda"),
+        ("Ozalirren", "Ozalliren"),
+        // Parts of names, together or apart
+        ("kale", "Akçakale"),
+        ("heron", "The Grey Heron"),
+        ("akça kale", "Akçakale"),
+        ("kuzeykapısı", "Kuzey Kapısı"),
+        ("greyheron", "The Grey Heron"),
+        // Words in different places of a page
+        ("yelda captain", "Yelda"),
+        ("yelda description storm", "Yelda"),
+        // Questions
+        ("Yelda kimdir", "Yelda"),
+        ("Akçakale hakkında bilgi", "Akçakale"),
+        ("where is the Heron", "The Grey Heron"),
+        // By its category, in both languages, and by a link
+        ("karakter akçakale", "Yelda"),
+        ("characters heron", "Yelda"),
+        // A page that is linked to nothing
+        ("lonely", "Lonely Hill"),
+        ("nobody", "Lonely Hill"),
+    ] {
+        assert_eq!(known.first(query), name, "{query}");
+    }
+}
+
+#[test]
+fn what_is_linked_comes_after_what_has_the_words() {
+    let known = Known::new();
+    let found = known.all(&known.world, "heron");
+    let short: Vec<_> = found.iter().map(|m| (m.name.as_str(), m.place)).collect();
+    assert_eq!(
+        short,
+        [("The Grey Heron", Place::Name), ("Yelda", Place::Through)]
+    );
+    assert_eq!(found[1].through, [Through::Linked("The Grey Heron".into())]);
+    // By a type of link
+    let found = known.all(&known.world, "leads");
+    assert_eq!(
+        found[0].through,
+        [Through::Says("leads The Grey Heron".into())]
+    );
+}
+
+#[test]
+fn it_is_told_which_words_were_found_and_which_were_not() {
+    let known = Known::new();
+    let found = known.all(&known.world, "gemi storm");
+    assert_eq!(
+        (found[0].name.as_str(), &found[0].missing),
+        ("Yelda", &vec!["gemi".to_string()])
+    );
+    assert_eq!(
+        (found[0].title.as_str(), &found[0].words),
+        ("Description", &vec!["storm".to_string()])
+    );
+    assert!(known.find("zeppelin").is_empty());
+}
+
+#[test]
+fn what_has_no_page_is_found_too() {
+    let mut known = Known::new();
+    let world = known.world.clone();
+    let campaign = known
+        .s
+        .pc
+        .create_campaign(&world, "Winter Nights", CampaignMode::KeepDifferences)
+        .unwrap();
+    known
+        .s
+        .pc
+        .add(Body::Combat {
+            campaign: campaign.clone(),
+            name: "Combat 1".into(),
+            position: 0,
+            round: 0,
+            turn: None,
+        })
+        .unwrap();
+    known
+        .s
+        .pc
+        .add(Body::Creature {
+            world: world.clone(),
+            name: "Mist Hound".into(),
+            about: "Medium beast".into(),
+            armor: None,
+            hp: None,
+            initiative: None,
+            challenge: String::new(),
+            text: "Howl. Everybody is frightened.".into(),
+        })
+        .unwrap();
+    known
+        .s
+        .pc
+        .add(Body::Note {
+            world: Some(world.clone()),
+            campaign: None,
+            text: "Ask about the lantern".into(),
+        })
+        .unwrap();
+    let own = Body::Record {
+        world: world.clone(),
+        name: "Hidden Cellar".into(),
+        template: None,
+        home: Home::World,
+        copy_of: None,
+        created: 0,
+    };
+    known
+        .s
+        .pc
+        .create(Scope::Campaign(&campaign), own, true)
+        .unwrap();
+
+    let first = |place: &str, query: &str| {
+        let found = known.all(place, query).into_iter().next();
+        found.map(|m| (m.kind, m.campaign.map(|c| c.name)))
+    };
+    let winter = || Some("Winter Nights".to_string());
+    // From the campaign, and from the world, which tells where it is.
+    assert_eq!(first(&campaign, "Combat"), Some((MatchKind::Combat, None)));
+    assert_eq!(first(&world, "Combat"), Some((MatchKind::Combat, winter())));
+    assert_eq!(first(&campaign, "cellar"), Some((MatchKind::Record, None)));
+    assert_eq!(first(&world, "cellar"), Some((MatchKind::Record, winter())));
+    assert_eq!(first(&world, "winter"), Some((MatchKind::Campaign, None)));
+    assert_eq!(first(&world, "hound"), Some((MatchKind::Creature, None)));
+    assert_eq!(
+        first(&world, "frightened"),
+        Some((MatchKind::Creature, None))
+    );
+    assert_eq!(first(&world, "lantern"), Some((MatchKind::Note, None)));
+    assert_eq!(first(&world, "deities"), Some((MatchKind::Category, None)));
+    assert_eq!(first(&world, "combta"), None);
+    assert_eq!(first(&campaign, "combta"), Some((MatchKind::Combat, None)));
+    // A page of the world is not told of twice.
+    assert_eq!(known.find("lonely"), ["Lonely Hill"]);
+    // Players find pages only.
+    for query in ["Combat", "hound", "lantern", "deities", "cellar", "lonely"] {
+        let found = known
+            .s
+            .pc
+            .search(&campaign, Viewer::Player, query, 50)
+            .unwrap();
+        assert!(found.is_empty(), "{query}");
+    }
+    // What a deleted campaign has is not found from the world.
+    known.s.pc.delete(&campaign).unwrap();
+    for query in ["Combat", "cellar", "winter"] {
+        assert_eq!(known.find(query), Vec::<String>::new(), "{query}");
+    }
 }

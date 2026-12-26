@@ -7,9 +7,9 @@ use serde::Serialize;
 use std::collections::HashMap;
 use world_builder_core::model::id_for;
 use world_builder_core::{
-    BackupKind, Body, Change, Content, FieldKind, GapKind, Home, Id, Item, Mark, Month, Page,
-    PinRow, PlacePage, Question, Related, Result, RoadRow, Scope, Shown, Side, Standing, Store,
-    Tie, View, Viewer, Visibility, Writing,
+    BackupKind, Body, Change, Content, FieldKind, GapKind, Home, Id, Item, Mark, Match, MatchKind,
+    Month, Page, PinRow, PlacePage, Question, Related, Result, RoadRow, Scope, Shown, Side,
+    Standing, Store, Through, Tie, View, Viewer, Visibility, Writing,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -1195,5 +1195,57 @@ pub fn name_of(body: &Body) -> String {
         Body::Section { title, .. } | Body::Pin { title, .. } => title.clone(),
         Body::Picture { caption, .. } => caption.clone(),
         _ => String::new(),
+    }
+}
+/// Something that the search found.
+#[derive(Debug, Serialize)]
+pub struct Found {
+    kind: &'static str,
+    id: Id,
+    name: String,
+    item: Option<Id>,
+    title: String,
+    text: String,
+    words: Vec<String>,
+    through: Vec<FoundBy>,
+    missing: Vec<String>,
+    campaign: Option<Named>,
+}
+
+#[derive(Debug, Serialize)]
+struct FoundBy {
+    by: &'static str,
+    name: String,
+}
+
+impl From<Match> for Found {
+    fn from(m: Match) -> Found {
+        let by = |through| {
+            let (by, name) = match through {
+                Through::Category(name) => ("category", name),
+                Through::Linked(name) => ("linked", name),
+                Through::Says(words) => ("says", words),
+            };
+            FoundBy { by, name }
+        };
+        Found {
+            kind: match m.kind {
+                MatchKind::Record => "record",
+                MatchKind::Combat => "combat",
+                MatchKind::Creature => "creature",
+                MatchKind::Category => "category",
+                MatchKind::Campaign => "campaign",
+                MatchKind::Note => "note",
+            },
+            id: m.id,
+            name: m.name,
+            item: m.item,
+            title: m.title,
+            text: m.text,
+            words: m.words,
+            through: m.through.into_iter().map(by).collect(),
+            missing: m.missing,
+            campaign: m.campaign.map(Named::from),
+        }
     }
 }

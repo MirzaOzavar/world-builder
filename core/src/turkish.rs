@@ -143,7 +143,7 @@ const ENDINGS: [&[&str]; 6] = [
     &["DIr", "DI", "yDI", "ymIs", "DIlAr", "ydIlAr", "sA", "ysA"],
 ];
 
-fn is_ending(text: &str) -> bool {
+pub(crate) fn is_ending(text: &str) -> bool {
     text.len() <= 16 && matches_from(text.as_bytes(), 0)
 }
 

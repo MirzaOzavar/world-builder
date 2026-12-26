@@ -2,15 +2,18 @@
 import * as THREE from "three";
 import { CELL, cellsOf, type Relief } from "./heights";
 import type { Building } from "./buildings";
-import { building, grove } from "./models";
+import { building, grove, GROVES, YARDS } from "./models";
+import { release, solid } from "./surfaces";
+import { Yards } from "./yards";
 
 /** Seconds, for all that moves. */
 export type Clock = { value: number };
 export type Spot = { u: number; v: number };
 
-const GROVES = 3;
 /** How far to both sides the slope under a group of trees is measured. */
 const NEAR = 0.006;
+/** So much a slope with trees rises at most. */
+const STEEP = 1.15;
 const UP = new THREE.Vector3(0, 1, 0);
 
 /** The same number for the same cell every time, from 0 to 1. */
@@ -19,40 +22,61 @@ const chance = (n: number) => {
   return x - Math.floor(x);
 };
 
+type Copies = THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material>;
 type Copy = { spot: Spot; turn: number; size: number; hidden?: boolean };
+type Shapes = { near: THREE.BufferGeometry; far: THREE.BufferGeometry; shadow: THREE.BufferGeometry };
+/** All copies of one thing. Those near the eye have more parts, those out of sight are
+ * not drawn at all, and a simple one throws the shadow of each. */
+type Kind = {
+  copies: Copy[];
+  /** Where each copy that is not hidden stands. */
+  places: Float32Array;
+  count: number;
+  /** How far any part of it is from its place. */
+  wide: number;
+  near: Copies;
+  far: Copies;
+  shadow: Copies;
+};
+
+/** From so near all parts of a building or a tree are seen, in the units of the scene. */
+const [NEAR_BUILDING, NEAR_GROVE] = [5, 3.4];
 
 export class Scenery {
   readonly group = new THREE.Group();
-  private readonly material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  private readonly leaves = this.material.clone();
+  /** Nothing shines in the second one, for slow computers. */
+  private readonly materials: [THREE.Material, THREE.Material];
+  private readonly unseen = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   /** Each shape is made once and then only copied. */
-  private readonly shapes = new Map<Building | number, THREE.BufferGeometry>();
-  private buildings: { mesh: THREE.InstancedMesh; copies: Copy[] }[] = [];
-  private groves: { mesh: THREE.InstancedMesh; copies: Copy[] }[] = [];
+  private readonly shapes = new Map<Building | number, Shapes>();
+  private buildings: Kind[] = [];
+  private groves: Kind[] = [];
+  private readonly yards: Yards;
+  /** Slow computers get the simple shapes also from near. */
+  private simple = false;
 
   constructor(
     clock: Clock,
     private readonly ground: (u: number, v: number, to: THREE.Vector3) => THREE.Vector3,
+    surface: (u: number, v: number) => number,
+    size: () => { wide: number; deep: number },
   ) {
     // Trees bend a little in the wind, more at the top.
-    this.leaves.onBeforeCompile = (shader) => {
-      shader.uniforms.time = clock;
-      shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", "#include <common>\nuniform float time;")
-        .replace(
-          "#include <begin_vertex>",
-          `#include <begin_vertex>
-          float high = max(position.y - 0.02, 0.0);
-          vec3 place = instanceMatrix[3].xyz;
-          transformed.x += high * high * 0.9 * sin(time * 1.7 + place.x * 4.0 + position.x * 22.0);
-          transformed.z += high * high * 0.6 * sin(time * 1.3 + place.z * 5.0 + position.z * 19.0);`,
-        );
-    };
+    this.materials = [solid(clock), solid(clock, true)];
+    this.yards = new Yards(surface, size);
+    this.group.add(this.yards.mesh);
+  }
+
+  /** What is seen in things that shine. The ground does without it, which is much less work. */
+  mirror(sky: THREE.Texture) {
+    (this.materials[0] as THREE.MeshStandardMaterial).envMap = sky;
   }
 
   /** `limit` is how many groups of trees this computer draws. None stand in the cells
    * that are `cleared`. */
-  plant(relief: Relief, limit: number, cleared: Set<number>) {
+  plant(relief: Relief, limit: number, cleared: Set<number>, simple = false) {
+    this.simple = simple;
+    for (const { near, far } of this.buildings) near.material = far.material = this.materials[Number(simple)];
     const { across } = cellsOf(relief);
     let cells: number[] = [];
     relief.forest.forEach((has, i) => has && !cleared.has(i) && cells.push(i));
@@ -67,7 +91,7 @@ export class Scenery {
     });
     this.free(this.groves);
     this.groves = Array.from({ length: GROVES }, (_, kind) =>
-      this.add(kind, () => grove(kind), this.leaves, copies.filter((_, i) => i % GROVES === kind)),
+      this.add(kind, () => grove(kind), copies.filter((_, i) => i % GROVES === kind)),
     );
     this.settle();
   }
@@ -77,26 +101,28 @@ export class Scenery {
     this.free(this.buildings);
     this.buildings = [...new Set(spots.map((s) => s.kind))].map((kind) => {
       const copies = spots.filter((s) => s.kind === kind).map(({ spot }) => ({ spot, turn: 0.4, size: 1 }));
-      return this.add(kind, () => building(kind), this.material, copies);
+      return this.add(kind, () => ({ near: building(kind), far: building(kind, true), shadow: building(kind, true) }), copies);
     });
+    this.yards.show(spots.flatMap(({ spot, kind }) => (YARDS[kind] ? [{ spot, yard: YARDS[kind] }] : [])));
     this.settle();
   }
 
   /** Puts everything on the ground, after that or a pin moved. */
   settle() {
-    for (const { mesh, copies } of this.buildings) this.place(mesh, copies);
+    for (const kind of this.buildings) this.place(kind);
     this.clear();
-    for (const { mesh, copies } of this.groves) this.place(mesh, copies, true);
+    for (const kind of this.groves) this.place(kind, true);
+    this.yards.settle();
   }
 
   /** No tree grows in a building. */
   private clear() {
-    const places = this.buildings.flatMap((b) => b.copies.map(({ spot }) => this.ground(spot.u, spot.v, new THREE.Vector3())));
+    const places = this.buildings.flatMap((b) => b.copies.map(({ spot }) => ({ at: this.ground(spot.u, spot.v, new THREE.Vector3()), free: (Math.min(b.wide, 0.36) + 0.12) ** 2 })));
     const where = new THREE.Vector3();
     for (const { copies } of this.groves) {
       for (const copy of copies) {
         this.ground(copy.spot.u, copy.spot.v, where);
-        copy.hidden = places.some((p) => (p.x - where.x) ** 2 + (p.z - where.z) ** 2 < 0.09);
+        copy.hidden = places.some(({ at, free }) => (at.x - where.x) ** 2 + (at.z - where.z) ** 2 < free);
       }
     }
   }
@@ -107,7 +133,7 @@ export class Scenery {
   }
 
   /** With `slope` each tree of a group stands on the ground, still upright. */
-  private place(mesh: THREE.InstancedMesh, copies: Copy[], slope = false) {
+  private place(kind: Kind, slope = false) {
     const [west, east, slant] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Matrix4()];
     const rise = (u: number, v: number, du: number, dv: number) => {
       this.ground(Math.max(0, u - du), Math.max(0, v - dv), west);
@@ -115,33 +141,69 @@ export class Scenery {
       return (east.y - west.y) / (du ? east.x - west.x : east.z - west.z);
     };
     const [where, how, large, matrix] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Matrix4()];
-    mesh.count = 0;
-    for (const { spot, turn, size, hidden } of copies) {
+    kind.count = 0;
+    for (const { spot, turn, size, hidden } of kind.copies) {
       if (hidden) continue;
       this.ground(spot.u, spot.v, where);
       matrix.compose(where, how.setFromAxisAngle(UP, turn), large.setScalar(size));
       if (slope) {
         const [x, z] = [rise(spot.u, spot.v, NEAR, 0), rise(spot.u, spot.v, 0, NEAR)];
+        // Nothing grows on a cliff.
+        if (Math.hypot(x, z) > STEEP) continue;
         slant.set(1, 0, 0, 0, x, 1, z, -x * where.x - z * where.z, 0, 0, 1, 0, 0, 0, 0, 1);
         matrix.premultiply(slant);
       }
-      mesh.setMatrixAt(mesh.count++, matrix);
+      matrix.toArray(kind.places, 16 * kind.count++);
     }
-    mesh.instanceMatrix.needsUpdate = true;
+    kind.shadow.instanceMatrix.needsUpdate = true;
   }
 
-  private add(name: Building | number, make: () => THREE.BufferGeometry, material: THREE.Material, copies: Copy[]) {
+  /** Chooses what is drawn, and how fine, before each picture from another place. */
+  look(camera: THREE.PerspectiveCamera) {
+    const seen = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const ball = new THREE.Sphere();
+    for (const [kinds, close] of [[this.buildings, NEAR_BUILDING], [this.groves, NEAR_GROVE]] as const) {
+      for (const { near, far, places, count, wide } of kinds) {
+        near.count = far.count = 0;
+        for (let i = 0; i < count; i++) {
+          ball.center.fromArray(places, i * 16 + 12);
+          ball.radius = wide * 1.25;
+          if (!seen.intersectsSphere(ball)) continue;
+          const mesh = !this.simple && ball.center.distanceTo(camera.position) < close ? near : far;
+          (mesh.instanceMatrix.array as Float32Array).set(places.subarray(i * 16, i * 16 + 16), 16 * mesh.count++);
+        }
+        for (const mesh of [near, far]) mesh.instanceMatrix.needsUpdate = mesh.count > 0;
+      }
+    }
+  }
+
+  private add(name: Building | number, make: () => Shapes, copies: Copy[]): Kind {
     if (!this.shapes.has(name)) this.shapes.set(name, make());
-    const mesh = new THREE.InstancedMesh(this.shapes.get(name), material, copies.length);
-    mesh.castShadow = mesh.receiveShadow = true;
-    // They are all over the map.
-    mesh.frustumCulled = false;
-    this.group.add(mesh);
-    return { mesh, copies };
+    const shapes = this.shapes.get(name)!;
+    const places = new Float32Array(copies.length * 16);
+    const [near, far, shadow] = [shapes.near, shapes.far, shapes.shadow].map((shape) => {
+      const mesh: Copies = new THREE.InstancedMesh(shape, this.materials[Number(this.simple)], copies.length);
+      mesh.receiveShadow = true;
+      // `look` has done this.
+      mesh.frustumCulled = false;
+      this.group.add(mesh);
+      return mesh;
+    });
+    const kind: Kind = { copies, places, count: 0, near, far, shadow, wide: 0 };
+    shadow.instanceMatrix.array = places;
+    shadow.material = this.unseen;
+    shadow.castShadow = true;
+    // Only the sun sees it.
+    shadow.onBeforeShadow = () => (shadow.count = kind.count);
+    shadow.onBeforeRender = () => (shadow.count = 0);
+    shapes.far.computeBoundingSphere();
+    const { center, radius } = shapes.far.boundingSphere!;
+    kind.wide = center.length() + radius;
+    return kind;
   }
 
-  private free(meshes: { mesh: THREE.InstancedMesh }[]) {
-    for (const { mesh } of meshes) {
+  private free(kinds: Kind[]) {
+    for (const mesh of kinds.flatMap(({ near, far, shadow }) => [near, far, shadow])) {
       this.group.remove(mesh);
       mesh.dispose();
     }
@@ -149,8 +211,10 @@ export class Scenery {
 
   close() {
     this.free([...this.buildings, ...this.groves]);
-    for (const shape of this.shapes.values()) shape.dispose();
-    this.material.dispose();
-    this.leaves.dispose();
+    for (const shape of [...this.shapes.values()].flatMap(({ near, far, shadow }) => [near, far, shadow])) shape.dispose();
+    this.yards.close();
+    for (const material of this.materials) material.dispose();
+    this.unseen.dispose();
+    release();
   }
 }

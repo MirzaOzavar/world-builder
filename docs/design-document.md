@@ -325,7 +325,13 @@ The application must provide an interactive, Obsidian-inspired relationship view
 
 **The network.** The button "Network" at the top shows everything that is linked in the open world or campaign, as dots and lines. It lies over the left two thirds of the map. Choosing a dot, or a record in the list, opens the page of the record on the left, and the network moves to its right. Then the links of that record stand out: allied with in green, enemy of in red, member of in blue, every other type in gray, with the words of the link on its line; the rest becomes weaker. A dashed line is a rumor or not true. Each of the four groups can be hidden. The colors belong to the ready types of links and stay when the user renames them.
 
-The dots arrange themselves on the user's computer and are not saved, so the data stays as it was. Records without links are counted but not shown, except for the one that is open. Mentions in texts, filters by type of record or by period, a color for the user's own types of links, a family tree, and a network in the player view are not decided.
+The dots arrange themselves on the user's computer and are not saved, so the data stays as it was. Records without links are counted but not shown, except for the one that is open. Mentions in texts, filters by type of record or by period, a color for the user's own types of links, and a network in the player view are not decided.
+
+**Family tree and organization chart.** The network has a switch between the links, a family tree and a chart of organizations. Both draw themselves from links that the records already have, so nothing is entered twice, and nothing about them is saved. A click on a card opens its page, and a new link appears at once. A dashed line is a rumor or not true. The user's own types of links are not used, because the application cannot know what they mean; the ready ones keep their meaning when they are renamed.
+
+The family tree uses "parent of", "married to" and "sibling of". Each generation has a row, couples stand side by side, and children hang below both parents. For the record that is open every relative says what they are to it, such as grandparent, sibling or cousin; rumored parents do not count for this. Families without a link between them stand beside each other. If links contradict each other, such as somebody who is their own ancestor, everyone is still shown.
+
+The chart of organizations uses "part of", "member of", "leads", "governs", "serves" and "owns". An organization is a box with those who lead it; its parts stand below it, and its members in columns. Who serves somebody stands below that person, and who serves the leader below the organization. A member of a part is not repeated above, but somebody in two separate organizations is in both. The remark on a link, such as "treasurer", stands on the card. Places that are only part of each other are not shown.
 
 ## 6.4 Timeline and Calendar
 

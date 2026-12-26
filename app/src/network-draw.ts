@@ -30,7 +30,7 @@ const LONGEST_WORDS = 44;
 
 const colors = new Map<string, string>();
 /** A canvas does not know the names of `theme.css`. */
-function color(name: string): string {
+export function color(name: string): string {
   let found = colors.get(name);
   if (!found) {
     found = getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim() || "#fff";

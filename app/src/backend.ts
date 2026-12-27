@@ -105,7 +105,8 @@ export type Proposal = {
   world_changed_since: boolean;
   also_changes: Named[];
 };
-/** `from_zoom` is the zoom, in percent of the fitted map, from which it is shown. */
+/** `from_zoom` is the zoom, in percent of the fitted map, from which it is shown, and
+ * `size` how large what stands there is, in percent of the usual size. */
 export type Pin = {
   id: string;
   label: string;
@@ -118,11 +119,12 @@ export type Pin = {
   icon: string;
   color: string;
   from_zoom: number;
+  size: number;
 };
 /** A road between two pins. `points` lead from one to the other, and are measured like
  * the place of a pin. */
 export type Road = { id: string; label: string; from: string; to: string; points: [number, number][]; open: boolean };
-export type PinLook = { title: string | null; note: string; icon: string; color: string; from_zoom: number };
+export type PinLook = { title: string | null; note: string; icon: string; color: string; from_zoom: number; size: number };
 /** `colors` is the file with what is painted, if anything is. */
 export type PoliticalView = Named & { colors: string | null; open: boolean };
 /** `size` is how wide and high the land on it is, in thousandths of a mile.

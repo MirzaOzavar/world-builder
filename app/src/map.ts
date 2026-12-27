@@ -21,6 +21,8 @@ export interface MapScreen extends Surface {
   filter(passes: (pin: Pin) => boolean): void;
   /** Shows which pins the user clicked last. */
   mark(...pins: string[]): void;
+  /** Shows what stands at these pins in this size, before it is kept. Only in 3D. */
+  grow?(pins: string[], percent: number): void;
   /** Shows these roads, and `markRoad` which one the user clicked last. */
   pave(roads: Road[]): void;
   markRoad(road: string | undefined): void;

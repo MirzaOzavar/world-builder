@@ -11,10 +11,10 @@ import type { Political } from "./political";
 import { beginning, PARTS, pathOf, type Place } from "./lines";
 import type { MapScreen, Options, Trail } from "./map";
 import { buildingOf } from "./buildings";
-import { prepare, tallOf } from "./models";
-import { dress, partyToken, pinInside, signOf } from "./pins";
+import { prepare, sizeOf, tallOf } from "./models";
+import { dress, partyToken, percentOf, pinInside, signOf } from "./pins";
 import { RoadBands, WayBands, type Path } from "./roads-3d";
-import { Scenery, type Spot } from "./scenery";
+import { isNear, Scenery, type Spot, type Standing } from "./scenery";
 import { calm, mayMove } from "./screens";
 import { measured, withoutCard } from "./drawer";
 import { sky, surfaces } from "./surfaces";
@@ -36,7 +36,7 @@ const SLOW_FRAME = 28;
 
 export type Brush = "raise" | "lower" | "smooth" | "plant" | "clear";
 /** `tall` is how high the building at the pin is. */
-type Shown = { pin: Pin; element: HTMLElement; spot: Spot; ground: THREE.Vector3; tall: number; width: number };
+type Shown = { pin: Pin; element: HTMLElement; spot: Spot; ground: THREE.Vector3; tall: number; width: number; standing?: Standing };
 /** Left, top, right and bottom, in points of the heights. */
 type Part = [number, number, number, number];
 type Stroke =
@@ -184,7 +184,7 @@ export class ReliefMap implements MapScreen {
     box.append(renderer.domElement, this.labels);
     element.append(box);
     this.controls = new OrbitControls(camera, box);
-    Object.assign(this.controls, { enableDamping: !calm(), dampingFactor: 0.14, zoomToCursor: true, maxPolarAngle: 1.45, minDistance: 1 });
+    Object.assign(this.controls, { enableDamping: !calm(), dampingFactor: 0.14, zoomToCursor: true, maxPolarAngle: 1.45, minDistance: 0.5 });
     this.controls.addEventListener("change", () => this.wake());
     this.controls.addEventListener("start", () => (this.flight = undefined));
     scene.add(new THREE.HemisphereLight(0xe9efff, 0x8f806a, 2.3), sun, sun.target, ground, this.base, this.sides, circle, this.scenery.group, this.roads.mesh, this.way.mesh, this.way.hidden, this.measured.mesh, this.measured.hidden);
@@ -581,6 +581,11 @@ export class ReliefMap implements MapScreen {
     return this.scenery.count.buildings;
   }
 
+  /** How many of the buildings are large enough to be seen from here. */
+  get seen() {
+    return this.scenery.count.seen;
+  }
+
   /** Whether the graphics card takes all that was drawn. */
   get sound() {
     const { renderer } = this;
@@ -674,6 +679,7 @@ export class ReliefMap implements MapScreen {
     controls.update();
     camera.updateMatrixWorld();
     if (changedView) {
+      if (this.scenery.near(this.percent())) this.renderer.shadowMap.needsUpdate = true;
       this.layPins();
       this.scenery.look(camera);
       this.aimSun();
@@ -766,7 +772,6 @@ export class ReliefMap implements MapScreen {
     this.labels.replaceChildren();
     this.markers.clear();
     if (!this.loaded) return;
-    const buildings: Parameters<Scenery["build"]>[0] = [];
     for (const pin of pins) {
       const element = make("div", "", "pin");
       element.append(pinInside(pin));
@@ -777,18 +782,41 @@ export class ReliefMap implements MapScreen {
       dress(element, pin, this.marked.includes(pin.id));
       const spot = { u: pin.x / PARTS, v: pin.y / PARTS };
       const kind = buildingOf(signOf(pin));
-      const shown: Shown = { pin, element, spot, ground: new THREE.Vector3(), tall: kind ? tallOf(kind) : 0, width: 0 };
-      if (kind) buildings.push({ spot, kind });
+      const standing = kind && { spot, kind, percent: percentOf(pin.size), from: pin.from_zoom };
+      const shown: Shown = { pin, element, spot, ground: new THREE.Vector3(), tall: 0, width: 0, standing };
       this.put(shown);
       this.holdPin(shown);
       this.markers.set(pin.id, shown);
       this.labels.append(element);
     }
     for (const shown of this.markers.values()) shown.width = shown.element.querySelector("span")!.offsetWidth;
+    this.build();
+  }
+
+  /** Puts the buildings at the pins, and the pins above them. */
+  private build() {
     this.worked = true;
-    this.scenery.build(buildings);
+    const all = [...this.markers.values()];
+    for (const shown of all) {
+      const { standing } = shown;
+      shown.tall = standing ? tallOf(standing.kind) * sizeOf(standing.kind, standing.percent) + 0.01 : 0;
+    }
+    this.scenery.build(all.flatMap(({ standing }) => standing ?? []));
     this.renderer.shadowMap.needsUpdate = true;
     this.wake();
+  }
+
+  grow(pins: string[], percent: number) {
+    for (const id of pins) {
+      const standing = this.markers.get(id)?.standing;
+      if (standing) standing.percent = percentOf(percent);
+    }
+    this.build();
+  }
+
+  /** How large the building at a pin is, in percent. */
+  percentAt(pin: string) {
+    return this.markers.get(pin)?.standing?.percent;
   }
 
   pave(roads: Road[]) {
@@ -948,11 +976,16 @@ export class ReliefMap implements MapScreen {
     token.style.transform = `translate(${x.toFixed(1)}px, ${(y - 6).toFixed(1)}px) translate(-50%, -100%)`;
   }
 
+  /** How near the map is seen, in percent of where the whole of it is. */
+  private percent() {
+    const [at, target] = this.home();
+    return (100 * at.distanceTo(target)) / this.camera.position.distanceTo(this.controls.target);
+  }
+
   private layPins() {
     const { camera } = this;
     const { width, height } = this.size();
-    const [at, target] = this.home();
-    const percent = (100 * at.distanceTo(target)) / camera.position.distanceTo(this.controls.target);
+    const percent = this.percent();
     const spot = new THREE.Vector3();
     const near = [...this.markers.values()].map((shown) => ({ shown, away: shown.ground.distanceToSquared(camera.position) }));
     const first = (id: string) => (this.marked.includes(id) ? 1 : 0);
@@ -967,7 +1000,7 @@ export class ReliefMap implements MapScreen {
       spot.project(camera);
       const [x, y] = [((spot.x + 1) / 2) * width, ((1 - spot.y) / 2) * height - LIFT];
       const inside = spot.z < 1 && x > -200 && x < width + 40 && y > -40 && y < height + 40;
-      element.hidden = !inside || !this.passes(pin) || percent * 1.05 < pin.from_zoom;
+      element.hidden = !inside || !this.passes(pin) || !isNear(percent, pin.from_zoom);
       if (element.hidden) return;
       element.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
       element.style.zIndex = String(near.length - i);

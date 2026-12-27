@@ -1505,6 +1505,7 @@ fn add_pin(app: State<App>, place: Id, map: Id, title: String, x: u32, y: u32) -
                 icon: String::new(),
                 color: String::new(),
                 from_zoom: 0,
+                size: 100,
                 visibility: Visibility::Private,
                 home: Home::World,
             };
@@ -1615,6 +1616,7 @@ struct Look {
     icon: String,
     color: String,
     from_zoom: u32,
+    size: u32,
 }
 
 #[tauri::command(async)]
@@ -1627,13 +1629,15 @@ fn change_pin(app: State<App>, place: Id, pin: Id, look: Look) -> Answer<()> {
                 icon,
                 color,
                 from_zoom,
+                size,
                 ..
             } => {
                 if let Some(new) = look.title {
                     *title = new.trim().into();
                 }
                 *note = look.note.trim().into();
-                (*icon, *color, *from_zoom) = (look.icon, look.color, look.from_zoom);
+                (*icon, *color) = (look.icon, look.color);
+                (*from_zoom, *size) = (look.from_zoom, look.size);
                 true
             }
             _ => false,

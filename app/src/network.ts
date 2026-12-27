@@ -10,6 +10,7 @@ import { familyTree } from "./family";
 import { icon, lookOf, plainLookOf } from "./look";
 import { colorOf, draw, KINDS, type Camera, type Dot, type Kind, type Line } from "./network-draw";
 import { organizationChart } from "./organizations";
+import type { Space } from "./network-3d";
 import { calm } from "./screens";
 import { texts } from "./texts";
 
@@ -34,6 +35,9 @@ const CLOSE_CHART = 1.1;
 const CHART_AROUND_CHOSEN = 0.6;
 /** A smaller movement of the pointer is a click. */
 const CLICK = 4;
+
+/** Whether the links are shown in space is remembered on this computer. */
+const IN_SPACE = "network in 3D";
 
 const VIEWS = ["links", "family", "organizations"] as const;
 export type View = (typeof VIEWS)[number];
@@ -72,6 +76,11 @@ export class Network {
   private follows: "all" | "chosen" | undefined = "all";
   private frame: number | undefined;
   private last = 0;
+  /** The links in 3D, while they are shown so. */
+  private space: Space | undefined;
+  private inSpace = localStorage.getItem(IN_SPACE) !== null;
+  /** Without 3D graphics it stays flat. */
+  private flat = false;
 
   constructor(private readonly options: NetworkOptions) {
     this.area.setAttribute("aria-label", texts.network);
@@ -94,6 +103,15 @@ export class Network {
     all.textContent = texts.wholeNetwork;
     all.title = texts.wholeNetworkHelp;
     all.onclick = () => this.follow("all");
+    $("web-3d").onclick = () => {
+      // After it failed, this is another try.
+      this.inSpace = !this.wantsSpace;
+      this.flat = false;
+      if (this.inSpace) localStorage.setItem(IN_SPACE, "yes");
+      else localStorage.removeItem(IN_SPACE);
+      this.build();
+      void this.enter().then(() => this.space?.takeKeys());
+    };
     this.listen();
     // It also tells each step while the network moves beside a page.
     new ResizeObserver(() => this.wake()).observe(this.area);
@@ -111,6 +129,7 @@ export class Network {
     this.measure();
     this.options.changed();
     this.follows = this.chosen ? "chosen" : "all";
+    await this.enter();
     await this.refresh();
   }
 
@@ -118,10 +137,54 @@ export class Network {
     if (!this.isOpen) return;
     this.area.hidden = true;
     document.body.toggleAttribute("data-web", false);
+    this.leave();
     this.simulation?.stop();
     if (this.frame !== undefined) cancelAnimationFrame(this.frame);
     this.frame = undefined;
     this.options.changed();
+  }
+
+  /** Whether the links are to be seen in 3D now. */
+  private get wantsSpace() {
+    return this.isOpen && this.inSpace && !this.flat && this.view === "links";
+  }
+
+  /** Brings the 3D picture, or takes it away. What it needs is loaded with the first one. */
+  private async enter() {
+    if (!this.wantsSpace) return this.leave();
+    if (this.space) return;
+    const failed = () => {
+      this.flat = true;
+      this.leave();
+      this.build();
+    };
+    try {
+      const { Space } = await import("./network-3d");
+      if (this.space || !this.wantsSpace) return;
+      this.space = new Space(this.area, { label: texts.network, openRecord: this.options.openRecord, failed });
+    } catch (error) {
+      console.error(error);
+      return failed();
+    }
+    if (this.frame !== undefined) cancelAnimationFrame(this.frame);
+    this.frame = undefined;
+    this.simulation?.stop();
+    this.mark();
+    if (this.readFrom) this.build();
+  }
+
+  private leave() {
+    this.space?.close();
+    this.space = undefined;
+    this.mark();
+  }
+
+  /** In 3D it takes all of the room while no page is open. */
+  private mark() {
+    const before = document.body.hasAttribute("data-web-3d");
+    this.canvas.hidden = !!this.space;
+    document.body.toggleAttribute("data-web-3d", !!this.space);
+    if (before !== !!this.space) this.options.changed();
   }
 
   private show(view: View) {
@@ -129,6 +192,7 @@ export class Network {
     this.view = view;
     this.over = undefined;
     if (view !== "links") this.simulation?.stop();
+    void this.enter();
     this.build();
     this.follows = this.isShown(this.chosen) ? "chosen" : "all";
     // Another picture has other places, so there is no way from one to the other.
@@ -143,7 +207,8 @@ export class Network {
     if (!this.isOpen) return;
     // One without links stands alone, as long as it is chosen.
     this.build();
-    this.follow(this.isShown(record) ? "chosen" : "all");
+    // In 3D that comes with what is shown.
+    if (!this.space) this.follow(this.isShown(record) ? "chosen" : "all");
   }
 
   private isShown(record: string | undefined) {
@@ -170,9 +235,17 @@ export class Network {
   dot(name: string) {
     const dot = this.chart ? this.chart.cards.find((c) => this.names.get(c.record) === name) : this.dots.find((d) => d.name === name);
     if (!dot) return undefined;
-    const { left, top } = this.canvas.getBoundingClientRect();
+    const { left, top } = this.area.getBoundingClientRect();
+    if (this.space) {
+      const spot = this.space.spot(name);
+      return spot && { x: left + spot.x, y: top + spot.y };
+    }
     const { x, y } = this.onScreen(dot);
     return { x: left + x, y: top + y };
+  }
+  /** For the self-test: how fine the 3D picture is. */
+  set detail(to: number) {
+    this.space!.setDetail(to);
   }
   get state() {
     return {
@@ -185,7 +258,8 @@ export class Network {
       })),
       strokes: this.chart?.strokes,
       chosen: this.chosen,
-      still: this.frame === undefined,
+      still: this.space ? this.space.state.still : this.frame === undefined,
+      space: this.space?.state,
     };
   }
 
@@ -198,12 +272,16 @@ export class Network {
     const ties = this.ties.filter((t) => known.has(t.from) && known.has(t.to));
     for (const show of $("web-views").children as HTMLCollectionOf<HTMLElement>) show.setAttribute("aria-pressed", String(show.dataset.view === this.view));
     $("web-kinds").hidden = this.view !== "links";
+    const in3d = $("web-3d");
+    in3d.hidden = this.view !== "links";
+    in3d.textContent = this.wantsSpace ? texts.show2d : texts.show3d;
+    in3d.title = this.wantsSpace ? texts.networkFlatHelp : texts.network3dHelp;
     $("web-empty").textContent = texts.networkView[this.view].empty;
     if (this.view !== "links") return this.buildChart(this.view, ties);
     this.chart = this.aroundChosen = undefined;
     this.showKinds(ties);
     const linked = new Set(ties.flatMap((t) => [t.from, t.to]));
-    $("web-foot").textContent = ties.length ? texts.networkFoot(records.length - linked.size) : "";
+    $("web-foot").textContent = ties.length ? texts.networkFoot(records.length - linked.size, this.space ? "space" : this.flat ? "no3d" : "flat") : "";
     const seen = ties.filter((t) => !this.hidden.has(kindOf(t)));
     const degree = new Map<string, number>();
     const pairs = new Map<string, number>();
@@ -247,6 +325,7 @@ export class Network {
       }
     }
     this.dots = [...dots.values()];
+    if (this.space) return this.space.show(this.dots, this.lines, degree, this.chosen);
     const shape = JSON.stringify([this.dots.map((d) => d.id).sort(), this.lines.map((l) => l.id).sort()]);
     if (shape !== this.shown) this.arrange();
     this.shown = shape;
@@ -287,7 +366,7 @@ export class Network {
       show.type = "button";
       show.dataset.kind = kind;
       show.append(make("small", String(count[kind])));
-      show.style.setProperty("--kind", `var(--${colorOf[kind]})`);
+      show.style.setProperty("--kind", `var(--${this.space && kind === "other" ? "nerve" : colorOf[kind]})`);
       show.title = texts.hideLinks(texts.linkKinds[kind], count[kind]);
       show.setAttribute("aria-pressed", String(!this.hidden.has(kind)));
       show.onclick = () => {
@@ -345,6 +424,7 @@ export class Network {
   }
 
   private follow(what: "all" | "chosen") {
+    if (this.space) return this.space.follow(what);
     this.follows = what;
     if (calm()) this.jump();
     this.wake();
@@ -405,6 +485,7 @@ export class Network {
 
   private measure() {
     if (!this.isOpen) return;
+    if (this.space) return this.space.measure();
     const { clientWidth, clientHeight } = this.area.parentElement!;
     const [width, height] = [clientWidth, clientHeight].map((n) => Math.round(n * devicePixelRatio));
     if (this.canvas.width !== width || this.canvas.height !== height) {
@@ -416,6 +497,7 @@ export class Network {
 
   /** Draws, and goes on as long as something moves. */
   private wake() {
+    if (this.space) return this.space.wake();
     if (!this.isOpen || this.frame !== undefined) return;
     this.last = performance.now();
     this.frame = requestAnimationFrame(() => this.step());

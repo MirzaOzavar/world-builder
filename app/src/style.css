@@ -212,6 +212,7 @@ body[data-measuring] :is(.leaflet-container, .relief, .relief .pin, .leaflet-mar
   position: absolute;
   z-index: 1050;
   contain: strict;
+  container-type: inline-size;
   inset: var(--gap) auto var(--gap) var(--gap);
   width: calc(var(--web) - var(--gap));
   border-radius: 14px;
@@ -226,6 +227,14 @@ body[data-page][data-wide] #web { left: calc(var(--page-wide) + 2 * var(--gap));
 #web canvas { position: absolute; top: 0; left: 0; cursor: grab; touch-action: none; }
 #web canvas.over { cursor: pointer; }
 #web canvas.held { cursor: grabbing; }
+#web-space, #web-space canvas { position: absolute; top: 0; left: 0; }
+#web-space { inset: 0; border-radius: inherit; overflow: hidden; }
+#web-space canvas:first-child { cursor: default; }
+#web-space canvas:focus { outline: none; }
+/* To be flown through, it takes all the room there is. */
+body[data-web-3d] { --web: 100%; }
+body[data-web-3d]:not([data-page]) #web { width: calc(100% - 2 * var(--gap)); }
+body[data-web-3d] :is(#map-bar, #map-foot, #shaping, #measured, #cast) { visibility: hidden; }
 #web-head { position: absolute; inset: 14px 14px auto 20px; display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; pointer-events: none; }
 #web-head > * { pointer-events: auto; }
 #web-views { display: flex; margin-right: 6px; padding: 2px; border-radius: 9px; background: color-mix(in srgb, var(--back) 80%, transparent); }
@@ -237,7 +246,11 @@ body[data-page][data-wide] #web { left: calc(var(--page-wide) + 2 * var(--gap));
 #web-kinds button[aria-pressed="false"] { color: var(--soft); text-decoration: line-through; }
 #web-kinds button[aria-pressed="false"]::before { background: var(--line); }
 #web-kinds small { color: var(--soft); }
-#web-all { margin-left: auto; height: 30px; padding: 0 10px; border-color: transparent; font-size: 13px; }
+#web-3d { margin-left: auto; }
+#web-3d[hidden] + #web-all { margin-left: auto; }
+/* Beside a page the kinds of links have a line of their own. */
+@container (max-width: 800px) { #web-kinds { flex: 1 0 100%; order: 1; } }
+:is(#web-3d, #web-all) { height: 30px; padding: 0 10px; border-color: transparent; font-size: 13px; }
 #close-web { display: grid; place-content: center; width: 34px; height: 34px; padding: 0; border-color: transparent; border-radius: 9px; background: color-mix(in srgb, var(--back) 82%, transparent); }
 #web-foot { position: absolute; bottom: 8px; left: 12px; max-width: calc(100% - 24px); margin: 0; padding: 4px 8px; border-radius: 8px; background: color-mix(in srgb, var(--paper) 85%, transparent); font-size: 12.5px; color: var(--soft); pointer-events: none; }
 #web-foot:empty { display: none; }

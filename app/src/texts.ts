@@ -388,8 +388,15 @@ export const texts = {
   wholeNetworkHelp: "Move back until everything can be seen",
   linkKinds: { ally: "Allied", enemy: "Enemies", member: "Members", other: "Other" },
   hideLinks: (kind: string, count: number) => `${kind}: ${count}. Click to show or hide these links.`,
-  networkFoot: (without: number) =>
-    ["Click a dot to open its page. Drag to move, scroll to zoom.", without && `${without} ${without === 1 ? "record has" : "records have"} no links yet.`].filter(Boolean).join(" "),
+  network3dHelp: "Show the links in 3D, like a web of nerve cells that you can fly through",
+  networkFlatHelp: "Show the links as a flat picture again",
+  networkFoot: (without: number, how: "flat" | "space" | "no3d") =>
+    [
+      how === "space"
+        ? "Click a cell to open its page. Drag to turn, scroll or press W A S D or the arrows to fly, Q and E for down and up, Shift for faster."
+        : `${how === "no3d" ? "This computer cannot show the network in 3D. " : ""}Click a dot to open its page. Drag to move, scroll to zoom.`,
+      without && `${without} ${without === 1 ? "record has" : "records have"} no links yet.`,
+    ].filter(Boolean).join(" "),
   networkViews: "What the network shows",
   networkView: {
     links: {

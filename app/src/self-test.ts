@@ -2938,8 +2938,107 @@ async function network() {
     equal(net().state.kinds.includes("enemy"), false, "enemies are hidden");
     click('#web-kinds [data-kind="enemy"]');
     equal(net().state.kinds.length, 5, "all kinds again");
-    click("#network");
-    equal(area.hidden, true, "closed by its button");
+  });
+
+  await check("without 3D graphics the network stays flat, and says so", async () => {
+    const { getContext } = HTMLCanvasElement.prototype;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, more?: unknown) {
+      return kind.startsWith("webgl") ? null : Reflect.apply(getContext, this, [kind, more]);
+    } as typeof getContext;
+    try {
+      click("#web-3d");
+      await until("the message", () => document.getElementById("web-foot")!.textContent!.startsWith(texts.networkFoot(0, "no3d")));
+    } finally {
+      HTMLCanvasElement.prototype.getContext = getContext;
+    }
+    equal([canvas.hidden, net().state.space, document.getElementById("web-3d")!.textContent], [false, undefined, texts.show3d], "the flat one");
+  });
+
+  if (has3d) await inSpace();
+  click("#network");
+  equal(area.hidden, true, "closed by its button");
+}
+
+/** The same small world in 3D. */
+async function inSpace() {
+  const net = () => state().network;
+  const space = () => net().state.space!;
+  const area = document.getElementById("web")!;
+  const sheet = () => document.querySelector<HTMLCanvasElement>("#web-space canvas:last-child")!;
+  const still = () => until("a network in 3D that stands still", () => space().still, 25);
+  const pointer = (type: string, x: number, y: number) =>
+    sheet().dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1, isPrimary: true }));
+  const far = (a: number[], b: number[]) => Math.hypot(...a.map((n, i) => n - b[i]));
+
+  await check("the network in 3D shows the same, and takes all the room", async () => {
+    const { names, kinds } = net().state;
+    click("#web-3d");
+    await until("the network in 3D", () => net().state.space);
+    await still();
+    equal([net().state.names, net().state.kinds], [names, kinds], "what is linked");
+    // The coarsest has no arms, so each kind of it is drawn.
+    const usual = space().detail;
+    for (const detail of [0, 1, 2, 3, usual]) {
+      net().detail = detail;
+      await drawn();
+      await still();
+      equal([space().detail >= detail, space().sound], [true, true], `drawn without an error with detail ${detail}`);
+    }
+    equal(document.getElementById("web-3d")!.textContent, texts.show2d, "what the button offers");
+    const [web, whole] = [area, area.parentElement!].map((e) => e.getBoundingClientRect());
+    await until("its size", () => Math.abs(whole.right - area.getBoundingClientRect().right - 16) < 1);
+    for (const name of names) {
+      const spot = net().dot(name);
+      if (!spot || spot.x < web.left || spot.x > whole.right || spot.y < web.top || spot.y > web.bottom) throw new Error(`${name} is not in the picture`);
+    }
+  });
+
+  await check("one flies through it with the keys and the wheel, and turns it with the pointer", async () => {
+    const begin = space().eye;
+    const key = (type: string) => sheet().dispatchEvent(new KeyboardEvent(type, { code: "KeyW", key: "w", bubbles: true, cancelable: true }));
+    key("keydown");
+    await until("some way", () => far(space().eye, begin) > 60);
+    key("keyup");
+    await still();
+    const flown = space().eye;
+    const { left, top, width, height } = sheet().getBoundingClientRect();
+    sheet().dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 300, clientX: left + width / 2, clientY: top + height / 2 }));
+    await until("the way back", () => far(space().eye, flown) > 60);
+    await still();
+    // The one it turns around stays where it is.
+    const places = () => net().state.names.map((name) => net().dot(name));
+    const before = places();
+    pointer("pointerdown", left + 200, top + 300);
+    pointer("pointermove", left + 260, top + 300);
+    pointer("pointerup", left + 260, top + 300);
+    await still();
+    const moved = places().map((to, i) => (to && before[i] ? Math.hypot(to.x - before[i].x, to.y - before[i].y) : 0));
+    if (Math.max(...moved) < 5) throw new Error(`it did not turn: ${moved.map(Math.round)}`);
+    equal(pageShown(), false, "no page opens from that");
+    click("#web-all");
+    await still();
+  });
+
+  await check("a click on a cell opens its page, and it moves beside it", async () => {
+    await still();
+    const { x, y } = net().dot("Old Duke")!;
+    pointer("pointerdown", x, y);
+    pointer("pointerup", x, y);
+    await opened("Old Duke");
+    await still();
+    equal(net().state.names.find((name) => state().overview.records.find((r) => r.name === name)!.id === net().state.chosen), "Old Duke", "chosen");
+    const { left, right, top, bottom } = area.getBoundingClientRect();
+    const spot = net().dot("Old Duke")!;
+    if (Math.abs(spot.x - (left + right) / 2) > 40 || Math.abs(spot.y - (top + bottom) / 2) > 40) throw new Error("it is not in the middle");
+    click("#close-page");
+    await until("the whole network", () => !pageShown() && !net().state.chosen);
+    click('#web-views [data-view="family"]');
+    equal([net().state.space, document.getElementById("web-3d")!.hidden], [undefined, true], "the family tree is flat");
+    click('#web-views [data-view="links"]');
+    await until("3D again", () => net().state.space);
+    click("#web-3d");
+    equal([net().state.space, document.querySelector("#web-space"), document.body.hasAttribute("data-web-3d")], [undefined, null, false], "flat again");
+    await until("the flat one", () => net().state.still, 15);
   });
 }
 
@@ -3144,6 +3243,18 @@ async function speed() {
     }
     note("longest pause while it finds its form", pause, 700);
     await until("the end of it", () => state().network.state.still, 25);
+    if (has3d) {
+      await timed("showing the network in 3D", 6000, async () => {
+        click("#web-3d");
+        await until("it in 3D", () => state().network.state.space, 20);
+        await drawn();
+      });
+      note("longest pause while it finds its form in 3D", await longestPause(() => wait(2500)), 1500);
+      const { sound, detail } = state().network.state.space!;
+      equal(sound, true, "drawn without an error");
+      times.push(`   3D network: detail ${detail}`);
+      click("#web-3d");
+    }
     click("#network");
   });
   await check("writing in it", async () => {

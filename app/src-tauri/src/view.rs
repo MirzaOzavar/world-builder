@@ -217,6 +217,8 @@ pub struct PinView {
     pub color: String,
     /// Zoom, in percent of the fitted map, from which it is shown.
     pub from_zoom: u32,
+    /// How large what stands there is, in percent.
+    pub size: u32,
     pub x: u32,
     pub y: u32,
 }
@@ -857,6 +859,7 @@ fn pin_view(row: PinRow) -> Option<PinView> {
         icon,
         color,
         from_zoom,
+        size,
         ..
     } = row.pin.body
     else {
@@ -872,6 +875,7 @@ fn pin_view(row: PinRow) -> Option<PinView> {
         icon,
         color,
         from_zoom,
+        size,
         x,
         y,
     })

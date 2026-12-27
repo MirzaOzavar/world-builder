@@ -17,6 +17,51 @@ export function signOf(pin: Pin): Sign | undefined {
   return pin.record ? lookOf(pin.record).sign : undefined;
 }
 
+/** How large what stands at a pin can be, in percent of the usual size. */
+const [SMALLEST, LARGEST, USUAL_SIZE] = [25, 400, 100];
+/** Another version may have written another size. */
+export const percentOf = (size: number) => Math.min(LARGEST, Math.max(SMALLEST, size));
+
+/** A slider for the size of pins, and a button back to the usual one. `move` is told each
+ * size while it moves, and `done` the one that it was left at. */
+export function sizeSlider(done: (percent: number) => void = () => {}, move: (percent: number) => void = () => {}) {
+  const input = make("input");
+  Object.assign(input, { type: "range", min: String(SMALLEST), max: String(LARGEST), step: "5" });
+  const shown = make("output");
+  const usual = button(texts.usualSize, () => {
+    show(USUAL_SIZE);
+    move(USUAL_SIZE);
+    done(USUAL_SIZE);
+  });
+  const show = (percent: number, several = false) => {
+    input.value = String(percent);
+    shown.textContent = several ? texts.severalSizes : `${input.value}%`;
+    usual.disabled = !several && Number(input.value) === USUAL_SIZE;
+  };
+  input.oninput = () => {
+    show(Number(input.value));
+    move(Number(input.value));
+  };
+  input.onchange = () => done(Number(input.value));
+  const label = make("label");
+  const title = make("div", texts.pinSize);
+  title.append(shown);
+  label.append(title, input);
+  const area = make("div", "", "pin-size");
+  area.append(label, usual);
+  return {
+    area,
+    show,
+    set disabled(to: boolean) {
+      input.disabled = to;
+      if (to) usual.disabled = true;
+    },
+    get value() {
+      return Number(input.value);
+    },
+  };
+}
+
 /** Only a color, never another style. */
 const pinColor = (color: string) => (/^#[0-9a-f]{6}$/i.test(color) ? color : undefined);
 
@@ -161,12 +206,16 @@ export function askPinLook(pin: Pin, save: (look: PinLook) => void) {
   const zoom = choices("pin-zoom", Object.entries(texts.zooms), String(pin.from_zoom), (now) =>
     texts.pinPercent(Number(now)),
   );
+  const size = sizeSlider();
+  size.show(percentOf(pin.size));
   const buttons = make("div", "", "buttons");
   buttons.append(make("button", texts.save, "main"), button(texts.cancel, () => dialog.close()));
   form.append(
     // With a record it shows the name of that.
     ...(pin.record ? [] : [labelled(texts.pinTitle, title)]),
     signs,
+    size.area,
+    make("small", texts.pinSizeText),
     labelled(texts.pinColor, color),
     labelled(texts.pinShown, zoom),
     labelled(texts.pinNote, note),
@@ -182,6 +231,8 @@ export function askPinLook(pin: Pin, save: (look: PinLook) => void) {
       icon: sign.value ?? pin.icon,
       color: color.value,
       from_zoom: Number(zoom.value),
+      // One of another version stays while nobody moves it.
+      size: size.value === percentOf(pin.size) ? pin.size : size.value,
     });
   };
   ask(texts.pinLook(pin.label), "", [form]);

@@ -116,6 +116,7 @@ pub fn large_world(s: &mut Store, name: &str, records: usize, image: &[u8]) -> R
                 icon: String::new(),
                 color: String::new(),
                 from_zoom: 0,
+                size: 100,
                 visibility: Visibility::Private,
                 home: Home::World,
             })?;

@@ -1172,7 +1172,44 @@ export async function run() {
       await until("no building", () => pinNamed("Akçakale")!.icon === "dot" && relief()!.standing === before.standing - 1);
       click("#shaping button", texts.undo);
       await until("the building again", () => pinNamed("Akçakale")!.icon === before.sign && relief()!.standing === before.standing);
+      // The slider shows a size at once, and keeps it when it is let go.
+      const akcakale = pinNamed("Akçakale")!;
+      const others = () => pins().filter((p) => p.id !== akcakale.id && p.size !== 100).length;
+      const slide = (percent: number, last = true) => {
+        const slider = document.querySelector<HTMLInputElement>("#shaping .pin-size input")!;
+        slider.value = String(percent);
+        slider.dispatchEvent(new Event("input", { bubbles: true }));
+        if (last) slider.dispatchEvent(new Event("change", { bubbles: true }));
+      };
+      slide(180, false);
+      equal([relief()!.percentAt(akcakale.id), pinNamed("Akçakale")!.size], [180, 100], "the size while the slider moves");
+      slide(200);
+      await until("the size", () => pinNamed("Akçakale")!.size === 200 && relief()!.percentAt(akcakale.id) === 200);
+      equal(others(), 0, "other pins with another size");
+      click("#shaping .pin-size button");
+      await until("the usual size", () => pinNamed("Akçakale")!.size === 100);
+      click("#shaping button", texts.undo);
+      await until("the size again", () => pinNamed("Akçakale")!.size === 200);
+      click("#shaping button", texts.undo);
+      await until("the usual size again", () => pinNamed("Akçakale")!.size === 100 && relief()!.percentAt(akcakale.id) === 100);
+      click("#shaping button", texts.sameIcon);
+      equal(document.querySelectorAll(".relief .pin.marked").length >= 1, true, "pins with the same icon");
       click("#shaping button", texts.shapeDone);
+      // The same slider in the look of one pin.
+      const look = async (size: number, zoom: number) => {
+        rightClick(pinIn3d("Akçakale"));
+        document.querySelector<HTMLInputElement>("#ask .pin-size input")!.value = String(size);
+        document.querySelector<HTMLSelectElement>("#pin-zoom")!.value = String(zoom);
+        submit("#ask form");
+        await until(`the size ${size}`, () => relief()!.percentAt(akcakale.id) === size && pinNamed("Akçakale")!.from_zoom === zoom);
+      };
+      // What waits for a closer look is not there from afar, and neither is its building.
+      await look(100, 0);
+      const seen = await until("all buildings that are always shown", () => relief()!.seen);
+      await look(60, 400);
+      await until("one building less", () => relief()!.seen === seen - 1);
+      equal(relief()!.standing, before.standing, "buildings of the map");
+      await look(100, akcakale.from_zoom);
       if (pageShown()) click("#close-page");
       await wait(1000);
       for (const pin of document.querySelectorAll(".relief .pin:not([hidden])")) {

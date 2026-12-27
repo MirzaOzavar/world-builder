@@ -8,6 +8,9 @@ import { earthen } from "./terrain";
 const [RINGS, ROUND] = [9, 36];
 const LIFT = 0.004;
 
+/** `radius` is that of the yard on this map. */
+type Place = { yard: Yard; radius: number; spot: { u: number; v: number } };
+
 export class Yards {
   private readonly material = new THREE.MeshLambertMaterial({
     vertexColors: true,
@@ -18,7 +21,9 @@ export class Yards {
     polygonOffsetUnits: -4,
   });
   readonly mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
-  private yards: { yard: Yard; spot: { u: number; v: number } }[] = [];
+  private yards: Place[] = [];
+  /** The triangles of all yards, one after the other. */
+  private all: number[] = [];
 
   /** `size` is the one of the map in the scene. */
   constructor(
@@ -32,7 +37,7 @@ export class Yards {
     this.mesh.renderOrder = -1;
   }
 
-  show(yards: { yard: Yard; spot: { u: number; v: number } }[]) {
+  show(yards: Place[]) {
     this.yards = yards;
     const count = yards.length * (RINGS * ROUND + 1);
     const geometry = new THREE.BufferGeometry();
@@ -51,10 +56,17 @@ export class Yards {
         }
       }
     });
-    geometry.setIndex(index);
+    this.all = index;
     this.mesh.geometry.dispose();
     this.mesh.geometry = geometry;
-    this.mesh.visible = yards.length > 0;
+  }
+
+  /** Which of them are shown. */
+  choose(shown: (n: number) => boolean) {
+    const each = this.all.length / (this.yards.length || 1);
+    const index = this.yards.flatMap((_, n) => (shown(n) ? this.all.slice(n * each, (n + 1) * each) : []));
+    this.mesh.geometry.setIndex(index);
+    this.mesh.visible = index.length > 0;
   }
 
   /** After the ground changed, or a building moved. */
@@ -64,7 +76,7 @@ export class Yards {
     const { position, normal, color, layer } = this.mesh.geometry.attributes as Record<string, THREE.BufferAttribute>;
     const of = new THREE.Color();
     let i = 0;
-    this.yards.forEach(({ yard, spot }, n) => {
+    this.yards.forEach(({ yard, radius, spot }, n) => {
       of.set(yard.color);
       const at = (x: number, z: number) => this.ground(spot.u + x / wide, spot.v + z / deep);
       const point = (x: number, z: number, seen: number) => {
@@ -85,7 +97,7 @@ export class Yards {
           const angle = (k / ROUND) * 2 * Math.PI;
           const uneven = 1 + 0.07 * Math.sin(angle * 3 + n) + 0.05 * Math.sin(angle * 7 + n * 2);
           const part = r / RINGS;
-          const far = part * yard.radius * uneven;
+          const far = part * radius * uneven;
           point(Math.cos(angle) * far, Math.sin(angle) * far, 0.95 * (1 - Math.max(0, (part - 0.68) / 0.32) ** 1.3));
         }
       }

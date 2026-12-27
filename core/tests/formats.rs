@@ -21,7 +21,10 @@ fn sample(version: u32) -> PathBuf {
 /// What the sample must look like after it was opened by this version.
 fn expected(version: u32) -> Vec<(Id, Body, bool)> {
     let text = fs::read_to_string(sample(version).join("content.json")).unwrap();
-    let content: Value = serde_json::from_str(&text).unwrap();
+    let mut content: Value = serde_json::from_str(&text).unwrap();
+    for item in content.as_array_mut().unwrap() {
+        as_now(version, &mut item[1]);
+    }
     serde_json::from_value(content).unwrap()
 }
 
@@ -175,5 +178,21 @@ fn a_map_has_a_size_since_the_tenth_version() {
             unreachable!()
         };
         assert_eq!(size, (version >= 10).then_some([1_200_000, 800_500]));
+    }
+}
+
+#[test]
+fn a_pin_has_a_size_since_the_eleventh_version() {
+    for version in 1..=DATA_VERSION {
+        let s = setup();
+        let dir = s.dir.path().join("old");
+        copy_folder(&sample(version).join("backup"), &dir);
+        let store = Store::open(&dir, "PC", s.pc_clock.clone()).unwrap();
+        let pins = store.all("pin").unwrap();
+        assert_eq!(pins.len(), 2);
+        for pin in pins {
+            let usual = if version < 11 { 100 } else { 65 };
+            assert!(matches!(pin.body, Body::Pin { size, .. } if size == usual));
+        }
     }
 }

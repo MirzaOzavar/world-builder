@@ -407,6 +407,7 @@ fn fill(s: &mut Store) -> Result<()> {
             icon: "anchor".into(),
             color: "#2266aa".into(),
             from_zoom: 150,
+            size: 65,
             visibility: Visibility::Private,
             home: Home::World,
         })?);

@@ -557,7 +557,7 @@ article:not(:hover, :focus-within) > .aside > button:not(.bin) { opacity: 0; }
 .map-size .sides label { display: grid; gap: 4px; }
 .map-size .sides input { width: 100%; min-width: 0; }
 .map-size small { grid-column: 1 / -1; color: var(--soft); }
-#shaping.icons { width: 340px; max-height: calc(100% - 2 * var(--gap) - 46px); grid-template-rows: auto minmax(0, 1fr) auto; }
+#shaping.icons { width: 340px; max-height: calc(100% - 2 * var(--gap) - 46px); grid-template-rows: auto auto minmax(0, 1fr) auto; }
 #shaping.icons .signs { grid-template-rows: auto minmax(0, 1fr); }
 #shaping.icons .tiles { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); max-height: min(560px, 60vh); margin: 0; }
 /* Its tools say themselves what the pointer does. */
@@ -607,6 +607,12 @@ article:not(:hover, :focus-within) > .aside > button:not(.bin) { opacity: 0; }
 #shaping.icons > small { font-size: 14px; color: var(--text); }
 #shaping.icons .signs label { font-size: 12px; }
 #shaping.icons .with-model .icon { left: -2px; }
+.pin-size { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 10px; }
+.pin-size label { display: grid; gap: 4px; color: var(--soft); }
+.pin-size label div { display: flex; justify-content: space-between; }
+.pin-size output { color: var(--text); font-weight: 600; }
+.pin-size input { width: 100%; padding: 0; accent-color: var(--accent); }
+.pin-size button { padding: 2px 10px; font-size: 13px; }
 .pin-note { color: var(--text); white-space: pre-line; }
 #welcome {
   position: fixed;

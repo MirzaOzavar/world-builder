@@ -290,3 +290,11 @@ impl Transport for Flaky<'_> {
         self.step(|| self.cloud.remove(kind, name))
     }
 }
+
+/// What a body of an earlier sample is meant to be now, where that is more than was saved.
+pub fn as_now(version: u32, body: &mut serde_json::Value) {
+    // Pins have a size since version 11. Until then all had the usual one.
+    if version < 11 && body["kind"] == "pin" {
+        body["size"] = 100.into();
+    }
+}

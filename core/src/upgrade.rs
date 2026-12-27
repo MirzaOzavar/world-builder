@@ -47,6 +47,12 @@ const STEPS: &[Step] = &[
             body["size"] = Value::Null;
         }
     },
+    // 11: a pin has a size.
+    |body| {
+        if body["kind"] == "pin" {
+            body["size"] = 100.into();
+        }
+    },
 ];
 
 const _: () = assert!(STEPS.len() + 1 == DATA_VERSION as usize);

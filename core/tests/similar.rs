@@ -178,6 +178,7 @@ fn everything_of_the_joined_record_is_on_the_one_that_stays() {
             icon: String::new(),
             color: String::new(),
             from_zoom: 100,
+            size: 100,
             visibility: Visibility::Private,
             home: Home::World,
         })

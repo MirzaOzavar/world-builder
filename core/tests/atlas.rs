@@ -22,6 +22,7 @@ fn pin(map: &str, record: Option<&Id>, title: &str) -> Body {
         icon: "anchor".into(),
         color: String::new(),
         from_zoom: 100,
+        size: 100,
         visibility: Visibility::Private,
         home: Home::World,
     }

@@ -100,7 +100,9 @@ fn exports_of_every_version_can_be_read() {
         for item in items {
             let id = item["id"].as_str().unwrap();
             let there = s.pc.get_any(id).unwrap().unwrap();
-            let body: Body = serde_json::from_value(item["body"].clone()).unwrap();
+            let mut body = item["body"].clone();
+            as_now(version, &mut body);
+            let body: Body = serde_json::from_value(body).unwrap();
             assert_eq!((there.body, there.deleted), (body, item["deleted"] == true));
             assert_eq!(there.at, item["at"].as_i64().unwrap());
         }
@@ -533,6 +535,7 @@ fn maps_apart(s: &mut Setup) -> (Id, Id, serde_json::Value) {
             icon: String::new(),
             color: String::new(),
             from_zoom: 0,
+            size: 100,
             visibility: Visibility::Private,
             home: Home::World,
         }));

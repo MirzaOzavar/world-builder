@@ -39,7 +39,7 @@ import { Network } from "./network";
 import { namesLine } from "./names";
 import { gapsPage, showNotes } from "./notes";
 import { addPictureButton, gallery } from "./pictures";
-import { showPinIcons, type PinIcons } from "./pin-icons";
+import { showPinIcons, type IconAndSize, type PinIcons } from "./pin-icons";
 import { askPinLook, filterOptions, passes } from "./pins";
 import { askCreature } from "./creatures";
 import { chooseByKeys, resultsPage } from "./results";
@@ -1324,14 +1324,16 @@ function closeTools() {
 function startIcons() {
   if (!map) return;
   closeTools();
-  const change = async (to: Map<string, string>) => {
-    for (const [id, icon] of to) {
+  const change = async (to: Map<string, IconAndSize>) => {
+    for (const [id, { icon, size }] of to) {
       const pin = pinOf(id);
-      if (pin) await backend.changePin(id, { title: null, note: pin.note, icon, color: pin.color, from_zoom: pin.from_zoom });
+      if (pin) await backend.changePin(id, { title: null, note: pin.note, icon, color: pin.color, from_zoom: pin.from_zoom, size });
     }
     await refresh();
   };
-  icons = showPinIcons($("shaping"), marked, { pinOf, mark: (pins) => map?.mark(...pins), change, run, done: stopCorrecting });
+  const all = () => shownView()?.pins ?? [];
+  const grow = (pins: string[], percent: number) => map?.grow?.(pins, percent);
+  icons = showPinIcons($("shaping"), marked, { pinOf, all, mark: (pins) => map?.mark(...pins), change, grow, run, done: stopCorrecting });
   endCorrecting = icons.end;
 }
 

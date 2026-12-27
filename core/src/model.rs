@@ -437,6 +437,8 @@ pub enum Body {
         color: String,
         /// Zoom, in percent of the fitted map, from which the pin is shown.
         from_zoom: u32,
+        /// How large what stands there is, in percent of the usual size.
+        size: u32,
         visibility: Visibility,
         home: Home,
     },

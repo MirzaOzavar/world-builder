@@ -47,6 +47,7 @@ fn maps_and_images_travel_both_ways() {
         icon: String::new(),
         color: String::new(),
         from_zoom: 0,
+        size: 100,
         visibility: Visibility::Private,
         home: Home::World,
     };

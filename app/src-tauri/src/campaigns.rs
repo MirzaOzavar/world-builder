@@ -351,6 +351,7 @@ fn content(view: &View, body: &Body, calendar: &[Month]) -> Result<String> {
             color,
             note,
             from_zoom,
+            size,
             ..
         } => {
             let map = view.item(map)?.map(|m| name_of(&m.body));
@@ -364,6 +365,10 @@ fn content(view: &View, body: &Body, calendar: &[Month]) -> Result<String> {
                 0 => String::new(),
                 percent => format!("from {percent}%"),
             };
+            let large = match size {
+                100 => String::new(),
+                percent => format!("size {percent}%"),
+            };
             let place = format!(
                 "{}, {} ({:.1}, {:.1})",
                 name.unwrap_or_else(|| title.clone()),
@@ -371,7 +376,7 @@ fn content(view: &View, body: &Body, calendar: &[Month]) -> Result<String> {
                 place(x),
                 place(y)
             );
-            let look = [icon, color, &shown, note].map(String::as_str);
+            let look = [icon, color, &large, &shown, note].map(String::as_str);
             let parts = [place.as_str()].into_iter().chain(look);
             let parts: Vec<_> = parts.filter(|p| !p.is_empty()).collect();
             parts.join(", ")

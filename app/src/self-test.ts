@@ -3005,13 +3005,15 @@ async function inSpace() {
     sheet().dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 300, clientX: left + width / 2, clientY: top + height / 2 }));
     await until("the way back", () => far(space().eye, flown) > 60);
     await still();
-    const before = net().dot("Old Duke")!;
+    // The one it turns around stays where it is.
+    const places = () => net().state.names.map((name) => net().dot(name));
+    const before = places();
     pointer("pointerdown", left + 200, top + 300);
     pointer("pointermove", left + 260, top + 300);
     pointer("pointerup", left + 260, top + 300);
     await still();
-    const after = net().dot("Old Duke");
-    if (after && Math.hypot(after.x - before.x, after.y - before.y) < 5) throw new Error("it did not turn");
+    const moved = places().map((to, i) => (to && before[i] ? Math.hypot(to.x - before[i].x, to.y - before[i].y) : 0));
+    if (Math.max(...moved) < 5) throw new Error(`it did not turn: ${moved.map(Math.round)}`);
     equal(pageShown(), false, "no page opens from that");
     click("#web-all");
     await still();

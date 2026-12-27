@@ -475,6 +475,8 @@ These are technical choices made on recommendation. The prototype found nothing 
 
 - **A campaign from a file:** the list of a world's campaigns can add a campaign from such a file. The file holds only the campaign and what belongs to it, and refers to the records and categories of a world that is already there. The world and its other campaigns do not change. A file that would change them, or whose world is not there, is refused as a whole. A link to a record that was deleted meanwhile is seen again when the record is brought back.
 
+- **Maps from a file:** "Add a map" can also add maps from such a file to the world that is open, with their pins, roads and painted colors. The pins are connected to the records of that world. The file can hold new records, for places the world does not have yet, but no change of what is already there. Otherwise, or if the maps were made for another world, the file is refused as a whole.
+
 **Windows and macOS.** The target computers are a Windows PC and a MacBook Air M4 with macOS Tahoe 26.7.3, so the macOS version is built for Apple processors only. The two systems draw the interface with different browser engines, so small differences are possible. Every release must be built for both and tested on both. The macOS version can be built on the MacBook or on a hosted Mac build service. Without a paid Apple developer account, macOS asks the user to allow the application in its security settings.
 
 A small prototype was built to answer five questions. The answers so far come from automatic tests with simulated computers and a simulated cloud folder. The real computers and the real Google Drive have not been tried yet.

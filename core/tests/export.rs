@@ -496,3 +496,146 @@ fn campaign_world(file: &serde_json::Value) -> Id {
     let campaign = items.iter().find(|i| i["body"]["kind"] == "campaign");
     campaign.unwrap()["body"]["world"].as_str().unwrap().into()
 }
+
+/// A world on both computers, and a file with a map for it: a record of the world
+/// and a new one have a pin on it, with a road between them.
+fn maps_apart(s: &mut Setup) -> (Id, Id, serde_json::Value) {
+    let world = s.pc.create_world("Orhun").unwrap();
+    let inn = s.pc.add_record(&world, "Grey Inn").unwrap();
+    let to = s.dir.path().join("world");
+    s.pc.export(&to).unwrap();
+    let before = in_one_file(&to);
+    add(&mut s.mac, &before).unwrap();
+
+    let mill = s.pc.add_record(&world, "Old Mill").unwrap();
+    let image = s.pc.save_image(b"a picture of a coast").unwrap();
+    let mut create = |body| s.pc.create(Scope::World(&world), body, false).unwrap();
+    let mut pins = vec![];
+    let map = create(Body::Map {
+        record: mill.clone(),
+        name: "Coast".into(),
+        image,
+        relief: None,
+        coast: None,
+        size: Some([5_000, 4_000]),
+        position: 0,
+        visibility: Visibility::Private,
+        home: Home::World,
+    });
+    for (n, record) in [&inn, &mill].into_iter().enumerate() {
+        pins.push(create(Body::Pin {
+            map: map.clone(),
+            record: Some(record.clone()),
+            title: String::new(),
+            note: String::new(),
+            x: 250_000 * (n as u32 + 1),
+            y: 500_000,
+            icon: String::new(),
+            color: String::new(),
+            from_zoom: 0,
+            visibility: Visibility::Private,
+            home: Home::World,
+        }));
+    }
+    create(Body::Road {
+        map: map.clone(),
+        from: pins[0].clone(),
+        to: pins[1].clone(),
+        name: String::new(),
+        points: vec![[250_000, 500_000], [500_000, 500_000]],
+        visibility: Visibility::Private,
+        home: Home::World,
+    });
+    let to = s.dir.path().join("maps");
+    s.pc.export(&to).unwrap();
+    let mut file = in_one_file(&to);
+    let known = before["items"].as_array().unwrap();
+    let known: BTreeSet<&str> = known.iter().map(|i| i["id"].as_str().unwrap()).collect();
+    let items = file["items"].as_array_mut().unwrap();
+    items.retain(|i| !known.contains(i["id"].as_str().unwrap()));
+    (world, map, file)
+}
+
+fn add_maps(store: &mut Store, world: &str, file: &serde_json::Value) -> Result<Id> {
+    store.add_maps(world, file.to_string().as_bytes())
+}
+
+#[test]
+fn maps_from_a_file_are_connected_to_the_records_of_the_world() {
+    let mut s = setup();
+    let (world, map, file) = maps_apart(&mut s);
+    let before = s.mac.content().unwrap();
+    done(s.mac.sync(&s.cloud));
+    s.mac_clock.pass(HOUR);
+    assert_eq!(add_maps(&mut s.mac, &world, &file).unwrap(), map);
+
+    let after = s.mac.content().unwrap();
+    for item in &before {
+        assert!(after.contains(item));
+    }
+    assert_eq!(after, s.pc.content().unwrap());
+    let view = s.mac.view(Scope::World(&world), Viewer::Owner).unwrap();
+    let page = view.map(&map).unwrap();
+    let labels: BTreeSet<&str> = page.pins.iter().map(|p| p.label.as_str()).collect();
+    assert_eq!(labels, BTreeSet::from(["Grey Inn", "Old Mill"]));
+    assert_eq!(page.roads.len(), 1);
+    let image = page.map.body.image().unwrap();
+    assert_eq!(s.mac.image(image).unwrap(), b"a picture of a coast");
+
+    // Another computer gets them, although it synchronized before.
+    done(s.mac.sync(&s.cloud));
+    let mut third = Store::open(&s.dir.path().join("3"), "Third", s.pc_clock.clone()).unwrap();
+    done(third.sync(&s.cloud));
+    assert_eq!(third.content().unwrap(), after);
+}
+
+#[test]
+fn a_file_with_maps_that_is_refused_changes_nothing() {
+    let mut s = setup();
+    let (world, map, file) = maps_apart(&mut s);
+    let other = s.mac.create_world("Another").unwrap();
+    let before = s.mac.content().unwrap();
+    let mut refused = |world: &str, change: &dyn Fn(&mut Vec<serde_json::Value>)| {
+        let mut file = file.clone();
+        change(file["items"].as_array_mut().unwrap());
+        let error = add_maps(&mut s.mac, world, &file).unwrap_err();
+        assert_eq!(s.mac.content().unwrap(), before);
+        error
+    };
+    let of = |items: &mut Vec<serde_json::Value>, kind: &str| {
+        let mut all = items.iter();
+        all.position(|i| i["body"]["kind"] == kind).unwrap()
+    };
+    // For another world, or one that is not here.
+    assert!(matches!(refused(&other, &|_| {}), Error::NotAllowed(_)));
+    refused("gone", &|_| {});
+    // Without a map, or with something that is no part of one.
+    refused(&world, &|items| items.clear());
+    refused(&world, &|items| {
+        items.push(serde_json::json!({ "id": "new", "at": 1, "deleted": false,
+            "body": { "kind": "world", "name": "New" } }));
+    });
+    refused(&world, &|items| {
+        let pin = of(items, "pin");
+        items[pin]["body"]["record"] = "gone".into();
+    });
+    // A category for a record that is here already.
+    let known = before
+        .iter()
+        .find(|i| i.1.kind() == "record")
+        .unwrap()
+        .0
+        .clone();
+    let category = before.iter().find(|i| i.1.kind() == "category").unwrap();
+    let category = category.0.clone();
+    refused(&world, &|items| {
+        items.push(serde_json::json!({ "id": "new", "at": 1, "deleted": false,
+            "body": { "kind": "membership", "record": known, "category": category } }));
+    });
+
+    // As it is, it can be added once, also when it is deleted afterwards.
+    add_maps(&mut s.mac, &world, &file).unwrap();
+    assert!(add_maps(&mut s.mac, &world, &file).is_err());
+    s.mac.delete(&map).unwrap();
+    assert!(add_maps(&mut s.mac, &world, &file).is_err());
+}

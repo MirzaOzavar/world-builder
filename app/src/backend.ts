@@ -295,6 +295,9 @@ export const backend = {
   /** Gives back the world that was in the file. */
   addWorldFromFile: (file: ArrayBuffer) => invoke<string>("add_world_from_file", file),
   addCampaignFromFile: (file: ArrayBuffer) => invoke<string>("add_campaign_from_file", file),
+  /** Adds maps with their pins to a world. Gives back the first of them. */
+  addMapsFromFile: (world: string, file: ArrayBuffer) =>
+    invoke<string>("add_maps_from_file", file, { headers: { world } }),
   /** Deletes a world or campaign. */
   deletePlace: (id: string) => invoke<void>("delete_place", { id }),
   goesWith: (id: string) => invoke<GoesWith>("goes_with", { id }),

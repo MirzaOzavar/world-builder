@@ -1,9 +1,10 @@
 // Quick notes that wait to be filed, and the list of what is missing.
 import { backend, type Named } from "./backend";
-import { $, ask, button, make } from "./dom";
+import { $, ask, bin, button, make } from "./dom";
 import { recordPicker } from "./fields";
 import { lookOf, paint } from "./look";
 import { texts } from "./texts";
+import { offerUndo } from "./undo";
 
 type Tell = {
   records: () => Named[];
@@ -14,10 +15,12 @@ type Tell = {
 };
 
 const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
+/** Enough of a note to know it by. */
+const start = (text: string) => (text.length > 40 ? `${text.slice(0, 40).trimEnd()}…` : text);
 const close = () => $<HTMLDialogElement>("ask").close();
 
-/** A place to write at once, and below it the notes that wait. */
-export async function showNotes(tell: Tell) {
+/** A place to write at once, and below it the notes that wait. `typed` is not kept yet. */
+export async function showNotes(tell: Tell, typed = "") {
   const notes = await backend.notes();
   const again = () => void showNotes(tell).catch(tell.onError);
   const then = (work: () => Promise<unknown>) =>
@@ -29,6 +32,7 @@ export async function showNotes(tell: Tell) {
   const text = make("textarea");
   text.id = "note";
   text.rows = 4;
+  text.value = typed;
   text.placeholder = texts.noteHelp;
   text.setAttribute("aria-label", texts.quickNote);
   form.append(text, make("button", texts.keepNote, "main"));
@@ -42,6 +46,18 @@ export async function showNotes(tell: Tell) {
   text.onkeydown = (event) => {
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) keep();
   };
+  const remove = (id: string, words: string) =>
+    tell.change(async () => {
+      await backend.deleteNote(id);
+      await showNotes(tell, text.value);
+      const undo = async () => {
+        await backend.bringBack(id);
+        // The notes may have been closed meanwhile.
+        const open = document.getElementById("note") as HTMLTextAreaElement | null;
+        if ($<HTMLDialogElement>("ask").open && open) await showNotes(tell, open.value);
+      };
+      offerUndo(texts.isDeleted(words), () => tell.change(undo));
+    });
   const rows = notes.map((note) => {
     const row = make("div", "", "row version");
     const what = make("div", "", "what");
@@ -49,7 +65,7 @@ export async function showNotes(tell: Tell) {
     row.append(
       what,
       button(texts.file, () => file(note, tell)),
-      button(texts.delete, () => then(() => backend.deleteNote(note.id))),
+      bin(texts.deleteThis(start(note.text)), () => remove(note.id, start(note.text))),
     );
     return row;
   });

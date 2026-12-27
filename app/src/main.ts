@@ -19,9 +19,9 @@ import {
 } from "./backend";
 import { Coast } from "./coast-map";
 import { showCorrecting } from "./coast-tools";
-import { combatsPage, takeDeleted, Tracker } from "./combats";
+import { combatsPage, Tracker } from "./combats";
 import { newCampaign, proposalsPage, sessionLine, sessionsPage, showCast, showMapBeside, standingLine } from "./campaigns";
-import { $, ask, askName, button, make, menu, nameForm, withIcon } from "./dom";
+import { $, ask, askName, bin, button, make, menu, nameForm, withIcon } from "./dom";
 import { showDrive } from "./drive";
 import type { SectionEditor } from "./editor";
 import { categoriesAndTemplate, fields, otherLinks, recordChoices, type FieldsOptions } from "./fields";
@@ -54,6 +54,7 @@ import { secretsOfSession, secretsPage } from "./secrets";
 import { asRelief, isClean, isIn3d, load3d, politicalOf, setClean, setIn3d, setPolitical, showScreen } from "./screens";
 import { endShaping, showShaping } from "./shape";
 import { texts } from "./texts";
+import { dropUndo, offerUndo } from "./undo";
 import { eventLine, timelinePage } from "./timeline";
 import { fitTools, setUpTools, showTools, toolsNamed, type ToolName } from "./tool-bar";
 import { updateFirst } from "./updates";
@@ -299,10 +300,10 @@ function showWorlds() {
   };
   const rows = worlds.flatMap((w) => {
     const ofWorld = row(w, (name) => backend.renameWorld(w.id, name));
-    ofWorld.append(button(texts.delete, () => run(askToDelete(w, undefined, showWorlds))));
+    ofWorld.append(bin(texts.deleteThis(w.name), () => run(askToDelete(w, undefined, showWorlds))));
     const inside = w.campaigns.map((c) => {
       const ofCampaign = row(c, (name) => backend.renameCampaign(c.id, name));
-      ofCampaign.append(button(texts.delete, () => run(askToDelete(c, w, showWorlds))));
+      ofCampaign.append(bin(texts.deleteThis(c.name), () => run(askToDelete(c, w, showWorlds))));
       return ofCampaign;
     });
     const deleted = w.deleted_campaigns.map((c) => deletedRow(c, `${c.name} (${texts.deleted})`));
@@ -402,6 +403,7 @@ async function leaveDeleted(world: string | undefined) {
 
 async function enter(id: string) {
   opening++;
+  dropUndo();
   const before = worldHere();
   // The map is still that of the place before.
   await Promise.all([closeEditors(), saveMap()]);
@@ -733,7 +735,7 @@ function pageHead(page: Page) {
       : [button(texts.joinOther, () => askOther(page, overview.records, (work) => run(join(work))))]),
     button(texts.delete, () => deleteRecord(page)),
   ];
-  head.append(make("h1", page.name), menu(rare));
+  head.append(make("h1", page.name), bin(texts.deleteThis(page.name), () => deleteRecord(page)), menu(rare));
   return head;
 }
 
@@ -742,6 +744,12 @@ function deleteRecord(record: Named) {
   const dialog = $<HTMLDialogElement>("ask");
   const remove = async () => {
     dialog.close();
+    if (openPage !== record.id) {
+      await saveAll();
+      await backend.deleteRecord(record.id);
+      await showAgain();
+      return offerUndo(texts.inTrash(record.name), () => run(backend.bringBack(record.id).then(showAgain)));
+    }
     opening++;
     await closeEditors();
     await backend.deleteRecord(record.id);
@@ -839,7 +847,7 @@ const join = async (work: () => Promise<unknown>) => {
 const showGaps = () => showOwn("gaps", () => gapsPage(openRecord));
 const showTimeline = (): Promise<void> =>
   showOwn("timeline", () => timelinePage(overview, openRecord, (work) => run(work().then(showTimeline))));
-const showSessions = () => showOwn("sessions", async () => sessionsPage(overview, openRecord, run));
+const showSessions = () => showOwn("sessions", async () => sessionsPage(overview, openRecord, run, deleteRecord));
 const ofCombats = {
   records: () => overview.records,
   openRecord,
@@ -848,7 +856,7 @@ const ofCombats = {
   saved: () => run(refreshStatus("saved")),
 };
 const showCombats = () =>
-  showOwn("combats", async () => combatsPage(await backend.combats(), ofCombats, takeDeleted()));
+  showOwn("combats", async () => combatsPage(await backend.combats(), ofCombats));
 /** One that is open already goes on without being drawn anew. */
 async function showCombat(id: string) {
   if (tracker?.id === id) {
@@ -868,6 +876,31 @@ const showKnowledge = (): Promise<void> =>
   );
 const showProposals = (): Promise<void> =>
   showOwn("for-the-world", () => proposalsPage(overview, openRecord, (work) => run(work().then(showProposals))));
+
+/** Shows what is open anew, after a change that did not begin there. */
+async function showAgain(): Promise<void> {
+  const query = $<HTMLInputElement>("search").value;
+  if (query.trim()) {
+    await refresh();
+    return search(query);
+  }
+  if (openPage) return open(openPage);
+  if (tracker) {
+    await refresh();
+    return showCombat(tracker.id);
+  }
+  const own: Record<string, () => Promise<void>> = {
+    templates: showTemplates,
+    similar: showSimilar,
+    gaps: showGaps,
+    timeline: showTimeline,
+    sessions: showSessions,
+    knowledge: showKnowledge,
+    combats: showCombats,
+    "for-the-world": showProposals,
+  };
+  return (own[shownOwn] ?? refresh)();
+}
 
 async function search(query: string) {
   if (!query.trim()) return openPage ? open(openPage) : closePage();
@@ -1056,6 +1089,9 @@ async function showMap() {
   select.hidden = !maps.length;
   select.replaceChildren(...maps.map((m) => new Option(m.name, m.id, false, m.id === view?.id)));
   $("map-mark").replaceChildren(...(view ? [eye(view.name, view.open, (open) => openMap(view, open))] : []));
+  $("delete-map").replaceChildren(
+    ...(view ? [bin(texts.deleteMap(view.name), () => deleteRecord(overview.records.find((r) => r.id === view!.record) ?? { id: view!.record, name: view!.name }))] : []),
+  );
   const in3d = !!view && isIn3d(view.id);
   const clean = !!view && isClean(view.id);
   if (coast && coast.map !== view?.id) {
@@ -1345,7 +1381,7 @@ function showPinFoot(pin: string) {
     button(open ? texts.hidePin : texts.showPin, () => run(change())),
     button(texts.roadFromHere, () => roads.choose(pin)),
     button(texts.measureFromHere, () => measure.begin(pin)),
-    button(texts.removePin, () => run(removePin(pin))),
+    withIcon(button("", () => run(removePin(pin)), "remove"), "trash", texts.removePin),
   );
 }
 
@@ -1495,6 +1531,7 @@ function setUp() {
           else await refresh();
         })(),
       ),
+    deleteRecord,
     campaigns: () => worlds.find((w) => w.id === worldHere())?.campaigns ?? [],
     enter: (id) => run(enter(id)),
     newCampaign: addCampaign,
@@ -1587,7 +1624,11 @@ function setUp() {
     trash: () => run(showTrash()),
   });
   $("player-view").title = texts.playerViewHelp;
-  $("player-view").onclick = () => run(saveAll().then(() => showPlayerView(overview.name, showError, afterPlayerView)));
+  $("player-view").onclick = () => {
+    // It has a name that may be secret.
+    dropUndo();
+    run(saveAll().then(() => showPlayerView(overview.name, showError, afterPlayerView)));
+  };
   document.addEventListener("keydown", (event) => {
     if (!event.shiftKey || !(event.ctrlKey || event.metaKey) || event.code !== "KeyN") return;
     event.preventDefault();

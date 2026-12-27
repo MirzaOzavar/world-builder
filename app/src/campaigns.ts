@@ -1,6 +1,6 @@
 // Campaigns: making one, its sessions, and what it makes part of its world.
-import { backend, type Mode, type Overview, type Page, type Progress, type Proposal, type World } from "./backend";
-import { $, ask, askName, button, labelled, make } from "./dom";
+import { backend, type Mode, type Named, type Overview, type Page, type Progress, type Proposal, type World } from "./backend";
+import { $, ask, askName, bin, button, labelled, make } from "./dom";
 import { recordPicker, type FieldsOptions } from "./fields";
 import { lookOf, paint } from "./look";
 import { plainText } from "./history";
@@ -75,6 +75,7 @@ export function sessionsPage(
   overview: Overview,
   open: (record: string) => void,
   run: (work: Promise<unknown>) => void,
+  remove: (session: Named) => void,
 ): HTMLElement[] {
   const sessions = overview.campaign?.sessions ?? [];
   const list = make("ul", "", "results");
@@ -86,7 +87,7 @@ export function sessionsPage(
       make("span", state.filter(Boolean).join(", ")),
     );
     const item = make("li");
-    item.append(entry);
+    item.append(entry, bin(texts.deleteThis(session.name), () => remove({ id: session.record, name: session.name })));
     list.append(item);
   }
   const add = button(

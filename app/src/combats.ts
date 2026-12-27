@@ -1,12 +1,13 @@
 // The fights of a campaign: a list of them, and the tracker in which one is played.
 // The core decides about order, hit points and turns; this draws what it answers.
-import { backend, type Combat, type CombatRow, type CombatStep, type Creature, type Fighter, type FighterChange, type RecordRow } from "./backend";
+import { backend, type Combat, type CombatRow, type CombatStep, type Creature, type Fighter, type FighterChange, type Named, type RecordRow } from "./backend";
 import "./combats.css";
 import { asKnown, askCreature, closeBeside, Creatures, finder, nothingYet, showBeside, shownBeside, signed } from "./creatures";
-import { $, ask, askName, button, make, menu, withIcon } from "./dom";
+import { $, ask, askName, bin, button, make, menu, withIcon } from "./dom";
 import { recordPicker } from "./fields";
 import { icon } from "./look";
 import { texts } from "./texts";
+import { offerUndo } from "./undo";
 
 type Tell = {
   records: () => RecordRow[];
@@ -27,8 +28,7 @@ const SCROLL = 12;
 
 // ---- the list -------------------------------------------------------------------------
 
-/** `gone` is a fight that was just deleted. */
-export function combatsPage(combats: CombatRow[], tell: Tell, gone?: CombatRow): HTMLElement[] {
+export function combatsPage(combats: CombatRow[], tell: Tell): HTMLElement[] {
   const list = make("ul", "", "combats");
   for (const combat of combats) {
     const entry = button("", () => tell.show(combat.id), "name");
@@ -41,7 +41,7 @@ export function combatsPage(combats: CombatRow[], tell: Tell, gone?: CombatRow):
         tell.run(backend.stepCombat(combat.id, { do: "rename", name }).then(() => tell.show())),
       );
     const row = make("li");
-    row.append(icon("battle"), entry, button(texts.rename, rename), button(texts.delete, () => deleteCombat(combat, tell)));
+    row.append(icon("battle"), entry, button(texts.rename, rename), bin(texts.deleteThis(combat.name), () => deleteCombat(combat, tell)));
     list.append(row);
   }
   const add = button(
@@ -49,34 +49,20 @@ export function combatsPage(combats: CombatRow[], tell: Tell, gone?: CombatRow):
     () => askName(texts.combatName, texts.addCombat, "", (name) => tell.run(backend.addCombat(name).then(tell.show))),
     "main",
   );
-  const undo = make("p", "", "undo");
-  if (gone) {
-    const back = () => tell.run(backend.bringBack(gone.id).then(() => tell.show()));
-    undo.append(texts.combatDeleted(gone.name), " ", button(texts.undo, back));
-  }
   return [
     make("h1", texts.combats),
-    ...(gone ? [undo] : []),
     ...(combats.length ? [] : [make("p", texts.noCombats)]),
     add,
     list,
   ];
 }
 
-let justDeleted: CombatRow | undefined;
-/** The fight that was deleted since the list was shown last. */
-export function takeDeleted(): CombatRow | undefined {
-  const deleted = justDeleted;
-  justDeleted = undefined;
-  return deleted;
-}
-
 /** Without a question, since it can be undone. */
-function deleteCombat(combat: CombatRow, tell: Tell) {
+function deleteCombat({ id, name }: Named, tell: Tell) {
   tell.run(
-    backend.deleteCombat(combat.id).then(() => {
-      justDeleted = combat;
+    backend.deleteCombat(id).then(() => {
       tell.show();
+      offerUndo(texts.combatDeleted(name), () => tell.run(backend.bringBack(id).then(() => tell.show())));
     }),
   );
 }
@@ -104,7 +90,6 @@ export class Tracker {
   private readonly acting = make("span", "", "acting");
   private readonly next = button(texts.nextTurn, () => this.step({ do: "next_turn" }), "main");
   private readonly nobody = make("p", texts.emptyCombat, "nobody");
-  private readonly note = make("p", "", "undo");
   private readonly adding = make("div", "", "adding");
   private readonly addAll = button(texts.addAllPlayers, () => this.addPlayers(this.combat.players.map((p) => p.id)));
   private readonly creatures = new Creatures();
@@ -123,16 +108,14 @@ export class Tracker {
     const head = make("div", "", "head");
     head.append(
       this.title,
+      bin(texts.deleteThis(combat.name), () => deleteCombat(this.combat, tell)),
       menu([
         button(texts.rename, () =>
           askName(texts.newNameFor(this.combat.name), texts.rename, this.combat.name, (name) => this.step({ do: "rename", name })),
         ),
         button(texts.previousTurn, () => this.step({ do: "previous_turn" })),
         button(texts.startOver, () => this.askStartOver()),
-        button(texts.delete, () => {
-          const { id, name, round } = this.combat;
-          deleteCombat({ id, name, round, players: 0, enemies: 0 }, tell);
-        }),
+        button(texts.delete, () => deleteCombat(this.combat, tell)),
       ]),
     );
     const add = withIcon(button("", () => this.toggleAdding(), "main add"), "plus", texts.addFighter);
@@ -147,8 +130,7 @@ export class Tracker {
     const turn = make("div", "", "turn");
     this.next.id = "next-turn";
     turn.append(this.round, this.acting, this.next);
-    this.element.append(back, head, bar, this.adding, this.note, heads, this.list, this.nobody, turn);
-    this.note.hidden = true;
+    this.element.append(back, head, bar, this.adding, heads, this.list, this.nobody, turn);
     this.draw(combat);
     tell.run(this.learn());
   }
@@ -269,6 +251,7 @@ export class Tracker {
       // It stays open, because one kind seldom comes alone.
       add: (creature, count) => this.step({ do: "add_known", known: asKnown(creature), count }),
       look: (creature) => this.look(creature),
+      remove: (creature) => this.removeCreature(creature),
     });
     this.found = find.draw;
     const write = withIcon(button("", () => this.write()), "plus", texts.writeCreature);
@@ -345,12 +328,9 @@ export class Tracker {
       backend.deleteCreature(creature.id).then(async () => {
         this.tell.saved();
         await this.learn();
-        const back = button(texts.undo, () => {
-          this.note.hidden = true;
-          this.tell.run(backend.bringBack(creature.id).then(() => this.learn()));
-        });
-        this.note.replaceChildren(texts.creatureDeleted(creature.name), " ", back);
-        this.note.hidden = false;
+        offerUndo(texts.creatureDeleted(creature.name), () =>
+          this.tell.run(backend.bringBack(creature.id).then(() => this.learn())),
+        );
       }),
     );
   }
@@ -405,14 +385,9 @@ export class Tracker {
   }
 
   remove(fighter: Fighter) {
-    this.step({ do: "remove", fighter: fighter.id }, () => {
-      const back = button(texts.undo, () => {
-        this.note.hidden = true;
-        this.step({ do: "bring_back", fighter: fighter.id });
-      });
-      this.note.replaceChildren(texts.fighterRemoved(nameOf(fighter)), " ", back);
-      this.note.hidden = false;
-    });
+    this.step({ do: "remove", fighter: fighter.id }, () =>
+      offerUndo(texts.fighterRemoved(nameOf(fighter)), () => this.step({ do: "bring_back", fighter: fighter.id })),
+    );
   }
 
   open(record: string) {
@@ -518,8 +493,7 @@ class Row {
     };
     this.page = button("", () => this.fighter.record && tracker.open(this.fighter.record), "open");
     this.page.append(icon("page"));
-    this.out = button("", () => tracker.remove(this.fighter), "out");
-    this.out.append(icon("close"));
+    this.out = bin("", () => tracker.remove(this.fighter));
     this.kind = button("", () => void tracker.lookAt(this.fighter.id), "open kind");
     this.kind.append(icon("book"));
     const name = make("div", "", "name");

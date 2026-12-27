@@ -1,10 +1,11 @@
 // The timeline, the date of a record on its page, and the calendar.
 import { backend, type Calendar, type Overview, type Page, type Progress, type Timeline, type When } from "./backend";
 import { dateInput, NO_DATE, whenText } from "./dates";
-import { $, ask, button, labelled, make, withIcon } from "./dom";
+import { $, ask, bin, button, labelled, make, withIcon } from "./dom";
 import type { FieldsOptions } from "./fields";
 import { detailsMark, eye } from "./marks";
 import { texts } from "./texts";
+import { deleteWithUndo } from "./undo";
 
 /** What can be said about when something happened. */
 function whenInputs(when: When, calendar: Calendar) {
@@ -120,6 +121,11 @@ export async function timelinePage(
         move("↓", texts.moveDown, same(after), () => after.id),
       );
     }
+    item.append(
+      bin(texts.removeDateOf(event.name), () =>
+        deleteWithUndo(event.id, texts.dateRemoved(event.name), () => backend.removeEvent(event.id), change),
+      ),
+    );
     list.append(item);
   });
   return [
@@ -173,7 +179,7 @@ function editCalendar(calendar: Calendar, change: Change) {
     length.required = true;
     length.value = String(days);
     length.setAttribute("aria-label", texts.daysIn);
-    item.append(month, length, button(texts.delete, () => item.remove()));
+    item.append(month, length, bin(texts.deleteThis(name || texts.monthName), () => item.remove()));
     return item;
   };
   rows.append(...calendar.map((m) => row(m.name, m.days)));

@@ -1,12 +1,13 @@
 // The free sections of a page, below the fields of its template.
 import { backend, type Page, type Section } from "./backend";
-import { $, ask, askName, button, make, withIcon } from "./dom";
+import { $, ask, askName, bin, button, make, withIcon } from "./dom";
 import { detailsLine } from "./details";
 import { SectionEditor } from "./editor";
 import { marks } from "./marks";
 import { asText, type FieldsOptions } from "./fields";
 import { ownTabs, tabOf } from "./tabs";
 import { texts } from "./texts";
+import { deleteWithUndo } from "./undo";
 
 export function sections(page: Page, options: FieldsOptions): {
   elements: Map<string, HTMLElement>;
@@ -20,7 +21,7 @@ export function sections(page: Page, options: FieldsOptions): {
     const change = button(texts.edit, () => editSection(page, section, options));
     change.setAttribute("aria-label", `${texts.edit}: ${title}`);
     const aside = make("div", "", "aside");
-    aside.append(marks(title, section, async () => id, options), change);
+    aside.append(marks(title, section, async () => id, options), change, bin(texts.deleteThis(title), () => deleteSection(section, options)));
     if (content.type === "text") {
       const editor = new SectionEditor({ id, title, text: content.value }, options);
       editor.element.prepend(aside);
@@ -42,6 +43,9 @@ export function sections(page: Page, options: FieldsOptions): {
   add.id = "add-section";
   return { elements, add, editors };
 }
+
+const deleteSection = ({ id, title }: Section, options: FieldsOptions) =>
+  deleteWithUndo(id, texts.isDeleted(title), () => backend.deletePart(id), options.change);
 
 function editSection(page: Page, section: Section, options: FieldsOptions) {
   const { id, title } = section;
@@ -68,7 +72,10 @@ function editSection(page: Page, section: Section, options: FieldsOptions) {
     up,
     down,
     button(texts.chooseTab, () => askTab(page, section, options)),
-    button(texts.delete, then(() => backend.deletePart(id))),
+    button(texts.delete, () => {
+      dialog.close();
+      deleteSection(section, options);
+    }),
     button(texts.cancel, () => dialog.close()),
   );
   ask(title, texts.editSectionText, [buttons]);

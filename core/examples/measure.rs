@@ -23,6 +23,76 @@ fn text(record: &str, text: String) -> Body {
 
 const SECTIONS: usize = 10;
 
+fn timed<T>(what: &str, work: impl FnOnce() -> Result<T>) -> Result<T> {
+    let t = Instant::now();
+    let found = work()?;
+    println!("{what}: {:?}", t.elapsed());
+    Ok(found)
+}
+
+/// What a campaign costs that has written a lot itself and changed much of its world.
+fn campaign(s: &mut Store, world: &str, mode: CampaignMode, records: usize) -> Result<()> {
+    println!("-- a campaign, {mode:?}");
+    let of_world = s.view(Scope::World(world), Viewer::Owner)?.records()?;
+    let id = timed("make it", || s.create_campaign(world, "Measured", mode))?;
+    let here = Scope::Campaign(&id);
+    timed(&format!("write {records} records in it"), || {
+        s.atomically(|s| {
+            for i in 0..records {
+                let record = s.create(here, record(world, format!("Own {i}")), false)?;
+                s.create(here, text(&record, format!("kitap {i}")), false)?;
+            }
+            Ok(())
+        })
+    })?;
+    timed(
+        &format!("change {records} texts of the world in it"),
+        || {
+            s.atomically(|s| {
+                for record in of_world.iter().take(records) {
+                    let page = s.view(here, Viewer::Owner)?.parts("section", &record.id)?;
+                    let Some(seen) = page.into_iter().next() else {
+                        continue;
+                    };
+                    let Body::Section { record, .. } = &seen.body else {
+                        continue;
+                    };
+                    let new = text(&record.clone(), "Otherwise here.".into());
+                    s.edit(here, &seen.id, &seen.body, &new)?;
+                }
+                Ok(())
+            })
+        },
+    )?;
+    let first = &of_world[0].id;
+    for (scope, name) in [(here, "campaign"), (Scope::World(world), "world")] {
+        for viewer in [Viewer::Owner, Viewer::Player] {
+            let who = format!("of the {name} as {viewer:?}");
+            let view = s.view(scope, viewer)?;
+            timed(&format!("page {who}"), || Ok(view.page(first).ok()))?;
+            timed(&format!("records {who}"), || view.records())?;
+            timed(&format!("categories {who}"), || {
+                for row in view.categories()? {
+                    view.records_in(&row.category.id, false)?;
+                }
+                Ok(())
+            })?;
+            timed(&format!("search {who}"), || view.search("kitap", 50))?;
+            timed(&format!("network {who}"), || view.network())?;
+            timed(&format!("gaps {who}"), || view.gaps())?;
+        }
+    }
+    let proposed = timed("what it proposes", || s.proposals(&id))?.len();
+    println!("   ({proposed} proposals)");
+    timed("delete it", || s.delete(&id))?;
+    timed("records of the world without it", || {
+        s.view(Scope::World(world), Viewer::Owner)?.records()
+    })?;
+    timed("the trash", || s.trash())?;
+    timed("bring it back", || s.bring_back(Scope::World(world), &id))?;
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let records: usize = std::env::args()
         .nth(1)
@@ -122,6 +192,14 @@ fn main() -> Result<()> {
             t.elapsed()
         );
     }
+    for mode in [
+        CampaignMode::KeepDifferences,
+        CampaignMode::ChangeWorld,
+        CampaignMode::SeparateCopy,
+    ] {
+        campaign(&mut pc, &world, mode, records / 5)?;
+    }
+    println!("--");
     pc.shorten_at(1);
     let t = Instant::now();
     pc.sync(&cloud)?;

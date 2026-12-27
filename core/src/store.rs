@@ -59,7 +59,10 @@ CREATE TABLE IF NOT EXISTS item (
     device TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS item_kind ON item (kind);
-CREATE INDEX IF NOT EXISTS item_parent ON item (parent);
+-- With the kind, since a world is the parent of thousands of records and of
+-- only a few campaigns.
+DROP INDEX IF EXISTS item_parent;
+CREATE INDEX IF NOT EXISTS item_parent_kind ON item (parent, kind, n);
 
 -- Every change, own and received, in the order it was applied here.
 -- `batch` is empty until the change is packed for sending. `typing` holds the
@@ -625,4 +628,38 @@ fn item_row(row: &Row) -> rusqlite::Result<Result<Item>> {
             device,
         })
         .map_err(Error::from))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A world is the parent of thousands of records. Looking for its few
+    /// campaigns must not read them all, which made proposals take seconds.
+    #[test]
+    fn one_kind_of_a_large_world_is_found_without_reading_the_rest() {
+        let dir = tempfile::tempdir().unwrap();
+        // As a version before 0.37.0 left it.
+        drop(Store::open(dir.path(), "PC", Arc::new(crate::SystemClock)).unwrap());
+        let old = Connection::open(dir.path().join("world.db")).unwrap();
+        old.execute_batch(
+            "DROP INDEX item_parent_kind; CREATE INDEX item_parent ON item (parent);",
+        )
+        .unwrap();
+        drop(old);
+        let store = Store::open(dir.path(), "PC", Arc::new(crate::SystemClock)).unwrap();
+        let plan: String = store
+            .db
+            .query_row(
+                "EXPLAIN QUERY PLAN SELECT id FROM item
+                 WHERE parent = ?2 AND kind = ?1 AND NOT deleted ORDER BY n",
+                ["campaign", "a world"],
+                |row| row.get("detail"),
+            )
+            .unwrap();
+        assert!(
+            plan.contains("item_parent_kind (parent=? AND kind=?)"),
+            "{plan}"
+        );
+    }
 }

@@ -1,7 +1,7 @@
 // What enemies can be: the ready creatures of the open rules, and those the user wrote.
 import { backend, type Creature, type Known } from "./backend";
 import "./creatures.css";
-import { $, ask, button, labelled, make, withIcon } from "./dom";
+import { $, ask, bin, button, labelled, make, withIcon } from "./dom";
 import { icon } from "./look";
 import { texts } from "./texts";
 
@@ -193,7 +193,7 @@ export function showBeside(creature: Creature, doing: Doing) {
   close.append(icon("close"));
   close.title = texts.closeCreature;
   close.setAttribute("aria-label", texts.closeCreature);
-  head.append(names, close);
+  head.append(names, ...(own ? [bin(texts.deleteThis(creature.name), () => doing.remove(creature))] : []), close);
 
   const numbers = make("div", "", "numbers");
   const { columns } = texts;
@@ -213,10 +213,7 @@ export function showBeside(creature: Creature, doing: Doing) {
 
   const foot = make("div", "", "foot");
   if (own) {
-    foot.append(
-      button(texts.changeCreature, () => doing.change(creature)),
-      button(texts.delete, () => doing.remove(creature)),
-    );
+    foot.append(button(texts.changeCreature, () => doing.change(creature)));
   } else {
     const source = make("p", "", "source");
     const [before, first, between, second, after] = texts.srdSource;
@@ -340,7 +337,13 @@ export function askCreature(title: string, of: string, now: Written, save: (crea
 // ---- finding one --------------------------------------------------------------------------------
 
 /** A field to search, and what it finds. */
-export function finder(creatures: Creatures, doing: { add: (creature: Creature, count: number) => void; look: (creature: Creature) => void; most: number }) {
+export function finder(creatures: Creatures, doing: {
+  add: (creature: Creature, count: number) => void;
+  look: (creature: Creature) => void;
+  /** Only the user's own can be deleted. */
+  remove: (creature: Creature) => void;
+  most: number;
+}) {
   const form = make("form", "", "find");
   const input = make("input");
   input.type = "search";
@@ -378,6 +381,7 @@ export function finder(creatures: Creatures, doing: { add: (creature: Creature, 
         const look = withIcon(button("", () => doing.look(creature), "look"), "book", texts.creatureDetails);
         look.setAttribute("aria-label", texts.openCreature(creature.name));
         row.append(pick, look);
+        if (!isReady(creature.id)) row.append(bin(texts.deleteThis(creature.name), () => doing.remove(creature)));
         return row;
       }),
     );

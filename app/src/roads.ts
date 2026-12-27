@@ -2,7 +2,7 @@
 // done with a road.
 import { backend, type MapView, type Road } from "./backend";
 import { kindsOf } from "./coast-map";
-import { askName, button, make } from "./dom";
+import { askName, button, make, withIcon } from "./dom";
 import { groundOf } from "./ground";
 import { pathOf, placeOf } from "./lines";
 import type { MapScreen } from "./map";
@@ -142,7 +142,7 @@ export class Roads {
       button(texts.rename, () => askName(texts.newNameFor(road.label), texts.rename, road.label, (name) => again(backend.renameRoad(id, name)))),
       button(texts.findWayAgain, () => run(this.findAgain(id))),
       button(road.open ? texts.hidePin : texts.showPin, () => again(backend.setOpen(id, !road.open))),
-      button(texts.removeRoad, () => run(this.remove(id))),
+      withIcon(button("", () => run(this.remove(id)), "remove"), "trash", texts.removeRoad),
       ...(road.open && hidden ? [make("span", texts.roadStillHidden)] : []),
     );
     map()?.markRoad(id);

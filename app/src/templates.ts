@@ -1,7 +1,8 @@
 // The templates of a world with their fields, and its types of links.
-import { backend, type FieldKind, type Overview, type Template, type TemplateField } from "./backend";
-import { $, ask, askName, button, labelled, make } from "./dom";
+import { backend, type FieldKind, type Named, type Overview, type Template, type TemplateField } from "./backend";
+import { $, ask, askName, bin, button, labelled, make } from "./dom";
 import { texts } from "./texts";
+import { deleteWithUndo } from "./undo";
 
 type Tell = {
   overview: () => Overview;
@@ -53,7 +54,7 @@ function card(template: Template, tell: Tell): HTMLElement {
       move(texts.moveUp, template.fields[place - 2]?.id ?? null, place > 0),
       move(texts.moveDown, template.fields[place + 1]?.id ?? null, place < template.fields.length - 1),
       button(texts.edit, () => editField(field, tell)),
-      button(texts.delete, () => tell.change(() => backend.deleteKind(field.id))),
+      bin(texts.deleteThis(field.name), () => deleteKind(field, tell)),
     );
     list.append(item);
   });
@@ -65,17 +66,20 @@ function card(template: Template, tell: Tell): HTMLElement {
         tell.change(() => backend.renameTemplate(template.id, name)),
       ),
     ),
-    button(texts.delete, () => deleteTemplate(template, tell)),
+    bin(texts.deleteThis(template.name), () => deleteTemplate(template, tell)),
   );
   area.append(head, list, buttons);
   return area;
 }
 
+const deleteKind = ({ id, name }: Named, tell: Tell) =>
+  deleteWithUndo(id, texts.isDeleted(name), () => backend.deleteKind(id), tell.change);
+
 function deleteTemplate(template: Template, tell: Tell) {
   const dialog = $<HTMLDialogElement>("ask");
   const remove = () => {
     dialog.close();
-    tell.change(() => backend.deleteKind(template.id));
+    deleteKind(template, tell);
   };
   if (!template.used) return remove();
   ask(texts.deleteTemplateTitle(template.name), texts.deleteTemplateText(template.used), [
@@ -194,7 +198,7 @@ function links(tell: Tell): HTMLElement[] {
     item.append(
       name,
       button(texts.edit, () => editRelation(relation, tell)),
-      button(texts.delete, () => tell.change(() => backend.deleteKind(relation.id))),
+      bin(texts.deleteThis(relation.name), () => deleteKind(relation, tell)),
     );
     list.append(item);
   }

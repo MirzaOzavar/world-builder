@@ -118,6 +118,13 @@ const editCategory = (name: string, what: string) => {
   category(name).querySelector<HTMLElement>(".edit")!.click();
   click("#ask button", what);
 };
+/** Moves the pointer over a row of the list on the left. */
+const point = (name: string) => {
+  const row = [...document.querySelectorAll("#records li")].find((r) => r.querySelector("span")?.textContent === name);
+  if (!row) throw new Error(`no row ${name}`);
+  row.firstElementChild!.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+};
+const deleteThis = (inside: string, name: string) => click(`${inside} [aria-label="${texts.deleteThis(name)}"]`);
 const recordId = (name: string) => state().overview.records.find((r) => r.name === name)!.id;
 const stored = async (record: string) => {
   const { content } = (await backend.page(recordId(record))).sections[0];
@@ -574,6 +581,18 @@ export async function run() {
     await opened("Karanlık Koru");
     equal(titled("Description")!.textContent, "Trees.", "text");
     await remove();
+    // From the list, while another page is open.
+    click("#page button", texts.undo);
+    await opened("Karanlık Koru");
+    await openRecord("Akçakale");
+    point("Karanlık Koru");
+    click("#records .pointed .bin");
+    await until("deleted from the list", () => state().overview.records.length === records - 1);
+    equal(heading(), "Akçakale", "the open page stays");
+    click(".undone button", texts.undo);
+    await until("back in the list", () => state().overview.records.length === records);
+    await openRecord("Karanlık Koru");
+    await remove();
     click("#trash");
     await until("trash", () => dialog("ask").open);
     const row = [...document.querySelectorAll("#ask .row")].find((r) => r.textContent!.includes("Karanlık Koru"))!;
@@ -585,7 +604,8 @@ export async function run() {
   await check("a map goes to the trash and comes back with its record", async () => {
     const before = pins().length;
     await openRecord("Sample coast");
-    click(".head button", texts.delete);
+    // The trash can beside the name of the map asks the same as that of its page.
+    click("#delete-map .bin");
     equal(dialog("ask").querySelector("h2")!.textContent, texts.deleteWithMap("Sample coast"), "question");
     click("#ask button", texts.delete);
     await until("no map", () => !state().overview.maps.length && !document.querySelector(".pin"));
@@ -1405,8 +1425,13 @@ export async function run() {
     fill("#ask input", "Tarih");
     submit("#ask form");
     await until("new heading", () => titled("Tarih")?.textContent === "Older than the harbour.");
+    const gone = () => until("deleted", () => headings().join() === "Secrets,Description");
+    deleteThis("#page", "Tarih");
+    await gone();
+    click(".undone button", texts.undo);
+    await until("undone", () => headings().join() === "Secrets,Description,Tarih");
     editSection("Tarih", texts.delete);
-    await until("deleted", () => headings().join() === "Secrets,Description");
+    await gone();
     click("#trash");
     await until("trash", () => dialog("ask").textContent!.includes("İnci Koyu, Tarih"));
     click("#ask button", texts.bringBack);
@@ -1475,8 +1500,14 @@ export async function run() {
     submit("#ask form");
     await until("new name", () => listed(".category").includes("Limanlar"));
     equal(document.querySelector(".about .chip span")!.textContent, "Settlements & Locations › Limanlar", "on the page");
+    const gone = () => until("deleted", () => !listed(".category").includes("Limanlar"));
+    point("Limanlar");
+    click("#records .pointed .bin");
+    await gone();
+    click(".undone button", texts.undo);
+    await until("undone", () => listed(".category").includes("Limanlar"));
     editCategory("Limanlar", texts.delete);
-    await until("deleted", () => !listed(".category").includes("Limanlar"));
+    await gone();
     recordId("Eski Liman");
     click("#trash");
     await until("trash", () => dialog("ask").open);
@@ -1530,7 +1561,7 @@ export async function run() {
     equal(await stored("Trial Keep"), "Another one.", "text");
     click("#world");
     const row = () => [...document.querySelectorAll<HTMLElement>("#ask .row")].find((r) => r.textContent!.includes("Trial"))!;
-    [...row().querySelectorAll("button")].find((b) => b.textContent === texts.delete)!.click();
+    row().querySelector<HTMLElement>(".bin")!.click();
     await until("question", () => dialog("ask").querySelector("h2")!.textContent === texts.deleteWorldTitle("Trial"));
     click("#ask button", texts.delete);
     await until("first world", () => world() === first && !dialog("ask").open);
@@ -1676,6 +1707,14 @@ export async function run() {
     submit("#ask form");
     await until("the note in the list", () => dialog("ask").textContent?.includes("second door"));
     await until("the number of notes", () => document.getElementById("notes")!.textContent === texts.quickNotes(1));
+    // A note that is deleted takes nothing away that is being written.
+    fill("#note", "Half a thought");
+    click("#ask .row .bin");
+    await until("no note", () => dialog("ask").open && !document.querySelector("#ask .row"));
+    equal(document.querySelector<HTMLTextAreaElement>("#note")!.value, "Half a thought", "what was being written");
+    await until("the way back", () => document.querySelector("#ask .undone"));
+    click(".undone button", texts.undo);
+    await until("the note again", () => document.querySelector("#ask .row"));
     click("#ask button", texts.file);
     fill("#ask form input", "Grey Inn");
     submit("#ask form");
@@ -1754,8 +1793,7 @@ export async function run() {
     if (large.getBoundingClientRect().bottom > innerHeight) throw new Error("the large picture does not fit");
     click("#picture button", texts.close);
 
-    edit("The front");
-    click("#ask button", texts.delete);
+    deleteThis("#page figure", "The front");
     await until("one picture", () => captions().length === 1);
     click("#trash");
     await until("trash", () => dialog("ask").open);
@@ -1860,7 +1898,7 @@ export async function run() {
 
     click("#templates");
     await until("the templates", () => heading() === texts.templates);
-    inCard(texts.delete, "Shape");
+    deleteThis("#page", "Shape");
     await has("Motto");
     await openRecord("Grey Inn");
     if (!document.getElementById("page")!.innerText.includes("Square")) throw new Error("the value is gone");
@@ -1933,6 +1971,14 @@ export async function run() {
     played.value = "2026-05-02";
     played.dispatchEvent(new Event("change"));
     await until("the day", () => state().overview.campaign?.sessions[0].played_on === "2026-05-02");
+
+    click("#sessions");
+    await until("the sessions", () => heading() === texts.sessions);
+    click("#page .results .bin");
+    await until("no session", () => !document.querySelector("#page .results li"));
+    equal(heading(), texts.sessions, "the list stays");
+    click(".undone button", texts.undo);
+    await until("the session again", () => document.querySelector("#page .results li"));
 
     await openRecord("Grey Inn");
     equal(document.getElementById("cast")!.hidden, true, "the panel");
@@ -2044,7 +2090,7 @@ export async function run() {
     await openRecord("The Lamplighter");
     click("#world");
     const inList = [...document.querySelectorAll("#ask .row.inside")].find((r) => r.textContent!.includes("The Short Road"))!;
-    [...inList.querySelectorAll("button")].find((b) => b.textContent === texts.delete)!.click();
+    inList.querySelector<HTMLElement>(".bin")!.click();
     await asked();
     click("#ask button", texts.delete);
     await until("the list of worlds", () => document.querySelector("#ask .row.inside > span")?.textContent?.includes("The Short Road"));
@@ -2281,9 +2327,12 @@ export async function run() {
     };
     press("ArrowUp");
     await until("moved by hand", () => column("name")[3] === "Çınar");
-    rows()[1].querySelector<HTMLElement>(".out")!.click();
+    const out = rows()[1].querySelector<HTMLElement>(".bin")!;
+    equal(getComputedStyle(out).opacity, "1", "seen without pointing at it");
+    if (out.getBoundingClientRect().right > rows()[1].getBoundingClientRect().right) throw new Error("the trash can leaves its row");
+    out.click();
     await until("out", () => rows().length === 4);
-    click(".tracker .undo button", texts.undo);
+    click(".undone button", texts.undo);
     await until("back", () => rows().length === 5 && column("name")[1] === "Marsh Rat 1");
 
     // It stays as it was left, also when something is still being written.
@@ -2299,9 +2348,9 @@ export async function run() {
     equal([cell(0, "armor").value, acts(), round()], ["19", 0, texts.roundNow(2)], "as it was left");
 
     await list();
-    click(".combats button", texts.delete);
+    click(".combats .bin");
     await until("deleted", () => !document.querySelector(".combats li"));
-    click("#page .undo button", texts.undo);
+    click(".undone button", texts.undo);
     await until("here again", () => document.querySelector(".combats li"));
     // Many fighters stay quick.
     click(".combats .name", "At the ford");
@@ -2406,10 +2455,10 @@ export async function run() {
 
     rows()[0].querySelector<HTMLElement>(".kind")!.click();
     await until("open again", () => open() === "Lantern Wight");
-    click("#beside .foot button", texts.delete);
+    click("#beside .head .bin");
     await until("out of the list", () => open() === null && !document.querySelector(".found .own"));
     equal(rows().length, 3, "the fight stays");
-    click(".tracker .undo button", texts.undo);
+    click(".undone button", texts.undo);
     await until("back", () => rows()[0].querySelector(".kind.known"));
     rows()[1].querySelector<HTMLElement>(".kind")!.click();
     await until("a ready one", () => open() === "Skeleton");
@@ -2499,6 +2548,11 @@ export async function run() {
     await until("no date", () => document.getElementById("add-date"));
     click("#timeline");
     await until("two events", () => names().length === 2);
+    const all = names();
+    click(".timeline .bin");
+    await until("one event", () => names().length === 1);
+    click(".undone button", texts.undo);
+    await until("both again", () => names().join() === all.join());
     click("#trash");
     const row = await until("the date in the trash", () =>
       [...document.querySelectorAll<HTMLElement>("#ask .row")].find((r) => r.textContent?.includes(texts.kinds.event)),

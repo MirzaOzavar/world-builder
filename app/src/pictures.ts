@@ -1,9 +1,10 @@
 // The pictures of a page.
 import { backend, imageUrl, type Page, type Picture } from "./backend";
-import { $, ask, askName, button, labelled, make, withIcon } from "./dom";
+import { $, ask, askName, bin, button, labelled, make, withIcon } from "./dom";
 import type { FieldsOptions } from "./fields";
 import { eye } from "./marks";
 import { texts } from "./texts";
+import { deleteWithUndo } from "./undo";
 
 /** A small picture that opens large. */
 function small(picture: Picture): HTMLElement {
@@ -61,13 +62,17 @@ export function gallery(page: Page, options: FieldsOptions): { banner: HTMLEleme
       const change = button(texts.edit, () => editPicture(picture, place === 0, options));
       change.setAttribute("aria-label", `${texts.edit}: ${name}`);
       const open = eye(name, picture.open, (to) => options.change(() => backend.setOpen(picture.id, to)));
-      return figure(picture, open, change);
+      return figure(picture, open, change, bin(texts.deleteThis(name), () => deletePicture(picture, options)));
     });
   first?.classList.add("banner");
   return { banner: first ? [first] : [], rest: row(rest) };
 }
 
-function editPicture({ id, caption }: Picture, first: boolean, options: FieldsOptions) {
+const deletePicture = ({ id, caption }: Picture, options: FieldsOptions) =>
+  deleteWithUndo(id, texts.isDeleted(caption || texts.picture), () => backend.deletePart(id), options.change);
+
+function editPicture(picture: Picture, first: boolean, options: FieldsOptions) {
+  const { id, caption } = picture;
   const dialog = $<HTMLDialogElement>("ask");
   const then = (work: () => Promise<unknown>) => () => {
     dialog.close();
@@ -81,7 +86,10 @@ function editPicture({ id, caption }: Picture, first: boolean, options: FieldsOp
       askName(texts.caption, texts.save, caption, (to) => options.change(() => backend.setCaption(id, to))),
     ),
     front,
-    button(texts.delete, then(() => backend.deletePart(id))),
+    button(texts.delete, () => {
+      dialog.close();
+      deletePicture(picture, options);
+    }),
     button(texts.cancel, () => dialog.close()),
   );
   ask(caption || texts.picture, texts.editPictureText, [buttons]);

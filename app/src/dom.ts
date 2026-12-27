@@ -29,6 +29,15 @@ export function withIcon<T extends HTMLElement>(element: T, sign: Sign, text: st
   return element;
 }
 
+/** A small trash can. It always stands in sight, beside what it deletes. */
+export function bin(label: string, onclick: () => void): HTMLButtonElement {
+  const element = button("", onclick, "bin");
+  element.append(icon("trash"));
+  element.title = label;
+  element.setAttribute("aria-label", label);
+  return element;
+}
+
 /** What is needed now and then waits behind one button. A click anywhere closes it. */
 export function menu(entries: HTMLElement[]): HTMLElement {
   const area = make("div", "", "menu");

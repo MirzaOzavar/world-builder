@@ -2,10 +2,11 @@
 // place. A world and its campaigns each have a sheet of their own. It decides only
 // what is shown; the rest is told to `main`.
 import { backend, type Category, type Named, type Overview, type RecordRow } from "./backend";
-import { $, ask, askName, button, make, withIcon } from "./dom";
+import { $, ask, askName, bin, button, make, withIcon } from "./dom";
 import { icon, lookOf, lookOfCategory, paint, type Sign } from "./look";
 import { changeSheets } from "./sheets";
 import { texts } from "./texts";
+import { deleteWithUndo } from "./undo";
 
 type Tell = {
   openRecord: (id: string) => void;
@@ -17,6 +18,7 @@ type Tell = {
   enter: (place: string) => void;
   newCampaign: () => void;
   renameCampaign: (id: string, name: string) => void;
+  deleteRecord: (record: Named) => void;
   /** Asks first. */
   deleteCampaign: (campaign: Named) => void;
 };
@@ -51,7 +53,16 @@ export class Navigation {
   private drawn = "";
   private entries = new Map<string, HTMLElement[]>();
 
+  /** One trash can for the whole list, on the row under the pointer or with the cursor.
+   * One on each would make a long list twice as heavy. */
+  private readonly bin = bin("", () => this.deletes.get(this.bin.parentElement!)?.());
+  private readonly deletes = new WeakMap<HTMLElement, () => void>();
+
   constructor(private readonly tell: Tell) {
+    const list = $("records");
+    list.onpointerover = (event) => this.offerBin(event.target as Element);
+    list.addEventListener("focusin", (event) => this.offerBin(event.target as Element));
+    list.onpointerleave = () => this.offerBin();
     const show = (byCategory: boolean) => () => {
       this.byCategory = byCategory;
       this.draw();
@@ -66,6 +77,18 @@ export class Navigation {
     $("campaign-side").title = texts.campaignSideHelp;
     $("campaign-name").title = texts.otherCampaign;
     $("campaign-name").onclick = () => this.choose(!this.choosing);
+  }
+
+  private offerBin(at?: Element) {
+    const row = at?.closest("li");
+    if (row && row === this.bin.parentElement) return;
+    this.bin.parentElement?.classList.remove("pointed");
+    this.bin.remove();
+    if (!row || !this.deletes.has(row)) return;
+    this.bin.title = texts.deleteThis(row.querySelector("span")!.textContent!);
+    this.bin.setAttribute("aria-label", this.bin.title);
+    row.classList.add("pointed");
+    row.append(this.bin);
   }
 
   /** Another world begins with everything closed, and one that was open before as it
@@ -220,7 +243,7 @@ export class Navigation {
       const edit = button("", () => this.editCampaign({ id, name }), "edit");
       edit.append(icon("more"));
       edit.setAttribute("aria-label", `${texts.edit}: ${name}`);
-      item.append(entry, edit);
+      item.append(entry, edit, bin(texts.deleteThis(name), () => this.tell.deleteCampaign({ id, name })));
       return item;
     });
     const add = make("li", "", "add");
@@ -255,6 +278,7 @@ export class Navigation {
     if (others) others.push(entry);
     else this.entries.set(record.id, [entry]);
     item.append(entry);
+    this.deletes.set(item, () => this.tell.deleteRecord(record));
     return item;
   }
 
@@ -268,6 +292,7 @@ export class Navigation {
       const sign = category.parent ? "folder" : lookOfCategory(id).sign;
       const row = this.row(id, name, countIn(overview, category), depth, sign);
       paint(row, lookOfCategory(id));
+      if (this.mayArrange(category)) this.deletes.set(row, () => this.deleteCategory(category));
       if (!this.expanded.has(id)) return [row];
       if (this.mayArrange(category)) {
         const edit = button("", () => this.edit(category), "edit");
@@ -325,6 +350,15 @@ export class Navigation {
     );
   }
 
+  /** Its records stay. */
+  private deleteCategory({ id, name, parent }: Category) {
+    const remove = async () => {
+      await backend.deleteCategory(id);
+      if (this.here === id) this.here = parent ?? undefined;
+    };
+    deleteWithUndo(id, texts.categoryDeleted(name), remove, this.tell.change);
+  }
+
   private edit(category: Category) {
     const { tell } = this;
     const beside = this.overview!.categories.filter((c) => c.parent === category.parent && c.own === category.own);
@@ -356,10 +390,10 @@ export class Navigation {
       down,
       button(
         texts.delete,
-        then(async () => {
-          await backend.deleteCategory(category.id);
-          this.here = category.parent ?? undefined;
-        }),
+        () => {
+          dialog.close();
+          this.deleteCategory(category);
+        },
       ),
       button(texts.cancel, () => dialog.close()),
     );

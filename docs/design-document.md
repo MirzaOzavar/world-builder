@@ -239,6 +239,8 @@ These features work across the applicable world and campaign workspaces.
 
 - **Trash:** a deleted record goes to the trash first and can be restored with its links, pins and campaign notes. The same holds for a whole campaign or world.
 
+- **Deleting:** what can be added has a small trash can where it stands: creatures in a combat, combats, records, categories, sections, pictures, notes, sessions, events, maps, templates and their fields, kinds of links, campaigns and worlds. In the list on the left it appears on the row under the pointer. A click deletes at once, and a line at the bottom offers to undo it for some seconds. Only worlds, campaigns, templates in use and records with a map are asked about first.
+
 - **Earlier texts:** a page lists what was written on it in the last 30 days, with the date and the computer. Going back to a text keeps the one it replaces in the list.
 
 - **Kinds of links:** the user can add, rename and delete types of links. Each has a name for both sides.

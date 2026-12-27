@@ -1693,7 +1693,7 @@ export async function run() {
     click("#ask button", texts.close);
   });
 
-  if (!import.meta.env.VITE_SKIP) await check("a world from a file stands beside the others", async () => {
+  await check("a world from a file stands beside the others", async () => {
     const item = (id: string, body: object) => ({ id, at: 1798804800000, deleted: false, body });
     const file = {
       format: "world-builder",

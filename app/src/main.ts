@@ -331,6 +331,7 @@ function showWorlds() {
     form,
     message,
     ...deletedRows(),
+    button(texts.addWorld, askWorldFile),
     button(texts.backups, () => run(backups())),
     button(texts.close, () => dialog.close()),
   ]);
@@ -354,6 +355,37 @@ function deletedRow({ id }: Named, text: string): HTMLElement {
   };
   row.append(make("span", text), button(texts.bringBack, () => run(back())));
   return row;
+}
+
+/** Adds a world that was prepared elsewhere, such as from notes. */
+function askWorldFile() {
+  const dialog = $<HTMLDialogElement>("ask");
+  const file = make("input");
+  file.type = "file";
+  file.accept = ".json,application/json";
+  file.setAttribute("aria-label", texts.worldFile);
+  const message = make("p", "", "message");
+  const add = async () => {
+    const chosen = file.files?.[0];
+    if (!chosen) {
+      message.textContent = texts.noWorldFile;
+      return;
+    }
+    message.textContent = texts.addingWorld;
+    addIt.disabled = true;
+    try {
+      await saveAll();
+      const world = await backend.addWorldFromFile(await chosen.arrayBuffer());
+      dialog.close();
+      await openWorld(world);
+    } catch (error) {
+      message.textContent = String(error);
+    } finally {
+      addIt.disabled = false;
+    }
+  };
+  const addIt = button(texts.add, () => void add(), "main");
+  ask(texts.addWorld, texts.addWorldText, [file, message, addIt, button(texts.cancel, () => dialog.close())]);
 }
 
 async function createWorld(name: string) {

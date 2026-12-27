@@ -1,6 +1,7 @@
 //! Everything can leave the application and come back.
 
 mod common;
+use base64::prelude::{BASE64_STANDARD, Engine};
 use common::*;
 use std::collections::BTreeMap;
 use std::fs;
@@ -169,4 +170,127 @@ fn every_link_between_exported_files_leads_somewhere() {
         }
     }
     assert!(links > 10);
+}
+
+/// The one file that [`Store::add_worlds`] reads, made from an export.
+fn in_one_file(export: &Path) -> serde_json::Value {
+    let data = fs::read_to_string(export.join("data.json")).unwrap();
+    let mut data: serde_json::Value = serde_json::from_str(&data).unwrap();
+    for image in fs::read_dir(export.join("images")).unwrap() {
+        let path = image.unwrap().path();
+        let name = path.file_stem().unwrap().to_str().unwrap();
+        data["images"][name] = BASE64_STANDARD.encode(fs::read(&path).unwrap()).into();
+    }
+    data
+}
+
+fn add(store: &mut Store, file: &serde_json::Value) -> Result<Id> {
+    store.add_worlds(file.to_string().as_bytes())
+}
+
+#[test]
+fn worlds_of_every_version_can_be_added_from_a_file() {
+    for version in 1..=DATA_VERSION {
+        let mut s = setup();
+        let own = s.mac.create_world("Already here").unwrap();
+        s.mac.add_record(&own, "Orhun").unwrap();
+        let before = s.mac.content().unwrap();
+        done(s.mac.sync(&s.cloud));
+
+        let sample = formats().join(format!("export-v{version}"));
+        let file = in_one_file(&sample);
+        s.mac_clock.pass(HOUR);
+        let world = add(&mut s.mac, &file).unwrap();
+        assert!(matches!(
+            s.mac.get(&world).unwrap().body,
+            Body::World { .. }
+        ));
+
+        // What was here is still there, and so is everything from the file.
+        for (id, body, deleted) in &before {
+            let there = s.mac.get_any(id).unwrap().unwrap();
+            assert_eq!((&there.body, there.deleted), (body, *deleted));
+        }
+        s.pc.import(&sample).unwrap();
+        let expected = s.pc.content().unwrap();
+        assert_eq!(
+            s.mac.content().unwrap().len(),
+            before.len() + expected.len()
+        );
+        for (id, body, deleted) in expected {
+            let there = s.mac.get_any(&id).unwrap().unwrap();
+            assert_eq!((&there.body, there.deleted), (&body, deleted));
+            for image in body.images() {
+                assert_eq!(s.mac.image(image).unwrap(), s.pc.image(image).unwrap());
+            }
+        }
+
+        // Another computer gets it, although it synchronized before.
+        done(s.mac.sync(&s.cloud));
+        let mut third = Store::open(&s.dir.path().join("3"), "Third", s.pc_clock.clone()).unwrap();
+        done(third.sync(&s.cloud));
+        assert_eq!(third.content().unwrap(), s.mac.content().unwrap());
+    }
+}
+
+#[test]
+fn a_file_that_is_refused_changes_nothing() {
+    let mut s = everything();
+    let to = s.dir.path().join("export");
+    s.pc.export(&to).unwrap();
+    let file = in_one_file(&to);
+    let own = s.mac.create_world("Already here").unwrap();
+    let before = s.mac.content().unwrap();
+    let mut refused = |change: &dyn Fn(&mut serde_json::Value)| {
+        let mut file = file.clone();
+        change(&mut file);
+        let error = add(&mut s.mac, &file).unwrap_err();
+        assert_eq!(s.mac.content().unwrap(), before);
+        error
+    };
+    refused(&|f| *f = "something else".into());
+    refused(&|f| f["format"] = "something else".into());
+    refused(&|f| f["items"] = serde_json::json!([]));
+    refused(&|f| f["images"] = serde_json::json!({}));
+    refused(&|f| {
+        let images = f["images"].as_object_mut().unwrap();
+        *images.values_mut().next().unwrap() = "AAAA".into();
+    });
+    let newer = refused(&|f| f["data_version"] = (DATA_VERSION + 1).into());
+    assert!(matches!(newer, Error::UpdateRequired { .. }));
+    // The same item twice.
+    refused(&|f| {
+        let items = f["items"].as_array_mut().unwrap();
+        items.push(items[0].clone());
+    });
+    // A record without the world it belongs to, or in a world that is here.
+    let first = |f: &mut serde_json::Value, kind: &str| {
+        let items = f["items"].as_array_mut().unwrap();
+        items
+            .iter()
+            .position(|i| i["body"]["kind"] == kind)
+            .unwrap()
+    };
+    refused(&|f| {
+        let record = first(f, "record");
+        f["items"][record]["body"]["world"] = "gone".into();
+    });
+    refused(&|f| {
+        let record = first(f, "record");
+        f["items"][record]["body"]["world"] = own.as_str().into();
+    });
+    // Something without a name: found only after everything is written.
+    refused(&|f| {
+        let record = first(f, "record");
+        f["items"][record]["body"]["name"] = " ".into();
+    });
+    assert!(s.mac.add_worlds(b"{ not JSON").is_err());
+
+    // As it is, it can be added once, also when it is deleted afterwards.
+    let world = add(&mut s.mac, &file).unwrap();
+    let after = s.mac.content().unwrap();
+    assert!(add(&mut s.mac, &file).is_err());
+    assert_eq!(s.mac.content().unwrap(), after);
+    s.mac.delete(&world).unwrap();
+    assert!(add(&mut s.mac, &file).is_err());
 }

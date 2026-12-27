@@ -469,6 +469,8 @@ These are technical choices made on recommendation. The prototype found nothing 
 
 - **Export:** complete data as JSON, which can be read back into an empty application, and readable text as Markdown.
 
+- **A world from a file:** the list of worlds can add a world from one file, for example one prepared from older notes. The file is the JSON of an export with its pictures inside. The worlds that are already there do not change, a file that is damaged or already added is refused as a whole, and what was added synchronizes like everything else.
+
 **Windows and macOS.** The target computers are a Windows PC and a MacBook Air M4 with macOS Tahoe 26.7.3, so the macOS version is built for Apple processors only. The two systems draw the interface with different browser engines, so small differences are possible. Every release must be built for both and tested on both. The macOS version can be built on the MacBook or on a hosted Mac build service. Without a paid Apple developer account, macOS asks the user to allow the application in its security settings.
 
 A small prototype was built to answer five questions. The answers so far come from automatic tests with simulated computers and a simulated cloud folder. The real computers and the real Google Drive have not been tried yet.

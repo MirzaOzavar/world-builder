@@ -397,7 +397,7 @@ impl Store {
 
     /// Refuses data that could not be shown later. Only for what is written
     /// here: what another computer sent was checked there.
-    fn check(&self, id: &str, body: &Body) -> Result<()> {
+    pub(crate) fn check(&self, id: &str, body: &Body) -> Result<()> {
         let no = |why: &str| Err(Error::NotAllowed(why.into()));
         if let Some(old) = self.get_any(id)?
             && old.body.kind() != body.kind()

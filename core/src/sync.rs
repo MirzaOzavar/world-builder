@@ -213,11 +213,14 @@ impl Store {
         cloud: &dyn Transport,
         answer: Option<(&Question, Choice)>,
     ) -> Result<Outcome> {
+        crate::diag("begin");
         self.fix_clock(cloud.server_time()?)?;
+        crate::diag("clock");
         let sent_before = self.last_sent()?;
         let statuses = self.read_statuses(cloud)?;
         let listed = numbered(cloud.list(FileKind::Batch)?);
         let incoming = self.download(cloud, &listed, &statuses)?;
+        crate::diag("download");
         if self.others_disagree(&incoming, &statuses)? {
             return Ok(Outcome::WaitForOthers);
         }
@@ -259,9 +262,13 @@ impl Store {
         }
 
         let sent = self.upload(cloud)?;
+        crate::diag("upload");
         self.publish_status(cloud, &statuses)?;
+        crate::diag("status");
         self.shorten(cloud, sent_before, &listed, &statuses)?;
+        crate::diag("shorten");
         self.forget_old_history()?;
+        crate::diag("history");
         if let Some(old) = self.meta("replaces")? {
             self.retire_computer(cloud, &old)?;
             self.db

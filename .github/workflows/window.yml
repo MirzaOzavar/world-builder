@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-26]
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -43,66 +43,24 @@ jobs:
       - run: npm ci
       - if: runner.os == 'Linux'
         run: npm run build && cd src-tauri && cargo fmt --check && cargo clippy --release --locked --all-targets -- -D warnings
-      - run: npm run build && cd src-tauri && cargo test --release --locked -- --include-ignored
-      - run: npx tauri build ${{ runner.os == 'Linux' && '--no-bundle' || '' }} -- --locked
-      - name: self-test in the real window
-        timeout-minutes: 5
+      - name: measure
         run: |
-          status=0
-          ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1280x900x24"' || '' }} src-tauri/target/release/world-builder --self-test || status=$?
-          cat self-test.txt
-          exit $status
-      - name: the application as macOS updates it
-        if: runner.os == 'macOS'
-        run: cd src-tauri/target/release/bundle/macos && COPYFILE_DISABLE=1 tar -czf "World Builder.app.tar.gz" "World Builder.app"
-      - name: the name on the window of the installer
-        if: runner.os == 'macOS'
-        run: src-tauri/names/rename-installer-window.sh src-tauri/target/release/bundle/dmg/*.dmg
-      - name: the last version with the earlier name replaces itself
-        if: runner.os != 'Linux'
-        timeout-minutes: 5
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PYTHONUTF8: 1
-        run: |
-          gh release download v0.18.0 --dir earlier
-          ${{ runner.os == 'Windows' && 'python' || 'python3' }} update-test.py earlier
-      - name: an installed version replaces itself
-        if: runner.os != 'Linux'
-        timeout-minutes: 4
-        env:
-          PYTHONUTF8: 1
-        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} update-test.py
-      # A release is made from these files if they come from what was merged.
-      - run: git rev-parse "HEAD^{tree}" > tree.txt
-      - name: picture of the window (Windows)
-        if: runner.os == 'Windows' && !cancelled()
-        shell: pwsh
-        run: |
-          $app = Start-Process src-tauri/target/release/world-builder.exe -PassThru
-          Start-Sleep 8
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $picture = New-Object System.Drawing.Bitmap $size.Width, $size.Height
-          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
-          $picture.Save("$PWD/window.png")
-          Stop-Process $app
-      - name: picture of the window (macOS)
-        if: runner.os == 'macOS' && !cancelled()
-        run: |
-          src-tauri/target/release/world-builder & app=$!
-          sleep 8
-          screencapture -x window.png || true
-          kill $app
-      - uses: actions/upload-artifact@v7
-        if: runner.os != 'Linux' && !cancelled()
-        with:
-          name: world-builder-${{ runner.os }}
-          retention-days: 14
-          path: |
-            app/self-test.txt
-            app/tree.txt
-            app/window.png
-            app/src-tauri/target/release/bundle/nsis/*.exe
-            app/src-tauri/target/release/bundle/dmg/*.dmg
-            app/src-tauri/target/release/bundle/macos/*.app.tar.gz
+          VITE_SKIP=1 npx tauri build --no-bundle -- --locked && cp src-tauri/target/release/world-builder.exe skip.exe
+          npx tauri build --no-bundle -- --locked && cp src-tauri/target/release/world-builder.exe with.exe
+          for e in skip with skip with; do
+            rm -f "$TEMP/diag.log"
+            ./$e.exe --self-test || true
+            echo "=== $e"; grep -E "FAILED|sending|making|failed" self-test.txt || true
+            python -I - "$TEMP/diag.log" <<'P'
+          import sys
+          last=None; rows=[]
+          for l in open(sys.argv[1]):
+              t,w=l.split(None,1); t=int(t)
+              if last and w.strip()!="begin": rows.append((t-last,w.strip(),t))
+              last=t
+          print("rounds",sum(r[1]=="synced" for r in rows))
+          tot={}
+          for d,w,t in rows: tot[w]=tot.get(w,0)+d
+          print(tot); print(sorted(rows,reverse=True)[:14])
+          P
+          done

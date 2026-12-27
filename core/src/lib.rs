@@ -84,3 +84,11 @@ pub enum Error {
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
+
+pub fn diag(what: &str) {
+    use std::io::Write;
+    let file = std::env::temp_dir().join("diag.log");
+    let mut f = std::fs::OpenOptions::new().append(true).create(true).open(file).unwrap();
+    let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis();
+    writeln!(f, "{ms} {what}").unwrap();
+}

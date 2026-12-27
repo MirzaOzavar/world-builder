@@ -201,9 +201,12 @@ impl Worker {
                     s.question = None;
                 }),
             }
+            world_builder_core::diag("synced");
             self.back_up(cloud.as_deref());
+            world_builder_core::diag("backup");
             // The window leaves this to us. If it does not work, the next time will.
             let _ = self.store.bring_in_the_log();
+            world_builder_core::diag("checkpoint");
             let pause = self.pace.regular * 2u32.pow(self.failures.min(8));
             due = Instant::now() + pause.min(LONGEST_PAUSE);
         }

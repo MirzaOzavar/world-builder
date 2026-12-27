@@ -1718,7 +1718,7 @@ export async function run() {
     };
     const refused = async () => {
       const message = () => document.querySelector("#ask .message")?.textContent;
-      await until("the reason", () => message() && message() !== texts.addingWorld);
+      await until("the reason", () => message() && message() !== texts.adding);
       click("#ask button", texts.cancel);
     };
     const { name } = state().overview;
@@ -2163,6 +2163,60 @@ export async function run() {
     await backend.bringBack(short.id);
     await openWorld(table);
     equal(names().includes("The Lamplighter"), true, "back again");
+  });
+
+  await check("a campaign from a file is linked to the world that is here", async () => {
+    const harbor = await backend.createWorld("Harbor");
+    await openWorld(harbor);
+    await addRecord("Kestrel Inn");
+    const kestrel = recordId("Kestrel Inn");
+    const relation = state().overview.relations.find((r) => r.name === "lives in")!.id;
+    const item = (id: string, body: object) => ({ id, at: 1798804800000, deleted: false, body });
+    const home = { in: "campaign", campaign: "file-campaign", standing: "own" };
+    const file = (world: string) => ({
+      format: "world-builder",
+      data_version: 10,
+      items: [
+        item("file-campaign", { kind: "campaign", world, name: "The Road of a File", mode: "keep_differences" }),
+        item("file-guest", { kind: "record", world, name: "Işıl", template: null, home, copy_of: null, created: 1798804800000 }),
+        item("file-text", {
+          kind: "section", record: "file-guest", field: null, tab: "", title: "", content: { type: "text", value: "Asks for a room." },
+          position: 1024, visibility: "private", truth: "true", believed_by: "", writing: "draft", home,
+          period: { from: null, to: null, note: "" },
+        }),
+        item("file-link", {
+          kind: "link", from: "file-guest", to: kestrel, relation, note: "", home, visibility: "private", truth: "true",
+          period: { from: null, to: null, note: "" },
+        }),
+      ],
+      images: {},
+    });
+    const choose = async (data: object) => {
+      click("#records .add button", texts.addCampaign);
+      const files = new DataTransfer();
+      files.items.add(new File([JSON.stringify(data)], "Campaign.json", { type: "application/json" }));
+      document.querySelector<HTMLInputElement>("#ask input[type=file]")!.files = files.files;
+      click("#ask button", texts.add);
+    };
+    const refused = async () => {
+      const message = () => document.querySelector("#ask .message")?.textContent;
+      await until("the reason", () => message() && message() !== texts.adding);
+      click("#ask button", texts.cancel);
+    };
+    click("#campaign-side");
+    await choose(file("a world that is not here"));
+    await refused();
+    await choose(file(harbor));
+    await until("the campaign of the file", () => world() === "Harbor › The Road of a File");
+    await openRecord("Işıl");
+    equal(await stored("Işıl"), "Asks for a room.", "text of the file");
+    equal((await backend.page(kestrel)).links.map((l) => l.name), ["Işıl"], "who lives at the inn");
+    click("#campaign-name");
+    await choose(file(harbor));
+    await refused();
+    await openWorld(harbor);
+    equal(state().overview.records.map((r) => r.name), ["Kestrel Inn"], "records of the world");
+    await openWorld(table);
   });
 
   await check("the party's way leads over the map, session by session", async () => {

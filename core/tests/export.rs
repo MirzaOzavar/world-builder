@@ -3,7 +3,7 @@
 mod common;
 use base64::prelude::{BASE64_STANDARD, Engine};
 use common::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use world_builder_core::*;
@@ -293,4 +293,206 @@ fn a_file_that_is_refused_changes_nothing() {
     assert_eq!(s.mac.content().unwrap(), after);
     s.mac.delete(&world).unwrap();
     assert!(add(&mut s.mac, &file).is_err());
+}
+
+/// Cuts an export in two: a campaign with all that belongs to it, and the rest.
+fn campaign_apart(file: &serde_json::Value, name: &str) -> (serde_json::Value, serde_json::Value) {
+    let items = file["items"].as_array().unwrap();
+    let campaign = items
+        .iter()
+        .find(|i| i["body"]["kind"] == "campaign" && i["body"]["name"] == name)
+        .unwrap();
+    let mut inside = BTreeSet::from([campaign["id"].as_str().unwrap()]);
+    loop {
+        let before = inside.len();
+        for item in items {
+            let body = &item["body"];
+            let belongs = match body.get("home") {
+                Some(home) => home["campaign"] == campaign["id"],
+                None => body
+                    .as_object()
+                    .unwrap()
+                    .values()
+                    .any(|v| v.as_str().is_some_and(|v| inside.contains(v))),
+            };
+            if belongs {
+                inside.insert(item["id"].as_str().unwrap());
+            }
+        }
+        if inside.len() == before {
+            break;
+        }
+    }
+    let part = |wanted: bool| {
+        let mut part = file.clone();
+        let items = part["items"].as_array_mut().unwrap();
+        items.retain(|i| inside.contains(i["id"].as_str().unwrap()) == wanted);
+        part
+    };
+    (part(true), part(false))
+}
+
+fn add_campaign(store: &mut Store, file: &serde_json::Value) -> Result<Id> {
+    store.add_campaign(file.to_string().as_bytes())
+}
+
+#[test]
+fn campaigns_of_every_version_can_be_added_to_their_world() {
+    for version in 1..=DATA_VERSION {
+        let mut s = setup();
+        let sample = formats().join(format!("export-v{version}"));
+        s.pc.import(&sample).unwrap();
+        let expected = s.pc.content().unwrap();
+
+        let (campaign, rest) = campaign_apart(&in_one_file(&sample), "The Salt Road");
+        assert!(campaign["items"].as_array().unwrap().len() > 5);
+        add(&mut s.mac, &rest).unwrap();
+        let before = s.mac.content().unwrap();
+        done(s.mac.sync(&s.cloud));
+        s.mac_clock.pass(HOUR);
+        let id = add_campaign(&mut s.mac, &campaign).unwrap();
+        assert!(matches!(
+            s.mac.get(&id).unwrap().body,
+            Body::Campaign { .. }
+        ));
+
+        // The two parts together are the whole again.
+        let after = s.mac.content().unwrap();
+        for item in &before {
+            assert!(after.contains(item));
+        }
+        assert_eq!(after.len(), expected.len());
+        for item in &expected {
+            assert!(after.contains(item), "version {version}: {item:?}");
+            for image in item.1.images() {
+                assert_eq!(s.mac.image(image).unwrap(), s.pc.image(image).unwrap());
+            }
+        }
+
+        // Another computer gets it, although it synchronized before.
+        done(s.mac.sync(&s.cloud));
+        let mut third = Store::open(&s.dir.path().join("3"), "Third", s.pc_clock.clone()).unwrap();
+        done(third.sync(&s.cloud));
+        assert_eq!(third.content().unwrap(), after);
+    }
+}
+
+#[test]
+fn a_campaign_from_a_file_is_linked_to_the_world_as_it_is_now() {
+    let mut s = setup();
+    let world = s.pc.create_world("Orhun").unwrap();
+    let inn = s.pc.add_record(&world, "Grey Inn").unwrap();
+    let mill = s.pc.add_record(&world, "Old Mill").unwrap();
+    let to = s.dir.path().join("world");
+    s.pc.export(&to).unwrap();
+    add(&mut s.mac, &in_one_file(&to)).unwrap();
+
+    // The campaign is prepared on one computer.
+    let mode = CampaignMode::KeepDifferences;
+    let road = s.pc.create_campaign(&world, "The Long Road", mode).unwrap();
+    let first = s.pc.create_session(&road, "The first evening").unwrap();
+    s.pc.add_stop(&road, &first, &inn).unwrap();
+    s.pc.add_stop(&road, &first, &mill).unwrap();
+    let to = s.dir.path().join("campaign");
+    s.pc.export(&to).unwrap();
+    let (file, _) = campaign_apart(&in_one_file(&to), "The Long Road");
+
+    // Meanwhile the world changed on the other.
+    let mut body = s.mac.get(&inn).unwrap().body;
+    if let Body::Record { name, .. } = &mut body {
+        *name = "Green Inn".into();
+    }
+    s.mac.put(&inn, &body).unwrap();
+    s.mac.delete(&mill).unwrap();
+
+    assert_eq!(add_campaign(&mut s.mac, &file).unwrap(), road);
+    let stops = |store: &Store| {
+        let view = store.view(Scope::Campaign(&road), Viewer::Owner).unwrap();
+        let stops = view.page(&first).unwrap().stops;
+        stops.into_iter().map(|s| s.place.name).collect::<Vec<_>>()
+    };
+    assert_eq!(stops(&s.mac), ["Green Inn"]);
+    s.mac.restore_from_trash(&mill).unwrap();
+    assert_eq!(stops(&s.mac), ["Green Inn", "Old Mill"]);
+}
+
+#[test]
+fn a_campaign_file_that_is_refused_changes_nothing() {
+    let mut s = setup();
+    let sample = formats().join(format!("export-v{DATA_VERSION}"));
+    let whole = in_one_file(&sample);
+    let (file, rest) = campaign_apart(&whole, "The Salt Road");
+
+    // Without its world.
+    assert!(add_campaign(&mut s.mac, &file).is_err());
+    assert!(s.mac.content().unwrap().is_empty());
+
+    add(&mut s.mac, &rest).unwrap();
+    let other = s.mac.create_world("Another").unwrap();
+    let elsewhere = s.mac.add_record(&other, "Orhun").unwrap();
+    let before = s.mac.content().unwrap();
+    let mut refused = |change: &dyn Fn(&mut serde_json::Value)| {
+        let mut file = file.clone();
+        change(&mut file);
+        let error = add_campaign(&mut s.mac, &file).unwrap_err();
+        assert_eq!(s.mac.content().unwrap(), before);
+        error
+    };
+    let item = |body: serde_json::Value| serde_json::json!({ "id": "new", "at": 1, "deleted": false, "body": body });
+    let push = |f: &mut serde_json::Value, body| {
+        f["items"].as_array_mut().unwrap().push(item(body));
+    };
+    let record = |f: &serde_json::Value| {
+        let mut items = f["items"].as_array().unwrap().iter();
+        items.position(|i| i["body"]["kind"] == "record").unwrap()
+    };
+    refused(&|f| f["items"] = serde_json::json!([]));
+    refused(&|f| f["items"] = rest["items"].clone());
+    // The world itself, or something for the world and not for the campaign.
+    refused(&|f| *f = whole.clone());
+    refused(&|f| {
+        let record = record(f);
+        f["items"][record]["body"]["home"] = serde_json::json!({ "in": "world" });
+    });
+    let world = campaign_world(&file);
+    refused(&|f| {
+        let months = serde_json::json!([{ "name": "Only", "days": 1 }]);
+        push(
+            f,
+            serde_json::json!({ "kind": "calendar", "world": world, "months": months }),
+        );
+    });
+    // A record of another world, or none at all.
+    for wrong in [elsewhere.as_str(), "gone"] {
+        refused(&|f| {
+            let category = f["items"].as_array().unwrap().iter();
+            let category = category
+                .clone()
+                .find(|i| i["body"]["kind"] == "category")
+                .unwrap()["id"]
+                .clone();
+            push(
+                f,
+                serde_json::json!({ "kind": "membership", "record": wrong, "category": category }),
+            );
+        });
+    }
+    // A world that is deleted.
+    s.mac.delete(&world).unwrap();
+    assert!(add_campaign(&mut s.mac, &file).is_err());
+    s.mac.restore_from_trash(&world).unwrap();
+
+    // As it is, it can be added once, also when it is deleted afterwards.
+    let campaign = add_campaign(&mut s.mac, &file).unwrap();
+    let after = s.mac.content().unwrap();
+    assert!(add_campaign(&mut s.mac, &file).is_err());
+    assert_eq!(s.mac.content().unwrap(), after);
+    s.mac.delete(&campaign).unwrap();
+    assert!(add_campaign(&mut s.mac, &file).is_err());
+}
+
+fn campaign_world(file: &serde_json::Value) -> Id {
+    let items = file["items"].as_array().unwrap();
+    let campaign = items.iter().find(|i| i["body"]["kind"] == "campaign");
+    campaign.unwrap()["body"]["world"].as_str().unwrap().into()
 }

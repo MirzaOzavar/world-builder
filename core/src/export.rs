@@ -13,8 +13,8 @@
 
 use crate::atlas::MapPage;
 use crate::model::{
-    Body, Certainty, Content, Date, FieldKind, Id, Month, Period, Progress, Truth, Visibility,
-    When, Writing, new_id, sha256,
+    Body, Certainty, Content, Date, FieldKind, Home, Id, Month, Period, Progress, Truth,
+    Visibility, When, Writing, new_id, sha256,
 };
 use crate::store::{Store, write_whole_file};
 use crate::view::{Mark, Page, Related, Scope, Shown, View, Viewer};
@@ -63,6 +63,42 @@ fn entries(data: &mut Value) -> Result<Vec<Entry>> {
         entries.push(serde_json::from_value(entry.take())?);
     }
     Ok(entries)
+}
+
+/// A file that is added to what is already here: complete, and with every item
+/// once.
+struct AddedFile {
+    entries: Vec<Entry>,
+    images: Vec<Vec<u8>>,
+}
+
+impl AddedFile {
+    fn read(file: &[u8]) -> Result<AddedFile> {
+        let damaged = |why: &str| Error::Damaged(why.into());
+        let mut data = serde_json::from_slice(file)
+            .map_err(|_| damaged("this is not a file of Eä the World Builder"))?;
+        let entries = entries(&mut data)?;
+        let needed: BTreeSet<&str> = entries.iter().flat_map(|e| e.body.images()).collect();
+        let mut images = vec![];
+        for name in needed {
+            let text = data["images"][name]
+                .as_str()
+                .ok_or_else(|| Error::NotFound(format!("image {name}")))?;
+            match BASE64_STANDARD.decode(text) {
+                Ok(bytes) if sha256(&bytes) == name => images.push(bytes),
+                _ => return Err(Error::Damaged(format!("image {name}"))),
+            }
+        }
+        let file = AddedFile { entries, images };
+        if file.ids().len() != file.entries.len() {
+            return Err(damaged("the file has the same item twice"));
+        }
+        Ok(file)
+    }
+
+    fn ids(&self) -> HashSet<&str> {
+        self.entries.iter().map(|e| e.id.as_str()).collect()
+    }
 }
 
 impl Store {
@@ -169,54 +205,110 @@ impl Store {
     /// behind. What is added counts as written now, so it synchronizes like
     /// everything else.
     pub fn add_worlds(&mut self, file: &[u8]) -> Result<Id> {
-        let damaged = |why: &str| Error::Damaged(why.into());
-        let mut data = serde_json::from_slice(file)
-            .map_err(|_| damaged("this is not a file of Eä the World Builder"))?;
-        let entries = entries(&mut data)?;
-        let world = entries
+        let file = AddedFile::read(file)?;
+        let world = file
+            .entries
             .iter()
             .find(|e| !e.deleted && matches!(e.body, Body::World { .. }))
-            .ok_or_else(|| damaged("there is no world in this file"))?;
-        let ids: HashSet<&str> = entries.iter().map(|e| e.id.as_str()).collect();
-        if ids.len() != entries.len() {
-            return Err(damaged("the file has the same item twice"));
-        }
-        for e in &entries {
-            if self.get_any(&e.id)?.is_some() {
-                return Err(Error::NotAllowed(
-                    "this world is here already, perhaps among the deleted worlds".into(),
-                ));
+            .ok_or_else(|| Error::Damaged("there is no world in this file".into()))?;
+        self.none_is_here(
+            &file,
+            "this world is here already, perhaps among the deleted worlds",
+        )?;
+        let ids = file.ids();
+        // Otherwise a file could put something into a world that is here.
+        for (target, kind) in file.entries.iter().flat_map(|e| e.body.refs()) {
+            if !ids.contains(target.as_str()) {
+                return Err(Error::NotFound(format!("{kind} {target}")));
             }
-            // Otherwise a file could put something into a world that is here.
-            for (target, kind) in e.body.refs() {
-                if !ids.contains(target.as_str()) {
+        }
+        self.add_file(&file)?;
+        Ok(world.id.clone())
+    }
+
+    /// Adds the campaign of one file to its world, which is here already, and
+    /// returns it. The file is like that of [`Store::add_worlds`], but holds
+    /// only the campaign and what belongs to it. It refers to the records and
+    /// categories of the world by their identity.
+    ///
+    /// As there, nothing that is here changes. What the file refers to may be
+    /// in the trash: a link to it is seen when it is brought back.
+    pub fn add_campaign(&mut self, file: &[u8]) -> Result<Id> {
+        let damaged = |why: &str| Err(Error::Damaged(why.into()));
+        let file = AddedFile::read(file)?;
+        let mut campaigns = file.entries.iter().filter_map(|e| match &e.body {
+            Body::Campaign { world, .. } if !e.deleted => Some((&e.id, world)),
+            _ => None,
+        });
+        let (Some((campaign, world)), None) = (campaigns.next(), campaigns.next()) else {
+            return damaged("there must be one campaign in this file");
+        };
+        self.none_is_here(
+            &file,
+            "this campaign is here already, perhaps among the deleted campaigns",
+        )?;
+        if !matches!(self.get(world).map(|w| w.body), Ok(Body::World { .. })) {
+            return Err(Error::NotAllowed(
+                "the world of this campaign is not here".into(),
+            ));
+        }
+        let ids = file.ids();
+        for e in &file.entries {
+            let refs = e.body.refs();
+            let of_campaign = match e.body.home() {
+                _ if e.id == *campaign => true,
+                Some(Home::Campaign { campaign: of, .. }) => of == campaign,
+                Some(Home::World) => false,
+                None => refs.iter().any(|(id, _)| ids.contains(id.as_str())),
+            };
+            if !of_campaign {
+                return damaged("something in this file does not belong to the campaign");
+            }
+            for (target, kind) in refs {
+                if !ids.contains(target.as_str()) && self.world_of(target)?.as_ref() != Some(world)
+                {
                     return Err(Error::NotFound(format!("{kind} {target}")));
                 }
             }
         }
-        let needed: BTreeSet<&str> = entries.iter().flat_map(|e| e.body.images()).collect();
-        let mut images = vec![];
-        for name in needed {
-            let text = data["images"][name]
-                .as_str()
-                .ok_or_else(|| Error::NotFound(format!("image {name}")))?;
-            match BASE64_STANDARD.decode(text) {
-                Ok(bytes) if sha256(&bytes) == name => images.push(bytes),
-                _ => return Err(Error::Damaged(format!("image {name}"))),
+        self.add_file(&file)?;
+        Ok(campaign.clone())
+    }
+
+    /// The world that an item is in, also if the item is in the trash.
+    fn world_of(&self, id: &str) -> Result<Option<Id>> {
+        let Some(item) = self.get_any(id)? else {
+            return Ok(None);
+        };
+        // The first thing that an item refers to is what it is a part of.
+        match item.body.refs().first() {
+            None => Ok(matches!(item.body, Body::World { .. }).then_some(item.id)),
+            Some((above, _)) => self.world_of(above),
+        }
+    }
+
+    fn none_is_here(&self, file: &AddedFile, why: &str) -> Result<()> {
+        for e in &file.entries {
+            if self.get_any(&e.id)?.is_some() {
+                return Err(Error::NotAllowed(why.into()));
             }
         }
-        for image in &images {
+        Ok(())
+    }
+
+    fn add_file(&mut self, file: &AddedFile) -> Result<()> {
+        for image in &file.images {
             self.save_image(image)?;
         }
         self.atomically(|s| {
-            for e in &entries {
+            for e in &file.entries {
                 s.write(&e.id, &e.body, e.deleted)?;
             }
             // Only now, because the items of a file can be in any order.
-            for e in &entries {
+            for e in &file.entries {
                 s.check(&e.id, &e.body)?;
             }
-            Ok(world.id.clone())
+            Ok(())
         })
     }
 

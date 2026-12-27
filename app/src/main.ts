@@ -357,27 +357,31 @@ function deletedRow({ id }: Named, text: string): HTMLElement {
   return row;
 }
 
-/** Adds a world that was prepared elsewhere, such as from notes. */
-function askWorldFile() {
+const askWorldFile = () => askFile(texts.addWorld, texts.addWorldText, texts.worldFile, backend.addWorldFromFile);
+const askCampaignFile = () =>
+  askFile(texts.addCampaign, texts.addCampaignText, texts.campaignFile, backend.addCampaignFromFile);
+
+/** Adds a world or campaign that was prepared elsewhere, such as from notes. */
+function askFile(title: string, text: string, label: string, addFile: (file: ArrayBuffer) => Promise<string>) {
   const dialog = $<HTMLDialogElement>("ask");
   const file = make("input");
   file.type = "file";
   file.accept = ".json,application/json";
-  file.setAttribute("aria-label", texts.worldFile);
+  file.setAttribute("aria-label", label);
   const message = make("p", "", "message");
   const add = async () => {
     const chosen = file.files?.[0];
     if (!chosen) {
-      message.textContent = texts.noWorldFile;
+      message.textContent = texts.noFile;
       return;
     }
-    message.textContent = texts.addingWorld;
+    message.textContent = texts.adding;
     addIt.disabled = true;
     try {
       await saveAll();
-      const world = await backend.addWorldFromFile(await chosen.arrayBuffer());
+      const added = await addFile(await chosen.arrayBuffer());
       dialog.close();
-      await openWorld(world);
+      await openWorld(added);
     } catch (error) {
       message.textContent = String(error);
     } finally {
@@ -385,7 +389,7 @@ function askWorldFile() {
     }
   };
   const addIt = button(texts.add, () => void add(), "main");
-  ask(texts.addWorld, texts.addWorldText, [file, message, addIt, button(texts.cancel, () => dialog.close())]);
+  ask(title, text, [file, message, addIt, button(texts.cancel, () => dialog.close())]);
 }
 
 async function createWorld(name: string) {
@@ -1567,6 +1571,7 @@ function setUp() {
     campaigns: () => worlds.find((w) => w.id === worldHere())?.campaigns ?? [],
     enter: (id) => run(enter(id)),
     newCampaign: addCampaign,
+    addCampaign: askCampaignFile,
     renameCampaign: (id, name) => run(backend.renameCampaign(id, name).then(readWorlds).then(refresh)),
     deleteCampaign: (campaign) =>
       run(

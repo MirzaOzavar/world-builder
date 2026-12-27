@@ -19,6 +19,7 @@ use crate::model::{
 use crate::store::{Store, write_whole_file};
 use crate::view::{Mark, Page, Related, Scope, Shown, View, Viewer};
 use crate::{DATA_VERSION, Error, Result, index, turkish, upgrade};
+use base64::prelude::{BASE64_STANDARD, Engine};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -44,6 +45,25 @@ struct Entry {
 }
 
 const FORMAT: &str = "world-builder";
+
+/// The items of a `data.json`, brought up to date.
+fn entries(data: &mut Value) -> Result<Vec<Entry>> {
+    let version = data["data_version"].as_u64().unwrap_or(0) as u32;
+    if data["format"] != FORMAT || version == 0 {
+        return Err(Error::Damaged(
+            "this is not an export of Eä the World Builder".into(),
+        ));
+    }
+    if version > DATA_VERSION {
+        return Err(Error::UpdateRequired { needed: version });
+    }
+    let mut entries = vec![];
+    for entry in data["items"].as_array_mut().into_iter().flatten() {
+        upgrade::body(&mut entry["body"], version);
+        entries.push(serde_json::from_value(entry.take())?);
+    }
+    Ok(entries)
+}
 
 impl Store {
     /// Writes everything into a new folder. It has its name only when it is
@@ -115,21 +135,8 @@ impl Store {
                 "an export can only be read into an empty application".into(),
             ));
         }
-        let mut data: Value = serde_json::from_slice(&fs::read(from.join("data.json"))?)?;
-        let version = data["data_version"].as_u64().unwrap_or(0) as u32;
-        if data["format"] != FORMAT || version == 0 {
-            return Err(Error::Damaged(
-                "this is not an export of Eä the World Builder".into(),
-            ));
-        }
-        if version > DATA_VERSION {
-            return Err(Error::UpdateRequired { needed: version });
-        }
-        let mut entries: Vec<Entry> = vec![];
-        for entry in data["items"].as_array_mut().into_iter().flatten() {
-            upgrade::body(&mut entry["body"], version);
-            entries.push(serde_json::from_value(entry.take())?);
-        }
+        let mut data = serde_json::from_slice(&fs::read(from.join("data.json"))?)?;
+        let entries = entries(&mut data)?;
         let mut files = BTreeMap::new();
         for file in fs::read_dir(from.join("images"))? {
             let path = file?.path();
@@ -151,6 +158,65 @@ impl Store {
                 s.write_at(&e.id, &e.body, e.deleted, e.at, true)?;
             }
             Ok(entries.len())
+        })
+    }
+
+    /// Adds the worlds of one file to what is already here, and returns the
+    /// first of them. The file is the `data.json` of an export with one more
+    /// field, `images`: the pictures by name, in base64.
+    ///
+    /// Nothing that is here changes, and a file that is refused leaves nothing
+    /// behind. What is added counts as written now, so it synchronizes like
+    /// everything else.
+    pub fn add_worlds(&mut self, file: &[u8]) -> Result<Id> {
+        let damaged = |why: &str| Error::Damaged(why.into());
+        let mut data = serde_json::from_slice(file)
+            .map_err(|_| damaged("this is not a file of Eä the World Builder"))?;
+        let entries = entries(&mut data)?;
+        let world = entries
+            .iter()
+            .find(|e| !e.deleted && matches!(e.body, Body::World { .. }))
+            .ok_or_else(|| damaged("there is no world in this file"))?;
+        let ids: HashSet<&str> = entries.iter().map(|e| e.id.as_str()).collect();
+        if ids.len() != entries.len() {
+            return Err(damaged("the file has the same item twice"));
+        }
+        for e in &entries {
+            if self.get_any(&e.id)?.is_some() {
+                return Err(Error::NotAllowed(
+                    "this world is here already, perhaps among the deleted worlds".into(),
+                ));
+            }
+            // Otherwise a file could put something into a world that is here.
+            for (target, kind) in e.body.refs() {
+                if !ids.contains(target.as_str()) {
+                    return Err(Error::NotFound(format!("{kind} {target}")));
+                }
+            }
+        }
+        let needed: BTreeSet<&str> = entries.iter().flat_map(|e| e.body.images()).collect();
+        let mut images = vec![];
+        for name in needed {
+            let text = data["images"][name]
+                .as_str()
+                .ok_or_else(|| Error::NotFound(format!("image {name}")))?;
+            match BASE64_STANDARD.decode(text) {
+                Ok(bytes) if sha256(&bytes) == name => images.push(bytes),
+                _ => return Err(Error::Damaged(format!("image {name}"))),
+            }
+        }
+        for image in &images {
+            self.save_image(image)?;
+        }
+        self.atomically(|s| {
+            for e in &entries {
+                s.write(&e.id, &e.body, e.deleted)?;
+            }
+            // Only now, because the items of a file can be in any order.
+            for e in &entries {
+                s.check(&e.id, &e.body)?;
+            }
+            Ok(world.id.clone())
         })
     }
 

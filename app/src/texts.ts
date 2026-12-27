@@ -54,6 +54,11 @@ export const texts = {
   deleteWorldText: (goes: GoesWith) =>
     `It disappears with everything in it${inBrackets(goes)}, also on your other computer. You can bring it back later from the list of worlds.`,
   deletedWorlds: "Deleted worlds",
+  addWorld: "Add a world from a file",
+  addWorldText: "The world in the file is added to your worlds. Nothing in the others changes.",
+  worldFile: "File with a world",
+  noWorldFile: "Choose the file first.",
+  addingWorld: "Adding the world…",
   deleteCampaign: "Delete the campaign",
   deleteCampaignTitle: (name: string) => `Delete the campaign “${name}”?`,
   deleteCampaignText: (goes: GoesWith) =>

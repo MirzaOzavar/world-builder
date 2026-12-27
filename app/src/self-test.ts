@@ -1693,6 +1693,48 @@ export async function run() {
     click("#ask button", texts.close);
   });
 
+  await check("a world from a file stands beside the others", async () => {
+    const item = (id: string, body: object) => ({ id, at: 1798804800000, deleted: false, body });
+    const file = {
+      format: "world-builder",
+      data_version: 10,
+      items: [
+        // A record may come before its world.
+        item("file-record", {
+          kind: "record", world: "file-world", name: "Çınar Köprüsü", template: null,
+          home: { in: "world" }, copy_of: null, created: 1798804800000,
+        }),
+        item("file-world", { kind: "world", name: "World of a File" }),
+      ],
+      images: {},
+    };
+    const choose = async (text: string) => {
+      click("#world");
+      click("#ask button", texts.addWorld);
+      const files = new DataTransfer();
+      files.items.add(new File([text], "World.json", { type: "application/json" }));
+      document.querySelector<HTMLInputElement>("#ask input[type=file]")!.files = files.files;
+      click("#ask button", texts.add);
+    };
+    const refused = async () => {
+      const message = () => document.querySelector("#ask .message")?.textContent;
+      await until("the reason", () => message() && message() !== texts.addingWorld);
+      click("#ask button", texts.cancel);
+    };
+    const { name } = state().overview;
+    await choose("not a world");
+    await refused();
+    equal(state().overview.name, name, "world after a file that is refused");
+    await choose(JSON.stringify(file));
+    await until("the world of the file", () => document.getElementById("world")!.textContent === "World of a File");
+    await until("its record", () => state().overview.records.some((r) => r.name === "Çınar Köprüsü"));
+    await choose(JSON.stringify(file));
+    await refused();
+    click("#world");
+    click("#ask button", name);
+    await until("the world from before", () => document.getElementById("world")!.textContent === name);
+  });
+
   // Apart from the others, because it adds to pages.
   await check("a quick note is kept and becomes part of a record", async () => {
     await openWorld(await backend.createWorld("Table"));

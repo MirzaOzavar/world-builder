@@ -256,6 +256,15 @@ fn create_world(app: State<App>, name: String) -> Answer<Id> {
     write(&app, |s| s.create_world(&name))
 }
 
+/// Adds the world in a file that the user chose.
+#[tauri::command(async)]
+fn add_world_from_file(app: State<App>, request: Request) -> Answer<Id> {
+    match request.body() {
+        InvokeBody::Raw(file) => write(&app, |s| s.add_worlds(file)),
+        InvokeBody::Json(_) => Err("the file did not arrive".into()),
+    }
+}
+
 /// Deletes a world or campaign. Everything in it is kept and comes back with it.
 #[tauri::command(async)]
 fn delete_place(app: State<App>, id: Id) -> Answer<()> {
@@ -1870,6 +1879,7 @@ fn main() {
             open_token_page,
             save_update_token,
             create_world,
+            add_world_from_file,
             delete_place,
             goes_with,
             rename_world,

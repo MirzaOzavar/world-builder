@@ -275,6 +275,79 @@ impl Store {
         Ok(campaign.clone())
     }
 
+    /// Adds the maps of one file, with their pins, to a world that is here
+    /// already, and returns the first of them. The file is like that of
+    /// [`Store::add_worlds`], but holds only maps and what belongs to them:
+    /// pins, roads, painted colors, and records that the world does not have
+    /// yet. Pins refer to the records of the world by their identity.
+    ///
+    /// As with a campaign, nothing that is here changes, and what the file
+    /// refers to may be in the trash.
+    pub fn add_maps(&mut self, world: &str, file: &[u8]) -> Result<Id> {
+        let damaged = |why: &str| Err(Error::Damaged(why.into()));
+        let file = AddedFile::read(file)?;
+        let maps = file.entries.iter().filter(|e| !e.deleted);
+        let maps = maps.filter(|e| matches!(e.body, Body::Map { .. }));
+        let Some(first) = maps.min_by_key(|e| e.body.position()) else {
+            return damaged("there is no map in this file");
+        };
+        self.none_is_here(
+            &file,
+            "these maps are here already, perhaps in the trash of this world",
+        )?;
+        if !matches!(self.get(world).map(|w| w.body), Ok(Body::World { .. })) {
+            return Err(Error::NotFound(format!("world {world}")));
+        }
+        let ids = file.ids();
+        for e in &file.entries {
+            let of_maps = matches!(
+                e.body,
+                Body::Map { .. }
+                    | Body::PoliticalMap { .. }
+                    | Body::Pin { .. }
+                    | Body::Road { .. }
+                    | Body::Record { .. }
+                    | Body::Name { .. }
+                    | Body::Section { .. }
+                    | Body::Link { .. }
+                    | Body::Membership { .. }
+            );
+            if !of_maps || matches!(e.body.home(), Some(Home::Campaign { .. })) {
+                return damaged("something in this file does not belong to its maps");
+            }
+            let refs = e.body.refs();
+            // Otherwise a file could add a text or a pin to what is here.
+            let of_file = match &e.body {
+                Body::Map { .. } | Body::Record { .. } => true,
+                Body::Link { from, to, .. } => {
+                    ids.contains(from.as_str()) || ids.contains(to.as_str())
+                }
+                _ => refs
+                    .first()
+                    .is_some_and(|(id, _)| ids.contains(id.as_str())),
+            };
+            if !of_file {
+                return damaged("something in this file would change what is here");
+            }
+            for (target, kind) in refs {
+                if ids.contains(target.as_str()) {
+                    continue;
+                }
+                match self.world_of(target)? {
+                    Some(of) if of == world => {}
+                    Some(_) => {
+                        return Err(Error::NotAllowed(
+                            "these maps were made for another world: open that one first".into(),
+                        ));
+                    }
+                    None => return Err(Error::NotFound(format!("{kind} {target}"))),
+                }
+            }
+        }
+        self.add_file(&file)?;
+        Ok(first.id.clone())
+    }
+
     /// The world that an item is in, also if the item is in the trash.
     fn world_of(&self, id: &str) -> Result<Option<Id>> {
         let Some(item) = self.get_any(id)? else {

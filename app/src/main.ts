@@ -360,9 +360,26 @@ function deletedRow({ id }: Named, text: string): HTMLElement {
 const askWorldFile = () => askFile(texts.addWorld, texts.addWorldText, texts.worldFile, backend.addWorldFromFile);
 const askCampaignFile = () =>
   askFile(texts.addCampaign, texts.addCampaignText, texts.campaignFile, backend.addCampaignFromFile);
+const askMapsFile = () =>
+  askFile(
+    texts.addMaps,
+    texts.addMapsText,
+    texts.mapsFile,
+    (file) => backend.addMapsFromFile(worldHere()!, file),
+    async (map) => {
+      chosenMap = map;
+      await refresh();
+    },
+  );
 
-/** Adds a world or campaign that was prepared elsewhere, such as from notes. */
-function askFile(title: string, text: string, label: string, addFile: (file: ArrayBuffer) => Promise<string>) {
+/** Adds something that was prepared elsewhere, such as from notes, and shows it. */
+function askFile(
+  title: string,
+  text: string,
+  label: string,
+  addFile: (file: ArrayBuffer) => Promise<string>,
+  show: (added: string) => Promise<void> = openWorld,
+) {
   const dialog = $<HTMLDialogElement>("ask");
   const file = make("input");
   file.type = "file";
@@ -381,7 +398,7 @@ function askFile(title: string, text: string, label: string, addFile: (file: Arr
       await saveAll();
       const added = await addFile(await chosen.arrayBuffer());
       dialog.close();
-      await openWorld(added);
+      await show(added);
     } catch (error) {
       message.textContent = String(error);
     } finally {
@@ -1512,7 +1529,7 @@ function askMap() {
     if (!input.value) input.value = file.files?.[0]?.name.replace(/\.[^.]*$/, "") ?? "";
   };
   form.append(button(texts.cancel, () => dialog.close()));
-  ask(texts.addMap, texts.noMap, [file, form, message]);
+  ask(texts.addMap, texts.noMap, [file, form, message, button(texts.addMaps, askMapsFile)]);
 }
 
 // ---- choosing between two versions ----------------------------------------------------

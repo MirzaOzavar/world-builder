@@ -274,6 +274,16 @@ fn add_campaign_from_file(app: State<App>, request: Request) -> Answer<Id> {
     }
 }
 
+/// Adds the maps in a file that the user chose, with their pins, to a world.
+#[tauri::command(async)]
+fn add_maps_from_file(app: State<App>, request: Request) -> Answer<Id> {
+    let world = sent_name(&request, "world")?;
+    match request.body() {
+        InvokeBody::Raw(file) => write(&app, |s| s.add_maps(&world, file)),
+        InvokeBody::Json(_) => Err("the file did not arrive".into()),
+    }
+}
+
 /// Deletes a world or campaign. Everything in it is kept and comes back with it.
 #[tauri::command(async)]
 fn delete_place(app: State<App>, id: Id) -> Answer<()> {
@@ -1890,6 +1900,7 @@ fn main() {
             create_world,
             add_world_from_file,
             add_campaign_from_file,
+            add_maps_from_file,
             delete_place,
             goes_with,
             rename_world,

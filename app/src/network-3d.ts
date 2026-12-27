@@ -240,9 +240,9 @@ export class Space {
     middle.set(0, 0, 0);
     for (const { x, y, z } of cells) middle.add({ x, y, z });
     middle.divideScalar(cells.length || 1);
-    // A few that stand far outside do not make everything else small.
+    // Of many, a few that stand far outside do not make everything else small. Of few, all count.
     const far = cells.map((c) => middle.distanceTo(c) + c.size).sort((a, b) => a - b);
-    this.around = Math.max(120, far[Math.floor((far.length - 1) * 0.95)] ?? 0);
+    this.around = Math.max(120, far[Math.ceil((far.length - 1) * 0.95)] ?? 0);
   }
 
   // ---- where the eye is ---------------------------------------------------------------

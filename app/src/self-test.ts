@@ -2219,6 +2219,59 @@ export async function run() {
     await openWorld(table);
   });
 
+  await check("maps from a file are added with their pins", async () => {
+    const quay = await backend.createWorld("Quay");
+    await openWorld(quay);
+    await addRecord("Tern Rock");
+    const image = new Uint8Array(await (await drawing()).arrayBuffer());
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", image));
+    const name = [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    let binary = "";
+    for (const byte of image) binary += String.fromCharCode(byte);
+    const item = (id: string, body: object) => ({ id, at: 1798804800000, deleted: false, body });
+    const home = { in: "world" };
+    const pin = (record: string, x: number) => ({
+      kind: "pin", map: "file-map", record, title: "", note: "", x, y: 500_000, icon: "", color: "", from_zoom: 0,
+      visibility: "private", home,
+    });
+    const file = JSON.stringify({
+      format: "world-builder",
+      data_version: 10,
+      items: [
+        item("file-map-pin", pin(recordId("Tern Rock"), 400_000)),
+        item("file-map-pin-2", pin("file-shoal", 600_000)),
+        item("file-map", {
+          kind: "map", record: "file-shoal", name: "Shoals", image: name, relief: null, coast: null, size: [900_000, 600_000],
+          position: 0, visibility: "private", home,
+        }),
+        item("file-shoal", {
+          kind: "record", world: quay, name: "Şafak Shoal", template: null, home, copy_of: null, created: 1798804800000,
+        }),
+      ],
+      images: { [name]: btoa(binary) },
+    });
+    const choose = () => {
+      click("#add-map");
+      click("#ask button", texts.addMaps);
+      const files = new DataTransfer();
+      files.items.add(new File([file], "Maps.json", { type: "application/json" }));
+      document.querySelector<HTMLInputElement>("#ask input[type=file]")!.files = files.files;
+      click("#ask button", texts.add);
+    };
+    choose();
+    await until("the map of the file", () => state().map && pinNamed("Tern Rock"));
+    await state().map!.ready;
+    equal(state().overview.records.map((r) => r.name).sort(), ["Tern Rock", "Şafak Shoal"], "records");
+    marker("Tern Rock").click();
+    await opened("Tern Rock");
+    choose();
+    const message = () => document.querySelector("#ask .message")?.textContent;
+    await until("the reason", () => message() && message() !== texts.adding);
+    click("#ask button", texts.cancel);
+    equal(state().overview.maps.length, 1, "maps");
+    await openWorld(table);
+  });
+
   await check("the party's way leads over the map, session by session", async () => {
     const campaign = state().worlds.find((w) => w.id === table)!.campaigns.find((c) => c.name === "The Long Road")!.id;
     await openWorld(campaign);

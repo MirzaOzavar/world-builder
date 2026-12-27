@@ -585,6 +585,9 @@ export const texts = {
   // Maps
   noMap: "Add a picture of your map (PNG, JPEG or WebP).",
   addMap: "Add a map",
+  addMaps: "Add maps from a file",
+  addMapsText: "The maps in the file are added to this world, with their pins. Nothing that is already here changes.",
+  mapsFile: "File with maps",
   mapName: "Name of the map",
   mapHelp: "Scroll to zoom, drag to move. Double-click to add a pin, click a pin to open its record, right-click it to change its look.",
   // Maps in 3D

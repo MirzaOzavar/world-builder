@@ -17,6 +17,8 @@ type Tell = {
   /** Opens a campaign, or the world again. */
   enter: (place: string) => void;
   newCampaign: () => void;
+  /** From a file. */
+  addCampaign: () => void;
   renameCampaign: (id: string, name: string) => void;
   deleteRecord: (record: Named) => void;
   /** Asks first. */
@@ -246,9 +248,15 @@ export class Navigation {
       item.append(entry, edit, bin(texts.deleteThis(name), () => this.tell.deleteCampaign({ id, name })));
       return item;
     });
-    const add = make("li", "", "add");
-    add.append(button(texts.newCampaign, this.tell.newCampaign));
-    return [...(rows.length ? rows : [make("li", texts.noCampaigns, "none")]), add];
+    const add = [
+      button(texts.newCampaign, this.tell.newCampaign),
+      button(texts.addCampaign, this.tell.addCampaign),
+    ].map((way) => {
+      const item = make("li", "", "add");
+      item.append(way);
+      return item;
+    });
+    return [...(rows.length ? rows : [make("li", texts.noCampaigns, "none")]), ...add];
   }
 
   private editCampaign(campaign: Named) {

@@ -57,8 +57,8 @@ export const texts = {
   addWorld: "Add a world from a file",
   addWorldText: "The world in the file is added to your worlds. Nothing in the others changes.",
   worldFile: "File with a world",
-  noWorldFile: "Choose the file first.",
-  addingWorld: "Adding the world…",
+  noFile: "Choose the file first.",
+  adding: "Adding it…",
   deleteCampaign: "Delete the campaign",
   deleteCampaignTitle: (name: string) => `Delete the campaign “${name}”?`,
   deleteCampaignText: (goes: GoesWith) =>
@@ -269,6 +269,9 @@ export const texts = {
 
   // Campaigns
   newCampaign: "New campaign",
+  addCampaign: "Add a campaign from a file",
+  addCampaignText: "The campaign in the file is added to the world it was made for. The world and its other campaigns stay as they are.",
+  campaignFile: "File with a campaign",
   worldSide: "World",
   campaignSide: "Campaigns",
   campaignSideHelp: "Each campaign played in this world has categories of its own.",

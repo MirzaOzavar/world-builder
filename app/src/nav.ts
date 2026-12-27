@@ -248,9 +248,15 @@ export class Navigation {
       item.append(entry, edit, bin(texts.deleteThis(name), () => this.tell.deleteCampaign({ id, name })));
       return item;
     });
-    const add = make("li", "", "add");
-    add.append(button(texts.newCampaign, this.tell.newCampaign), button(texts.addCampaign, this.tell.addCampaign));
-    return [...(rows.length ? rows : [make("li", texts.noCampaigns, "none")]), add];
+    const add = [
+      button(texts.newCampaign, this.tell.newCampaign),
+      button(texts.addCampaign, this.tell.addCampaign),
+    ].map((way) => {
+      const item = make("li", "", "add");
+      item.append(way);
+      return item;
+    });
+    return [...(rows.length ? rows : [make("li", texts.noCampaigns, "none")]), ...add];
   }
 
   private editCampaign(campaign: Named) {

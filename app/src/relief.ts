@@ -642,9 +642,9 @@ export class ReliefMap implements MapScreen {
     this.frame ||= requestAnimationFrame((now) => this.draw(now));
   }
 
-  /** Water moves only while the window is used, and not on slow computers. */
+  /** Water moves only while the window is used and it can be seen, and not on slow computers. */
   private get moves() {
-    return DETAIL[quality].moves && mayMove() && document.hasFocus();
+    return DETAIL[quality].moves && mayMove() && document.hasFocus() && !document.body.hasAttribute("data-web-3d");
   }
 
   private draw(now: number) {

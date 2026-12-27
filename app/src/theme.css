@@ -66,6 +66,8 @@
   --enemy: #ff5a5a;
   --member: #4c9dff;
   --other-link: #8494b3;
+  /* The same as other links, where the network is in 3D. */
+  --nerve: #7a55f0;
 
   /* The party's way on the map, and the paper it is drawn on. */
   --way: #e8322a;

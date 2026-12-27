@@ -44,6 +44,77 @@ const shorten = (text: string, most: number) => (text.length > most ? `${text.sl
 
 type Box = { left: number; top: number; right: number; bottom: number };
 
+/** Names and what links are called, one after the other. They do not lie over each other. */
+export class Words {
+  private readonly taken: Box[] = [];
+
+  constructor(private readonly context: CanvasRenderingContext2D) {
+    context.textBaseline = "middle";
+    context.textAlign = "center";
+    context.lineJoin = "round";
+  }
+
+  private free(box: Box) {
+    return this.taken.every((t) => box.right < t.left || box.left > t.right || box.bottom < t.top || box.top > t.bottom);
+  }
+
+  keepFree(x: number, y: number, radius: number) {
+    this.taken.push({ left: x - radius, right: x + radius, top: y - radius, bottom: y + radius });
+  }
+
+  /** Below what ends at `bottom`. From rank 2 on a name is always written. */
+  name(name: string, x: number, bottom: number, rank: number, alpha: number) {
+    const { context } = this;
+    context.font = `${rank ? 600 : 500} ${rank === 3 ? 15 : 13}px Figtree, system-ui, sans-serif`;
+    const text = shorten(name, LONGEST_NAME);
+    const half = context.measureText(text).width / 2;
+    const middle = bottom + (rank === 3 ? 19 : 12);
+    const box = { left: x - half - 3, right: x + half + 3, top: middle - 9, bottom: middle + 9 };
+    if (rank < 2 && !this.free(box)) return;
+    this.taken.push(box);
+    context.globalAlpha = alpha;
+    context.lineWidth = 4;
+    context.strokeStyle = color("back");
+    context.strokeText(text, x, middle);
+    context.fillStyle = rank ? "#fff" : color("text");
+    context.fillText(text, x, middle);
+    context.globalAlpha = 1;
+  }
+
+  /** What a link says, seen from one of its ends. `at` gives the point after a part of its
+   * line, or nothing where it cannot be seen. */
+  link(line: Pick<Line, "source" | "kind" | "name" | "inverse" | "said">, from: string, at: (part: number) => { x: number; y: number } | undefined) {
+    const { context } = this;
+    const words = (line.source.id === from ? line.name : line.inverse) + (line.said && ` (${line.said})`);
+    if (!words) return;
+    context.font = "600 12px Figtree, system-ui, sans-serif";
+    const text = shorten(words, LONGEST_WORDS);
+    const half = context.measureText(text).width / 2 + 8;
+    // In the middle, or else a little nearer to one of the two.
+    let box: Box | undefined;
+    for (const part of [0.5, 0.58, 0.42, 0.66, 0.34]) {
+      const point = at(part);
+      if (!point) continue;
+      const here = { left: point.x - half, right: point.x + half, top: point.y - 10, bottom: point.y + 10 };
+      if (!this.free(here)) continue;
+      box = here;
+      break;
+    }
+    if (!box) return;
+    this.taken.push(box);
+    const own = color(colorOf[line.kind]);
+    context.fillStyle = color("paper");
+    context.strokeStyle = own;
+    context.lineWidth = 1;
+    context.beginPath();
+    context.roundRect(box.left, box.top, half * 2, 20, 10);
+    context.fill();
+    context.stroke();
+    context.fillStyle = `color-mix(in srgb, ${own} 60%, #fff)`;
+    context.fillText(text, box.left + half, box.top + 10.5);
+  }
+}
+
 /** What a line is pulled to, if there are several between the same two. */
 function pulledTo({ source, target, bend }: Line) {
   const [dx, dy] = [target.x - source.x, target.y - source.y];
@@ -158,63 +229,15 @@ export function draw(context: CanvasRenderingContext2D, scene: Scene) {
   context.globalAlpha = 1;
 
   // Words, the important ones first. Those without room are left out.
-  const taken: Box[] = [];
-  const free = (box: Box) => taken.every((t) => box.right < t.left || box.left > t.right || box.bottom < t.top || box.top > t.bottom);
-  context.textBaseline = "middle";
-  context.lineJoin = "round";
-  const name = ({ dot, x, y, radius, rank }: (typeof seen)[number]) => {
-    context.font = `${rank ? 600 : 500} ${rank === 3 ? 15 : 13}px Figtree, system-ui, sans-serif`;
-    const text = shorten(dot.name, LONGEST_NAME);
-    const half = context.measureText(text).width / 2;
-    const middle = y + radius + (rank === 3 ? 19 : 12);
-    const box = { left: x - half - 3, right: x + half + 3, top: middle - 9, bottom: middle + 9 };
-    if (rank < 2 && !free(box)) return;
-    taken.push(box);
-    context.globalAlpha = focus && !rank ? 0.35 : 1;
-    context.textAlign = "center";
-    context.lineWidth = 4;
-    context.strokeStyle = background;
-    context.strokeText(text, x, middle);
-    context.fillStyle = rank ? "#fff" : color("text");
-    context.fillText(text, x, middle);
-  };
+  const words = new Words(context);
+  const name = ({ dot, x, y, radius, rank }: (typeof seen)[number]) => words.name(dot.name, x, y + radius, rank, focus && !rank ? 0.35 : 1);
   const names = seen.reverse();
   // Words do not cover the dots that matter now.
-  for (const { x, y, radius } of names.filter((s) => s.rank)) taken.push({ left: x - radius, right: x + radius, top: y - radius, bottom: y + radius });
+  for (const { x, y, radius } of names.filter((s) => s.rank)) words.keepFree(x, y, radius);
   for (const one of names.filter((s) => s.rank)) name(one);
 
   // What the chosen one is to the others.
-  context.font = "600 12px Figtree, system-ui, sans-serif";
-  for (const line of touching) {
-    const forward = line.source.id === focus;
-    const words = (forward ? line.name : line.inverse) + (line.said && ` (${line.said})`);
-    if (!words) continue;
-    const text = shorten(words, LONGEST_WORDS);
-    const half = context.measureText(text).width / 2 + 8;
-    // In the middle, or else a little nearer to one of the two.
-    let box: Box | undefined;
-    for (const part of [0.5, 0.58, 0.42, 0.66, 0.34]) {
-      const { x, y } = at(along(line, part));
-      const here = { left: x - half, right: x + half, top: y - 10, bottom: y + 10 };
-      if (!free(here)) continue;
-      box = here;
-      break;
-    }
-    if (!box) continue;
-    taken.push(box);
-    const own = color(colorOf[line.kind]);
-    context.globalAlpha = 1;
-    context.fillStyle = color("paper");
-    context.strokeStyle = own;
-    context.lineWidth = 1;
-    context.beginPath();
-    context.roundRect(box.left, box.top, half * 2, 20, 10);
-    context.fill();
-    context.stroke();
-    context.textAlign = "center";
-    context.fillStyle = `color-mix(in srgb, ${own} 60%, #fff)`;
-    context.fillText(text, box.left + half, box.top + 10.5);
-  }
+  for (const line of touching) words.link(line, focus!, (part) => at(along(line, part)));
 
   // Of a large world only the names of what has the most links, until one comes closer.
   const least = zoom >= 0.75 ? 0 : zoom >= 0.4 ? 9 : 12;

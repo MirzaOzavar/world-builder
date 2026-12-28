@@ -1,5 +1,7 @@
 // What is land and water on a map, and the file that keeps it.
 
+import type { Place } from "./lines";
+
 export const LAND = 0;
 export const SEA = 1;
 /** Lakes and rivers. */
@@ -17,6 +19,7 @@ export const LONGER_SIDE = 1600;
 export type Asked =
   | { picture: Uint8ClampedArray; width: number; height: number }
   | { find: true }
+  | { along: Place[] }
   | { at: number; to: Kind; kinds: Uint8Array }
   | { realmAt: number; land: Uint8Array };
 

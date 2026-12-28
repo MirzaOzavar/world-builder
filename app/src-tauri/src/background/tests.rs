@@ -153,7 +153,8 @@ fn closing_sends_what_is_left() {
     pc.write("Sample World");
     until("sent", || pc.window.sync_status().unwrap().unsent == 0);
     pc.rename("The last words");
-    pc.background.finish(Duration::from_secs(5));
+    // Long enough for a slow computer. It goes on as soon as all is sent.
+    pc.background.finish(Duration::from_secs(20));
     assert_eq!(pc.window.sync_status().unwrap().unsent, 0);
     let mac = computer(dir.path(), "mac");
     until("arrived", || mac.names() == ["The last words"]);

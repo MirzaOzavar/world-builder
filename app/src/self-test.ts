@@ -17,6 +17,7 @@ import { letMove } from "./screens";
 import { texts } from "./texts";
 import { daysOf, inMiles, measure, milesOf, paceOf, sizeInWords, timeInWords, type Measured } from "./travel";
 import { findWay } from "./way";
+import { Along, nearestPoint, pavedBy } from "./way-search";
 
 /** The map that is shown, in the kind that it now is. */
 const flat = () => state().map as WorldMap | undefined;
@@ -1646,6 +1647,19 @@ export async function run() {
     }
     const many = await net({ places: places(twelve), much: "many" });
     if (many.found.length <= few.found.length) throw new Error("many roads are not more than few");
+    // Nobody has to go far around, also between two that are no neighbors.
+    const around = (found: Net, at: Spot[]) => {
+      const points = at.map(([x, y]): Spot => [x * (width - 1), y * (height - 1)]);
+      const paved = pavedBy(lines(found).map((line) => line.map(([x, y]): Spot => [x * (width - 1), y * (height - 1)])), width, height);
+      const on = points.map((p) => nearestPoint(p, 2, width, height, (i) => !!paved[i]));
+      const along = new Along(paved, width);
+      return Math.max(...points.flatMap(([ax, ay], a) => along.lengths(on[a], on.slice(0, a)).map((long, b) => long / Math.hypot(ax - points[b][0], ay - points[b][1]))));
+    };
+    const bay: Spot[] = [[0.2, 0.3], [0.2, 0.45], [0.27, 0.62], [0.4, 0.7], [0.53, 0.62], [0.6, 0.45], [0.6, 0.28], [0.32, 0.22], [0.75, 0.2], [0.8, 0.5]];
+    for (const at of [twelve, bay]) {
+      const [most, usual] = [around(await net({ places: places(at), much: "many" }), at), around(await net({ places: places(at) }), at)];
+      if (most > 1.7 || usual > 2.4) throw new Error(`the way around is ${most.toFixed(2)} times as long with many roads, ${usual.toFixed(2)} times usually`);
+    }
     // What is there is used: the same again needs nothing, and a gap is closed.
     for (const much of ["few", "many"] as const) {
       const before = much === "few" ? few : many;

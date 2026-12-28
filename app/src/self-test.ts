@@ -3956,6 +3956,21 @@ async function inSpace() {
 
   await check("a click on a cell opens its page, and it moves beside it", async () => {
     await still();
+    // The form comes from the ids, so now and then another cell stands in front. Then it
+    // is turned first, as one does by hand.
+    const id = state().overview.records.find((r) => r.name === "Old Duke")!.id;
+    const { left: edge, top: head } = sheet().getBoundingClientRect();
+    const inFront = () => {
+      const { x, y } = net().dot("Old Duke")!;
+      pointer("pointermove", x, y);
+      return space().over === id;
+    };
+    for (let turns = 0; !inFront() && turns < 10; turns++) {
+      pointer("pointerdown", edge + 200, head + 300);
+      pointer("pointermove", edge + 280, head + 300);
+      pointer("pointerup", edge + 280, head + 300);
+      await still();
+    }
     const { x, y } = net().dot("Old Duke")!;
     pointer("pointerdown", x, y);
     pointer("pointerup", x, y);

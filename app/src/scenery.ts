@@ -1,6 +1,6 @@
 // What stands on a map in 3D: buildings at its pins, and forests.
 import * as THREE from "three";
-import { CELL, cellsOf, type Relief } from "./heights";
+import { CELL, cellsOf, isWood, type Relief } from "./heights";
 import type { Building } from "./buildings";
 import { building, grove, GROVES, sizeOf, YARDS } from "./models";
 import { release, solid } from "./surfaces";
@@ -20,6 +20,7 @@ const NEAR = 0.006;
 /** So much a slope with trees rises at most. */
 const STEEP = 1.15;
 const UP = new THREE.Vector3(0, 1, 0);
+const [WEST, EAST] = [new THREE.Vector3(), new THREE.Vector3()];
 
 /** The same number for the same cell every time, from 0 to 1. */
 const chance = (n: number) => {
@@ -30,9 +31,9 @@ const chance = (n: number) => {
 type Copies = THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material>;
 /** `from` is the zoom, in percent, from which it is shown. */
 type Copy = { spot: Spot; turn: number; size: number; from?: number; hidden?: boolean };
-type Shapes = { near: THREE.BufferGeometry; far: THREE.BufferGeometry; shadow: THREE.BufferGeometry };
-/** All copies of one thing. Those near the eye have more parts, those out of sight are
- * not drawn at all, and a simple one throws the shadow of each. */
+type Shapes = { near: THREE.BufferGeometry; far: THREE.BufferGeometry; afar?: THREE.BufferGeometry; shadow: THREE.BufferGeometry };
+/** All copies of one thing. Those near the eye have more parts, trees very far from it
+ * have few, those out of sight are not drawn at all, and a simple one throws the shadow of each. */
 type Kind = {
   copies: Copy[];
   /** Where each copy that is not hidden stands. */
@@ -44,11 +45,14 @@ type Kind = {
   wide: number;
   near: Copies;
   far: Copies;
+  afar?: Copies;
   shadow: Copies;
 };
 
 /** From so near all parts of a building or a tree are seen, in the units of the scene. */
 const [NEAR_BUILDING, NEAR_GROVE] = [5, 3.4];
+/** From so far a tree is only a few pixels wide. */
+const AFAR = 9;
 
 export class Scenery {
   readonly group = new THREE.Group();
@@ -62,6 +66,8 @@ export class Scenery {
   private readonly yards: Yards;
   /** The buildings that have one, in the same order. */
   private paved: Standing[] = [];
+  /** Where buildings stand, and how far around them no tree does, as a square. */
+  private sites: { at: THREE.Vector3; free: number }[] = [];
   /** How near the map is seen, in percent. */
   private zoom = 100;
   /** Slow computers get the simple shapes also from near. */
@@ -86,26 +92,50 @@ export class Scenery {
 
   /** `limit` is how many groups of trees this computer draws. None stand in the cells
    * that are `cleared`. */
-  plant(relief: Relief, limit: number, cleared: Set<number>, simple = false) {
+  plant(relief: Pick<Relief, "width" | "height" | "forest">, limit: number, cleared: Set<number>, simple = false) {
     this.simple = simple;
     for (const { near, far } of this.buildings) near.material = far.material = this.materials[Number(simple)];
-    const { across } = cellsOf(relief);
     let cells: number[] = [];
-    relief.forest.forEach((has, i) => has && !cleared.has(i) && cells.push(i));
+    relief.forest.forEach((has, i) => isWood(has) && !cleared.has(i) && cells.push(i));
     // Fewer trees are thinned out everywhere, instead of leaving a part empty.
     if (cells.length > limit) cells = cells.sort((a, b) => chance(a) - chance(b)).slice(0, limit);
-    const copies = cells.map((cell) => {
-      // Not in rows, but never far from its cell.
-      const beside = (n: number) => 0.5 + (chance(cell + n) - 0.5) * 0.7;
-      const u = Math.min(1, ((cell % across) + beside(0.3)) * (CELL / (relief.width - 1)));
-      const v = Math.min(1, (Math.floor(cell / across) + beside(0.7)) * (CELL / (relief.height - 1)));
-      return { spot: { u, v }, turn: chance(cell) * 6, size: 0.85 + chance(cell + 0.5) * 0.35 };
-    });
+    const copies = cells.map((cell) => ({ spot: this.spotOf(relief, cell), turn: chance(cell) * 6, size: 0.85 + chance(cell + 0.5) * 0.35 }));
     this.free(this.groves);
     this.groves = Array.from({ length: GROVES }, (_, kind) =>
       this.add(kind, () => grove(kind), copies.filter((_, i) => i % GROVES === kind)),
     );
     this.settle();
+  }
+
+  /** Where the trees of a cell stand: not in rows, but never far from its middle. */
+  private spotOf(size: { width: number; height: number }, cell: number): Spot {
+    const { across } = cellsOf(size);
+    const beside = (n: number) => 0.5 + (chance(cell + n) - 0.5) * 0.7;
+    const u = Math.min(1, ((cell % across) + beside(0.3)) * (CELL / (size.width - 1)));
+    const v = Math.min(1, (Math.floor(cell / across) + beside(0.7)) * (CELL / (size.height - 1)));
+    return { u, v };
+  }
+
+  /** Whether trees of this cell would be seen: on land, in no building and on no cliff. */
+  grows(size: { width: number; height: number }, cell: number): boolean {
+    const spot = this.spotOf(size, cell);
+    const where = this.ground(spot.u, spot.v, new THREE.Vector3());
+    return where.y > 0 && !this.isBuilt(where) && !!this.slope(spot);
+  }
+
+  private isBuilt(where: THREE.Vector3) {
+    return this.sites.some(({ at, free }) => (at.x - where.x) ** 2 + (at.z - where.z) ** 2 < free);
+  }
+
+  /** How much the ground rises to the east and to the south. Nothing on a cliff. */
+  private slope({ u, v }: Spot): [number, number] | undefined {
+    const rise = (du: number, dv: number) => {
+      this.ground(Math.max(0, u - du), Math.max(0, v - dv), WEST);
+      this.ground(Math.min(1, u + du), Math.min(1, v + dv), EAST);
+      return (EAST.y - WEST.y) / (du ? EAST.x - WEST.x : EAST.z - WEST.z);
+    };
+    const [x, z] = [rise(NEAR, 0), rise(0, NEAR)];
+    return Math.hypot(x, z) > STEEP ? undefined : [x, z];
   }
 
   /** The spots are looked at again after each change, so a pin can be dragged. */
@@ -146,12 +176,12 @@ export class Scenery {
 
   /** No tree grows in a building. */
   private clear() {
-    const places = this.buildings.flatMap((b) => b.copies.map(({ spot, size }) => ({ at: this.ground(spot.u, spot.v, new THREE.Vector3()), free: (Math.min(b.wide, 0.36) * size + 0.12) ** 2 })));
+    this.sites = this.buildings.flatMap((b) => b.copies.map(({ spot, size }) => ({ at: this.ground(spot.u, spot.v, new THREE.Vector3()), free: (Math.min(b.wide, 0.36) * size + 0.12) ** 2 })));
     const where = new THREE.Vector3();
     for (const { copies } of this.groves) {
       for (const copy of copies) {
         this.ground(copy.spot.u, copy.spot.v, where);
-        copy.hidden = places.some(({ at, free }) => (at.x - where.x) ** 2 + (at.z - where.z) ** 2 < free);
+        copy.hidden = this.isBuilt(where);
       }
     }
   }
@@ -163,12 +193,7 @@ export class Scenery {
 
   /** With `slope` each tree of a group stands on the ground, still upright. */
   private place(kind: Kind, slope = false) {
-    const [west, east, slant] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Matrix4()];
-    const rise = (u: number, v: number, du: number, dv: number) => {
-      this.ground(Math.max(0, u - du), Math.max(0, v - dv), west);
-      this.ground(Math.min(1, u + du), Math.min(1, v + dv), east);
-      return (east.y - west.y) / (du ? east.x - west.x : east.z - west.z);
-    };
+    const slant = new THREE.Matrix4();
     const [where, how, large, matrix] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Matrix4()];
     kind.count = 0;
     for (const { spot, turn, size, from = 0, hidden } of kind.copies) {
@@ -176,9 +201,9 @@ export class Scenery {
       this.ground(spot.u, spot.v, where);
       matrix.compose(where, how.setFromAxisAngle(UP, turn), large.setScalar(size));
       if (slope) {
-        const [x, z] = [rise(spot.u, spot.v, NEAR, 0), rise(spot.u, spot.v, 0, NEAR)];
-        // Nothing grows on a cliff.
-        if (Math.hypot(x, z) > STEEP) continue;
+        const rises = this.slope(spot);
+        if (!rises) continue;
+        const [x, z] = rises;
         slant.set(1, 0, 0, 0, x, 1, z, -x * where.x - z * where.z, 0, 0, 1, 0, 0, 0, 0, 1);
         matrix.premultiply(slant);
       }
@@ -193,16 +218,18 @@ export class Scenery {
     const seen = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const ball = new THREE.Sphere();
     for (const [kinds, close] of [[this.buildings, NEAR_BUILDING], [this.groves, NEAR_GROVE]] as const) {
-      for (const { near, far, places, sizes, count, wide } of kinds) {
-        near.count = far.count = 0;
+      for (const { near, far, afar, places, sizes, count, wide } of kinds) {
+        const all = afar ? [near, far, afar] : [near, far];
+        for (const mesh of all) mesh.count = 0;
         for (let i = 0; i < count; i++) {
           ball.center.fromArray(places, i * 16 + 12);
           ball.radius = wide * sizes[i] * 1.25;
           if (!seen.intersectsSphere(ball)) continue;
-          const mesh = !this.simple && ball.center.distanceTo(camera.position) < close * sizes[i] ? near : far;
+          const away = ball.center.distanceTo(camera.position);
+          const mesh = afar && away > AFAR ? afar : !this.simple && away < close * sizes[i] ? near : far;
           (mesh.instanceMatrix.array as Float32Array).set(places.subarray(i * 16, i * 16 + 16), 16 * mesh.count++);
         }
-        for (const mesh of [near, far]) mesh.instanceMatrix.needsUpdate = mesh.count > 0;
+        for (const mesh of all) mesh.instanceMatrix.needsUpdate = mesh.count > 0;
       }
     }
   }
@@ -211,7 +238,7 @@ export class Scenery {
     if (!this.shapes.has(name)) this.shapes.set(name, make());
     const shapes = this.shapes.get(name)!;
     const places = new Float32Array(copies.length * 16);
-    const [near, far, shadow] = [shapes.near, shapes.far, shapes.shadow].map((shape) => {
+    const [near, far, shadow, afar] = [shapes.near, shapes.far, shapes.shadow, ...(shapes.afar ? [shapes.afar] : [])].map((shape) => {
       const mesh: Copies = new THREE.InstancedMesh(shape, this.materials[Number(this.simple)], copies.length);
       mesh.receiveShadow = true;
       // `look` has done this.
@@ -219,7 +246,7 @@ export class Scenery {
       this.group.add(mesh);
       return mesh;
     });
-    const kind: Kind = { copies, places, sizes: new Float32Array(copies.length), count: 0, near, far, shadow, wide: 0 };
+    const kind: Kind = { copies, places, sizes: new Float32Array(copies.length), count: 0, near, far, afar, shadow, wide: 0 };
     shadow.instanceMatrix.array = places;
     shadow.material = this.unseen;
     shadow.castShadow = true;
@@ -233,7 +260,7 @@ export class Scenery {
   }
 
   private free(kinds: Kind[]) {
-    for (const mesh of kinds.flatMap(({ near, far, shadow }) => [near, far, shadow])) {
+    for (const mesh of kinds.flatMap(({ near, far, afar, shadow }) => [near, far, shadow, ...(afar ? [afar] : [])])) {
       this.group.remove(mesh);
       mesh.dispose();
     }
@@ -241,7 +268,7 @@ export class Scenery {
 
   close() {
     this.free([...this.buildings, ...this.groves]);
-    for (const shape of [...this.shapes.values()].flatMap(({ near, far, shadow }) => [near, far, shadow])) shape.dispose();
+    for (const shape of [...this.shapes.values()].flatMap(({ near, far, afar, shadow }) => [near, far, shadow, ...(afar ? [afar] : [])])) shape.dispose();
     this.yards.close();
     for (const material of this.materials) material.dispose();
     this.unseen.dispose();

@@ -4,9 +4,10 @@ import { backend, type MapView, type Pin, type Road } from "./backend";
 import { countryAt, findNet, type Much, type Net } from "./automize";
 import type { Kinds } from "./coast";
 import { kindsOf } from "./coast-map";
-import { fromFile, toHex, type Colors } from "./colors";
+import { fromFile, type Colors } from "./colors";
 import { button, make, withIcon } from "./dom";
 import { groundOf } from "./ground";
+import { colorButtons, politicalChoice } from "./land-choice";
 import { pathOf, placeOf } from "./lines";
 import { isSign } from "./look";
 import { signOf } from "./pins";
@@ -141,7 +142,7 @@ export function showAutomizer(area: HTMLElement, window: Window): Automizer {
 
   // ---- on which land ---------------------------------------------------------------------
 
-  const political = make("select");
+  const political = politicalChoice(view(), (to) => window.run(openPolitical(to)));
   const colors = make("div", "", "colors");
   const border = tick(crosses, (to) => {
     crosses = to;
@@ -153,23 +154,7 @@ export function showAutomizer(area: HTMLElement, window: Window): Automizer {
     whole.textContent = !political.options.length || political.options.length === 1 ? texts.noColorsHelp : painted ? (crosses ? texts.colorsJoinedHelp : texts.colorsHelp) : texts.wholeLandHelp;
     if (!painted) return colors.replaceChildren();
     const used = new Set(pins().map(country));
-    colors.replaceChildren(
-      ...painted.colors.palette.flatMap((color, i) => {
-        if (!used.has(i + 1)) return [];
-        const hex = toHex(color);
-        const one = button("", () => {
-          if (!chosenColors.delete(i + 1)) chosenColors.add(i + 1);
-          one.setAttribute("aria-pressed", String(chosenColors.has(i + 1)));
-          showKinds();
-        });
-        one.dataset.color = hex;
-        one.style.setProperty("--swatch", hex);
-        one.title = (texts.realmColors as Record<string, string>)[hex] ?? hex;
-        one.setAttribute("aria-label", one.title);
-        one.setAttribute("aria-pressed", String(chosenColors.has(i + 1)));
-        return [one];
-      }),
-    );
+    colors.replaceChildren(...colorButtons(painted.colors.palette, used, chosenColors, showKinds));
     if (!colors.children.length) whole.textContent = texts.noColorsHelp;
   };
   const openPolitical = async (id: string | undefined) => {
@@ -182,9 +167,6 @@ export function showAutomizer(area: HTMLElement, window: Window): Automizer {
     showColors();
     showKinds();
   };
-  political.setAttribute("aria-label", texts.automizeWhere);
-  political.append(new Option(texts.wholeLand, ""), ...(view()?.political ?? []).map((p) => new Option(p.name, p.id)));
-  political.onchange = () => window.run(openPolitical(political.value || undefined));
 
   // ---- how ---------------------------------------------------------------------------------
 

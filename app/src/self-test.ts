@@ -941,6 +941,85 @@ export async function run() {
     await until("image", () => document.querySelector<HTMLImageElement>(".leaflet-image-layer")?.naturalWidth);
   });
 
+  await check("the bar shows a map exactly as near as wanted", async () => {
+    const world = flat()!;
+    const bar = document.querySelector<HTMLInputElement>("#map .zoom-bar input")!;
+    const [less, more, shown] = document.querySelectorAll<HTMLButtonElement>("#map .zoom-bar button");
+    const about = (percent: number, what: string) => {
+      if (Math.abs(world.percent - percent) > 1) throw new Error(`${what}: ${world.percent}% and not ${percent}%`);
+      equal(shown.textContent, `${percent}%`, what);
+    };
+    const drag = (place: number) => {
+      bar.value = String(place);
+      bar.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    const all = pins().length;
+    shown.click();
+    about(100, "the whole map");
+    const middle = world.map.getCenter();
+    drag(Number(bar.max));
+    about(500, "the right end");
+    equal(more.disabled, true, "closer than the end of the bar");
+    drag(0);
+    about(25, "the left end");
+    equal(less.disabled, true, "farther than the end of the bar");
+    drag(Number(bar.max) / 2);
+    about(112, "the middle");
+    shown.click();
+    about(100, "the whole map again");
+    more.click();
+    about(125, "closer");
+    less.click();
+    less.click();
+    about(90, "farther away");
+    // The wheel moves the bar too.
+    world.map.setZoom(world.map.getZoom() + 1, { animate: false });
+    about(180, "after the wheel");
+    if (Number(bar.value) <= Number(bar.max) / 2) throw new Error("the bar did not follow");
+    // Nothing of it reaches the map below.
+    bar.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+    await wait(100);
+    equal([document.querySelector<HTMLDialogElement>("#ask")!.open, pins().length], [false, all], "a double-click on the bar");
+    shown.click();
+    world.map.setView(middle, world.map.getZoom(), { animate: false });
+  });
+
+  await check("all pins of a map get another size at once", async () => {
+    const size = () => {
+      const { width, height } = getComputedStyle(marker("Akçakale"));
+      return [width, height].map(parseFloat);
+    };
+    const kept = () => state().overview.maps[0].pin_size;
+    const before = size()[0];
+    click("#pin-icons");
+    const slide = (percent: number, last = true) => {
+      const slider = document.querySelector<HTMLInputElement>("#shaping .all-pins input")!;
+      slider.value = String(percent);
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+      if (last) slider.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    slide(150, false);
+    equal([size(), kept()], [[before * 1.5, before * 1.5], 100], "while the slider moves");
+    slide(200);
+    await until("the size", () => kept() === 200);
+    equal(size(), [before * 2, before * 2], "twice as large");
+    // The middle of a pin stays on its place.
+    const world = flat()!;
+    const { x, y } = pinNamed("Akçakale")!;
+    const place = world.map.latLngToContainerPoint(world.place(x, y));
+    const [spot, box] = [marker("Akçakale").getBoundingClientRect(), document.getElementById("map")!.getBoundingClientRect()];
+    const off = Math.hypot(spot.left + spot.width / 2 - box.left - place.x, spot.top + spot.height / 2 - box.top - place.y);
+    if (off > 1.5) throw new Error(`the pin is ${off.toFixed(1)} pixels off`);
+    slide(50);
+    await until("the smaller size", () => kept() === 50);
+    click("#shaping button", texts.undo);
+    await until("the size again", () => kept() === 200);
+    click("#shaping .all-pins button");
+    await until("the usual size", () => kept() === 100);
+    equal(size()[0], before, "as it was");
+    click("#shaping button", texts.shapeDone);
+  });
+
   await check("pins keep their place while zooming, and can be dragged", async () => {
     const world = flat()!;
     const image = document.querySelector<HTMLImageElement>(".leaflet-image-layer")!;
@@ -1946,7 +2025,7 @@ export async function run() {
       const akcakale = pinNamed("Akçakale")!;
       const others = () => pins().filter((p) => p.id !== akcakale.id && p.size !== 100).length;
       const slide = (percent: number, last = true) => {
-        const slider = document.querySelector<HTMLInputElement>("#shaping .pin-size input")!;
+        const slider = document.querySelector<HTMLInputElement>("#shaping .pin-size:not(.all-pins) input")!;
         slider.value = String(percent);
         slider.dispatchEvent(new Event("input", { bubbles: true }));
         if (last) slider.dispatchEvent(new Event("change", { bubbles: true }));
@@ -1956,12 +2035,30 @@ export async function run() {
       slide(200);
       await until("the size", () => pinNamed("Akçakale")!.size === 200 && relief()!.percentAt(akcakale.id) === 200);
       equal(others(), 0, "other pins with another size");
-      click("#shaping .pin-size button");
+      click("#shaping .pin-size:not(.all-pins) button");
       await until("the usual size", () => pinNamed("Akçakale")!.size === 100);
       click("#shaping button", texts.undo);
       await until("the size again", () => pinNamed("Akçakale")!.size === 200);
       click("#shaping button", texts.undo);
       await until("the usual size again", () => pinNamed("Akçakale")!.size === 100 && relief()!.percentAt(akcakale.id) === 100);
+      // All pins of the map together, and the bar for the zoom.
+      const every = document.querySelector<HTMLInputElement>("#shaping .all-pins input")!;
+      const sign = () => parseFloat(getComputedStyle(pinIn3d("Akçakale")).width);
+      every.value = "50";
+      every.dispatchEvent(new Event("input", { bubbles: true }));
+      equal([sign(), relief()!.percentAt(akcakale.id)], [12, 100], "half as large, and the size of one pin as it was");
+      every.dispatchEvent(new Event("change", { bubbles: true }));
+      await until("the size of all pins", () => state().overview.maps[0].pin_size === 50);
+      click("#shaping button", texts.undo);
+      await until("the usual size of all pins", () => state().overview.maps[0].pin_size === 100 && sign() === 24);
+      const bar = document.querySelector<HTMLInputElement>("#map .zoom-bar input")!;
+      const seenFrom = relief()!.viewNow()!;
+      for (const [place, percent] of [[Number(bar.max), 500], [0, 25]]) {
+        bar.value = String(place);
+        bar.dispatchEvent(new Event("input", { bubbles: true }));
+        await until(`${percent}% in 3D`, () => Math.abs(relief()!.percent - percent) < 1 && document.querySelector("#map .zoom-bar")!.textContent!.includes(`${percent}%`));
+      }
+      relief()!.showView(seenFrom);
       click("#shaping button", texts.sameIcon);
       equal(document.querySelectorAll(".relief .pin.marked").length >= 1, true, "pins with the same icon");
       click("#shaping button", texts.shapeDone);

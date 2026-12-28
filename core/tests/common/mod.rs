@@ -218,6 +218,7 @@ impl Quick for Store {
             relief: None,
             coast: None,
             size: None,
+            pin_size: 100,
             position: 0,
             visibility: Visibility::Private,
             home: Home::World,
@@ -300,5 +301,9 @@ pub fn as_now(version: u32, body: &mut serde_json::Value) {
     // Before version 13 the user made each road.
     if version < 13 && body["kind"] == "road" {
         body["automatic"] = false.into();
+    }
+    // Maps have a size for all of their pins since version 14.
+    if version < 14 && body["kind"] == "map" {
+        body["pin_size"] = 100.into();
     }
 }

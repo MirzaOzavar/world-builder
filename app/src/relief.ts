@@ -22,6 +22,7 @@ import { measured, withoutCard } from "./drawer";
 import { sky, surfaces } from "./surfaces";
 import { addGround, AROUND, carve } from "./terrain";
 import { addWater } from "./water";
+import { LEAST_ZOOM, ZoomBar } from "./zoom-bar";
 
 /** The longer side of every map, in the units of the scene. */
 const LONG = 16;
@@ -30,9 +31,11 @@ const LONG = 16;
 const LARGEST_PICTURE = 4096;
 /** The angle of view, from top to bottom. */
 const VIEW = 38;
-/** How far above the ground a pin is, in pixels. */
-const LIFT = 20;
+/** How long the line is from a pin down to the ground, in pixels. */
+const LINE = 8;
 const EDGE = 48;
+/** The eye never goes farther than this, so that all of the map is still drawn. */
+const FARTHEST = 180;
 /** Slower than this for a while, and the picture gets coarser. */
 const SLOW_FRAME = 28;
 
@@ -144,6 +147,9 @@ export class ReliefMap implements MapScreen {
   /** The cells without forest, because a road goes there. */
   private cleared = new Set<number>();
   private covered = 0;
+  private readonly bar: ZoomBar;
+  /** How large all pins are, in percent. */
+  private pinSize = 100;
   private closed = false;
   private loaded = false;
   private frame = 0;
@@ -187,6 +193,9 @@ export class ReliefMap implements MapScreen {
     });
     box.append(renderer.domElement, this.labels);
     element.append(box);
+    this.bar = new ZoomBar(element, (percent) => this.zoomTo(percent));
+    this.pinSize = view.pin_size;
+    this.labels.style.setProperty("--pins", String(this.pinSize / 100));
     this.controls = new OrbitControls(camera, box);
     Object.assign(this.controls, { enableDamping: !calm(), dampingFactor: 0.14, zoomToCursor: true, maxPolarAngle: 1.45, minDistance: 0.5 });
     this.controls.addEventListener("change", () => this.wake());
@@ -621,7 +630,7 @@ export class ReliefMap implements MapScreen {
     // The middle of the picture is the middle of what the page leaves free.
     camera.setViewOffset(width, height, -this.hiddenPart(width) / 2, 0, width, height);
     const [at, target] = this.home();
-    this.controls.maxDistance = at.distanceTo(target) * 1.6;
+    this.controls.maxDistance = Math.min(FARTHEST, (at.distanceTo(target) * 100) / LEAST_ZOOM);
     this.wake();
   }
 
@@ -731,7 +740,8 @@ export class ReliefMap implements MapScreen {
     controls.update();
     camera.updateMatrixWorld();
     if (changedView) {
-      if (this.scenery.near(this.percent())) this.renderer.shadowMap.needsUpdate = true;
+      this.bar.show(this.percent);
+      if (this.scenery.near(this.percent)) this.renderer.shadowMap.needsUpdate = true;
       this.layPins();
       this.scenery.look(camera);
       this.aimSun();
@@ -867,11 +877,16 @@ export class ReliefMap implements MapScreen {
     const all = [...this.markers.values()];
     for (const shown of all) {
       const { standing } = shown;
-      shown.tall = standing ? tallOf(standing.kind) * sizeOf(standing.kind, standing.percent) + 0.01 : 0;
+      shown.tall = standing ? tallOf(standing.kind) * sizeOf(standing.kind, this.sized(standing)) + 0.01 : 0;
     }
-    this.scenery.build(all.flatMap(({ standing }) => standing ?? []));
+    this.scenery.build(all.flatMap(({ standing }) => (standing ? { ...standing, percent: this.sized(standing) } : [])));
     this.renderer.shadowMap.needsUpdate = true;
     this.wake();
+  }
+
+  /** The size of one pin is a part of that of all pins. */
+  private sized({ percent }: Standing) {
+    return (percent * this.pinSize) / 100;
   }
 
   grow(pins: string[], percent: number) {
@@ -970,7 +985,7 @@ export class ReliefMap implements MapScreen {
       if (!from || !this.options.movePin) return;
       if (!moved && Math.hypot(e.clientX - from.clientX, e.clientY - from.clientY) < 4) return;
       // The pointer holds the pin, which is above its place.
-      const spot = this.under({ clientX: e.clientX, clientY: e.clientY + LIFT });
+      const spot = this.under({ clientX: e.clientX, clientY: e.clientY + this.halfOf(shown) + LINE });
       if (!spot) return;
       moved = spot;
       Object.assign(shown.spot, spot);
@@ -1032,7 +1047,7 @@ export class ReliefMap implements MapScreen {
   /** Puts the pins where they are seen now. Names that would lie over each other
    * wait until the map is closer. */
   /** Above its pin when it stands there. */
-  private layParty(width: number, height: number, pins: { shown: Shown; x: number; y: number }[]) {
+  private layParty(width: number, height: number, pins: { shown: Shown; x: number; y: number; half: number }[]) {
     const { party, token } = this;
     if (!party) return token.remove();
     const pin = pins.find((p) => p.shown.ground.distanceTo(party) < 0.001);
@@ -1040,49 +1055,74 @@ export class ReliefMap implements MapScreen {
     const spot = party.clone().project(this.camera);
     token.hidden = spot.z >= 1;
     const x = pin?.x ?? ((spot.x + 1) / 2) * width;
-    const y = pin ? pin.y - 14 : ((1 - spot.y) / 2) * height;
+    const y = pin ? pin.y - pin.half - 2 : ((1 - spot.y) / 2) * height;
     token.style.transform = `translate(${x.toFixed(1)}px, ${(y - 6).toFixed(1)}px) translate(-50%, -100%)`;
   }
 
   /** How near the map is seen, in percent of where the whole of it is. */
-  private percent() {
+  get percent() {
     const [at, target] = this.home();
     return (100 * at.distanceTo(target)) / this.camera.position.distanceTo(this.controls.target);
+  }
+
+  zoomTo(percent: number) {
+    if (!this.loaded) return;
+    this.flight = undefined;
+    const { camera, controls } = this;
+    const [at, target] = this.home();
+    const away = Math.min(controls.maxDistance, (100 * at.distanceTo(target)) / percent);
+    camera.position.sub(controls.target).setLength(away).add(controls.target);
+    this.wake();
+  }
+
+  sizePins(percent: number) {
+    if (percent === this.pinSize) return;
+    this.pinSize = percent;
+    this.labels.style.setProperty("--pins", String(percent / 100));
+    this.build();
+  }
+
+  /** How far a pin goes to each side of its middle, in pixels. The style has the same sizes. */
+  private halfOf({ element }: Shown) {
+    // It would hide the building below it if it grew too.
+    const part = Math.min(1, this.pinSize / 100);
+    return (element.classList.contains("with-sign") ? Math.max(10, 24 * part) : Math.max(6, 14 * part)) / 2;
   }
 
   private layPins() {
     const { camera } = this;
     const { width, height } = this.size();
-    const percent = this.percent();
+    const { percent } = this;
     const spot = new THREE.Vector3();
     const near = [...this.markers.values()].map((shown) => ({ shown, away: shown.ground.distanceToSquared(camera.position) }));
     const first = (id: string) => (this.marked.includes(id) ? 1 : 0);
     near.sort((a, b) => first(b.shown.pin.id) - first(a.shown.pin.id) || a.away - b.away);
     /** The pins that are seen, and then also names: left, top, right, bottom. */
     const taken: number[][] = [];
-    const seen: { shown: Shown; x: number; y: number }[] = [];
+    const seen: { shown: Shown; x: number; y: number; half: number }[] = [];
     near.forEach(({ shown }, i) => {
       const { pin, element, ground } = shown;
       spot.copy(ground);
       spot.y += shown.tall;
       spot.project(camera);
-      const [x, y] = [((spot.x + 1) / 2) * width, ((1 - spot.y) / 2) * height - LIFT];
+      const half = this.halfOf(shown);
+      const [x, y] = [((spot.x + 1) / 2) * width, ((1 - spot.y) / 2) * height - half - LINE];
       const inside = spot.z < 1 && x > -200 && x < width + 40 && y > -40 && y < height + 40;
       element.hidden = !inside || !this.passes(pin) || !isNear(percent, pin.from_zoom);
       if (element.hidden) return;
       element.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
       element.style.zIndex = String(near.length - i);
-      seen.push({ shown, x, y });
-      taken.push([x - 12, y - 11, x + 12, y + 11]);
+      seen.push({ shown, x, y, half });
+      taken.push([x - half, y - half + 1, x + half, y + half - 1]);
     });
     this.layParty(width, height, seen);
     this.layEnds(width, height);
-    for (const { shown, x, y } of seen) {
+    for (const { shown, x, y, half } of seen) {
       const { pin, element, ground, width: long } = shown;
       const marked = this.marked.includes(pin.id);
       const behind = !marked && this.isBehind(ground);
       element.classList.toggle("behind", behind);
-      const name = [x + 13, y - 11, x + 20 + long, y + 11];
+      const name = [x + half + 1, y - 11, x + half + 8 + long, y + 11];
       const free = marked || (!behind && !taken.some((t) => t[0] < name[2] && t[2] > name[0] && t[1] < name[3] && t[3] > name[1]));
       element.classList.toggle("unnamed", !free);
       if (free) taken.push(name);
@@ -1335,6 +1375,7 @@ export class ReliefMap implements MapScreen {
     this.roads.close();
     this.way.close();
     this.measured.close();
+    this.bar.remove();
     this.controls.dispose();
     for (const thing of [this.ground, this.base, this.sides, this.circle]) {
       thing.geometry.dispose();

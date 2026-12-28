@@ -131,11 +131,12 @@ export type RoadChanges = { add?: RoadPart<"from" | "to" | "points">; lead?: Roa
 export type PinLook = { title: string | null; note: string; icon: string; color: string; from_zoom: number; size: number };
 /** `colors` is the file with what is painted, if anything is. */
 export type PoliticalView = Named & { colors: string | null; open: boolean };
-/** `size` is how wide and high the land on it is, in thousandths of a mile.
+/** `size` is how wide and high the land on it is, in thousandths of a mile, and
+ * `pin_size` how large all of its pins are, in percent of the usual size.
  * `relief` is the file with its heights, if the user corrected them, and `coast` the
  * one with its land and water, if there is a clean map. `political` are those painted
  * over it. */
-export type MapView = Named & { record: string; image: string; relief: string | null; coast: string | null; size: [number, number] | null; political: PoliticalView[]; open: boolean; pins: Pin[]; roads: Road[] };
+export type MapView = Named & { record: string; image: string; relief: string | null; coast: string | null; size: [number, number] | null; pin_size: number; political: PoliticalView[]; open: boolean; pins: Pin[]; roads: Road[] };
 /** `own` ones are of the open campaign. `records` are those directly in it. `key`
  * tells which category of a new world it was, whatever it is called now.
  * Categories come in the order of the tree. */
@@ -417,6 +418,7 @@ export const backend = {
   addMap: (name: string, image: ArrayBuffer) =>
     invoke<string>("add_map", image, { headers: { place, name: encodeURIComponent(name) } }),
   saveRelief: (map: string, heights: ArrayBuffer) => invoke<string>("save_relief", heights, { headers: { place, map } }),
+  setPinSize: (map: string, percent: number) => call<void>("set_pin_size", { map, percent }),
   setMapSize: (map: string, size: [number, number]) => call<void>("set_map_size", { map, size }),
   forgetRelief: (map: string) => call<null>("forget_relief", { map }),
   saveCoast: (map: string, kinds: ArrayBuffer) => invoke<string>("save_coast", kinds, { headers: { place, map } }),

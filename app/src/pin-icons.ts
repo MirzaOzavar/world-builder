@@ -1,8 +1,8 @@
 // The list of icons above the map: click pins, then the icon or the size that they
-// should get.
+// should get. The size of all pins of the map is set there too.
 import type { Pin } from "./backend";
 import { button, make } from "./dom";
-import { percentOf, signOf, signTiles, sizeSlider } from "./pins";
+import { allPercentOf, percentOf, signOf, signTiles, sizeSlider } from "./pins";
 import { texts } from "./texts";
 
 export type PinIcons = {
@@ -25,16 +25,19 @@ type Actions = {
   change: (looks: Map<string, IconAndSize>) => Promise<void>;
   /** Shows a size on the map while the slider moves. */
   grow: (pins: string[], percent: number) => void;
+  /** The size of all pins of the map: what it is, showing another one, and keeping it. */
+  sizeOfAll: { now: () => number; show: (percent: number) => void; keep: (percent: number) => Promise<void> };
   run: (work: Promise<unknown>) => void;
   done: () => void;
 };
 
 /** Fills `area` with the list. `first` are the pins that are chosen already. */
-export function showPinIcons(area: HTMLElement, first: string[], { pinOf, all, mark, change, grow, run, done }: Actions): PinIcons {
+export function showPinIcons(area: HTMLElement, first: string[], { pinOf, all, mark, change, grow, sizeOfAll, run, done }: Actions): PinIcons {
   let chosen = first.filter(pinOf);
   /** The next click starts anew, so that no pin is changed by surprise. */
   let finished = false;
-  const undos: Map<string, IconAndSize>[] = [];
+  /** What takes the last changes back. */
+  const undos: (() => Promise<void>)[] = [];
   const help = make("small");
   help.setAttribute("role", "status");
   /** One change after the other, so that each knows what was there before it. */
@@ -46,8 +49,7 @@ export function showPinIcons(area: HTMLElement, first: string[], { pinOf, all, m
   };
   const undo = button(texts.undo, () =>
     next(async () => {
-      const before = undos.pop();
-      if (before) await change(before);
+      await undos.pop()?.();
       show();
     }),
   );
@@ -56,7 +58,8 @@ export function showPinIcons(area: HTMLElement, first: string[], { pinOf, all, m
     next(async () => {
       const pins = ids.map(pinOf).filter((p) => p !== undefined);
       if (!pins.length) return show();
-      undos.push(new Map(pins.map((p) => [p.id, { icon: p.icon, size: p.size }])));
+      const before = new Map(pins.map((p) => [p.id, { icon: p.icon, size: p.size }]));
+      undos.push(() => change(before));
       await change(new Map(pins.map((p) => [p.id, { icon: p.icon, size: p.size, ...look }])));
       finished = true;
       show();
@@ -66,6 +69,18 @@ export function showPinIcons(area: HTMLElement, first: string[], { pinOf, all, m
   const size = sizeSlider(
     (percent) => give({ size: percent }),
     (percent) => grow(chosen, percent),
+  );
+  const every = sizeSlider(
+    (percent) =>
+      next(async () => {
+        const before = sizeOfAll.now();
+        if (percent === before) return;
+        undos.push(() => sizeOfAll.keep(before));
+        await sizeOfAll.keep(percent);
+        show();
+      }),
+    sizeOfAll.show,
+    true,
   );
   const same = button(texts.sameIcon, () => {
     const signs = new Set(chosen.map((id) => signOf(pinOf(id)!)));
@@ -82,6 +97,8 @@ export function showPinIcons(area: HTMLElement, first: string[], { pinOf, all, m
     tiles.choose(icons.size === 1 ? pins[0].icon : undefined);
     size.show(percentOf(pins[0]?.size ?? 100), new Set(pins.map((p) => p.size)).size > 1);
     size.disabled = !pins.length;
+    every.show(allPercentOf(sizeOfAll.now()));
+    every.disabled = !all().length;
     undo.disabled = !undos.length;
     same.disabled = !pins.length;
     help.textContent = !pins.length
@@ -95,7 +112,7 @@ export function showPinIcons(area: HTMLElement, first: string[], { pinOf, all, m
   };
   const actions = make("div", "", "actions");
   actions.append(undo, same, button(texts.shapeDone, done, "main"));
-  area.replaceChildren(help, size.area, tiles.area, actions);
+  area.replaceChildren(every.area, help, size.area, tiles.area, actions);
   area.classList.add("icons");
   area.hidden = false;
   show();

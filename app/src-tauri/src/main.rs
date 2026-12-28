@@ -1346,6 +1346,7 @@ fn add_map(app: State<App>, request: Request) -> Answer<Id> {
                 relief: None,
                 coast: None,
                 size: None,
+                pin_size: 100,
                 position: 0,
                 visibility: Visibility::Private,
                 home: Home::World,
@@ -1396,6 +1397,12 @@ fn save_coast(app: State<App>, request: Request) -> Answer<String> {
 #[tauri::command(async)]
 fn set_map_size(app: State<App>, place: Id, map: Id, size: [u32; 2]) -> Answer<()> {
     write(&app, |s| s.set_map_size(s.scope_of(&place)?, &map, size))
+}
+
+/// How large all pins of a map are, in percent.
+#[tauri::command(async)]
+fn set_pin_size(app: State<App>, place: Id, map: Id, percent: u32) -> Answer<()> {
+    write(&app, |s| s.set_pin_size(s.scope_of(&place)?, &map, percent))
 }
 
 /// Back to the heights estimated from the picture.
@@ -2067,6 +2074,7 @@ fn main() {
             map_file,
             save_coast,
             set_map_size,
+            set_pin_size,
             add_political_map,
             rename_political_map,
             save_colors,

@@ -1,7 +1,8 @@
-// The list on the left: all records, or the tree of categories, which open in
-// place. A world and its campaigns each have a sheet of their own. It decides only
+// The list on the left: all records, or the categories, as a tree that opens in
+// place or as boxes. A world and its campaigns each have a sheet of their own. It decides only
 // what is shown; the rest is told to `main`.
 import { backend, type Category, type Named, type Overview, type RecordRow } from "./backend";
+import { addBox, folderBox, moveInto, pathLine, recordBox, showBoxes, showsBoxes, viewButtons } from "./boxes";
 import { $, ask, askName, bin, button, make, withIcon } from "./dom";
 import { icon, lookOf, lookOfCategory, paint, type Sign } from "./look";
 import { changeSheets } from "./sheets";
@@ -9,6 +10,8 @@ import { texts } from "./texts";
 import { deleteWithUndo } from "./undo";
 
 type Tell = {
+  /** Another category is about to be opened in the boxes, with this name. */
+  leaves: (folder: string) => void;
   openRecord: (id: string) => void;
   /** Runs a change, then shows everything anew. */
   change: (work: () => Promise<unknown>) => void;
@@ -47,6 +50,10 @@ export class Navigation {
   /** The world or campaign whose list is shown, and how those before were left. */
   private place = "";
   private left = new Map<string, Left>();
+  /** How far down the boxes were in each category that was left. */
+  private tops = new Map<string, number>();
+  /** Whether the way back leads to a category, and not to where the page is filed. */
+  private returned = false;
   /** Whether the campaigns are listed, to choose one. */
   private choosing = false;
   /** What the sheet in front shows: nothing yet, a world, a campaign, or the choice. */
@@ -70,7 +77,8 @@ export class Navigation {
     const show = (byCategory: boolean) => () => {
       this.byCategory = byCategory;
       this.draw();
-      if (byCategory && this.openPage) this.reveal(this.openPage);
+      // The boxes are still where they were left.
+      if (byCategory && this.openPage && !this.boxes) this.reveal(this.openPage);
     };
     $("all-records").textContent = texts.allRecords;
     $("all-records").onclick = show(false);
@@ -78,6 +86,7 @@ export class Navigation {
     $("by-category").onclick = show(true);
     withIcon($("world-side"), "globe", texts.worldSide).onclick = () => this.toWorld();
     withIcon($("campaign-side"), "book", texts.campaignSide).onclick = () => this.toCampaign();
+    $("views").setAttribute("aria-label", texts.categories);
     $("campaign-side").title = texts.campaignSideHelp;
     $("campaign-name").title = texts.otherCampaign;
     $("campaign-name").onclick = () => this.choose(!this.choosing);
@@ -142,7 +151,8 @@ export class Navigation {
     this.openPage = openPage;
     if (overview.campaign) localStorage.setItem(lastCampaign(this.world), this.place);
     this.draw();
-    if (openPage && another && this.byCategory) this.reveal(openPage);
+    if (openPage && another && this.byCategory && !this.returned) this.reveal(openPage);
+    this.returned = false;
   }
 
   private category(id: string | null | undefined): Category | undefined {
@@ -156,25 +166,177 @@ export class Navigation {
       const row = records.find((r) => r.id === record);
       if (!row) return;
       const holds = categories.filter((c) => c.records.includes(record));
-      let above: Category | undefined = holds.find((c) => c.own) ?? holds[0];
-      const ofWorld = !!campaign && (above ? !above.own : !isOwn(row));
-      if (ofWorld) this.expanded.add(WORLD);
-      if (!above) this.expanded.add(ofWorld ? NONE_OF_WORLD : NONE);
-      for (; above; above = this.category(above.parent)) this.expanded.add(above.id);
-      this.draw();
+      const holder = (holds.find((c) => c.own) ?? holds[0])?.id;
+      const into = holder ?? (campaign && !isOwn(row) ? NONE_OF_WORLD : NONE);
+      if (this.boxes) this.goTo(into);
+      else this.expandTo(into);
     }
     this.entries.get(record)?.[0].scrollIntoView({ block: "nearest" });
   }
+
+  /** What a category is in: another one, or what a campaign has from its world. */
+  private above(id: string): string | undefined {
+    if (id === NONE_OF_WORLD) return WORLD;
+    const category = this.category(id);
+    return category?.parent ?? (category && this.overview?.campaign && !category.own ? WORLD : undefined);
+  }
+
+  /** Opens a category in the list, and those above it. */
+  private expandTo(id: string | undefined) {
+    for (let at = id; at; at = this.above(at)) this.expanded.add(at);
+    this.draw();
+  }
+
+  // ---- as boxes ------------------------------------------------------------------
+
+  /** Whether the categories are shown as boxes now. */
+  private get boxes() {
+    return this.byCategory && !this.choosing && showsBoxes(!!this.overview?.campaign);
+  }
+
+  /** The category that is open there, if it still is one. */
+  private get open(): string | undefined {
+    const { here } = this;
+    const known = here === NONE || (this.overview?.campaign && (here === WORLD || here === NONE_OF_WORLD));
+    return known ? here : this.category(here)?.id;
+  }
+
+  /** The same for the way back: null at the top, and nothing while there are no boxes. */
+  get folder(): string | null | undefined {
+    return this.boxes ? (this.open ?? null) : undefined;
+  }
+
+  /** `withPage` says that what was open beside it is opened after this. */
+  returnTo(folder: string | null | undefined, withPage: boolean) {
+    if (folder === undefined || !this.boxes) return;
+    this.returned = withPage;
+    this.goTo(folder ?? undefined);
+  }
+
+  /** Shows what is in another category, as it was left. */
+  private goTo(id: string | undefined, fromTop = false) {
+    const list = $("records");
+    const from = this.open;
+    if (from === id) return;
+    const keyOf = (folder: string | undefined) => `${this.place} ${folder}`;
+    this.tops.set(keyOf(from), list.scrollTop);
+    // Somebody who works with the keyboard goes on in the new boxes.
+    const goesOn = $("sheet").querySelector(":focus-visible");
+    this.here = id;
+    this.draw();
+    list.scrollTop = (!fromTop && this.tops.get(keyOf(id))) || 0;
+    let deeper = !from;
+    for (let at = id; at; at = this.above(at)) deeper ||= at === from;
+    moveInto(list, deeper);
+    if (goesOn) list.querySelector("button")?.focus();
+  }
+
+  /** The user opens another category. */
+  private walk(id: string | undefined, fromTop = false) {
+    if (id === this.open) return;
+    this.tell.leaves(id ? this.nameOf(id) : this.top);
+    this.goTo(id, fromTop);
+  }
+
+  /** What the way through the boxes begins with. */
+  private get top() {
+    return this.overview?.campaign ? texts.campaignSide : texts.worldSide;
+  }
+
+  private nameOf(id: string): string {
+    if (id === WORLD) return texts.fromWorld(this.overview!.campaign!.world.name);
+    return this.category(id)?.name ?? texts.withoutCategory;
+  }
+
+  private showAs(boxes: boolean) {
+    if (boxes === this.boxes) return;
+    showBoxes(!!this.overview?.campaign, boxes);
+    // What is open in one is open in the other.
+    if (boxes) this.draw();
+    else this.expandTo(this.open);
+    $("records").querySelector(".here")?.scrollIntoView({ block: "nearest" });
+  }
+
+  private drawBoxes(overview: Overview): HTMLElement[] {
+    const { open } = this;
+    const { campaign, categories } = overview;
+    const missing = without(overview);
+    const inside = (id: string | undefined) => categories.filter((c) => this.above(c.id) === id);
+    const folder = (category: Category) => {
+      const look = lookOfCategory(category.id);
+      const { id, name, parent } = category;
+      const now = { id, name, count: countIn(overview, category), look: parent ? { ...look, sign: "folder" as const } : look };
+      const element = folderBox(now, () => this.walk(id, true));
+      if (this.mayArrange(category)) this.deletes.set(element, () => this.deleteCategory(category));
+      return element;
+    };
+    const special = (id: string, count: number, sign: Sign) =>
+      count ? [folderBox({ id, name: this.nameOf(id), count, look: { color: "plain", sign } }, () => this.walk(id, true))] : [];
+    const records = (of: RecordRow[]) => of.map((r) => this.recordBox(r));
+
+    if (!open) {
+      const own = campaign ? missing.filter(isOwn) : missing;
+      const ofWorld = overview.records.filter((r) => !isOwn(r)).length;
+      return [
+        ...inside(undefined).map(folder),
+        ...special(NONE, own.length, "page"),
+        addBox(texts.newCategory, () => this.add(null)),
+        // At the end, as in the list.
+        ...(campaign ? special(WORLD, ofWorld, "globe") : []),
+      ];
+    }
+    if (open === NONE) return records(campaign ? missing.filter(isOwn) : missing);
+    const ofWorld = missing.filter((r) => !isOwn(r));
+    if (open === NONE_OF_WORLD) return records(ofWorld);
+    if (open === WORLD) return [...inside(WORLD).map(folder), ...special(NONE_OF_WORLD, ofWorld.length, "page")];
+    const category = this.category(open)!;
+    const filed = new Set(category.records);
+    const below = [...inside(open).map(folder), ...records(overview.records.filter((r) => filed.has(r.id)))];
+    return [
+      ...(below.length ? below : [make("li", texts.emptyCategory, "none")]),
+      ...(this.mayArrange(category) ? [addBox(texts.newSubcategory, () => this.add(open))] : []),
+    ];
+  }
+
+  private recordBox(record: RecordRow): HTMLElement {
+    const { item, entry } = recordBox(record, () => this.tell.openRecord(record.id));
+    this.entries.set(record.id, [entry]);
+    this.deletes.set(item, () => this.tell.deleteRecord(record));
+    return item;
+  }
+
+  /** The line above the boxes, and nothing at the top. */
+  private drawPath() {
+    const { open } = this;
+    const path = $("path");
+    path.hidden = !this.boxes || !open;
+    if (path.hidden || !open) return path.replaceChildren();
+    const places: { name: string; open: () => void }[] = [];
+    for (let at: string | undefined = open; at; at = this.above(at)) {
+      const id = at;
+      places.unshift({ name: this.nameOf(id), open: () => this.walk(id) });
+    }
+    places.unshift({ name: this.top, open: () => this.walk(undefined) });
+    const category = this.category(open);
+    path.replaceChildren(...pathLine(places, category && this.mayArrange(category) ? [this.editButton(category)] : []));
+  }
+
+  private editButton(category: Category) {
+    const edit = button("", () => this.edit(category), "edit");
+    edit.append(icon("more"));
+    edit.setAttribute("aria-label", `${texts.edit}: ${category.name}`);
+    return edit;
+  }
+
+  // ---- as a list -----------------------------------------------------------------
 
   /** Opens a category that was found, and those above it. */
   openCategory(id: string) {
     this.byCategory = true;
     this.choosing = false;
+    if (this.boxes) return this.goTo(id);
     this.here = id;
-    const ofWorld = !!this.overview?.campaign && !this.category(id)?.own;
-    if (ofWorld) this.expanded.add(WORLD);
-    for (let at = this.category(id); at; at = this.category(at.parent)) this.expanded.add(at.id);
-    this.draw();
+    this.expandTo(id);
     $("records").querySelector(".here")?.scrollIntoView({ block: "nearest" });
   }
 
@@ -192,7 +354,7 @@ export class Navigation {
     const looks = records.map((r) => lookOf(r.id).sign);
     const list = this.choosing
       ? [this.place, this.tell.campaigns()]
-      : [this.byCategory, this.here, [...this.expanded], records, looks, categories, overview.starred];
+      : [this.byCategory, this.boxes, this.here, [...this.expanded], records, looks, categories, overview.starred];
     const toDraw = JSON.stringify([this.choosing, overview.name, campaign?.world, ...list]);
     // Opening a page changes only which one is marked.
     if (toDraw !== this.drawn) this.turnSheet(overview);
@@ -233,8 +395,14 @@ export class Navigation {
     $("all-records").setAttribute("aria-pressed", String(!this.byCategory));
     $("by-category").setAttribute("aria-pressed", String(this.byCategory));
     const all = () => overview.records.map((r) => this.record(r, 0));
-    const rows = this.choosing ? this.campaigns() : this.byCategory ? this.tree(overview) : all();
+    const { boxes } = this;
+    const tree = () => (boxes ? this.drawBoxes(overview) : this.tree(overview));
+    const rows = this.choosing ? this.campaigns() : this.byCategory ? tree() : all();
+    $("records").classList.toggle("boxes", boxes);
     $("records").replaceChildren(...rows);
+    $("views").hidden = !this.byCategory;
+    $("views").replaceChildren(...viewButtons(boxes, (to) => this.showAs(to)));
+    this.drawPath();
     this.drawStars(overview);
   }
 
@@ -327,12 +495,7 @@ export class Navigation {
       paint(row, lookOfCategory(id));
       if (this.mayArrange(category)) this.deletes.set(row, () => this.deleteCategory(category));
       if (!this.expanded.has(id)) return [row];
-      if (this.mayArrange(category)) {
-        const edit = button("", () => this.edit(category), "edit");
-        edit.append(icon("more"));
-        edit.setAttribute("aria-label", `${texts.edit}: ${name}`);
-        row.append(edit);
-      }
+      if (this.mayArrange(category)) row.append(this.editButton(category));
       const inside = category.records
         .flatMap((r) => byId.get(r) ?? [])
         .sort((a, b) => order.get(a.id)! - order.get(b.id)!)

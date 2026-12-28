@@ -101,7 +101,10 @@
   --interface: "Figtree", system-ui, sans-serif;
 
   /* The list on the left, and the page over the map. */
-  --list: clamp(210px, 17vw, 290px);
+  /* The name of the world above it. */
+  --title: clamp(210px, 17vw, 290px);
+  /* Two boxes stand in a row in it. The user can make it wider. */
+  --list: clamp(244px, 17vw, 290px);
   --page: clamp(400px, 38vw, 620px);
   --page-wide: min(1100px, 100% - 32px);
   --gap: 16px;

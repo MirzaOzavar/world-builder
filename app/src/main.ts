@@ -55,7 +55,8 @@ import { templatesPage } from "./templates";
 import { secretsOfSession, secretsPage } from "./secrets";
 import { asRelief, isClean, isIn3d, load3d, politicalOf, setClean, setIn3d, setPolitical, showScreen } from "./screens";
 import { setUpShortcuts } from "./shortcuts";
-import { listenForSteps, lookAgain, Steps, type Step } from "./steps";
+import { setUpListEdge } from "./list-edge";
+import { listenForSteps, lookAgain, onlyFolderDiffers, Steps, type Step } from "./steps";
 import { endShaping, showShaping } from "./shape";
 import { texts } from "./texts";
 import { dropUndo, offerUndo } from "./undo";
@@ -1000,6 +1001,7 @@ const seenNow = () => ({
   tab: chosenTab.page === openPage ? chosenTab.tab : undefined,
   map: drawnMap,
   view: map?.viewNow(),
+  folder: navigation.folder,
 });
 
 /** A record of another world or campaign is looked for when that is open. */
@@ -1014,8 +1016,16 @@ const step = (by: 1 | -1) => run((stepping = stepping.catch(() => {}).then(() =>
 async function goStep(by: 1 | -1): Promise<void> {
   if (!place) return;
   await saveAll();
+  const from = steps.now;
   const to = steps.go(by);
   if (!to) return;
+  if (from && onlyFolderDiffers(from, to)) {
+    navigation.returnTo(to.folder, false);
+    steps.arrive(to.what, to.place, to.name);
+    $("page-area").scrollTop = to.scroll;
+    lookAgain(to, map, drawnMap);
+    return;
+  }
   if (to.place !== place) {
     await enter(to.place, to);
     if (!isStill(to)) {
@@ -1026,7 +1036,8 @@ async function goStep(by: 1 | -1): Promise<void> {
   await showStep(to);
 }
 
-async function showStep({ what }: Step): Promise<void> {
+async function showStep({ what, folder }: Step): Promise<void> {
+  navigation.returnTo(folder, true);
   $<HTMLInputElement>("search").value = "";
   if (what === "nothing") return closePage();
   if ("record" in what) return open(what.record);
@@ -1682,6 +1693,7 @@ function setUp() {
   listenForSteps((by) => ($("players").hidden ? step(by) : stepInPlayerView(by)));
   navigation = new Navigation({
     openRecord: (id) => run(open(id)),
+    leaves: (folder) => steps.changeFolder(folder),
     change: (work) =>
       run(
         (async () => {
@@ -1730,6 +1742,7 @@ function setUp() {
     },
   );
   window.addEventListener("resize", () => map?.cover(covered()));
+  setUpListEdge();
   roads = new Roads($("add-road"), {
     view: shownView,
     map: () => map,

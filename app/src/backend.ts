@@ -16,7 +16,8 @@ export type Details = {
 /** How a record stands between a campaign and its world. Nothing is said of what
  * is simply there. */
 export type Standing = "from" | "not_yet" | "own" | "differs" | null;
-export type RecordRow = Named & { standing: Standing; template: string | null };
+/** `picture` is the file of the first picture on its page. */
+export type RecordRow = Named & { standing: Standing; template: string | null; picture: string | null };
 /** `key` tells which ready one it was, whatever it is called now. */
 export type TemplateRow = Named & { key: string | null };
 export type World = Named & { campaigns: Named[]; deleted_campaigns: Named[] };
@@ -454,3 +455,5 @@ export const backend = {
 };
 
 export const imageUrl = (name: string) => convertFileSrc(name, "image");
+/** For lists, where many are seen at once. */
+export const smallImageUrl = (name: string) => imageUrl(`small-${name}`);

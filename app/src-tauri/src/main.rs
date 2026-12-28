@@ -9,6 +9,7 @@ mod data;
 mod details;
 mod google;
 mod sample;
+mod small;
 mod timeline;
 mod update;
 mod view;
@@ -18,6 +19,7 @@ use data::Data;
 use details::Details;
 use google::{Account, Addresses, Google, Link, Vault};
 use serde::{Deserialize, Serialize};
+use small::SmallImages;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
@@ -49,6 +51,7 @@ struct App {
     /// Set if the data was damaged when the application started.
     recovered: Option<Recovered>,
     closing: AtomicBool,
+    small: SmallImages,
     /// Set in the self-test: the folder in place of the cloud and computers.
     self_test: Option<PathBuf>,
 }
@@ -105,7 +108,16 @@ impl App {
             let kept = google.keep_update_token(Some("for the test".into()));
             kept.map_err(Error::NotAllowed)?;
         }
+        let small = match &self_test {
+            Some(dir) => dir.join("small"),
+            None => {
+                let dir = handle.path().app_cache_dir();
+                dir.map_err(|e| Error::NotFound(e.to_string()))?
+                    .join("small")
+            }
+        };
         Ok(App {
+            small: SmallImages::new(small),
             updates,
             recovered,
             data: Data::new(store, open()?)?,
@@ -1153,7 +1165,8 @@ fn add_picture(app: State<App>, request: Request) -> Answer<Id> {
     let (place, record, caption) = (
         sent_name(&request, "place")?,
         sent_name(&request, "record")?,
-        sent_name(&request, "name")?,
+        // The web view of Windows leaves an empty header out.
+        sent_name(&request, "name").unwrap_or_default(),
     );
     write(&app, |s| {
         let image = s.save_image(image)?;
@@ -1795,13 +1808,24 @@ fn finish_self_test(app: State<App>, handle: AppHandle, report: String, passed: 
 
 // ---- the window ----------------------------------------------------------------------------
 
+/// The name with this in front asks for a small version.
+const SMALL: &str = "small-";
+
 fn image(handle: &AppHandle, name: &str) -> Option<Vec<u8>> {
+    let (name, small) = match name.strip_prefix(SMALL) {
+        Some(name) => (name, true),
+        None => (name, false),
+    };
     // Only names of images: 64 letters and digits, never a path.
     if name.len() != 64 || !name.bytes().all(|b| b.is_ascii_alphanumeric()) {
         return None;
     }
     let app = handle.state::<App>();
-    app.data.read(|s| s.image(name)).ok()
+    let read = || app.data.read(|s| s.image(name)).ok();
+    if small {
+        return app.small.get(name, read);
+    }
+    read()
 }
 
 fn image_answer(bytes: Option<Vec<u8>>) -> tauri::http::Result<Response<Vec<u8>>> {

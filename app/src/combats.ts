@@ -152,6 +152,9 @@ export class Tracker {
     closeBeside();
   }
 
+  get name() {
+    return this.combat.name;
+  }
   get id() {
     return this.combat.id;
   }

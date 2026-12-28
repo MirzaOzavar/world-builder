@@ -48,8 +48,14 @@ header button { display: flex; gap: 7px; align-items: center; height: 34px; whit
 #search { flex: 0 1 480px; min-width: 150px; height: 36px; padding: 0 14px; border-color: transparent; }
 #status { flex: 1 0 150px; min-width: 0; overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--soft); }
 #status.error { color: var(--error); }
-#world { display: block; flex: none; min-width: calc(var(--list) - 24px); max-width: 380px; overflow: hidden; text-align: left; text-overflow: ellipsis; padding: 0 8px; background: none; font: 600 18px var(--writing); }
+#world { display: block; flex: none; min-width: calc(var(--list) - 98px); max-width: 380px; overflow: hidden; text-align: left; text-overflow: ellipsis; padding: 0 8px; background: none; font: 600 18px var(--writing); }
 #world:not(:empty)::after { content: " ▾"; color: var(--soft); font: 14px var(--interface); }
+
+/* Back and forward, above the list. */
+.steps { display: flex; flex: none; gap: 2px; }
+button.step { display: grid; place-content: center; width: 31px; height: 34px; padding: 0; border-color: transparent; border-radius: 9px; background: none; }
+button.step:hover:enabled { background: var(--paper); }
+button.step:disabled { opacity: 0.3; }
 
 /* What opens something of the whole world or campaign, each in its own color. */
 #tools { flex: none; display: flex; gap: 6px; }
@@ -706,9 +712,9 @@ dialog label { display: grid; gap: 4px; color: var(--soft); }
 /* Covers everything, since players look at it. */
 #players { position: fixed; inset: 0; z-index: 1200; display: grid; grid-template: 56px minmax(0, 1fr) / var(--list) minmax(0, 1fr); background: var(--back); }
 #players .top { grid-column: 1 / -1; display: flex; gap: 14px; align-items: center; padding: 0 16px 0 20px; }
-#players .top strong { min-width: calc(var(--list) - 34px); font: 600 18px var(--writing); }
+#players .top strong { min-width: calc(var(--list) - 112px); font: 600 18px var(--writing); }
 #players .top input { flex: 0 1 480px; height: 36px; padding: 0 14px; border-color: transparent; }
-#players .top button { margin-left: auto; height: 34px; border-color: transparent; }
+#players .top > button { margin-left: auto; height: 34px; border-color: transparent; }
 #players > ul { list-style: none; margin: 0; padding: 10px 12px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 #players > ul li { content-visibility: auto; contain-intrinsic-size: auto 34px; }
 #players > ul button { display: flex; gap: 11px; align-items: center; width: 100%; text-align: left; border-color: transparent; background: none; }

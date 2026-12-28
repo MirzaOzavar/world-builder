@@ -23,6 +23,8 @@ const TOOLS = {
 } satisfies Record<string, Tool>;
 export type ToolName = keyof typeof TOOLS;
 
+export const toolText = (id: string): string | undefined => (TOOLS as Record<string, Tool>)[id]?.text;
+
 /** Only a campaign has these. */
 const inCampaigns: ToolName[] = ["sessions", "knowledge", "combats"];
 const all = Object.entries(TOOLS) as [ToolName, Tool][];

@@ -10,11 +10,16 @@ import { Reading } from "./reading";
 import { chooseByKeys, resultsPage } from "./results";
 import { Coast } from "./coast-map";
 import { isClean, isIn3d, load3d, politicalOf, setIn3d, showScreen } from "./screens";
+import { lookAgain, Steps, type Step } from "./steps";
 import { Political } from "./political";
 import { texts } from "./texts";
 
 let map: MapScreen | undefined;
+/** One step back or forward on this screen, which has steps of its own. */
+export let stepInPlayerView: (by: 1 | -1) => void = () => {};
 const reading = new Reading();
+/** Only one world or campaign is shown at a time. */
+const HERE = "";
 
 /** `left` is called when the owner goes back to writing. */
 export async function showPlayerView(world: string, onError: (error: unknown) => void, left: () => void) {
@@ -33,7 +38,14 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
   search.type = "search";
   search.placeholder = texts.search;
   search.setAttribute("aria-label", texts.search);
-  top.append(make("strong", world), search, button(texts.leavePlayerView, () => leave(left)));
+  const steps = new Steps(
+    () => ({ scroll: scroll.scrollTop, map: drawnMap, view: map?.viewNow() }),
+    () => true,
+    (by) => stepInPlayerView(by),
+  );
+  const ways = make("div", "", "steps");
+  ways.append(...steps.buttons);
+  top.append(make("strong", world), ways, search, button(texts.leavePlayerView, () => leave(left)));
   const list = make("ul");
   const area = make("div", "", "area");
   const drawing = make("div", "", "drawing");
@@ -78,16 +90,33 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
   };
   const closePage = () => {
     turn++;
+    steps.leave();
+    const back = steps.arrive("nothing", HERE, shownView()?.name ?? world);
     reading.close();
     page.replaceChildren();
     search.value = "";
     markOpen();
     show(false);
     map?.mark();
+    if (back) run(showMapOf(back));
   };
-  const showItsPin = (record: string, clicked?: string) => {
+  /** The map as it was when the user left this step. */
+  const showMapOf = async (step: Step) => {
+    const mine = turn;
+    if (step.map && step.map !== maps.value) {
+      maps.value = step.map;
+      await showMap();
+    }
+    await map?.ready;
+    if (mine === turn) lookAgain(step, map, drawnMap);
+  };
+  const showItsPin = (record: string, clicked?: string, back?: Step) => {
     const pins = all.maps.flatMap((m) => m.pins.filter((p) => p.record === record).map((p) => ({ id: p.id, map: m.id })));
     const found = pins.find((p) => p.id === clicked) ?? pins.find((p) => p.map === maps.value) ?? pins[0];
+    if (back?.map) {
+      const mine = turn;
+      return run(showMapOf(back).then(() => mine === turn && map?.mark(...(found ? [found.id] : []))));
+    }
     if (!found) return map?.mark();
     const change = found.map !== maps.value;
     if (change) maps.value = found.map;
@@ -102,10 +131,21 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
       }),
     );
   };
+  stepInPlayerView = (by) => {
+    const what = steps.go(by)?.what;
+    if (!what) return;
+    if (what === "nothing") return closePage();
+    if ("record" in what) return run(open(what.record));
+    if (!("search" in what)) return;
+    search.value = what.search;
+    run(find(++turn));
+  };
   const open = async (id: string, pin?: string) => {
     const mine = ++turn;
     const found: Page = await backend.page(id, true);
     if (mine !== turn || screen.hidden) return;
+    steps.leave();
+    const back = steps.arrive({ record: id }, HERE, found.name);
     search.value = "";
     markOpen(id);
     reading.close();
@@ -116,9 +156,9 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
       make("h1", found.name),
       ...reading.show({ ...found, pictures }, all, (to) => run(open(to))),
     );
-    scroll.scrollTop = 0;
+    scroll.scrollTop = back?.scroll ?? 0;
     show(true);
-    showItsPin(id, pin);
+    showItsPin(id, pin, back);
   };
   list.replaceChildren(
     ...all.records.map((record) => {
@@ -134,11 +174,12 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
   const shownView = () => all.maps.find((m) => m.id === maps.value) ?? all.maps[0];
   /** Counts the maps, because loading what 3D needs can take a moment. */
   let drawn = 0;
+  let drawnMap: string | undefined;
   const showMap = async () => {
     const mine = ++drawn;
     const view = shownView();
     map?.close();
-    map = undefined;
+    map = drawnMap = undefined;
     if (!view) return;
     const in3d = isIn3d(view.id);
     other.textContent = in3d ? texts.show2d : texts.show3d;
@@ -165,6 +206,7 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
       if (!in3d) throw error;
       return flat();
     }
+    drawnMap = view.id;
     show(!panel.hidden);
     const now = map;
     await now.ready;
@@ -177,22 +219,37 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
     if (map === now) now.lay(political);
   };
   maps.append(...all.maps.map((m) => new Option(m.name, m.id)));
-  maps.onchange = () => run(showMap());
+  maps.onchange = () => {
+    steps.changeMap(shownView().name);
+    run(showMap());
+  };
   run(showMap());
   search.oninput = () => run(find(++turn));
   chooseByKeys(search, () => page, () => find(++turn).catch(onError));
   const find = async (mine: number) => {
     const query = search.value.trim();
-    if (!query) return;
+    if (!query) {
+      const before = steps.endSearch()?.what;
+      if (before === "nothing") closePage();
+      else if (before && "record" in before) await open(before.record);
+      return;
+    }
     const hits = await backend.search(query, true);
     if (mine !== turn) return;
+    steps.leave();
+    const back = steps.arrive({ search: query }, HERE, texts.searchFor(query));
     reading.close();
     markOpen();
     page.style.removeProperty("--topic");
     page.replaceChildren(...resultsPage(query, hits, (hit) => run(open(hit.id))));
     show(true);
+    scroll.scrollTop = back?.scroll ?? 0;
+    if (back) await showMapOf(back);
   };
-  if (all.maps.length) show(false);
+  if (all.maps.length) {
+    steps.arrive("nothing", HERE, shownView().name);
+    show(false);
+  }
   else if (all.records[0]) await open(all.records[0].id);
   else page.replaceChildren(make("h1", texts.nothingOpen), make("p", texts.nothingOpenText));
 }
@@ -204,6 +261,7 @@ function behind(covered: boolean) {
 
 function leave(then: () => void) {
   behind(false);
+  stepInPlayerView = () => {};
   reading.close();
   map?.close();
   map = undefined;

@@ -425,6 +425,108 @@ export async function run() {
     equal(panel.offsetWidth, width, "width again");
   });
 
+  await check("back and forward through what was open", async () => {
+    const steps = () => [...document.querySelectorAll<HTMLButtonElement>("#steps button")];
+    const [back, forward] = [() => steps()[0].click(), () => steps()[1].click()];
+    const area = document.getElementById("page-area")!;
+    const field = document.querySelector<HTMLInputElement>("#search")!;
+    const zoomed = () => {
+      const { lat, lng } = flat()!.map.getCenter();
+      return [lat, lng, flat()!.map.getZoom() * 100].map(Math.round);
+    };
+    await openRecord("Yelda");
+    await addRecord("A long page");
+    atEnd();
+    for (let i = 0; i < 40; i++) await type(`Line ${i}.\n`);
+    await type("@yelda");
+    const entry = await until("the suggestion", () =>
+      [...document.querySelectorAll<HTMLElement>(".suggestions li")].find((e) => e.textContent === "Yelda"),
+    );
+    entry.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    await saved();
+    // From the link at the end of a long text to its page, and back to the same place.
+    await wait(500);
+    flat()!.map.setView(flat()!.map.getCenter(), flat()!.map.getZoom() + 0.5, { animate: false });
+    area.scrollTop = 500;
+    const [top, view] = [area.scrollTop, zoomed()];
+    if (top < 300) throw new Error(`the page is too short: ${top}`);
+    await openRecord("Akçakale");
+    equal(area.scrollTop, 0, "a page that is opened begins at its top");
+    await wait(600);
+    equal(steps().map((b) => b.disabled), [false, true], "buttons that can do nothing");
+    equal(steps()[0].title.startsWith(texts.stepBack("A long page")), true, steps()[0].title);
+    back();
+    await opened("A long page");
+    await until("the map as it was", () => JSON.stringify(zoomed()) === JSON.stringify(view));
+    equal(area.scrollTop, top, "place on the page");
+    equal(steps().map((b) => b.disabled), [false, false], "buttons on the way");
+    forward();
+    await opened("Akçakale");
+    // Twice at once.
+    back();
+    back();
+    await opened("Yelda");
+    // The keys of this system, and the buttons at the side of a mouse.
+    const mac = navigator.userAgent.includes("Mac");
+    const press = (by: 1 | -1) => {
+      const key = by < 0 ? "ArrowLeft" : "ArrowRight";
+      const how = mac ? { code: by < 0 ? "BracketLeft" : "BracketRight", metaKey: true } : { key, altKey: true };
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { ...how, bubbles: true, cancelable: true }));
+    };
+    press(1);
+    await opened("A long page");
+    press(-1);
+    await opened("Yelda");
+    const side = (button: number) =>
+      document.getElementById("map")!.dispatchEvent(new MouseEvent("mouseup", { button, bubbles: true, cancelable: true }));
+    side(4);
+    await opened("A long page");
+    side(3);
+    await opened("Yelda");
+    // Not behind a question.
+    click("#world");
+    press(1);
+    await wait(200);
+    equal(heading(), "Yelda", "page behind a question");
+    dialog("ask").close();
+    // The results of a search, and what was open before it.
+    fill("#search", "heron");
+    await until("the results", () => document.querySelector(".results button"));
+    click(".results button", "The Grey Heron");
+    await opened("The Grey Heron");
+    back();
+    await until("the results again", () => document.querySelector(".results button"));
+    equal(field.value, "heron", "search");
+    fill("#search", "");
+    await opened("Yelda");
+    // A screen of the bar at the top, also after a search there.
+    click("#timeline");
+    await until("the timeline", () => heading() === texts.timeline);
+    fill("#search", "heron");
+    await until("the results", () => document.querySelector(".results button"));
+    fill("#search", "");
+    await until("the timeline again", () => heading() === texts.timeline);
+    await openRecord("Akçakale");
+    back();
+    await until("the timeline once more", () => heading() === texts.timeline);
+    // The map alone.
+    click("#close-page");
+    await until("the whole map", () => !pageShown());
+    back();
+    await until("the timeline from the map", () => pageShown() && heading() === texts.timeline);
+    forward();
+    await until("the map again", () => !pageShown());
+    // What was deleted is passed over.
+    await openRecord("A long page");
+    await openRecord("Akçakale");
+    await backend.deleteRecord(recordId("A long page"));
+    await openRecord("Yelda");
+    back();
+    await opened("Akçakale");
+    back();
+    await until("the map before the deleted page", () => !pageShown());
+  });
+
   await check("a pin without a record finds one that is made later", async () => {
     await addPin(0.6, 0.5, "Karanlık Koru");
     equal(dialog("ask").open, false, "question open");
@@ -1220,6 +1322,23 @@ export async function run() {
       }
       pinIn3d("Akçakale").click();
       await opened("Akçakale");
+      equal(pinIn3d("Akçakale").classList.contains("marked"), true, "marked pin");
+    });
+
+    await check("going back shows a map in 3D as it was seen", async () => {
+      await wait(800);
+      const { at, target } = relief()!.viewNow() as { at: number[]; target: number[] };
+      const near = { at: at.map((n, i) => (n + target[i]) / 2), target };
+      relief()!.showView(near);
+      await wait(300);
+      const seen = () => JSON.stringify(Object.values(relief()!.viewNow()!).flat().map((n: number) => Math.round(n * 100)));
+      const before = seen();
+      await openRecord("Karanlık Koru");
+      await wait(800);
+      if (seen() === before) throw new Error("the map did not move to the other pin");
+      document.querySelector<HTMLButtonElement>("#steps button")!.click();
+      await opened("Akçakale");
+      await until("the map as it was", () => seen() === before);
       equal(pinIn3d("Akçakale").classList.contains("marked"), true, "marked pin");
     });
 
@@ -2306,6 +2425,19 @@ export async function run() {
     await until("the reason", () => message() && message() !== texts.adding);
     click("#ask button", texts.cancel);
     equal(state().overview.maps.length, 1, "maps");
+    // Another map behind the same page, and back to the first.
+    const inland = await backend.addMap("Inland", await (await drawing()).arrayBuffer());
+    await openWorld(quay);
+    await openRecord("Tern Rock");
+    await until("both maps", () => state().overview.maps.length === 2);
+    const chosen = document.querySelector<HTMLSelectElement>("#maps")!;
+    equal(chosen.value, "file-map", "the map of its pin");
+    chosen.value = inland;
+    chosen.dispatchEvent(new Event("change"));
+    await until("the other map", () => state().map && !flat()!.markers.size);
+    document.querySelector<HTMLButtonElement>("#steps button")!.click();
+    await until("the first map again", () => chosen.value === "file-map" && flat()?.markers.size === 2);
+    equal(heading(), "Tern Rock", "page");
     await openWorld(table);
   });
 
@@ -2691,6 +2823,51 @@ export async function run() {
     click(".screens button", road.name);
     await until("the combats", () => state().overview.name === road.name && heading() === texts.combats);
     await openWorld(table);
+  });
+
+  await check("back leads to the world again from its campaign, and the player view has its own way", async () => {
+    const [back, forward] = document.querySelectorAll<HTMLButtonElement>("#steps button");
+    const { name, campaigns } = state().worlds.find((w) => w.id === table)!;
+    const road = campaigns.find((c) => c.name === "The Long Road")!;
+    fill("#search", "crypt");
+    (await until("the combat", () => document.querySelector<HTMLElement>(".results button"))).click();
+    await until("the combat in its campaign", () => state().overview.name === road.name && document.querySelector(".tracker"));
+    back.click();
+    await until("the search in the world", () => state().overview.name === name && document.querySelector(".results button"));
+    forward.click();
+    await until("the combat again", () => state().overview.name === road.name && document.querySelector(".tracker"));
+    await openWorld(table);
+    const inView = () => document.querySelector("#players .page h1")?.textContent;
+    const before = back.title;
+    // Two pages that players may see for a moment.
+    const opened: string[] = [];
+    for (const { id } of state().overview.records) {
+      const section = (await backend.page(id)).sections.find((s) => !s.open && s.content.type === "text" && s.content.value);
+      if (section) opened.push(section.id);
+      if (opened.length === 2) break;
+    }
+    for (const id of opened) await backend.setOpen(id, true);
+    click("#player-view");
+    const ways = await until("its buttons", () => {
+      const all = document.querySelectorAll<HTMLButtonElement>("#players .steps button");
+      return all.length ? all : undefined;
+    });
+    const names = [...document.querySelectorAll<HTMLElement>("#players > ul button")];
+    if (names.length > 1) {
+      const [first, second] = names;
+      first.click();
+      await until("the first page", () => inView() === first.textContent);
+      second.click();
+      await until("the second page", () => inView() === second.textContent);
+      ways[0].click();
+      await until("the first page again", () => inView() === first.textContent);
+      ways[1].click();
+      await until("the second page again", () => inView() === second.textContent);
+    } else throw new Error(`players see only ${names.length} pages`);
+    click("#players button", texts.leavePlayerView);
+    await until("the world again", () => document.getElementById("players")!.hidden);
+    for (const id of opened) await backend.setOpen(id, false);
+    equal(back.title, before, "the way outside");
   });
 
   await check("events stand in the order of the world's own calendar", async () => {

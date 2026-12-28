@@ -9,7 +9,7 @@ import { CELL, cellsOf, HIGHEST, LOWEST, type Relief } from "./heights";
 import { Overlay } from "./overlay";
 import type { Political } from "./political";
 import { beginning, PARTS, pathOf, type Place } from "./lines";
-import type { MapScreen, Options, Trail } from "./map";
+import type { MapScreen, Options, Trail, View } from "./map";
 import { buildingOf } from "./buildings";
 import { prepare, sizeOf, tallOf } from "./models";
 import { dress, partyToken, percentOf, pinInside, signOf } from "./pins";
@@ -764,6 +764,22 @@ export class ReliefMap implements MapScreen {
     const direction = this.flight ? at.sub(middle) : camera.position.clone().sub(controls.target);
     const target = shown.ground.clone();
     this.fly(direction.setLength(away).add(target), target, 600);
+  }
+
+  viewNow(): View | undefined {
+    if (!this.loaded) return undefined;
+    // While it still moves, where it goes.
+    const [at, target] = this.flight?.to ?? [this.camera.position, this.controls.target];
+    return { at: at.toArray(), target: target.toArray() };
+  }
+
+  showView(view: View) {
+    if (!("at" in view) || !this.loaded) return false;
+    this.flight = undefined;
+    this.camera.position.fromArray(view.at);
+    this.controls.target.fromArray(view.target);
+    this.wake();
+    return true;
   }
 
   // ---- pins ----------------------------------------------------------------------------

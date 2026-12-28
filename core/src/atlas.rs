@@ -68,6 +68,24 @@ pub struct PlacePage {
     pub secrets: Vec<Shown>,
 }
 
+/// What becomes of the roads of a map when a whole network is made.
+#[derive(Debug, Clone, Default)]
+pub struct RoadChanges {
+    pub remove: Vec<Id>,
+    /// Those that were removed before.
+    pub bring_back: Vec<Id>,
+    /// Roads that take another way.
+    pub lead: Vec<(Id, Vec<[u32; 2]>)>,
+    pub add: Vec<NewRoad>,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewRoad {
+    pub from: Id,
+    pub to: Id,
+    pub points: Vec<[u32; 2]>,
+}
+
 impl View<'_> {
     pub fn map(&self, id: &str) -> Result<MapPage> {
         let map = self.need(id)?;
@@ -356,6 +374,55 @@ impl Store {
                 *old = image.clone();
             }
         })
+    }
+
+    /// Makes and changes many roads of a map in one step: all of it, or nothing.
+    /// Gives back the new ones, which count as made automatically.
+    pub fn change_roads(
+        &mut self,
+        scope: Scope,
+        map: &str,
+        changes: RoadChanges,
+    ) -> Result<Vec<Id>> {
+        self.atomically(|s| {
+            for id in &changes.bring_back {
+                s.bring_back(scope, id)?;
+            }
+            for id in &changes.remove {
+                s.need_road(scope, map, id)?;
+                s.remove(scope, id)?;
+            }
+            for (id, way) in changes.lead {
+                let seen = s.need_road(scope, map, &id)?;
+                let mut new = seen.clone();
+                if let Body::Road { points, .. } = &mut new {
+                    *points = way;
+                }
+                s.edit(scope, &id, &seen, &new)?;
+            }
+            let new = changes.add.into_iter().map(|road| {
+                let body = Body::Road {
+                    map: map.into(),
+                    from: road.from,
+                    to: road.to,
+                    name: String::new(),
+                    points: road.points,
+                    automatic: true,
+                    visibility: Visibility::Private,
+                    home: Home::World,
+                };
+                s.create(scope, body, false)
+            });
+            new.collect()
+        })
+    }
+
+    fn need_road(&self, scope: Scope, map: &str, id: &str) -> Result<Body> {
+        let body = self.view(scope, Viewer::Owner)?.need(id)?.body;
+        match &body {
+            Body::Road { map: of, .. } if of == map => Ok(body),
+            _ => Err(Error::NotFound(format!("road {id}"))),
+        }
     }
 
     /// Keeps the heights of a map, or goes back to those estimated from its

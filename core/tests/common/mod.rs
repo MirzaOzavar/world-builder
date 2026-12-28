@@ -297,4 +297,8 @@ pub fn as_now(version: u32, body: &mut serde_json::Value) {
     if version < 11 && body["kind"] == "pin" {
         body["size"] = 100.into();
     }
+    // Before version 13 the user made each road.
+    if version < 13 && body["kind"] == "road" {
+        body["automatic"] = false.into();
+    }
 }

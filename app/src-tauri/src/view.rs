@@ -195,6 +195,8 @@ pub struct RoadView {
     pub to: Id,
     /// Measured like the place of a pin.
     pub points: Vec<[u32; 2]>,
+    /// Made with a whole network, and not named by the user since.
+    pub automatic: bool,
     pub open: bool,
 }
 
@@ -693,7 +695,12 @@ pub fn sent(store: &Store) -> Result<Sent> {
 fn road_view(row: RoadRow) -> Option<RoadView> {
     let open = marks(&row.road).open;
     let Body::Road {
-        from, to, points, ..
+        from,
+        to,
+        points,
+        automatic,
+        name,
+        ..
     } = row.road.body
     else {
         return None;
@@ -703,6 +710,7 @@ fn road_view(row: RoadRow) -> Option<RoadView> {
         from,
         to,
         points,
+        automatic: automatic && name.is_empty(),
         label: row.label,
         id: row.road.id,
     })

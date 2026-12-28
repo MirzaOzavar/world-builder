@@ -67,21 +67,26 @@ export type Field = {
   step: Place;
   /** Only along points that lie side by side like beads, such as those of a road. */
   thin?: boolean;
+  /** The country of each point. Nobody passes from one to another. */
+  within?: Uint8Array;
 };
 
 /** The points that roads lead over. */
 export function pavedBy(roads: Place[][], w: number, h: number): Uint8Array {
   const paved = new Uint8Array(w * h);
-  for (const road of roads) {
-    for (let i = 1; i < road.length; i++) {
-      const [[ax, ay], [bx, by]] = [road[i - 1], road[i]];
-      const parts = Math.ceil(2 * Math.hypot(bx - ax, by - ay)) || 1;
-      for (let n = 0; n <= parts; n++) {
-        paved[Math.round(ay + ((by - ay) * n) / parts) * w + Math.round(ax + ((bx - ax) * n) / parts)] = 1;
-      }
-    }
-  }
+  for (const road of roads) for (const i of under(road, w)) paved[i] = 1;
   return paved;
+}
+
+/** The points that a line leads over. One that it stays on comes several times. */
+export function under(line: Place[], w: number): number[] {
+  const points: number[] = [];
+  for (let i = 1; i < line.length; i++) {
+    const [[ax, ay], [bx, by]] = [line[i - 1], line[i]];
+    const parts = Math.ceil(2 * Math.hypot(bx - ax, by - ay)) || 1;
+    for (let n = 0; n <= parts; n++) points.push(Math.round(ay + ((by - ay) * n) / parts) * w + Math.round(ax + ((bx - ax) * n) / parts));
+  }
+  return points;
 }
 
 /** The nearest point that has what is looked for, or -1 if none is within reach. */
@@ -99,11 +104,39 @@ export function nearestPoint([x, y]: Place, reach: number, w: number, h: number,
 /** How long one step on the ground is in units of height. */
 const unitOf = ({ width, height }: Field) => LONG / (Math.max(width, height) - 1);
 
+/** What one of the `STEPS` from a point to the next takes, or Infinity where nobody passes. */
+function stepping(field: Field) {
+  const { width: w, heights, effort, paved, road, step, thin, within } = field;
+  const unit = unitOf(field);
+  const longs = STEPS.map(([dx, dy]) => Math.hypot(dx, dy));
+  const ways = STEPS.map(([dx, dy]) => Math.hypot(dx * step[0], dy * step[1]));
+  // What a step passes between its two points.
+  const passed = STEPS.map(([dx, dy]) => {
+    const [half, down] = [Math.abs(dx) > 1 ? dx / 2 : dx, Math.abs(dy) > 1 ? dy / 2 : dy];
+    return [Math.abs(dy) > 1 ? down * w : half, Math.abs(dx) > 1 || Math.abs(dy) > 1 ? down * w + half : down * w];
+  });
+  return (i: number, n: number, next: number): number => {
+    if (!effort[next] || (within && within[next] !== within[i])) return Infinity;
+    const long = longs[n];
+    let over = (effort[i] + effort[next]) / 2;
+    if (thin) {
+      if (long > 1.5) return Infinity;
+    } else if (STEPS[n][0] && STEPS[n][1]) {
+      const [p, q] = [i + passed[n][0], i + passed[n][1]];
+      if (!effort[p] || !effort[q] || (within && (within[p] !== within[i] || within[q] !== within[i]))) return Infinity;
+      over = (effort[i] + effort[next] + effort[p] + effort[q]) / 4;
+    }
+    const slope = (heights[next] - heights[i]) / (long * unit);
+    const along = paved[i] && paved[next] ? road : 1;
+    return ways[n] * along * (along < 1 ? 1 : over + STEEP * slope * slope);
+  };
+}
+
 /** The way of least effort from one point to another. There may be none. */
 export function leastEffort(field: Field, start: number, end: number): Place[] | undefined {
-  const { width: w, height: h, heights, effort, paved, road, step, thin } = field;
+  const { width: w, height: h, effort, paved, road, step } = field;
   const count = w * h;
-  const unit = unitOf(field);
+  const taking = stepping(field);
   // No way is shorter than the straight line, so what is nearer to the end comes first.
   const least = paved.includes(1) ? road : 1;
   const [ex, ey] = [end % w, Math.floor(end / w)];
@@ -119,27 +152,12 @@ export function leastEffort(field: Field, start: number, end: number): Place[] |
     if (done[i]) continue;
     done[i] = 1;
     const [x, y] = [i % w, Math.floor(i / w)];
-    for (const [dx, dy] of STEPS) {
-      const [nx, ny] = [x + dx, y + dy];
+    for (let n = 0; n < STEPS.length; n++) {
+      const [nx, ny] = [x + STEPS[n][0], y + STEPS[n][1]];
       if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
       const next = ny * w + nx;
       if (done[next] || !effort[next]) continue;
-      const long = Math.hypot(dx, dy);
-      let over = (effort[i] + effort[next]) / 2;
-      if (thin) {
-        if (long > 1.5) continue;
-      } else if (dx && dy) {
-        // What the step passes between the two points.
-        const [half, down] = [Math.abs(dx) > 1 ? dx / 2 : dx, Math.abs(dy) > 1 ? dy / 2 : dy];
-        const p = Math.abs(dy) > 1 ? i + down * w : i + half;
-        const q = Math.abs(dx) > 1 || Math.abs(dy) > 1 ? i + down * w + half : i + down * w;
-        if (!effort[p] || !effort[q]) continue;
-        over = (effort[i] + effort[next] + effort[p] + effort[q]) / 4;
-      }
-      const slope = (heights[next] - heights[i]) / (long * unit);
-      const along = paved[i] && paved[next] ? road : 1;
-      const way = Math.hypot(dx * step[0], dy * step[1]);
-      const now = spent[i] + way * along * (along < 1 ? 1 : over + STEEP * slope * slope);
+      const now = spent[i] + taking(i, n, next);
       if (now >= spent[next]) continue;
       spent[next] = now;
       before[next] = i;
@@ -150,6 +168,108 @@ export function leastEffort(field: Field, start: number, end: number): Place[] |
   const way: Place[] = [];
   for (let i = end; i >= 0; i = before[i]) way.push([i % w, Math.floor(i / w)]);
   return way.reverse();
+}
+
+/** Two of several places that are neighbors, and what the way between them takes. */
+export type Link = { a: number; b: number; effort: number };
+
+/** Which of many places are neighbors: the land of each reaches as far as no other place
+ * is nearer, by the effort of the way. All are found in one search, and the least net
+ * that joins every place consists only of links between neighbors. */
+export function neighbors(field: Field, starts: number[]): Link[] {
+  const { width: w, height: h, effort } = field;
+  const count = w * h;
+  const taking = stepping(field);
+  const spent = new Float32Array(count).fill(Infinity);
+  const owner = new Int32Array(count).fill(-1);
+  const done = new Uint8Array(count);
+  const queue = new Queue();
+  starts.forEach((i, place) => {
+    spent[i] = 0;
+    owner[i] = place;
+    queue.add(i, 0);
+  });
+  while (queue.length) {
+    const i = queue.take();
+    if (done[i]) continue;
+    done[i] = 1;
+    const [x, y] = [i % w, Math.floor(i / w)];
+    for (let n = 0; n < STEPS.length; n++) {
+      const [nx, ny] = [x + STEPS[n][0], y + STEPS[n][1]];
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+      const next = ny * w + nx;
+      if (done[next] || !effort[next]) continue;
+      const now = spent[i] + taking(i, n, next);
+      if (now >= spent[next]) continue;
+      spent[next] = now;
+      owner[next] = owner[i];
+      queue.add(next, now);
+    }
+  }
+  const links = new Map<number, Link>();
+  // The other half of the steps is the same way back.
+  const ahead = STEPS.flatMap(([dx, dy], n) => (dy > 0 || (!dy && dx > 0) ? [n] : []));
+  for (let i = 0; i < count; i++) {
+    if (owner[i] < 0) continue;
+    const [x, y] = [i % w, Math.floor(i / w)];
+    for (const n of ahead) {
+      const [nx, ny] = [x + STEPS[n][0], y + STEPS[n][1]];
+      if (nx < 0 || nx >= w || ny >= h) continue;
+      const next = ny * w + nx;
+      if (owner[next] < 0 || owner[next] === owner[i]) continue;
+      const [a, b] = owner[i] < owner[next] ? [owner[i], owner[next]] : [owner[next], owner[i]];
+      const all = spent[i] + taking(i, n, next) + spent[next];
+      const key = a * starts.length + b;
+      if (all < (links.get(key)?.effort ?? Infinity)) links.set(key, { a, b, effort: all });
+    }
+  }
+  return [...links.values()].sort((one, other) => one.effort - other.effort);
+}
+
+/** Measures along roads, from one point on them to another. */
+export class Along {
+  private readonly spent: Float32Array;
+  /** In which search a point was reached, so that nothing has to be cleared. */
+  private readonly reached: Uint32Array;
+  private search = 0;
+
+  constructor(
+    /** It may change between two searches. */
+    private readonly paved: Uint8Array,
+    private readonly w: number,
+  ) {
+    this.spent = new Float32Array(paved.length);
+    this.reached = new Uint32Array(paved.length);
+  }
+
+  /** The length in points, or Infinity if it is more than `most`. */
+  length(from: number, to: number, most = Infinity): number {
+    const { paved, w, spent, reached } = this;
+    const search = ++this.search;
+    const queue = new Queue();
+    spent[from] = 0;
+    reached[from] = search;
+    queue.add(from, 0);
+    while (queue.length) {
+      const i = queue.take();
+      const now = spent[i];
+      if (i === to) return now;
+      if (now > most) break;
+      const x = i % w;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const next = i + dy * w + dx;
+          if (x + dx < 0 || x + dx >= w || !paved[next]) continue;
+          const far = now + (dx && dy ? Math.SQRT2 : 1);
+          if (reached[next] === search && spent[next] <= far) continue;
+          spent[next] = far;
+          reached[next] = search;
+          queue.add(next, far);
+        }
+      }
+    }
+    return Infinity;
+  }
 }
 
 /** What the straight way between two places takes. */

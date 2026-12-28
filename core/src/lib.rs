@@ -26,7 +26,7 @@ pub mod turkish;
 mod upgrade;
 pub mod view;
 
-pub use atlas::{MapPage, PinOpens, PinRow, PlacePage, RoadRow};
+pub use atlas::{MapPage, NewRoad, PinOpens, PinRow, PlacePage, RoadChanges, RoadRow};
 pub use backup::{Backup, BackupKind};
 pub use campaign::{CampaignLabel, Proposal, Proposed, SessionPage};
 pub use combat::{Combat, FighterChange, Known};
@@ -51,7 +51,7 @@ pub use view::{
 
 /// Version of the stored and synchronized data. A computer that meets a higher
 /// number stops writing until the application is updated.
-pub const DATA_VERSION: u32 = 12;
+pub const DATA_VERSION: u32 = 13;
 
 pub const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 /// Record history and extra backups are kept this long.

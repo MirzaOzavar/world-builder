@@ -31,8 +31,8 @@ use update::{Check, Updates};
 use view::{Found, Named, Overview, PageView, Sent, TieView};
 use world_builder_core::{
     Body, CampaignMode, Choice, Content, DriveTransport, Error, FieldKind, FolderTransport, Home,
-    Id, Joined, Month, Outcome, Period, PinOpens, Progress, Recovered, Scope, Store, SystemClock,
-    Transport, Truth, Viewer, Visibility, When, Writing, new_section,
+    Id, Joined, Month, NewRoad, Outcome, Period, PinOpens, Progress, Recovered, RoadChanges, Scope,
+    Store, SystemClock, Transport, Truth, Viewer, Visibility, When, Writing, new_section,
 };
 
 type Answer<T> = Result<T, String>;
@@ -1594,11 +1594,50 @@ fn add_road(
             to,
             name: String::new(),
             points,
+            automatic: false,
             visibility: Visibility::Private,
             home: Home::World,
         };
         s.create(s.scope_of(&place)?, body, false)
     })
+}
+
+#[derive(Deserialize)]
+struct RoadBetween {
+    from: Id,
+    to: Id,
+    points: Vec<[u32; 2]>,
+}
+
+#[derive(Deserialize)]
+struct NewWay {
+    id: Id,
+    points: Vec<[u32; 2]>,
+}
+
+/// Makes, changes and removes many roads of a map in one step.
+#[tauri::command(async)]
+fn change_roads(
+    app: State<App>,
+    place: Id,
+    map: Id,
+    remove: Vec<Id>,
+    bring_back: Vec<Id>,
+    lead: Vec<NewWay>,
+    add: Vec<RoadBetween>,
+) -> Answer<Vec<Id>> {
+    let new = |r: RoadBetween| NewRoad {
+        from: r.from,
+        to: r.to,
+        points: r.points,
+    };
+    let changes = RoadChanges {
+        remove,
+        bring_back,
+        lead: lead.into_iter().map(|w| (w.id, w.points)).collect(),
+        add: add.into_iter().map(new).collect(),
+    };
+    write(&app, |s| s.change_roads(s.scope_of(&place)?, &map, changes))
 }
 
 /// Gives a road another way.
@@ -2039,6 +2078,7 @@ fn main() {
             change_pin,
             remove_pin,
             add_road,
+            change_roads,
             move_road,
             rename_road,
             bring_back,

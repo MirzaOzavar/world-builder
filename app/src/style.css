@@ -224,7 +224,7 @@ body[data-wide] #cast { display: none; }
 #map-mark:empty, #delete-map:empty { display: none; }
 #delete-map .bin { width: 36px; height: 100%; }
 #map-mark .mark { height: 100%; min-width: 36px; }
-#map-foot { position: absolute; z-index: 1000; bottom: var(--gap); left: calc(var(--free) + var(--gap)); max-width: calc(100% - var(--free) - 90px); display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 12px; border-radius: 8px; background: color-mix(in srgb, var(--paper) 88%, transparent); font-size: 13px; color: var(--soft); }
+#map-foot { position: absolute; z-index: 1000; bottom: var(--gap); left: calc(var(--free) + var(--gap)); max-width: calc(100% - var(--free) - 300px); display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 12px; border-radius: 8px; background: color-mix(in srgb, var(--paper) 88%, transparent); font-size: 13px; color: var(--soft); }
 #map-foot button { padding: 1px 8px; font-size: 13px; }
 #map-foot .remove { display: flex; gap: 5px; align-items: center; }
 #map-foot .remove .icon { width: 13px; height: 13px; }
@@ -262,10 +262,11 @@ body[data-page][data-wide] :is(#map-bar, #map-foot) { visibility: hidden; }
 .relief .measured-end { position: absolute; top: 0; left: 0; box-sizing: border-box; }
 body[data-measuring] :is(.leaflet-container, .relief, .relief .pin, .leaflet-marker-icon.pin, .road-area) { cursor: crosshair; }
 #add-road[aria-pressed="true"], #measure[aria-pressed="true"], #journey[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
-.leaflet-top.leaflet-left { inset: auto var(--gap) var(--gap) auto; }
-.leaflet-top.leaflet-left .leaflet-bar { margin: 0; border: 0; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgb(0 0 0 / 35%); }
-.leaflet-container .leaflet-bar a, .leaflet-container .leaflet-bar a:hover { border-color: var(--line); background: var(--paper); color: var(--text); }
-.leaflet-container .leaflet-bar a.leaflet-disabled { color: var(--soft); }
+.zoom-bar { position: absolute; z-index: 1000; right: var(--gap); bottom: var(--gap); display: flex; align-items: center; gap: 4px; height: 34px; padding: 0 4px; border-radius: 8px; background: color-mix(in srgb, var(--paper) 92%, transparent); box-shadow: 0 2px 8px rgb(0 0 0 / 35%); color: var(--text); font-size: 13px; cursor: default; }
+.zoom-bar button { flex: none; width: 26px; height: 26px; padding: 0; border: 0; background: none; color: inherit; font-size: 18px; line-height: 1; }
+.zoom-bar button:hover:not(:disabled) { background: var(--field); }
+.zoom-bar button:last-child { width: 46px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.zoom-bar input { width: 150px; min-width: 0; margin: 0; padding: 0; accent-color: var(--accent); cursor: pointer; }
 
 /* ---- the network, over the map or beside the page ---- */
 #web {
@@ -563,9 +564,14 @@ article:not(:hover, :focus-within) > .aside > button:not(.bin) { opacity: 0; }
 #cast .field { grid-template-columns: 110px minmax(0, 1fr); }
 #cast .field h2 { font-size: 14px; }
 /* Small and dark, so that they do not hide the map. The ring tells the topic. */
-.leaflet-marker-icon.pin { display: grid; place-content: center; border-radius: 50%; background: var(--back); color: var(--topic); box-shadow: 0 0 0 1.5px var(--topic), 0 2px 6px rgb(0 0 0 / 55%); }
+/* `--pins` is how large all pins of the map are. `relief.ts` has the same sizes. */
+.pin { --size: max(6px, calc(14px * var(--pins, 1))); }
+.pin.with-sign { --size: max(10px, calc(24px * var(--pins, 1))); }
+/* One above a building would hide it if it grew too. */
+.pin.with-sign.standing { --size: max(10px, calc(24px * min(1, var(--pins, 1)))); }
+.leaflet-marker-icon.pin { width: var(--size); height: var(--size); margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2); display: grid; place-content: center; border-radius: 50%; background: var(--back); color: var(--topic); box-shadow: 0 0 0 1.5px var(--topic), 0 2px 6px rgb(0 0 0 / 55%); }
 .pin > div { display: grid; }
-.pin .icon { width: 15px; height: 15px; }
+.pin .icon { width: calc(var(--size) * 0.625); height: calc(var(--size) * 0.625); }
 .pin span {
   position: absolute;
   left: calc(100% + 5px);
@@ -585,8 +591,7 @@ article:not(:hover, :focus-within) > .aside > button:not(.bin) { opacity: 0; }
 .relief:active { cursor: grabbing; }
 .relief.shaping { cursor: crosshair; }
 .relief canvas { display: block; }
-.relief .pin { position: absolute; top: 0; left: 0; display: grid; place-content: center; width: 14px; height: 14px; border-radius: 50%; background: var(--back); color: var(--topic); box-shadow: 0 0 0 1.5px var(--topic), 0 2px 6px rgb(0 0 0 / 55%); cursor: pointer; user-select: none; }
-.relief .pin.with-sign { width: 24px; height: 24px; }
+.relief .pin { position: absolute; top: 0; left: 0; display: grid; place-content: center; width: var(--size); height: var(--size); border-radius: 50%; background: var(--back); color: var(--topic); box-shadow: 0 0 0 1.5px var(--topic), 0 2px 6px rgb(0 0 0 / 55%); cursor: pointer; user-select: none; }
 .relief .pin::after { content: ""; position: absolute; top: 100%; left: calc(50% - 0.75px); width: 1.5px; height: 8px; background: var(--topic); }
 .relief .pin[hidden] { display: none; }
 .relief .pin.own-color { background: var(--topic); color: #fff; box-shadow: 0 0 0 1.5px #fff, 0 2px 6px rgb(0 0 0 / 55%); }
@@ -617,7 +622,7 @@ article:not(:hover, :focus-within) > .aside > button:not(.bin) { opacity: 0; }
 .map-size .sides label { display: grid; gap: 4px; }
 .map-size .sides input { width: 100%; min-width: 0; }
 .map-size small { grid-column: 1 / -1; color: var(--soft); }
-#shaping.icons { width: 340px; max-height: calc(100% - 2 * var(--gap) - 46px); grid-template-rows: auto auto minmax(0, 1fr) auto; }
+#shaping.icons { width: 340px; max-height: calc(100% - 3 * var(--gap) - 80px); grid-template-rows: auto auto auto minmax(0, 1fr) auto; }
 #shaping.icons .signs { grid-template-rows: auto minmax(0, 1fr); }
 #shaping.icons .tiles { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); max-height: min(560px, 60vh); margin: 0; }
 /* Its tools say themselves what the pointer does. */

@@ -197,3 +197,17 @@ fn a_pin_has_a_size_since_the_eleventh_version() {
         }
     }
 }
+
+#[test]
+fn a_map_has_a_size_for_its_pins_since_the_thirteenth_version() {
+    for version in 1..=DATA_VERSION {
+        let s = setup();
+        let dir = s.dir.path().join("old");
+        copy_folder(&sample(version).join("backup"), &dir);
+        let store = Store::open(&dir, "PC", s.pc_clock.clone()).unwrap();
+        let Body::Map { pin_size, .. } = store.all("map").unwrap().remove(0).body else {
+            unreachable!()
+        };
+        assert_eq!(pin_size, if version < 13 { 100 } else { 80 });
+    }
+}

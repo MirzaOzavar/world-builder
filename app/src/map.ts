@@ -7,6 +7,7 @@ import { beginning, PARTS, pathOf, type Place } from "./lines";
 import { dress, partyToken, pinInside } from "./pins";
 import type { Political } from "./political";
 import type { Surface } from "./strokes";
+import { LEAST_ZOOM, MOST_ZOOM, ZoomBar } from "./zoom-bar";
 
 /** The party's way: that of earlier sessions, and that of the one that is looked at.
  * `party` is where it is at the end, unless that is not on this map. */
@@ -26,6 +27,11 @@ export interface MapScreen extends Surface {
   mark(...pins: string[]): void;
   /** Shows what stands at these pins in this size, before it is kept. Only in 3D. */
   grow?(pins: string[], percent: number): void;
+  /** Shows all pins, and what stands there, in this size. */
+  sizePins(percent: number): void;
+  /** Shows the map so near, in percent of the size at which the whole of it fits. */
+  zoomTo(percent: number): void;
+  readonly percent: number;
   /** Lets the picture be seen through the clean map, to correct that. Only in 2D. */
   seeThrough?(to: boolean): void;
   /** Shows these roads, and `markRoad` which one the user clicked last. */
@@ -70,7 +76,7 @@ export type Options = {
   clean?: Coast;
 };
 
-/** In steps of zoom, each of which doubles the size. */
+/** In the numbers of the map library, where each doubles the size. */
 const MOST_CUT_OFF = 0.5;
 /** A pin closer to an edge than this is brought to the middle. */
 const EDGE = 48;
@@ -81,6 +87,7 @@ export class WorldMap implements MapScreen {
   readonly map: L.Map;
   readonly markers = new Map<string, L.Marker>();
   readonly ready: Promise<void>;
+  private readonly bar: ZoomBar;
   private marked: string[] = [];
   private markedRoad: string | undefined;
   private renderer: L.Renderer | undefined;
@@ -118,8 +125,13 @@ export class WorldMap implements MapScreen {
       doubleClickZoom: false,
       minZoom: -5,
       maxZoom: 2,
-      zoomSnap: 0.25,
+      // Any size, so that the bar and the wheel can show exactly what is wanted.
+      zoomSnap: 0,
+      zoomDelta: 0.5,
+      zoomControl: false,
     });
+    this.bar = new ZoomBar(element, (percent) => this.zoomTo(percent));
+    this.sizePins(view.pin_size);
     this.circle.hidden = true;
     element.append(this.circle);
     this.ready = new Promise((resolve, reject) => {
@@ -134,16 +146,19 @@ export class WorldMap implements MapScreen {
         else L.imageOverlay(image.src, bounds).addTo(this.map);
         this.bounds = bounds;
         this.picture = image.src;
-        this.fitted = this.map.getBoundsZoom(bounds);
+        this.fit();
         // Fills the window, unless too much of a long or high map would be lost.
         const filling = Math.min(this.map.getBoundsZoom(bounds, true), this.fitted + MOST_CUT_OFF);
         this.map.setView(bounds.getCenter(), filling, { animate: false });
         this.limit();
         // A larger window fits the map at another zoom.
         this.map.on("resize", () => {
-          this.fitted = this.map.getBoundsZoom(bounds);
+          this.fit();
           this.choose();
+          this.bar.show(this.percent);
         });
+        this.map.on("zoom", () => this.bar.show(this.percent));
+        this.bar.show(this.percent);
         this.map.on("zoomend", () => this.choose());
         this.show(view.pins);
         this.map.on("dblclick", (e) => {
@@ -169,8 +184,8 @@ export class WorldMap implements MapScreen {
     for (const pin of pins) {
       const inside = pinInside(pin);
       const sign = inside.querySelector(".icon");
-      const size = sign ? 24 : 14;
-      const icon = L.divIcon({ className: sign ? "pin with-sign" : "pin", html: inside, iconSize: [size, size] });
+      // The style tells how large it is.
+      const icon = L.divIcon({ className: sign ? "pin with-sign" : "pin", html: inside, iconSize: undefined });
       const marker = L.marker(this.place(pin.x, pin.y), {
         icon,
         draggable: !!this.options.movePin,
@@ -203,16 +218,48 @@ export class WorldMap implements MapScreen {
 
   /** Pins that wait for a closer look are left out until then. */
   private choose() {
-    const percent = 100 * 2 ** (this.map.getZoom() - this.fitted);
+    const { percent } = this;
     for (const pin of this.pins) {
       const marker = this.markers.get(pin.id)!;
-      // The zoom goes in steps, so a little less counts too.
+      // A little less counts too.
       const shown = this.passes(pin) && percent * 1.01 >= pin.from_zoom;
       if (shown !== this.map.hasLayer(marker)) {
         if (shown) marker.addTo(this.map);
         else marker.remove();
       }
     }
+  }
+
+  get percent() {
+    return 100 * 2 ** (this.map.getZoom() - this.fitted);
+  }
+
+  /** The middle of what the page leaves free stays where it is. */
+  zoomTo(percent: number) {
+    const { map, bounds } = this;
+    if (!bounds) return;
+    const { x, y } = map.getSize();
+    const middle = map.containerPointToLatLng([(this.hidden(x) + x) / 2, y / 2]);
+    map.stop();
+    map.setZoomAround(middle, this.fitted + Math.log2(percent / 100), { animate: false });
+    this.bar.show(this.percent);
+  }
+
+  /** Finds out how large the whole map can be shown. The bar reaches both of its ends
+   * with every picture, a small one too. */
+  private fit() {
+    this.fitted = this.map.getBoundsZoom(this.bounds!);
+    this.map.setMinZoom(Math.min(-5, this.fitted + Math.log2(LEAST_ZOOM / 100)));
+    this.map.setMaxZoom(Math.max(2, this.fitted + Math.log2(MOST_ZOOM / 100)));
+  }
+
+  /** Behind a wide page there is nothing to see. */
+  private hidden(width: number) {
+    return width - this.covered > 4 * EDGE ? this.covered : 0;
+  }
+
+  sizePins(percent: number) {
+    this.map.getContainer().style.setProperty("--pins", String(percent / 100));
   }
 
   /** Shows which pins the user clicked last. */
@@ -321,14 +368,13 @@ export class WorldMap implements MapScreen {
    * as far as the map reaches. One that can be seen well already stays, unless `always`. */
   reveal(id: string, always: boolean) {
     const pin = this.pins.find((p) => p.id === id);
-    const { map, covered, bounds } = this;
+    const { map, bounds } = this;
     if (!pin || !bounds) return;
     const at = this.place(pin.x, pin.y);
     const { x: width, y: height } = map.getSize();
-    // Behind a wide page there is nothing to see.
-    const left = width - covered > 4 * EDGE ? covered : 0;
+    const left = this.hidden(width);
     const needed = this.fitted + Math.log2(pin.from_zoom / 100);
-    const zoom = Math.max(map.getZoom(), Math.ceil(needed / 0.25) * 0.25);
+    const zoom = Math.max(map.getZoom(), needed);
     const now = map.latLngToContainerPoint(at);
     const seen = now.x > left + EDGE && now.x < width - EDGE && now.y > EDGE && now.y < height - EDGE;
     if (seen && !always && zoom === map.getZoom()) return;
@@ -441,6 +487,7 @@ export class WorldMap implements MapScreen {
   }
 
   close() {
+    this.bar.remove();
     this.map.remove();
   }
 }

@@ -19,14 +19,18 @@ export function signOf(pin: Pin): Sign | undefined {
 
 /** How large what stands at a pin can be, in percent of the usual size. */
 const [SMALLEST, LARGEST, USUAL_SIZE] = [25, 400, 100];
+/** The same for all pins of a map together. */
+const LARGEST_OF_ALL = 300;
+export const allPercentOf = (size: number) => Math.min(LARGEST_OF_ALL, Math.max(SMALLEST, size));
 /** Another version may have written another size. */
 export const percentOf = (size: number) => Math.min(LARGEST, Math.max(SMALLEST, size));
 
 /** A slider for the size of pins, and a button back to the usual one. `move` is told each
- * size while it moves, and `done` the one that it was left at. */
-export function sizeSlider(done: (percent: number) => void = () => {}, move: (percent: number) => void = () => {}) {
+ * size while it moves, and `done` the one that it was left at. With `all` it is for all
+ * pins of a map. */
+export function sizeSlider(done: (percent: number) => void = () => {}, move: (percent: number) => void = () => {}, all = false) {
   const input = make("input");
-  Object.assign(input, { type: "range", min: String(SMALLEST), max: String(LARGEST), step: "5" });
+  Object.assign(input, { type: "range", min: String(SMALLEST), max: String(all ? LARGEST_OF_ALL : LARGEST), step: "5" });
   const shown = make("output");
   const usual = button(texts.usualSize, () => {
     show(USUAL_SIZE);
@@ -44,10 +48,10 @@ export function sizeSlider(done: (percent: number) => void = () => {}, move: (pe
   };
   input.onchange = () => done(Number(input.value));
   const label = make("label");
-  const title = make("div", texts.pinSize);
+  const title = make("div", all ? texts.allPinSize : texts.pinSize);
   title.append(shown);
   label.append(title, input);
-  const area = make("div", "", "pin-size");
+  const area = make("div", "", all ? "pin-size all-pins" : "pin-size");
   area.append(label, usual);
   return {
     area,

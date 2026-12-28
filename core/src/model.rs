@@ -406,6 +406,9 @@ pub enum Body {
         /// How wide and high the land on it is, in thousandths of a mile, once the
         /// user said so.
         size: Option<[u32; 2]>,
+        /// How large all of its pins are, in percent of the usual size. The size of a
+        /// single pin is a part of this.
+        pin_size: u32,
         position: i64,
         visibility: Visibility,
         home: Home,

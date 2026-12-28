@@ -218,6 +218,7 @@ impl Quick for Store {
             relief: None,
             coast: None,
             size: None,
+            pin_size: 100,
             position: 0,
             visibility: Visibility::Private,
             home: Home::World,
@@ -296,5 +297,9 @@ pub fn as_now(version: u32, body: &mut serde_json::Value) {
     // Pins have a size since version 11. Until then all had the usual one.
     if version < 11 && body["kind"] == "pin" {
         body["size"] = 100.into();
+    }
+    // Maps have a size for all of their pins since version 13.
+    if version < 13 && body["kind"] == "map" {
+        body["pin_size"] = 100.into();
     }
 }

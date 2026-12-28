@@ -1322,6 +1322,7 @@ async function showMap() {
   const relief = asRelief(map);
   if (relief && view) await relief.follow(view);
   await showPolitical();
+  if (view) map?.sizePins(view.pin_size);
   const pins = drawnFrom(view);
   if (pins !== shownPins) {
     shownPins = pins;
@@ -1454,7 +1455,16 @@ function startIcons() {
   };
   const all = () => shownView()?.pins ?? [];
   const grow = (pins: string[], percent: number) => map?.grow?.(pins, percent);
-  icons = showPinIcons($("shaping"), marked, { pinOf, all, mark: (pins) => map?.mark(...pins), change, grow, run, done: stopCorrecting });
+  const sizeOfAll = {
+    now: () => shownView()?.pin_size ?? 100,
+    show: (percent: number) => map?.sizePins(percent),
+    keep: async (percent: number) => {
+      const view = shownView();
+      if (view) await backend.setPinSize(view.id, percent);
+      await refresh();
+    },
+  };
+  icons = showPinIcons($("shaping"), marked, { pinOf, all, mark: (pins) => map?.mark(...pins), change, grow, sizeOfAll, run, done: stopCorrecting });
   endCorrecting = icons.end;
 }
 

@@ -3,7 +3,8 @@
 // the page like a user where a script can: clicks, inserted text, drags. A
 // second computer writes in the background, with a folder in place of the cloud.
 import { backend } from "./backend";
-import { fromFile as coastFromFile, FRESH, LAND, SEA } from "./coast";
+import { type Asked, fromFile as coastFromFile, FRESH, LAND, LONGER_SIDE, SEA } from "./coast";
+import Finding from "./coast-find?worker";
 import { fromFile as colorsFromFile } from "./colors";
 import { waysOf } from "./journey";
 import { cellsOf, follow, fromFile, toFile, type Relief } from "./heights";
@@ -1115,7 +1116,7 @@ export async function run() {
       pointer("pointerup", 1);
     };
     tool("river");
-    equal([...document.querySelectorAll<HTMLElement>("#shaping label")].filter((l) => !l.hidden).map((l) => l.firstChild!.textContent), [texts.riverWidth], "what can be set for a river");
+    equal([...document.querySelectorAll<HTMLElement>("#shaping label:not(.check)")].filter((l) => !l.hidden).map((l) => l.firstChild!.textContent), [texts.riverWidth], "what can be set for a river");
     draw([0.62, 0.62], [0.9, 0.75]);
     const wide = (u: number) => {
       const { width, height, kinds: all } = kinds();
@@ -1198,6 +1199,108 @@ export async function run() {
     click("#shaping button", texts.shapeDone);
     click("#map-clean");
     await until("the picture again", () => document.querySelector("img.leaflet-image-layer"));
+  });
+
+  await check("pale green rivers and small lakes are found on green land, and trees and names are not", async () => {
+    const canvas = document.createElement("canvas");
+    const [width, height] = [LONGER_SIDE, 1000];
+    Object.assign(canvas, { width, height });
+    const c = canvas.getContext("2d", { willReadFrequently: true })!;
+    c.fillStyle = "#516a70";
+    c.fillRect(0, 0, width, height);
+    c.fillStyle = "#939e4b";
+    c.fillRect(0, 0, 1300, height);
+    c.lineCap = "round";
+    const river = (color: string, wide: number, points: [number, number][]) => {
+      c.strokeStyle = color;
+      c.lineWidth = wide;
+      c.beginPath();
+      points.forEach(([x, y]) => c.lineTo(x, y));
+      c.stroke();
+    };
+    river("#7ea68c", 18, [[300, 200], [500, 420], [700, 450], [1310, 520]]);
+    river("#7a9a90", 5, [[250, 800], [600, 760], [900, 880]]);
+    c.fillStyle = "#7ea68c";
+    c.beginPath();
+    c.ellipse(900, 200, 45, 30, 0, 0, 7);
+    c.fill();
+    for (let i = 0; i < 40; i++) {
+      c.fillStyle = i % 2 ? "#5b6c3a" : "#3c4a2a";
+      c.beginPath();
+      c.ellipse(200 + (i % 8) * 19, 500 + Math.floor(i / 8) * 24, 9, 14, 0, 0, 7);
+      c.fill();
+    }
+    c.font = "bold 44px serif";
+    c.lineWidth = 6;
+    c.strokeStyle = "#2b2b20";
+    c.fillStyle = "#ffffff";
+    c.strokeText("GREENFORD", 800, 700);
+    c.fillText("GREENFORD", 800, 700);
+    const { data } = c.getImageData(0, 0, width, height);
+    const worker = new Finding();
+    const ask = (what: Asked) =>
+      new Promise<Uint8Array>((done, failed) => {
+        worker.onmessage = ({ data }) => done(data);
+        worker.onerror = (e) => failed(new Error(e.message));
+        worker.postMessage(what);
+      });
+    worker.postMessage({ picture: data, width, height } satisfies Asked);
+    const kinds = await ask({ find: true });
+    const at = (x: number, y: number) => kinds[y * width + x];
+    equal([at(400, 310), at(600, 435), at(1100, 496)], [FRESH, FRESH, FRESH], "a river that flows into the sea");
+    equal([at(425, 780), at(750, 820)], [FRESH, FRESH], "a thin river");
+    equal([at(900, 200), at(1500, 500)], [FRESH, SEA], "a lake and the sea");
+    let wrong = 0;
+    for (let y = 480; y < 700; y++) for (let x = 180; x < 360; x++) wrong += Number(at(x, y) !== LAND);
+    for (let y = 655; y < 715; y++) for (let x = 790; x < 1100; x++) wrong += Number(at(x, y) !== LAND);
+    equal(wrong, 0, "points of trees and of a name that are not land");
+    // A rough line beside a river finds it, and one on plain land finds nothing.
+    const along = await ask({ along: [[250, 785], [600, 775], [890, 865]] });
+    equal([along[780 * width + 425], along[820 * width + 750], along[(790 + 30) * width + 425]], [1, 1, 0], "the river beside a rough line");
+    equal((await ask({ along: [[500, 900], [700, 960]] })).length, 0, "a river on plain land");
+    worker.terminate();
+  });
+
+  await check("a river that was missed settles on the one in the picture", async () => {
+    const kinds = () => state().coast!.now.kinds;
+    const at = (u: number, v: number) => kinds().kinds[Math.floor(v * kinds().height) * kinds().width + Math.floor(u * kinds().width)];
+    click("#map-clean");
+    await until("the clean map", () => document.querySelector(".clean-map"));
+    click("#shape");
+    const first = kinds().kinds.slice();
+    const same = () => kinds().kinds.every((k, i) => k === first[i]);
+    const draw = (from: [number, number], to: [number, number]) => {
+      const pointer = (kind: string, part: number) => {
+        const on = document.querySelector(".clean-map")!.getBoundingClientRect();
+        const [u, v] = [from[0] + (to[0] - from[0]) * part, from[1] + (to[1] - from[1]) * part];
+        flat()!.map.getContainer().dispatchEvent(new PointerEvent(kind, { bubbles: true, button: 0, clientX: on.left + u * on.width, clientY: on.top + v * on.height }));
+      };
+      pointer("pointerdown", 0);
+      for (let i = 1; i <= 10; i++) pointer("pointermove", i / 10);
+      pointer("pointerup", 1);
+    };
+    const [spring, mouth]: [number, number][] = [[1500 / 6000, 2150 / 4000], [2500 / 6000, 2350 / 4000]];
+    const middle = () => at((spring[0] + mouth[0]) / 2 + 0.03, (spring[1] + mouth[1]) / 2 + 0.009);
+    draw(spring, mouth);
+    equal(middle(), LAND, "the river is gone");
+    click("#shaping button", texts.waterTools.river[0]);
+    draw([spring[0], spring[1] + 0.012], [mouth[0], mouth[1] + 0.012]);
+    await until("the river of the picture", () => !document.querySelector(".busy") && middle() === FRESH, 10);
+    click("#shaping button", texts.undoStroke);
+    await until("one step back", () => middle() === LAND);
+    const through = document.querySelectorAll<HTMLInputElement>("#shaping .check input")[1];
+    through.click();
+    equal(!!document.querySelector("img.through"), true, "the picture through the map");
+    click("#shaping button", texts.findWaterAgain);
+    await until("found again", () => !document.querySelector(".busy") && middle() === FRESH, 15);
+    click("#shaping button", texts.undoStroke);
+    await until("the corrections again", () => middle() === LAND);
+    click("#shaping button", texts.undoStroke);
+    await until("as it was", same);
+    click("#shaping button", texts.shapeDone);
+    equal(document.querySelector("img.through"), null, "only the clean map");
+    click("#map-clean");
+    await until("the picture", () => document.querySelector("img.leaflet-image-layer"));
   });
 
   await check("a political map is painted over the clean map, and only on land", async () => {

@@ -297,6 +297,10 @@ Each political map is an item of its own, from data version 4 on, with one small
 
 **Clean map.** Every map has a switch between its picture and a clean map, which the application draws anew with only land, sea, and lakes and rivers. Towns, names, mountains and ornaments of the picture are left out, and the pins are the same. The picture is never changed. What is land and what is water is found by color, on the user's computer. Colors can mislead, so a brush corrects it, a click changes a whole area of one color, and each step can be undone. The second way also helps with maps on parchment, where land and sea have the same color: one click on the sea is enough if the coast is a closed line.
 
+Rivers are narrow, and much of their color is that of the land beside them. So they are told from it by how much cooler and less yellow they are than what is around them, by being long and even, and by meeting the sea only once, where a strait meets it twice. Trees, roofs and letters have none of this together. A river that is missed all the same is drawn roughly by hand: the line then settles on the river in the picture, as wide as it is there, also under bridges and trees. Without a river in the picture the line stays as it was drawn. The picture can be seen through the clean map meanwhile.
+
+A better search in a new version leaves the clean maps that are there as they are. “Find again” uses it on one map when the user wants that, and one step back brings the corrections back.
+
 What is land and water is kept as one more small file beside the picture (about 20 KB), from data version 3 on, so it is synchronized, backed up and exported with it. A campaign can have its own coast. In 3D the clean map lies over the landscape, and the heights follow its coast. It is the ground for the political maps above.
 
 **Making water.** Where the picture has no water, or it was not found, the user makes it on the clean map. The same four tools stand in “Correct” on the flat map and in “Shape” in 3D, and both show the same result:

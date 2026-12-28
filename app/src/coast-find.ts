@@ -2,6 +2,8 @@
 // or written on it is left out. This takes a while, so it runs beside the window.
 import { FREE, FRESH, LAND, LONGER_SIDE, SEA, WATER, YES, type Asked, type Kind } from "./coast";
 import { areas, blurred, closed, distances, mask, opened, seenColors, wider, type Grid, type Mask } from "./grids";
+import type { Place } from "./lines";
+import { leastEffort, nearestPoint, pavedBy } from "./way-search";
 
 /** Land is so even, in steps of lightness, where nothing is drawn on it. */
 const EVEN = 9;
@@ -17,6 +19,17 @@ const usualColor = (colors: Grid[], points: number[]) =>
 
 /** So much of a river can be covered by what is drawn over it. */
 const WIDEST_GAP = 46;
+/** Water that is not twice as wide as this somewhere is no sea. */
+const SEA_WIDTH = 15;
+
+/** So far beside a line that was drawn roughly its river is looked for, and so far beside
+ * the middle of that it reaches. */
+const [ASIDE, WIDEST] = [26, 20];
+
+/** Water is blue or bluish green. Gray, white and all warm colors are something else, and
+ * grass is much more yellow, however pale the green of the water is. */
+const isWater = (red: number, yellow: number) =>
+  (red + yellow < 4 && (yellow < -4 || (red < -3 && yellow < 4))) || (red < -7 && yellow < -0.6 * red);
 
 /** Lengths and sizes below are in points. The longer side of a map has 1600. */
 export class Finder {
@@ -37,9 +50,7 @@ export class Finder {
     const count = w * h;
     const [red, yellow] = [blurred(this.red0, w, h, 1), blurred(this.yellow0, w, h, 1)];
 
-    // Water is blue or bluish green. Gray, white and all warm colors are something else.
-    const isWater = (i: number) => red[i] + yellow[i] < 4 && (yellow[i] < -4 || (red[i] < -3 && yellow[i] < 4));
-    const land = opened(mask(count, (i) => !isWater(i)), w, h, 1.5);
+    const land = opened(mask(count, (i) => !isWater(red[i], yellow[i])), w, h, 1.5);
     // Without a sea there is nothing to be left out of it.
     const hasSea = land.reduce((sum, l) => sum + l, 0) < 0.97 * count;
 
@@ -64,10 +75,10 @@ export class Finder {
     // Dark roofs and strokes look like small lakes, but have not the color of water.
     areas(land, w, 0, (area) => {
       const cool = over(area, (i) => -red[i] - Math.max(0, yellow[i]));
-      if (area.length < 25 || (area.length < 400 && cool < 4)) for (const i of area) land[i] = 1;
+      if (area.length < 25 || (area.length < 1500 && (cool < 5 || roughness(area) > 30))) for (const i of area) land[i] = 1;
     });
 
-    const river = this.rivers(land);
+    const river = this.rivers(land, (i) => Math.sqrt(Math.max(0, square[i] - mean[i] ** 2)));
     for (let i = 0; i < count; i++) if (river[i]) land[i] = 0;
     this.join(land, river, (i) => Math.sqrt(Math.max(0, square[i] - mean[i] ** 2)) > 11);
     return this.sorted(land);
@@ -85,19 +96,21 @@ export class Finder {
   }
 
   /** Narrow water takes on much of the color beside it, so it is compared with that. */
-  private rivers(land: Mask): Mask {
-    const { w, h, red0, yellow0 } = this;
+  private rivers(land: Mask, rough: (i: number) => number): Mask {
+    const { w, h, light, red0, yellow0 } = this;
     const count = w * h;
+    const l = blurred(light, w, h, 0.8);
     const [r, y] = [blurred(red0, w, h, 0.8), blurred(yellow0, w, h, 0.8)];
     const inside = Float32Array.from(land);
     const share = blurred(inside, w, h, 14);
     const around = (color: Grid) => blurred(color.map((c, i) => c * inside[i]), w, h, 14).map((sum, i) => sum / (share[i] + 1e-3));
-    const [r1, y1] = [around(r), around(y)];
+    const [r1, y1, l1] = [around(r), around(y), around(l)];
     const like = (part: number) => (i: number) =>
-      !!land[i] && r[i] < -3.5 * part && r1[i] - r[i] > 3 * part && y1[i] - y[i] > 9 * part && y[i] < 16 / part;
+      !!land[i] && r[i] < -3.5 * part && y[i] < 16 / part && l[i] > l1[i] - 24 && l[i] < l1[i] + 40 && rough(i) < 50 && (y1[i] - y[i]) / 9 + Math.max(0, r1[i] - r[i]) / 5 > 1.4 * part;
+    const over = (area: Int32Array, value: (i: number) => number) => area.reduce((sum, i) => sum + value(i), 0) / area.length;
     const cool = mask(count, like(0.55));
     areas(cool, w, 1, (area) => {
-      if (!area.some(like(1))) for (const i of area) cool[i] = 0;
+      if (area.filter(like(1)).length < 0.3 * area.length || over(area, (i) => -r[i]) < 4.4 || over(area, rough) > 44) for (const i of area) cool[i] = 0;
     });
     const thick = opened(cool, w, h, 7);
     // Together with the water that was found before, because rivers end in it.
@@ -108,7 +121,7 @@ export class Finder {
       const long = this.lengthOf(area);
       const farthest = area.reduce((far, i) => Math.max(far, offshore[i]), 0);
       // Land along a coast is often cooler too, but that leads nowhere.
-      if (long < 28 || farthest < 9 || area.length > long * 12) for (const i of area) river[i] = 0;
+      if (long < 28 || farthest < 9 || area.length > long * 20) for (const i of area) river[i] = 0;
     });
     // Shadows of the banks make them look narrower than they are.
     return wider(river, w, h, 1);
@@ -167,22 +180,48 @@ export class Finder {
     const { w, h } = this;
     const count = w * h;
     const kinds = Uint8Array.from(land, (l) => (l ? LAND : FRESH));
-    const open = opened(mask(count, (i) => !land[i]), w, h, 7);
+    const open = opened(mask(count, (i) => !land[i]), w, h, SEA_WIDTH);
     areas(open, w, 1, (area) => {
       const atEdge = area.some((i) => i % w === 0 || i % w === w - 1 || i < w || i >= count - w);
-      if (!atEdge && area.length < 20000) for (const i of area) open[i] = 0;
+      if (area.length < (atEdge ? 6000 : 20000)) for (const i of area) open[i] = 0;
     });
-    const near = wider(open, w, h, 14);
+    const near = wider(open, w, h, 2 * SEA_WIDTH);
     // A pond on a small island is near the sea too, but not a part of it.
     areas(land, w, 0, (area) => {
       if (area.some((i) => open[i])) for (const i of area) if (near[i]) kinds[i] = SEA;
     });
+    const beside = (i: number, each: (n: number) => void) => {
+      for (const n of [i % w ? i - 1 : -1, i % w < w - 1 ? i + 1 : -1, i - w, i + w]) if (n >= 0 && n < count) each(n);
+    };
     areas(mask(count, (i) => kinds[i] === FRESH), w, 1, (area) => {
-      const joins = area.some((i) => [i - 1, i + 1, i - w, i + w].some((n) => kinds[n] === SEA));
-      // Bays and straits are wider than rivers.
-      if (joins && (area.length < 500 || area.length > 11 * this.lengthOf(area))) for (const i of area) kinds[i] = SEA;
+      // Where it meets the sea: a river does so once, and a strait at both ends.
+      const shore = new Set<number>();
+      for (const i of area) beside(i, (n) => kinds[n] === SEA && shore.add(n));
+      if (!shore.size) return;
+      const long = this.lengthOf(area);
+      const isRiver = mouths(shore) === 1 && long > 40 && area.length < long * long * 0.45;
+      if (!isRiver) for (const i of area) kinds[i] = SEA;
     });
     return kinds;
+
+    /** How many groups of points these are. */
+    function mouths(points: Set<number>) {
+      let groups = 0;
+      const seen = new Set<number>();
+      for (const start of points) {
+        if (seen.has(start)) continue;
+        groups++;
+        const group = [start];
+        seen.add(start);
+        for (const i of group) {
+          for (let v = -3; v <= 3; v++) for (let u = -3; u <= 3; u++) {
+            const n = i + v * w + u;
+            if (points.has(n) && !seen.has(n)) seen.add(n), group.push(n);
+          }
+        }
+      }
+      return groups;
+    }
   }
 
   /** The points that may be looked at and have the color that is usual near one of them. */
@@ -264,6 +303,46 @@ export class Finder {
     return Uint8Array.from(land, (l, i) => (l === FREE && from[i] === 1 ? YES : l));
   }
 
+  /** Finds the river in the picture that a rough line was drawn along, or nothing if there
+   * is none. The line goes over places in points. */
+  along(line: Place[]): Uint8Array<ArrayBuffer> {
+    const { w, h, light, red0, yellow0 } = this;
+    const count = w * h;
+    const drawn = pavedBy([line.map(([x, y]) => [Math.min(w - 1, Math.max(0, x)), Math.min(h - 1, Math.max(0, y))])], w, h);
+    const away = distances((i) => !!drawn[i], w, h);
+    const [l, r, y] = [light, red0, yellow0].map((c) => blurred(c, w, h, 0.8));
+    const [l1, r1, y1] = [light, red0, yellow0].map((c) => blurred(c, w, h, 14));
+    /** How much a point looks like water, from 0 to 1. */
+    const wet = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      if (away[i] > ASIDE) continue;
+      const cooler = Math.max(0, (y1[i] - y[i]) / 9) + Math.max(0, (r1[i] - r[i]) / 5);
+      // Brown and gray are no water, and letters are much lighter than what is around them.
+      const may = r[i] < -2 && l[i] < l1[i] + 60;
+      wet[i] = isWater(r[i], y[i]) && may ? 1 : may ? Math.min(1, cooler / 1.8) : 0;
+    }
+    const effort = Float32Array.from(away, (d, i) => (d > ASIDE ? 0 : 1 + 9 * (1 - wet[i]) ** 2 + (d / ASIDE) ** 2));
+    const nearest = ([x, y]: Place) => {
+      const [is, any] = [nearestPoint([x, y], ASIDE * 0.7, w, h, (i) => wet[i] > 0.6), nearestPoint([x, y], ASIDE, w, h, (i) => !!effort[i])];
+      return is < 0 ? any : is;
+    };
+    const [start, end] = [nearest(line[0]), nearest(line[line.length - 1])];
+    const none = new Uint8Array(0);
+    if (start < 0 || end < 0 || start === end) return none;
+    const way = leastEffort({ width: w, height: h, heights: new Float32Array(count), effort, paved: new Uint8Array(count), road: 1, step: [1, 1] }, start, end);
+    if (!way) return none;
+    const bed = pavedBy([way], w, h);
+    const [all, good] = [bed.reduce((sum, b) => sum + b, 0), bed.reduce((sum, b, i) => sum + (b ? wet[i] : 0), 0)];
+    if (good < 0.45 * all) return none;
+    // As wide as it is there, and never without any width.
+    const beside = distances((i) => !!bed[i], w, h);
+    const river = mask(count, (i) => beside[i] < 1.5 || (beside[i] < WIDEST && wet[i] > 0.55));
+    areas(river, w, 1, (area) => {
+      if (!area.some((i) => bed[i])) for (const i of area) river[i] = 0;
+    });
+    return Uint8Array.from(closed(river, w, h, 2));
+  }
+
   /** Changes the area around a point, as far as its color and its kind reach. */
   fill(at: number, to: Kind, kinds: Uint8Array): Uint8Array<ArrayBuffer> {
     const { w, h } = this;
@@ -305,7 +384,7 @@ if (typeof onmessage !== "undefined") {
       return;
     }
     const kinds =
-      "find" in data ? finder!.find() : "land" in data ? finder!.realm(data.realmAt, data.land) : finder!.fill(data.at, data.to, data.kinds);
+      "find" in data ? finder!.find() : "along" in data ? finder!.along(data.along) : "land" in data ? finder!.realm(data.realmAt, data.land) : finder!.fill(data.at, data.to, data.kinds);
     postMessage(kinds, { transfer: [kinds.buffer] });
   };
 }

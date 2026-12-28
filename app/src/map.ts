@@ -26,6 +26,8 @@ export interface MapScreen extends Surface {
   mark(...pins: string[]): void;
   /** Shows what stands at these pins in this size, before it is kept. Only in 3D. */
   grow?(pins: string[], percent: number): void;
+  /** Lets the picture be seen through the clean map, to correct that. Only in 2D. */
+  seeThrough?(to: boolean): void;
   /** Shows these roads, and `markRoad` which one the user clicked last. */
   pave(roads: Road[]): void;
   markRoad(road: string | undefined): void;
@@ -89,6 +91,9 @@ export class WorldMap implements MapScreen {
   /** The zoom at which the whole map just fits. */
   private fitted = 0;
   private size = { width: 1, height: 1 };
+  /** The picture, while it can be seen through the clean map. */
+  private below: L.ImageOverlay | undefined;
+  private picture = "";
   /** Known once the picture is there. */
   private bounds: L.LatLngBounds | undefined;
   /** How much of the left side is behind the page. */
@@ -128,6 +133,7 @@ export class WorldMap implements MapScreen {
         if (clean) L.svgOverlay(clean.canvas as unknown as SVGElement, bounds, { className: "clean-map" }).addTo(this.map);
         else L.imageOverlay(image.src, bounds).addTo(this.map);
         this.bounds = bounds;
+        this.picture = image.src;
         this.fitted = this.map.getBoundsZoom(bounds);
         // Fills the window, unless too much of a long or high map would be lost.
         const filling = Math.min(this.map.getBoundsZoom(bounds, true), this.fitted + MOST_CUT_OFF);
@@ -366,6 +372,11 @@ export class WorldMap implements MapScreen {
     const box = this.map.getContainer().getBoundingClientRect();
     const { lat, lng } = this.map.containerPointToLatLng([at.clientX - box.left, at.clientY - box.top]);
     return { u: lng / this.size.width, v: 1 - lat / this.size.height };
+  }
+
+  seeThrough(to: boolean) {
+    this.below?.remove();
+    this.below = to && this.bounds && this.picture ? L.imageOverlay(this.picture, this.bounds, { className: "through", opacity: 0.55, zIndex: 2 }).addTo(this.map) : undefined;
   }
 
   lay(political: Political | undefined) {

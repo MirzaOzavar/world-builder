@@ -83,6 +83,7 @@ export class Coast extends Painted {
   private search: Promise<Search> | undefined;
   /** Where the pointer has drawn a river until now. */
   private course: Spot[] = [];
+  private lastCourse: Spot[] = [];
 
   private constructor(
     private readonly image: string,
@@ -158,6 +159,7 @@ export class Coast extends Painted {
   endFlow(radius: number): Points | undefined {
     const { course, stroking, width, height, points } = this;
     this.course = [];
+    this.lastCourse = course;
     if (!stroking) return undefined;
     const { before, part } = stroking;
     points.set(before);
@@ -171,6 +173,30 @@ export class Coast extends Painted {
     const now = this.stroking!.part;
     this.draw([Math.min(part[0], now[0]), Math.min(part[1], now[1]), Math.max(part[2], now[2]), Math.max(part[3], now[3])]);
     return this.endStroke();
+  }
+
+  /** Whether the river that was drawn last can settle on the one in the picture. */
+  async settle() {
+    const { width, height, lastCourse } = this;
+    if (lastCourse.length < 2) return false;
+    this.lastCourse = [];
+    const now = this.changes;
+    const river = await (await this.looking()).ask({ along: lastCourse.map(({ u, v }): Place => [u * width, v * height]) });
+    // Without a river there, the drawn one stays. So does what was painted meanwhile.
+    if (!river.length || this.closed || this.stroking || now !== this.changes) return false;
+    await this.undo();
+    if (this.closed || this.stroking || now + 1 !== this.changes) return false;
+    await this.replace(this.points.map((k, i) => (river[i] && k === LAND ? FRESH : k)) as Points);
+    return true;
+  }
+
+  /** Looks for land and water in the picture again. What was corrected goes, and undoing
+   * brings it back. */
+  async findAgain() {
+    const now = this.changes;
+    const kinds = await (await this.looking()).ask({ find: true });
+    if (this.closed || this.stroking || now !== this.changes) return;
+    await this.replace(kinds);
   }
 
   /** Changes the area around a place, as far as its color reaches in the picture. */

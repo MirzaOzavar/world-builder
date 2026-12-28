@@ -83,11 +83,12 @@ export class Land {
   }
 
   /** The line of a road from `first` to `last`, whose points on land are `start` and `end`.
-   * There may be none. With `within` it stays in one country. */
-  way(first: Place, last: Place, start = this.ashore(first), end = this.ashore(last), within?: Uint8Array): Place[] | undefined {
+   * There may be none. With `within` it stays in one country. With `road` it likes the
+   * roads that are there less: this part of the effort of the land is left on them. */
+  way(first: Place, last: Place, start = this.ashore(first), end = this.ashore(last), within?: Uint8Array, road?: number): Place[] | undefined {
     if (start < 0 || end < 0) return;
     const { width: w, field, roads } = this;
-    const way = leastEffort({ ...field, within }, start, end);
+    const way = leastEffort({ ...field, within, ...(road && { road, uneven: true }) }, start, end);
     if (!way) return;
     // The pins themselves, in place of the points nearest to them.
     const near = (a: Place, b: Place) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1;

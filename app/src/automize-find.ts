@@ -1,16 +1,22 @@
 // Finds a whole network of roads between many places, beside the window.
 //
 // One search over the land tells which places are neighbors. The shortest links that
-// join all of them come first, so that nobody is left alone. Then come those that spare
-// a long way around, as many as the user wants. Each road sees the ones before it, so
-// several can share a way, and nothing is built where a road leads already.
+// join all of them come first, so that nobody is left alone. Then any two places are
+// looked at, the nearest first: where the way over the roads is much longer than the best
+// one from stop to stop, the missing parts of that one are built. So far ends are joined
+// well too, by the places between them. Each road sees the ones before it: several can
+// share a way, and nothing is built where a road leads already.
 import type { Asked, Told } from "./automize";
 import { lengthOf, type Place } from "./lines";
 import { Land } from "./way-land";
-import { Along, nearestPoint, neighbors, under } from "./way-search";
+import { Along, nearestPoint, neighbors, under, type Link } from "./way-search";
 
-/** A road is worth it if without it the way is so many times as long. */
-const DETOURS = { few: Infinity, normal: 3, many: 1.2 };
+/** Between any two places the way over the roads may be so many times as long as the best
+ * one from stop to stop. */
+const DETOURS = { normal: 2, many: 1.4 };
+/** If it is longer, a road is built on each part of the best way that it makes so much
+ * shorter. */
+const SPARES = 1.15;
 /** Places so close to each other are one, and so near a place is on a road, in points. */
 const SAME = 2;
 /** A road needs so many new points. */
@@ -87,6 +93,36 @@ function pieces(paved: Uint8Array, w: number): Int32Array {
   return piece;
 }
 
+/** The best ways between all places if each link had its road: how long they are, and for
+ * each start the link by which a place is reached. */
+function shortest(count: number, links: Link[]) {
+  const at: number[][] = Array.from({ length: count }, () => []);
+  links.forEach(({ a, b }, i) => {
+    at[a].push(i);
+    at[b].push(i);
+  });
+  const long = at.map(() => new Float64Array(count).fill(Infinity));
+  const by = at.map(() => new Int32Array(count).fill(-1));
+  for (let start = 0; start < count; start++) {
+    long[start][start] = 0;
+    const open = new Set([start]);
+    while (open.size) {
+      let from = -1;
+      for (const i of open) if (from < 0 || long[start][i] < long[start][from]) from = i;
+      open.delete(from);
+      for (const i of at[from]) {
+        const to = links[i].a === from ? links[i].b : links[i].a;
+        const now = long[start][from] + links[i].long;
+        if (now >= long[start][to]) continue;
+        long[start][to] = now;
+        by[start][to] = i;
+        open.add(to);
+      }
+    }
+  }
+  return { long, by };
+}
+
 function find({ relief, places, roads, much, colors }: Asked): Told {
   const land = new Land(relief);
   const { width: w, height: h, field } = land;
@@ -121,43 +157,61 @@ function find({ relief, places, roads, much, colors }: Asked): Told {
     else groups.join(place, known);
   }
 
-  const links = neighbors({ ...field, within }, starts.map((s) => s.point));
+  // As if there were no roads yet, because those can lead far around.
+  const links = neighbors({ ...field, within, road: 1, uneven: true }, starts.map((s) => s.point));
   const found: { from: number; to: number; way: Place[] }[] = [];
   let done = 0;
-  const step = () => tell({ done: ++done, all: links.length });
-  /** Finds the road of a link. `worth` says whether its line is to be built. */
-  const build = (a: number, b: number, worth: (way: Place[]) => boolean = () => true) => {
-    const [one, other] = [starts[a], starts[b]];
-    const way = land.way(at[one.place], at[other.place], one.point, other.point, within);
+  const step = () => tell({ done: ++done, all: links.length * (much === "few" ? 1 : 2) });
+  /** Builds a road, unless its way is there already or hardly shorter than `now`. */
+  const build = (link: Link, now = Infinity, road?: number) => {
+    const [one, other] = [starts[link.a], starts[link.b]];
+    const way = land.way(at[one.place], at[other.place], one.point, other.point, within, road);
     if (!way) return false;
-    const fresh = new Set(under(way, w).filter((i) => !paved[i])).size;
-    if (fresh < NEW) return true;
-    if (!worth(way)) return false;
+    if (new Set(under(way, w).filter((i) => !paved[i])).size < NEW) return true;
+    if (now < SPARES * lengthOf(way, 1)) return false;
     land.lay(way);
     found.push({ from: one.place, to: other.place, way: way.map(land.toParts) });
     return true;
   };
 
-  const others = links.filter(({ a, b }) => {
-    const [one, other] = [starts[a].place, starts[b].place];
-    if (groups.of(one) === groups.of(other)) return true;
-    if (build(a, b)) groups.join(one, other);
+  for (const link of links) {
+    const [one, other] = [starts[link.a].place, starts[link.b].place];
+    if (groups.of(one) !== groups.of(other) && build(link)) groups.join(one, other);
     step();
-    return false;
-  });
+  }
 
-  const detour = DETOURS[much];
-  const along = new Along(paved, w);
-  for (const { a, b } of others) {
-    if (detour < Infinity) {
-      const [one, other] = [starts[a].place, starts[b].place];
-      const [from, to] = [onRoad(one), onRoad(other)];
-      const straight = away(at[one], at[other]);
-      const isFar = (long: number) => from < 0 || to < 0 || along.length(from, to, detour * long) === Infinity;
-      // No way is shorter than the straight line, so most need no search.
-      if (isFar(straight)) build(a, b, (way) => isFar(lengthOf(way, 1)));
+  if (much !== "few") {
+    const detour = DETOURS[much];
+    const along = new Along(paved, w);
+    const count = starts.length;
+    /** How long the way over the roads is from each start to each other. */
+    const roadway = starts.map(() => new Float64Array(count).fill(Infinity));
+    const measure = (a: number) => {
+      const ends = starts.map(({ place }) => onRoad(place));
+      if (ends[a] >= 0) along.lengths(ends[a], ends).forEach((long, b) => (roadway[a][b] = roadway[b][a] = long));
+    };
+    starts.forEach((_, a) => measure(a));
+    const best = shortest(count, links);
+    const pairs: { a: number; b: number; long: number }[] = [];
+    for (let a = 0; a < count; a++) for (let b = a + 1; b < count; b++) if (best.long[a][b] < Infinity) pairs.push({ a, b, long: best.long[a][b] });
+    pairs.sort((one, other) => one.long - other.long);
+    for (const [i, { a, b, long }] of pairs.entries()) {
+      while (done - links.length < Math.floor((links.length * i) / pairs.length)) step();
+      if (roadway[a][b] <= detour * long) continue;
+      // What is missing on the best way from stop to stop.
+      for (let to = b; to !== a; ) {
+        const link = links[best.by[a][to]];
+        const from = link.a === to ? link.b : link.a;
+        if (roadway[from][to] > SPARES * link.long && build(link, roadway[from][to], 1 / detour)) {
+          measure(from);
+          measure(to);
+          for (const via of [from, to]) {
+            for (const row of roadway) for (let i = 0; i < count; i++) row[i] = Math.min(row[i], row[via] + roadway[via][i]);
+          }
+        }
+        to = from;
+      }
     }
-    step();
   }
 
   const apart = new Map<number, number[]>();

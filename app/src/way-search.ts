@@ -63,6 +63,8 @@ export type Field = {
   paved: Uint8Array;
   /** How much of the effort on open, flat land is left on a road that is there already. */
   road: number;
+  /** A road takes this part of what the land under it takes, not of open, flat land. */
+  uneven?: boolean;
   /** How long a step to the right and one down are. */
   step: Place;
   /** Only along points that lie side by side like beads, such as those of a road. */
@@ -106,7 +108,7 @@ const unitOf = ({ width, height }: Field) => LONG / (Math.max(width, height) - 1
 
 /** What one of the `STEPS` from a point to the next takes, or Infinity where nobody passes. */
 function stepping(field: Field) {
-  const { width: w, heights, effort, paved, road, step, thin, within } = field;
+  const { width: w, heights, effort, paved, road, uneven, step, thin, within } = field;
   const unit = unitOf(field);
   const longs = STEPS.map(([dx, dy]) => Math.hypot(dx, dy));
   const ways = STEPS.map(([dx, dy]) => Math.hypot(dx * step[0], dy * step[1]));
@@ -128,7 +130,7 @@ function stepping(field: Field) {
     }
     const slope = (heights[next] - heights[i]) / (long * unit);
     const along = paved[i] && paved[next] ? road : 1;
-    return ways[n] * along * (along < 1 ? 1 : over + STEEP * slope * slope);
+    return ways[n] * along * (along < 1 && !uneven ? 1 : over + STEEP * slope * slope);
   };
 }
 
@@ -170,8 +172,9 @@ export function leastEffort(field: Field, start: number, end: number): Place[] |
   return way.reverse();
 }
 
-/** Two of several places that are neighbors, and what the way between them takes. */
-export type Link = { a: number; b: number; effort: number };
+/** Two of several places that are neighbors, what the way between them takes, and how
+ * long it is in points. */
+export type Link = { a: number; b: number; effort: number; long: number };
 
 /** Which of many places are neighbors: the land of each reaches as far as no other place
  * is nearer, by the effort of the way. All are found in one search, and the least net
@@ -181,6 +184,7 @@ export function neighbors(field: Field, starts: number[]): Link[] {
   const count = w * h;
   const taking = stepping(field);
   const spent = new Float32Array(count).fill(Infinity);
+  const long = new Float32Array(count);
   const owner = new Int32Array(count).fill(-1);
   const done = new Uint8Array(count);
   const queue = new Queue();
@@ -202,6 +206,7 @@ export function neighbors(field: Field, starts: number[]): Link[] {
       const now = spent[i] + taking(i, n, next);
       if (now >= spent[next]) continue;
       spent[next] = now;
+      long[next] = long[i] + Math.hypot(...STEPS[n]);
       owner[next] = owner[i];
       queue.add(next, now);
     }
@@ -220,7 +225,7 @@ export function neighbors(field: Field, starts: number[]): Link[] {
       const [a, b] = owner[i] < owner[next] ? [owner[i], owner[next]] : [owner[next], owner[i]];
       const all = spent[i] + taking(i, n, next) + spent[next];
       const key = a * starts.length + b;
-      if (all < (links.get(key)?.effort ?? Infinity)) links.set(key, { a, b, effort: all });
+      if (all < (links.get(key)?.effort ?? Infinity)) links.set(key, { a, b, effort: all, long: long[i] + Math.hypot(...STEPS[n]) + long[next] });
     }
   }
   return [...links.values()].sort((one, other) => one.effort - other.effort);
@@ -244,6 +249,17 @@ export class Along {
 
   /** The length in points, or Infinity if it is more than `most`. */
   length(from: number, to: number, most = Infinity): number {
+    return this.walk(from, to, most) ? this.spent[to] : Infinity;
+  }
+
+  /** The lengths to several points. */
+  lengths(from: number, to: number[]): number[] {
+    this.walk(from);
+    return to.map((i) => (i >= 0 && this.reached[i] === this.search ? this.spent[i] : Infinity));
+  }
+
+  /** Goes on until it arrives, or to the end of all roads. */
+  private walk(from: number, to = -1, most = Infinity): boolean {
     const { paved, w, spent, reached } = this;
     const search = ++this.search;
     const queue = new Queue();
@@ -253,8 +269,8 @@ export class Along {
     while (queue.length) {
       const i = queue.take();
       const now = spent[i];
-      if (i === to) return now;
       if (now > most) break;
+      if (i === to) return true;
       const x = i % w;
       for (let dy = -1; dy <= 1; dy++) {
         for (let dx = -1; dx <= 1; dx++) {
@@ -268,7 +284,7 @@ export class Along {
         }
       }
     }
-    return Infinity;
+    return false;
   }
 }
 

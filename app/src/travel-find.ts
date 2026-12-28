@@ -1,6 +1,6 @@
 // Finds the ways between two places that are measured. Like the search for a road it
 // runs beside the window.
-import { CELL, cellsOf } from "./heights";
+import { CELL, cellsOf, isWood } from "./heights";
 import type { Place } from "./lines";
 import { GROUNDS, type Asked, type Found, type Ground, type Measured } from "./travel";
 import { joined, leastEffort, nearestPoint, pavedBy, straightened, type Field } from "./way-search";
@@ -29,7 +29,7 @@ function find({ relief, from, to, roads, size }: Asked): Measured {
   const longer = Math.max(w, h);
   const isSea = (i: number) => heights[i] < 0 && !lakes[i];
   const isWooded = (i: number) =>
-    !!forest[Math.min(Math.floor(i / w / CELL), rows - 1) * across + Math.min(Math.floor((i % w) / CELL), across - 1)];
+    isWood(forest[Math.min(Math.floor(i / w / CELL), rows - 1) * across + Math.min(Math.floor((i % w) / CELL), across - 1)]);
   const inPoints = ([u, v]: Place): Place => [u * (w - 1), v * (h - 1)];
   const [first, last] = [inPoints(from), inPoints(to)];
   const known = roads.map((road) => road.map(inPoints));

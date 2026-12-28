@@ -1165,7 +1165,8 @@ fn add_picture(app: State<App>, request: Request) -> Answer<Id> {
     let (place, record, caption) = (
         sent_name(&request, "place")?,
         sent_name(&request, "record")?,
-        sent_name(&request, "name")?,
+        // The web view of Windows leaves an empty header out.
+        sent_name(&request, "name").unwrap_or_default(),
     );
     write(&app, |s| {
         let image = s.save_image(image)?;

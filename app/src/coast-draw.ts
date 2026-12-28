@@ -5,7 +5,7 @@ import { blurred, distances, type Grid } from "./grids";
 /** Pixels of the drawing for each point, in both directions. */
 export const FINER = 2;
 /** How far from the coast its effect on the colors reaches, in points. */
-const REACH = 46;
+export const REACH = 46;
 /** So much is drawn at once, before the window can do something else. */
 export const TILE = 256;
 

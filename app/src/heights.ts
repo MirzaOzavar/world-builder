@@ -4,6 +4,7 @@
 import { FRESH, SEA, type Kinds } from "./coast";
 import Estimate from "./estimate?worker";
 import { distances } from "./grids";
+import { besideOf, level, slopeCoast } from "./levels";
 
 /** Points along the longer side of a map. */
 const LONGER_SIDE = 769;
@@ -44,21 +45,44 @@ export const LOWEST = -0.2;
 export const HIGHEST = 1.6;
 
 /** Brings heights in line with what is land and water on the clean map. Heights that
- * are so already stay as they are. */
-export function follow(relief: Relief, { width: w, height: h, kinds }: Kinds): Relief {
-  const { width, height, heights, lakes } = relief;
+ * are so already stay as they are, and new water gets a bed. `still` says which points of
+ * the clean map are a lake, however narrow. Water near what is in `again`, points of
+ * the heights, is looked at again. Estimated heights know nothing of rivers yet. */
+export function follow(relief: Relief, { width: w, height: h, kinds }: Kinds, { estimated = false, still, again }: { estimated?: boolean; still?: Uint8Array; again?: Uint8Array } = {}): Relief {
+  const { width, height, heights } = relief;
   const wanted = new Uint8Array(width * height);
+  const [fresh, lying] = [new Uint8Array(width * height), new Uint8Array(width * height)];
   for (let y = 0, i = 0; y < height; y++) {
-    const row = Math.round((y / (height - 1)) * (h - 1)) * w;
-    for (let x = 0; x < width; x++, i++) wanted[i] = kinds[row + Math.round((x / (width - 1)) * (w - 1))];
+    const row = Math.round((y / (height - 1)) * (h - 1));
+    for (let x = 0; x < width; x++, i++) {
+      const column = Math.round((x / (width - 1)) * (w - 1));
+      const at = row * w + column;
+      wanted[i] = kinds[at];
+      // The clean map has finer points, and a brook could lie between two of these.
+      if (wanted[i] === SEA) continue;
+      for (let v = row; v < Math.min(h, row + 2); v++) {
+        for (let u = column; u < Math.min(w, column + 2); u++) {
+          if (kinds[v * w + u] !== FRESH) continue;
+          fresh[i] = 1;
+          if (still?.[v * w + u]) lying[i] = 1;
+        }
+      }
+    }
   }
-  const [inland, offshore] = [distances((i) => wanted[i] === SEA, width, height), distances((i) => wanted[i] !== SEA, width, height)];
+  const lakes = estimated ? new Uint8Array(width * height) : relief.lakes;
+  const isLand = (i: number) => wanted[i] !== SEA;
+  const [inland, offshore] = [distances((i) => !isLand(i), width, height), distances(isLand, width, height)];
   const now = heights.slice();
+  const flooded = new Uint8Array(width * height);
   for (let i = 0; i < now.length; i++) {
-    if (wanted[i] === SEA) now[i] = Math.min(now[i], -0.1 * (1 - Math.exp(-offshore[i] / 12)));
-    else if (now[i] < 0.004) now[i] = 0.004 + 0.07 * (1 - Math.exp(-inland[i] / 5));
+    if (!isLand(i)) {
+      if (now[i] > 0) flooded[i] = 1;
+      now[i] = Math.min(now[i], -0.1 * (1 - Math.exp(-offshore[i] / 12)));
+    } else if (now[i] < 0.004) now[i] = 0.004 + 0.07 * (1 - Math.exp(-inland[i] / 5));
   }
-  return { ...relief, heights: now, lakes: Uint8Array.from(lakes, (_, i) => Number(wanted[i] === FRESH)) };
+  if (flooded.includes(1)) slopeCoast(now, isLand, flooded, width, height);
+  level({ width, height, heights: now, fresh, sea: Uint8Array.from(wanted, (k) => Number(k === SEA)), known: besideOf(lakes, width, height), still: still && lying, again });
+  return { ...relief, heights: now, lakes: Uint8Array.from(wanted, (k) => Number(k === FRESH)) };
 }
 
 // ---- the file ------------------------------------------------------------------------

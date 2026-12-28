@@ -1,31 +1,47 @@
 // The tools that correct a clean map in 2D.
-import { FRESH, LAND, SEA, type Kind } from "./coast";
+import type { MapView } from "./backend";
 import type { Coast } from "./coast-map";
-import { button, labelled, make } from "./dom";
-import { brushSize, choice, paintOn, type Surface } from "./strokes";
+import { button, make } from "./dom";
+import { choice, paintOn, type Surface } from "./strokes";
 import { texts } from "./texts";
+import { inTheWater, KINDS, reachSliders, usualReach, WATER_TOOLS, waterTool, type WaterTool } from "./water-tools";
 
 /** Fills `area` with the tools. Gives back what puts everything away again. */
 export function showCorrecting(
   area: HTMLElement,
   map: Surface,
   coast: Coast,
+  view: () => MapView | undefined,
   run: (work: Promise<unknown>) => void,
   done: () => void,
 ): () => void {
-  let kind: Kind = LAND;
+  let kind: WaterTool = "land";
   let whole = false;
-  let radius = 0.015;
-  const sized = labelled(texts.brushSize, brushSize(radius, (to) => (radius = to)));
-  const help = make("small", texts.paintHelp);
-  const kinds = choice<Kind>([[LAND, texts.land], [SEA, texts.sea], [FRESH, texts.fresh]], kind, (to) => (kind = to));
-  kinds.classList.add("kinds");
+  const reach = usualReach();
+  const { sliders, show } = reachSliders(reach);
+  const help = make("small");
+  const wet = make("small", "", "warning");
   const ways = choice([[false, texts.paint], [true, texts.wholeArea]], whole, (to) => {
-    whole = sized.hidden = to;
-    help.textContent = to ? texts.wholeAreaHelp : texts.paintHelp;
+    whole = to;
+    fit();
   });
   ways.classList.add("two");
-  const undo = button(texts.undoStroke, () => run(coast.undo()));
+  /** A river is always drawn as a line. */
+  const isWhole = () => whole && kind !== "river";
+  const fit = () => {
+    ways.hidden = kind === "river";
+    show(isWhole() ? undefined : kind);
+    help.textContent = isWhole() ? texts.wholeAreaHelp : `${texts.waterTools[kind][1]} ${texts.paintHelp}`;
+  };
+  const kinds = choice<WaterTool>(WATER_TOOLS.map((tool) => [tool, texts.waterTools[tool][0]]), kind, (to) => {
+    kind = to;
+    fit();
+  });
+  kinds.classList.add("kinds");
+  const undo = button(texts.undoStroke, () => {
+    wet.textContent = "";
+    run(coast.undo());
+  });
   const actions = make("div", "", "actions");
   actions.append(undo, button(texts.shapeDone, done, "main"));
   const found = make("small", texts.noWater, "warning");
@@ -33,17 +49,29 @@ export function showCorrecting(
     undo.disabled = !coast.canUndo;
     found.hidden = coast.hasWater;
   };
-  area.replaceChildren(found, kinds, ways, sized, help, actions);
+  area.replaceChildren(found, kinds, ways, ...sliders, help, wet, actions);
   area.hidden = false;
+  fit();
   coast.onChange();
 
-  const tool = {
-    radius: () => (whole ? undefined : radius),
-    stroke: (from, to) => coast.stroke(from, to, radius, kind),
-    end: () => coast.endStroke(),
-    click: (at) => coast.fill(at, kind),
-  } satisfies Parameters<typeof paintOn>[1];
-  const end = paintOn(map, tool, run);
+  const tell = (before: Uint8Array<ArrayBuffer>) => {
+    const now = view();
+    wet.textContent = now ? inTheWater(now, before, coast.kinds, kind) : "";
+  };
+  const brush = waterTool(coast, () => kind, reach, tell);
+  const end = paintOn(
+    map,
+    {
+      ...brush,
+      radius: () => (isWhole() ? undefined : brush.radius()),
+      click: async (at) => {
+        const before = coast.kinds.kinds;
+        await coast.fill(at, KINDS[kind]);
+        if (coast.kinds.kinds !== before) tell(before);
+      },
+    },
+    run,
+  );
   return () => {
     end();
     coast.onChange = () => {};

@@ -299,6 +299,17 @@ Each political map is an item of its own, from data version 4 on, with one small
 
 What is land and water is kept as one more small file beside the picture (about 20 KB), from data version 3 on, so it is synchronized, backed up and exported with it. A campaign can have its own coast. In 3D the clean map lies over the landscape, and the heights follow its coast. It is the ground for the political maps above.
 
+**Making water.** Where the picture has no water, or it was not found, the user makes it on the clean map. The same four tools stand in “Correct” on the flat map and in “Shape” in 3D, and both show the same result:
+
+- *Sea* lowers what is painted to the height of the sea.
+- *River* is drawn in one line. It gets a smooth course that widens toward its mouth, and it joins the sea, a lake or another river when it ends near one.
+- *Lake* lies level at the height of its shore, also in the mountains.
+- *Land* takes water away again.
+
+In 3D a river always runs down to the sea, or to the lowest of its ends. The heights are estimated, so a hill can stand in its way: the bed is then cut into the hill and hollows are filled a little, and the banks slope down to the water. The same holds for rivers and lakes that were found in the picture. Heights that the user corrected are changed only where water is new or where the land beside it is shaped. One step back undoes a stroke in the drawing and in the heights. Raising and lowering never turn land into sea or sea into land on a clean map; only these tools do.
+
+Pins and roads that a stroke puts under water are named, so that the user can move them. Roads cross rivers on bridges. Political colors leave the water free, and trees in the water are not drawn. The files stay as they are, so older versions can read the result.
+
 **Main roads.** The user clicks two pins, and the application finds the road between them, on the user's computer. It looks for the way with the least effort: long and gentle is better than short and steep, so it goes around mountains or over their lowest pass; it goes around lakes, crosses a river with a bridge where it must, prefers open land to forest, and never goes over the sea. Where a road is there already, a new one joins it. If there is no way over land, the application says so. Heights and water are those of the map in 3D and of the clean map, with the user's corrections; without a clean map, water is found in the picture for this purpose.
 
 A road is shown in 2D and in 3D, where no trees stand on it. It is called after its pins until it gets a name. When a pin is moved its roads find a new way, and after the land was changed the user can have a road looked for again. Without one of its pins a road is not shown, and it returns with the pin. Each road is an item of its own, from data version 5 on, with a history, a place in the trash, and its own visibility: players see it only when the map and both pins are open too. A campaign can have roads that its world does not have, and proposes them. Bending a road by hand, other kinds of roads and sea routes are not decided.

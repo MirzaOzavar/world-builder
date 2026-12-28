@@ -24,6 +24,7 @@ export class Political extends Painted {
   onDrawn = (_: Piece) => {};
   /** Colors that are or were on it. */
   readonly palette: Color[];
+  private readonly follow = (part: Part) => this.draw(part);
 
   private constructor(
     /** Says what is land. It can still be corrected. */
@@ -35,7 +36,7 @@ export class Political extends Painted {
     super(width, height, points, saved, options);
     this.palette = palette;
     Object.assign(this.canvas, { width: width * FINER, height: height * FINER });
-    coast.onDrawn = (part) => this.draw(part);
+    coast.drawn.add(this.follow);
   }
 
   static async open(view: PoliticalView, coast: Coast, options: Keeping): Promise<Political> {
@@ -131,6 +132,6 @@ export class Political extends Painted {
   close() {
     if (this.closed) return;
     super.close();
-    this.coast.onDrawn = () => {};
+    this.coast.drawn.delete(this.follow);
   }
 }

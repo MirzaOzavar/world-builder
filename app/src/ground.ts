@@ -43,5 +43,5 @@ export async function groundOf(view: MapView, kinds?: Kinds, picture?: HTMLImage
   const heights = view.relief
     ? await fromFile(await backend.mapFile(view.relief), () => estimated(view, picture))
     : await estimated(view, picture);
-  return kinds ? follow(heights, kinds) : heights;
+  return kinds ? follow(heights, kinds, { estimated: !view.relief }) : heights;
 }

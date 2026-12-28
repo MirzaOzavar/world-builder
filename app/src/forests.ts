@@ -104,7 +104,7 @@ export function plantForests({ relief, share, patches, seed, places, distance, g
     all++;
     // What was planted before makes room for the new forests.
     if (forest[cell] === PLANTED) forest[cell] = BARE;
-    if (forest[cell] === SPARED || !grows(cell)) continue;
+    if (forest[cell] === SPARED || wet[cell] || !grows(cell)) continue;
     if (forest[cell] === WOODS) kept++;
     else if (high[cell] < SUMMITS && isFree(cell)) open.push(cell);
   }

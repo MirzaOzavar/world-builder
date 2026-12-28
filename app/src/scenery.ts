@@ -51,8 +51,8 @@ type Kind = {
 
 /** From so near all parts of a building or a tree are seen, in the units of the scene. */
 const [NEAR_BUILDING, NEAR_GROVE] = [5, 3.4];
-/** From so far a tree is only a few pixels wide. */
-const AFAR = 9;
+/** From so far a tree is only a few pixels wide. Slow computers do not look that closely. */
+const [AFAR, AFAR_SIMPLE] = [9, 4];
 
 export class Scenery {
   readonly group = new THREE.Group();
@@ -217,6 +217,7 @@ export class Scenery {
   look(camera: THREE.PerspectiveCamera) {
     const seen = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const ball = new THREE.Sphere();
+    const least = this.simple ? AFAR_SIMPLE : AFAR;
     for (const [kinds, close] of [[this.buildings, NEAR_BUILDING], [this.groves, NEAR_GROVE]] as const) {
       for (const { near, far, afar, places, sizes, count, wide } of kinds) {
         const all = afar ? [near, far, afar] : [near, far];
@@ -226,7 +227,7 @@ export class Scenery {
           ball.radius = wide * sizes[i] * 1.25;
           if (!seen.intersectsSphere(ball)) continue;
           const away = ball.center.distanceTo(camera.position);
-          const mesh = afar && away > AFAR ? afar : !this.simple && away < close * sizes[i] ? near : far;
+          const mesh = afar && away > least ? afar : !this.simple && away < close * sizes[i] ? near : far;
           (mesh.instanceMatrix.array as Float32Array).set(places.subarray(i * 16, i * 16 + 16), 16 * mesh.count++);
         }
         for (const mesh of all) mesh.instanceMatrix.needsUpdate = mesh.count > 0;

@@ -32,7 +32,7 @@ export type Forester = {
 };
 
 /** Chosen last, for the next time. The distance is in thousandths of the longer side. */
-const last = { percent: 30, patches: "medium" as Patches, distance: 20 };
+const last = { percent: 30, patches: "medium" as Patches, distance: 10 };
 const FARTHEST = 60;
 
 const percentOf = (share: number) => Math.round(share * 100);

@@ -61,7 +61,7 @@ const DETAIL = [
   { pixels: 2, step: 1, shadows: true, groves: 10_000, moves: true, surface: true },
   { pixels: 1, step: 2, shadows: true, groves: 5000, moves: true, surface: true },
   { pixels: 0.75, step: 2, shadows: false, groves: 2000, moves: false, surface: false },
-  { pixels: 0.5, step: 4, shadows: false, groves: 400, moves: false, surface: false },
+  { pixels: 0.5, step: 4, shadows: false, groves: 250, moves: false, surface: false },
 ];
 
 /** Water needs no more pictures in a second, and this many cost little power. */

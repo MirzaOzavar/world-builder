@@ -2,6 +2,7 @@
 import { backend, type Named, type Overview } from "./backend";
 import { $, ask, button, make, nameForm } from "./dom";
 import { recordChoices } from "./fields";
+import { leads } from "./preview";
 import { texts } from "./texts";
 
 type Options = {
@@ -29,9 +30,9 @@ export async function similarPage(options: Options): Promise<HTMLElement[]> {
     const item = make("li");
     const both = make("div");
     both.append(
-      button(a.name, () => options.openRecord(a.id)),
+      leads(a.id, button(a.name, () => options.openRecord(a.id))),
       make("small", texts.or),
-      button(b.name, () => options.openRecord(b.id)),
+      leads(b.id, button(b.name, () => options.openRecord(b.id))),
     );
     const apart = button(texts.areDifferent, () =>
       options.change(async () => {

@@ -53,6 +53,8 @@ const STEPS: &[Step] = &[
             body["size"] = 100.into();
         }
     },
+    // 12: stars are a new kind of item. Nothing that was there changes.
+    |_| {},
 ];
 
 const _: () = assert!(STEPS.len() + 1 == DATA_VERSION as usize);

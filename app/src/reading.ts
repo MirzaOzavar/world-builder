@@ -7,6 +7,7 @@ import { whenText } from "./dates";
 import { asText } from "./fields";
 import { lookOf, paint } from "./look";
 import { readOnlyGallery } from "./pictures";
+import { leads } from "./preview";
 import { texts } from "./texts";
 
 /** What there is around the page. Links lead only to these records. */
@@ -28,7 +29,7 @@ export class Reading {
       for (const link of links) {
         const chip = paint(make("span", "", "chip"), lookOf(link.record));
         if (labels) chip.append(make("small", link.label));
-        chip.append(button(link.name, () => open(link.record)));
+        chip.append(leads(link.record, button(link.name, () => open(link.record))));
         const said = detailsText(link.details, all.calendar);
         if (said) chip.append(make("small", said));
         line.append(chip);

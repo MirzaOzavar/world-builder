@@ -9,6 +9,7 @@ import { lookOf, lookOfCategory, paint } from "./look";
 import { detailsMark, eye, marks } from "./marks";
 import { relationChoices } from "./templates";
 import { otherLinksOf } from "./tabs";
+import { leads } from "./preview";
 import { texts } from "./texts";
 
 export type FieldsOptions = EditorOptions & {
@@ -196,7 +197,7 @@ export function linkList(links: LinkRow[], options: FieldsOptions, withLabel = f
   line.append(
     ...links.map((link) => {
       const element = chip(
-        button(link.name, () => options.openRecord(link.record)),
+        leads(link.record, button(link.name, () => options.openRecord(link.record))),
         texts.removeLink(link.name),
         () => options.change(() => backend.removeLink(link.id)),
       );

@@ -34,7 +34,7 @@ import { showPainting } from "./political-tools";
 import { showBackups, showHistory, showRecovered } from "./history";
 import { Journey, stopsOf, visitsOf } from "./journey";
 import { eye, marks, markState } from "./marks";
-import { Navigation } from "./nav";
+import { Navigation, starButton } from "./nav";
 import { Network } from "./network";
 import { namesLine } from "./names";
 import { gapsPage, showNotes } from "./notes";
@@ -43,6 +43,8 @@ import { showPinIcons, type IconAndSize, type PinIcons } from "./pin-icons";
 import { askPinLook, filterOptions, passes } from "./pins";
 import { askCreature } from "./creatures";
 import { chooseByKeys, resultsPage } from "./results";
+import { leads, setUpPreviews } from "./preview";
+import { rememberOpened, setUpRecent } from "./recent";
 import { Roads } from "./roads";
 import { covered, setUpPanel, showPanel } from "./panel";
 import { showPlayerView, stepInPlayerView } from "./players";
@@ -52,6 +54,7 @@ import { tabOf, tabs } from "./tabs";
 import { templatesPage } from "./templates";
 import { secretsOfSession, secretsPage } from "./secrets";
 import { asRelief, isClean, isIn3d, load3d, politicalOf, setClean, setIn3d, setPolitical, showScreen } from "./screens";
+import { setUpShortcuts } from "./shortcuts";
 import { listenForSteps, lookAgain, Steps, type Step } from "./steps";
 import { endShaping, showShaping } from "./shape";
 import { texts } from "./texts";
@@ -677,6 +680,7 @@ export async function open(record: string) {
     await showCast(undefined, undefined);
     return showOverview();
   }
+  if (another) rememberOpened(place!, page.id);
   const options: FieldsOptions = {
     overview: () => overview,
     records: () => overview.records,
@@ -730,7 +734,7 @@ export async function open(record: string) {
   const bottom = [adds];
   if (page.linked_from.length) {
     const links = make("p", `${texts.linkedFrom}: `, "backlinks");
-    links.append(...page.linked_from.map((from) => paint(button(from.name, () => run(open(from.id))), lookOf(from.id))));
+    links.append(...page.linked_from.map((from) => paint(leads(from.id, button(from.name, () => run(open(from.id)))), lookOf(from.id))));
     bottom.push(links);
   }
   const showItsMap = (id: string) => {
@@ -808,7 +812,8 @@ function pageHead(page: Page) {
       : [button(texts.joinOther, () => askOther(page, overview.records, (work) => run(join(work))))]),
     button(texts.delete, () => deleteRecord(page)),
   ];
-  head.append(make("h1", page.name), bin(texts.deleteThis(page.name), () => deleteRecord(page)), menu(rare));
+  const star = starButton(page, overview.starred.includes(page.id), (work) => run(changePage(page.id, work)));
+  head.append(make("h1", page.name), star, bin(texts.deleteThis(page.name), () => deleteRecord(page)), menu(rare));
   return head;
 }
 
@@ -1813,6 +1818,9 @@ function setUp() {
     clearTimeout(timer);
     timer = window.setTimeout(() => run(search(input.value)), 150);
   };
+  setUpPreviews(() => overview, showError);
+  setUpRecent(input, () => ({ place, records: overview?.records ?? [], openPage }), openRecord);
+  setUpShortcuts();
   $("sync").onclick = () => run(saveAll().then(() => backend.syncNow()));
   $("drive").onclick = openDrive;
   $("add-map").onclick = askMap;

@@ -492,6 +492,15 @@ fn add_stop(app: State<App>, place: Id, session: Id, record: Id) -> Answer<Id> {
     write(&app, |s| s.add_stop(&place, &session, &record))
 }
 
+/// Gives a record a star, or takes it away.
+#[tauri::command(async)]
+fn set_star(app: State<App>, place: Id, record: Id, on: bool) -> Answer<()> {
+    write(&app, |s| {
+        let scope = s.scope_of(&place)?;
+        s.set_star(scope, &record, on)
+    })
+}
+
 /// Marks a text as one that the players do not know, or learned in a session.
 #[tauri::command(async)]
 fn set_secret(app: State<App>, place: Id, section: Id, learned_in: Option<Id>) -> Answer<()> {
@@ -1920,6 +1929,7 @@ fn main() {
             add_stop,
             set_secret,
             forget_secret,
+            set_star,
             combats::combats,
             combats::add_combat,
             combats::delete_combat,

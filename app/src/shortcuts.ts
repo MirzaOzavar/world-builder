@@ -1,0 +1,97 @@
+// The list of all keys and other quick ways, so that nobody has to know them by heart.
+import { $, ask, button, make, withIcon } from "./dom";
+import { isMac } from "./steps";
+import { texts } from "./texts";
+
+/** Keys as they are written on the keyboard of this system. */
+const ctrl = isMac ? "⌘" : "Ctrl";
+const shift = isMac ? "⇧" : "Shift";
+const words = texts.shortcutWords;
+
+/** Keys that are pressed together, and other ways to the same. */
+type Ways = string[][];
+
+const LIST: [string, [Ways, string][]][] = [
+  [
+    words.everywhere,
+    [
+      [[[ctrl, "K"]], words.search],
+      [isMac ? [["⌘", "["], [words.sideButton]] : [["Alt", "←"], [words.sideButton]], words.back],
+      [isMac ? [["⌘", "]"], [words.sideButton]] : [["Alt", "→"], [words.sideButton]], words.forward],
+      [[[ctrl, shift, "N"]], words.note],
+      [[["F1"], ["?"]], words.list],
+    ],
+  ],
+  [
+    words.inSearch,
+    [
+      [[["↑"], ["↓"]], words.choose],
+      [[["Enter"]], words.openChosen],
+    ],
+  ],
+  [
+    words.writing,
+    [
+      [[["@"]], words.link],
+      [[[ctrl, "B"], [ctrl, "I"]], words.bold],
+      [[[ctrl, "Z"], [ctrl, shift, "Z"]], words.undo],
+      [[[ctrl, "Enter"]], words.keepNote],
+    ],
+  ],
+  [
+    words.onMap,
+    [
+      [[[words.doubleClick]], words.addPin],
+      [[[words.rightClick]], words.changePin],
+      [[["Esc"]], words.stop],
+    ],
+  ],
+  [
+    words.network,
+    [
+      [[["W"], ["A"], ["S"], ["D"]], words.fly],
+      [[["E"], ["Q"]], words.upDown],
+      [[["Shift"]], words.faster],
+    ],
+  ],
+];
+
+function show() {
+  const dialog = $<HTMLDialogElement>("ask");
+  const groups = LIST.map(([title, rows]) => {
+    const group = make("section");
+    const list = make("dl");
+    for (const [ways, what] of rows) {
+      const keys = make("dt");
+      for (const [i, way] of ways.entries()) {
+        if (i) keys.append(" ");
+        const together = make("span");
+        together.append(...way.map((key) => make("kbd", key)));
+        keys.append(together);
+      }
+      list.append(keys, make("dd", what));
+    }
+    group.append(make("h3", title), list);
+    return group;
+  });
+  const all = make("div", "", "shortcuts");
+  all.append(...groups);
+  ask(texts.shortcuts, "", [all, button(texts.close, () => dialog.close())]);
+}
+
+const isWriting = (at: Element | null) =>
+  !!at?.closest("input:not([type=checkbox], [type=radio], [type=range]), textarea, select, [contenteditable=true]");
+
+export function setUpShortcuts() {
+  const opens = withIcon($("keys"), "keyboard", texts.shortcuts);
+  opens.title = `${texts.shortcuts} (F1)`;
+  opens.setAttribute("aria-label", opens.title);
+  opens.onclick = show;
+  document.addEventListener("keydown", (event) => {
+    const asked = event.key === "F1" || (event.key === "?" && !isWriting(document.activeElement));
+    if (!asked || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    // Players may look at the other screen.
+    if (!document.querySelector("dialog[open]") && $("players").hidden) show();
+  });
+}

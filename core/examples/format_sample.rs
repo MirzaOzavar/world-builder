@@ -364,6 +364,8 @@ fn fill(s: &mut Store) -> Result<()> {
             category: category.clone(),
         })?;
     }
+    s.set_star(Scope::World(&world), &town, true)?;
+    s.set_star(Scope::Campaign(&campaign), &king, true)?;
 
     let old = s.save_image(b"an old drawing")?;
     let new = s.save_image(b"a new drawing")?;

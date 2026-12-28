@@ -136,7 +136,7 @@ export class Steps {
 export const lookAgain = (step: Step | undefined, map: MapScreen | undefined, shown: string | undefined): boolean =>
   !!step?.view && !!map && step.map === shown && map.showView(step.view);
 
-const isMac = navigator.userAgent.includes("Mac");
+export const isMac = navigator.userAgent.includes("Mac");
 
 /** The keys of browsers, and the buttons at the side of a mouse. */
 export function listenForSteps(go: (by: 1 | -1) => void) {

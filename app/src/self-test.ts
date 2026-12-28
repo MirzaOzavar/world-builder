@@ -527,6 +527,109 @@ export async function run() {
     await until("the map before the deleted page", () => !pageShown());
   });
 
+  await check("a card beside a link shows the beginning of its page", async () => {
+    const card = () => document.querySelector<HTMLElement>(".preview");
+    const rest = (at: Element, type = "pointerover") =>
+      at.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: "mouse" }));
+    await openRecord("Akçakale");
+    rest(document.querySelector(".backlinks button")!);
+    equal(card(), null, "at once");
+    const seen = await until("the card", card);
+    equal(seen.querySelector("strong")!.textContent, "The Grey Heron", "name");
+    equal(seen.querySelector("p")!.textContent!.startsWith("IŞIK, ışık, İğde"), true, "text");
+    equal(seen.textContent!.includes("record:"), false, "links are only their names");
+    const box = seen.getBoundingClientRect();
+    if (box.left < 0 || box.right > innerWidth || box.top < 0 || box.bottom > innerHeight) throw new Error("it is cut off");
+    rest(document.querySelector("#page h1")!);
+    equal(card(), null, "after the pointer left");
+    // A link in a text, to a page without words. The click takes the card away.
+    await openRecord("The Grey Heron");
+    const link = [...document.querySelectorAll<HTMLElement>('#page a[href^="record:"]')].find((a) => a.textContent === "Yelda")!;
+    rest(link);
+    await until("the card of the link", () => card()?.textContent?.includes(texts.nothingWritten));
+    rest(link, "pointerdown");
+    equal(card(), null, "after a click");
+    // One that is only passed shows nothing.
+    rest(link);
+    rest(document.querySelector("#page h1")!);
+    await wait(600);
+    equal(card(), null, "on the way over the page");
+  });
+
+  await check("the empty search field offers what was opened last", async () => {
+    const field = document.querySelector<HTMLInputElement>("#search")!;
+    const list = document.getElementById("recent")!;
+    const names = () => [...list.querySelectorAll("span")].map((e) => e.textContent);
+    const press = (key: string) => field.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    // The window may not have the cursor on a test computer.
+    const focus = (type: string) => field.dispatchEvent(new FocusEvent(type));
+    await openRecord("Yelda");
+    await openRecord("Akçakale");
+    await openRecord("The Grey Heron");
+    focus("focus");
+    equal(names().slice(0, 2), ["Akçakale", "Yelda"], "the latest first, without the open one");
+    if (names().length > 10) throw new Error(`${names().length} are too many`);
+    press("ArrowDown");
+    press("ArrowDown");
+    equal(list.querySelector(".chosen span")!.textContent, "Yelda", "chosen");
+    press("Enter");
+    await opened("Yelda");
+    equal(list.hidden, true, "closed after a choice");
+    focus("focus");
+    equal(names()[0], "The Grey Heron", "now the first");
+    fill("#search", "heron");
+    equal(list.hidden, true, "closed while something is searched");
+    await until("results", () => document.querySelector(".results button"));
+    fill("#search", "");
+    await opened("Yelda");
+    focus("blur");
+    equal(list.hidden, true, "closed without the cursor");
+  });
+
+  await check("a record with a star stands above the list", async () => {
+    const stars = () => [...document.querySelectorAll("#starred span")].map((e) => e.textContent);
+    const onPage = () => document.querySelector<HTMLButtonElement>("#page .star")!;
+    equal(document.getElementById("starred")!.hidden, true, "nothing without a star");
+    await openRecord("Yelda");
+    onPage().click();
+    await until("the star", () => stars().length === 1 && onPage().getAttribute("aria-pressed") === "true");
+    await openRecord("Akçakale");
+    equal(onPage().getAttribute("aria-pressed"), "false", "of another page");
+    onPage().click();
+    await until("both", () => stars().length === 2);
+    equal(stars(), ["Akçakale", "Yelda"], "by name");
+    // They are there whatever the list shows.
+    click("#by-category");
+    equal(stars().length, 2, "beside the categories");
+    click("#starred .record", "Yelda");
+    await opened("Yelda");
+    equal(document.querySelector('#starred [aria-current="true"]')?.textContent, "Yelda", "the open one");
+    click("#all-records");
+    for (const left of [1, 0]) {
+      click("#starred .star");
+      await until(`${left} left`, () => stars().length === left);
+    }
+    equal(document.getElementById("starred")!.hidden, true, "without a star again");
+    equal(await backend.trash().then((t) => t.filter((i) => (i.kind as string) === "star").length), 0, "stars in the trash");
+  });
+
+  await check("a list tells all shortcuts", async () => {
+    const press = (key: string, at: Element = document.body) =>
+      at.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    press("F1");
+    await until("the list", () => dialog("ask").open && document.querySelector(".shortcuts"));
+    const inside = dialog("ask");
+    if (inside.scrollWidth > inside.clientWidth) throw new Error("it is wider than its window");
+    equal(document.querySelectorAll(".shortcuts section").length, 5, "groups");
+    click("#ask button", texts.close);
+    press("?");
+    await until("it again", () => dialog("ask").open);
+    dialog("ask").close();
+    click("#keys");
+    equal(dialog("ask").open, true, "with the button");
+    dialog("ask").close();
+  });
+
   await check("a pin without a record finds one that is made later", async () => {
     await addPin(0.6, 0.5, "Karanlık Koru");
     equal(dialog("ask").open, false, "question open");

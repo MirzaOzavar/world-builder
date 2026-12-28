@@ -74,6 +74,8 @@ pub struct Overview {
     pub templates: Vec<TemplateRow>,
     pub relations: Vec<RelationView>,
     pub calendar: Vec<Month>,
+    /// Records with a star.
+    pub starred: Vec<Id>,
     /// Quick notes that wait to be filed.
     pub notes: usize,
     #[serde(flatten)]
@@ -844,6 +846,7 @@ pub fn overview(store: &Store, place: &str, revision: String) -> Result<Overview
             })
             .collect(),
         calendar: store.calendar(world)?,
+        starred: view.starred()?,
         notes: view.quick_notes()?.len(),
         sent: sent(store)?,
     })

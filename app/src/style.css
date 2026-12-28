@@ -140,7 +140,19 @@ nav.changing .records { overflow: hidden; }
 .records .add button { padding-left: 37px; color: var(--soft); }
 .records .none { padding: 4px 10px 8px; color: var(--soft); }
 .records .of-world { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
-#version { flex: none; padding: 2px 10px; text-align: left; font-size: 12.5px; color: var(--soft); }
+/* Those with a star. A long list of them leaves room for the other. */
+#starred { flex: none; max-height: 34%; margin: 0 0 6px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+button.star { display: grid; flex: none; place-content: center; width: 28px; height: 28px; padding: 0; border-color: transparent; background: none; color: var(--soft); }
+button.star:hover, button.star[aria-pressed="true"] { color: var(--nation); }
+button.star[aria-pressed="true"] .icon { fill: currentColor; }
+.records .star { align-self: center; margin-right: 6px; }
+.records .star .icon { width: 13px; height: 13px; color: var(--nation); }
+.head > .star { width: 32px; height: 32px; margin-top: 6px; }
+#foot { flex: none; display: flex; gap: 4px; align-items: end; justify-content: space-between; }
+#keys { flex: none; display: grid; place-content: center; width: 32px; height: 28px; padding: 0; color: var(--soft); }
+#keys span { display: none; }
+#keys:hover { background: var(--paper); }
+#version { flex: 0 1 auto; min-width: 0; padding: 2px 10px; text-align: left; font-size: 12.5px; color: var(--soft); }
 #version:hover { background: var(--paper); }
 
 /* ---- the map, and the page over it ---- */
@@ -739,3 +751,30 @@ dialog p { margin: 8px 0; }
 .option { display: grid; width: 100%; text-align: left; padding: 10px 14px; margin-bottom: 8px; }
 .option span { color: var(--soft); }
 .both { font-weight: 600; }
+
+/* ---- small helps ---- */
+.preview { position: fixed; z-index: 1300; box-sizing: border-box; width: 320px; padding: 12px 14px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--topic) 45%, var(--line)); border-radius: 11px; background: var(--paper); box-shadow: 0 10px 30px rgb(2 6 16 / 60%); color: var(--text); font: 14px/1.45 var(--interface); text-align: left; pointer-events: none; animation: appear 0.12s ease-out; }
+.preview img { display: block; width: calc(100% + 28px); height: 110px; margin: -12px -14px 10px; object-fit: cover; object-position: 50% 30%; background: var(--back); }
+.preview .name { display: flex; gap: 8px; align-items: center; color: var(--topic); }
+.preview .name .icon { flex: none; }
+.preview strong { font: 600 17px/1.25 var(--writing); overflow-wrap: anywhere; }
+.preview small { display: block; margin-top: 2px; color: var(--soft); font-size: 12.5px; }
+.preview p { margin: 7px 0 0; overflow-wrap: anywhere; }
+.preview .hint { color: var(--soft); }
+@keyframes appear { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .preview { animation: none; } }
+#recent { position: fixed; z-index: 1250; box-sizing: border-box; padding: 6px; border: 1px solid var(--line); border-radius: 11px; background: var(--paper); box-shadow: 0 10px 30px rgb(2 6 16 / 60%); }
+#recent h2 { margin: 4px 10px 6px; font: 600 12.5px var(--interface); color: var(--soft); }
+#recent button { display: flex; gap: 11px; align-items: center; width: 100%; padding: 6px 10px; border-color: transparent; background: none; text-align: left; }
+#recent button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#recent .icon { flex: none; color: var(--topic); }
+#recent button:is(:hover, .chosen) { background: color-mix(in srgb, var(--topic) 20%, var(--field)); }
+.shortcuts { columns: 2 290px; column-gap: 34px; }
+.shortcuts section { break-inside: avoid; margin-bottom: 14px; }
+.shortcuts h3 { margin: 0 0 6px; font: 600 14px var(--interface); color: var(--accent); }
+.shortcuts dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px 14px; align-items: baseline; margin: 0; }
+.shortcuts dt { max-width: 150px; }
+.shortcuts dt span { display: inline-flex; gap: 3px; margin-bottom: 3px; }
+.shortcuts dd { margin: 0; color: var(--soft); }
+.shortcuts kbd { padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: var(--field); font: 12.5px var(--interface); color: var(--text); }
+#ask:has(.shortcuts) { width: min(760px, 100vw - 40px); max-width: none; }

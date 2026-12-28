@@ -4,6 +4,7 @@ import { dateInput, NO_DATE, whenText } from "./dates";
 import { $, ask, bin, button, labelled, make, withIcon } from "./dom";
 import type { FieldsOptions } from "./fields";
 import { detailsMark, eye } from "./marks";
+import { leads } from "./preview";
 import { texts } from "./texts";
 import { deleteWithUndo } from "./undo";
 
@@ -92,7 +93,7 @@ export async function timelinePage(
   // The calendar belongs to the world.
   if (!overview.campaign) buttons.append(button(texts.calendar, () => editCalendar(overview.calendar, change)));
   const lost = outside.length ? [make("p", texts.outsideCalendar, "message")] : [];
-  lost[0]?.append(...outside.map((r) => button(r.name, () => open(r.id))));
+  lost[0]?.append(...outside.map((r) => leads(r.id, button(r.name, () => open(r.id)))));
   const list = make("ol", "", "timeline");
   let heading: string | undefined;
   events.forEach((event, i) => {
@@ -101,7 +102,7 @@ export async function timelinePage(
     if (group !== heading) list.append(make("h2", group));
     heading = group;
     const item = make("li", "", event.progress);
-    const name = button(event.name, () => open(event.record), "name");
+    const name = leads(event.record, button(event.name, () => open(event.record), "name"));
     const said = [whenText(event.when, overview.calendar), event.progress !== "happened" && texts.progress[event.progress]];
     const what = make("div");
     what.append(name, make("small", said.filter(Boolean).join(", ")));

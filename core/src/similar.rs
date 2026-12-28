@@ -232,6 +232,12 @@ impl Store {
                 let id = crate::model::id_for("membership", keep, category);
                 return self.join_change(joined, &id, &body, false);
             }
+            Body::Star { campaign, .. } => {
+                drop(self, joined)?;
+                let place = campaign.as_deref().unwrap_or_default();
+                let id = crate::model::id_for("star", keep, place);
+                return self.join_change(joined, &id, &body, false);
+            }
             Body::Event { record, .. }
                 if record == gone && !self.children("event", keep)?.is_empty() =>
             {

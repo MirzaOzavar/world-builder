@@ -7,6 +7,8 @@ import Finding from "./way-find?worker";
 /** What the search is told. `roads` are there already. */
 export type Asked = { relief: Relief; from: Place; to: Place; roads: Place[][] };
 
+export const asPoints = (way: Place[]): Road["points"] => way.map(([u, v]) => [Math.round(u * PARTS), Math.round(v * PARTS)]);
+
 /** Finds the way over land that is the least effort. There may be none. */
 export function findWay(asked: Asked): Promise<Road["points"] | undefined> {
   const worker = new Finding();
@@ -15,6 +17,6 @@ export function findWay(asked: Asked): Promise<Road["points"] | undefined> {
     worker.onerror = (e) => failed(new Error(e.message || "the way could not be found"));
     worker.postMessage(asked);
   })
-    .then((way) => way?.map(([u, v]): [number, number] => [Math.round(u * PARTS), Math.round(v * PARTS)]))
+    .then((way) => way && asPoints(way))
     .finally(() => worker.terminate());
 }

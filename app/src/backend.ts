@@ -123,8 +123,11 @@ export type Pin = {
   size: number;
 };
 /** A road between two pins. `points` lead from one to the other, and are measured like
- * the place of a pin. */
-export type Road = { id: string; label: string; from: string; to: string; points: [number, number][]; open: boolean };
+ * the place of a pin. An automatic one was made with a whole network, and the user has
+ * not named it. A draft is only on the screen. */
+export type Road = { id: string; label: string; from: string; to: string; points: [number, number][]; automatic: boolean; open: boolean; draft?: "taken" | "left" };
+type RoadPart<K extends keyof Road> = Pick<Road, K>[];
+export type RoadChanges = { add?: RoadPart<"from" | "to" | "points">; lead?: RoadPart<"id" | "points">; remove?: string[]; bringBack?: string[] };
 export type PinLook = { title: string | null; note: string; icon: string; color: string; from_zoom: number; size: number };
 /** `colors` is the file with what is painted, if anything is. */
 export type PoliticalView = Named & { colors: string | null; open: boolean };
@@ -435,6 +438,9 @@ export const backend = {
   addRoad: (map: string, from: string, to: string, points: Road["points"]) =>
     call<string>("add_road", { map, from, to, points }),
   moveRoad: (road: string, points: Road["points"]) => call<void>("move_road", { road, points }),
+  /** All of it in one step. Gives back the new roads. */
+  changeRoads: (map: string, { add = [], lead = [], remove = [], bringBack = [] }: RoadChanges) =>
+    call<string[]>("change_roads", { map, add, lead, remove, bringBack }),
   renameRoad: (road: string, name: string) => call<void>("rename_road", { road, name }),
   bringBack: (id: string) => call<void>("bring_back", { id }),
 

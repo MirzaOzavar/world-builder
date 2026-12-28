@@ -1,9 +1,10 @@
 // Roads and the party's way on a map in 3D: bands that lie on the ground.
 import * as THREE from "three";
+import type { Road } from "./backend";
 import { nearest, type Place } from "./lines";
 import { earthen } from "./terrain";
 
-export type Path = { id: string; line: Place[] };
+export type Path = { id: string; line: Place[]; draft?: Road["draft"] };
 
 /** Half the width of a road, in the units of the scene. */
 const HALF = 0.032;
@@ -16,6 +17,8 @@ const [BRIDGE, ARCH] = [0.9, 0.09];
 /** Across a road: where, and which part of it is the darker edge. */
 const ACROSS = [-1, -0.68, 0.68, 1];
 const [EDGE, TOP, MARKED, STONE, PARAPET] = [0x3a2614, 0xa07a55, 0xffe9b0, 0xb9b2a4, 0x5b554c].map((c) => new THREE.Color(c));
+/** Roads that are not added yet: one that will be, and one that will not. */
+const DRAFT = { taken: new THREE.Color(0x9be35a), left: new THREE.Color(0x6d7480) };
 const [PAST, NOW, MEASURED] = [[0xe9d3b4, 0xa8483c], [0xfff3df, 0xe8322a], [0x0f2a3d, 0x45e0ff]].map((colors) => colors.map((c) => new THREE.Color(c)));
 
 /** How bands lie over each other where they meet. */
@@ -164,7 +167,7 @@ export class RoadBands extends Bands {
   show(paths: Path[], marked: string | undefined, wide: number, deep: number) {
     this.paths = paths;
     this.plain = undefined;
-    this.lay(paths.map(({ id, line }) => ({ line, half: HALF, colors: [EDGE, id === marked ? MARKED : TOP] })), wide, deep);
+    this.lay(paths.map(({ id, line, draft }) => ({ line, half: HALF, colors: [EDGE, id === marked ? MARKED : draft ? DRAFT[draft] : TOP], dash: draft === "left" ? DASH : undefined })), wide, deep);
   }
 
   /** A bridge is made of stone. */

@@ -17,6 +17,7 @@ import {
   type Sync,
   type World,
 } from "./backend";
+import { showAutomizer, type Automizer } from "./automizer";
 import { Coast } from "./coast-map";
 import { showCorrecting } from "./coast-tools";
 import { combatsPage, Tracker } from "./combats";
@@ -105,6 +106,8 @@ let drawnMap: string | undefined;
 let shownPins: string | undefined;
 let shownRoads: string | undefined;
 let roads: Roads;
+/** While a network of roads is made. */
+let automizer: Automizer | undefined;
 let journey: Journey;
 let measure: Measure;
 let network: Network;
@@ -1129,9 +1132,9 @@ function drawMap(view: MapView, in3d: boolean) {
   try {
     const now = showScreen($("map"), view, in3d, {
       clean: isClean(view.id) ? coast?.now : undefined,
-      openPin: (pin) => void (measure.pick(pin) || roads.pick(pin) || journey.pick(pin) || run(openPin(pin))),
+      openPin: (pin) => void (measure.pick(pin) || automizer?.pick(pin) || roads.pick(pin) || journey.pick(pin) || run(openPin(pin))),
       // The map under it is clicked as well.
-      openRoad: (road) => measure.isOpen || roads.open(road),
+      openRoad: (road) => measure.isOpen || automizer?.toggle(road) || roads.open(road),
       clickMap: (x, y) => measure.place(x, y),
       movePin: (pin, x, y) => run(backend.movePin(pin, x, y).then(refresh).then(() => roads.follow(pin))),
       // Two quick strokes are no double-click.
@@ -1165,7 +1168,8 @@ function putToolsAway() {
   endCorrecting?.();
   endCorrecting = undefined;
   painting = false;
-  icons = undefined;
+  icons = automizer = undefined;
+  offerAutomizer();
 }
 
 function stopCorrecting() {
@@ -1192,6 +1196,7 @@ async function findCoast(view: MapView) {
 /** The switches between 2D and 3D, and between the picture and the clean map, and what corrects the heights. */
 function showMapTools(view: MapView | undefined) {
   roads.offer();
+  offerAutomizer();
   journey.draw();
   measure.draw();
   const in3d = !!view && isIn3d(view.id);
@@ -1227,7 +1232,7 @@ function showMapTools(view: MapView | undefined) {
     shape.title = texts.correctHelp;
     shape.onclick = () => {
       measure.stop();
-      const correcting = !!endCorrecting && !painting && !icons;
+      const correcting = !!endCorrecting && !painting && !icons && !automizer;
       if (endCorrecting) stopCorrecting();
       if (!correcting && map && coast) endCorrecting = showCorrecting($("shaping"), map, coast.now, shownView, run, stopCorrecting);
     };
@@ -1237,7 +1242,7 @@ function showMapTools(view: MapView | undefined) {
   shape.title = texts.shapeHelp;
   shape.onclick = () => {
     measure.stop();
-    if (painting || icons) stopCorrecting();
+    if (painting || icons || automizer) stopCorrecting();
     const end = () => {
       endShaping($("shaping"), relief);
       run(saveMap().then(refresh));
@@ -1328,14 +1333,20 @@ async function showMap() {
     shownPins = pins;
     map?.show(view?.pins ?? []);
   }
-  // They begin and end at the pins, wherever these are.
-  const lines = JSON.stringify([view?.roads, view?.roads.length ? view.pins.map((p) => [p.id, p.x, p.y]) : 0]);
-  if (lines !== shownRoads && map) {
-    shownRoads = lines;
-    map.pave(view?.roads ?? []);
-  }
+  pave();
   journey.draw();
   measure.draw();
+}
+
+/** Shows the roads of the map, with those of a draft. */
+function pave() {
+  const view = shownView();
+  const now = automizer?.shown(view?.roads ?? []) ?? view?.roads ?? [];
+  // They begin and end at the pins, wherever these are.
+  const lines = JSON.stringify([now, now.length ? view!.pins.map((p) => [p.id, p.x, p.y]) : 0]);
+  if (lines === shownRoads || !map) return;
+  shownRoads = lines;
+  map.pave(now);
 }
 
 // ---- political maps -------------------------------------------------------------------
@@ -1466,6 +1477,38 @@ function startIcons() {
   };
   icons = showPinIcons($("shaping"), marked, { pinOf, all, mark: (pins) => map?.mark(...pins), change, grow, sizeOfAll, run, done: stopCorrecting });
   endCorrecting = icons.end;
+}
+
+/** The button of the panel that makes a network of roads. */
+function offerAutomizer() {
+  const start = $("automize");
+  start.hidden = !shownView() || !map;
+  start.textContent = texts.automizer;
+  start.title = texts.automizerHelp;
+  start.setAttribute("aria-pressed", String(!!automizer));
+  start.onclick = () => (automizer ? stopCorrecting() : startAutomizer());
+}
+
+function startAutomizer() {
+  if (!map) return;
+  closeTools();
+  automizer = showAutomizer($("shaping"), {
+    view: shownView,
+    political: () => chosenPolitical()?.id,
+    mark: markPins,
+    markRoad: (road) => map?.markRoad(road),
+    pave,
+    refresh: () => saveMap().then(() => refresh()),
+    run,
+    done: (made) => {
+      putToolsAway();
+      if (!made) return showMapFoot();
+      const undo = () => run(made.undo().then(() => showMapFoot()));
+      showMapFoot(make("span", made.text), button(texts.undo, undo));
+    },
+  });
+  endCorrecting = automizer.end;
+  offerAutomizer();
 }
 
 /** While icons are chosen, the pins that get them stay marked. */

@@ -2,10 +2,11 @@
 // Windows, macOS and Linux are compared with the same steps. It works through
 // the page like a user where a script can: clicks, inserted text, drags. A
 // second computer writes in the background, with a folder in place of the cloud.
+import { findNet, type Net } from "./automize";
 import { backend } from "./backend";
 import { type Asked, fromFile as coastFromFile, FRESH, LAND, LONGER_SIDE, SEA } from "./coast";
 import Finding from "./coast-find?worker";
-import { fromFile as colorsFromFile } from "./colors";
+import { fromFile as colorsFromFile, toFile as colorsToFile, type Color } from "./colors";
 import { waysOf } from "./journey";
 import { cellsOf, follow, fromFile, toFile, type Relief } from "./heights";
 import { openWorld, state } from "./main";
@@ -1615,6 +1616,203 @@ export async function run() {
     for (const name of ["North Gate", "South Gate", "Lone Rock"]) await backend.removePin(pinNamed(name)!.id);
     await openWorld(state().worlds.find((w) => w.name === "Sample World")!.id);
     await until("the road has gone with its pins", () => !pinNamed("North Gate") && !roads().length && !lines());
+  });
+
+  await check("a network joins all places that can be reached, and nothing twice", async () => {
+    const [width, height] = [401, 241];
+    type Spot = [number, number];
+    const ground = (at: (x: number, y: number) => number): Relief => {
+      const { across, down } = cellsOf({ width, height });
+      const heights = Float32Array.from({ length: width * height }, (_, i) => at(i % width, Math.floor(i / width)));
+      return { width, height, strength: 60, heights, lakes: new Uint8Array(width * height), forest: new Uint8Array(across * down) };
+    };
+    const land = ground(() => 0.1);
+    const spots = (columns: number, rows: number) =>
+      Array.from({ length: columns * rows }, (_, i): Spot => [0.06 + (0.88 * (i % columns)) / (columns - 1) + 0.013 * ((i * 7) % 3), 0.08 + (0.8 * Math.floor(i / columns)) / (rows - 1) + 0.011 * ((i * 5) % 4)]);
+    const places = (at: Spot[], country = (_: Spot) => 0) => at.map((p) => ({ at: p, country: country(p) }));
+    const net = (asked: Partial<Parameters<typeof findNet>[0]> & Pick<Parameters<typeof findNet>[0], "places">) =>
+      findNet({ relief: land, roads: [], much: "normal", ...asked }, () => {}).net;
+    const lines = (found: Net) => found.found.map(({ way }) => way.map(([x, y]): Spot => [x / 1e6, y / 1e6]));
+
+    const twelve = spots(4, 3);
+    const few = await net({ places: places(twelve), much: "few" });
+    equal([few.found.length, few.groups.map((g) => g.length)], [11, [12]], "the least that joins them");
+    for (const { from, to, way } of few.found) {
+      equal([way[0], way.at(-1)], [twelve[from], twelve[to]].map((p) => p.map((n) => Math.round(n * 1e6))), "the ends of a road");
+    }
+    const many = await net({ places: places(twelve), much: "many" });
+    if (many.found.length <= few.found.length) throw new Error("many roads are not more than few");
+    // What is there is used: the same again needs nothing, and a gap is closed.
+    for (const much of ["few", "many"] as const) {
+      const before = much === "few" ? few : many;
+      equal((await net({ places: places(twelve), much, roads: lines(before) })).found.length, 0, `again, with ${much}`);
+    }
+    const gap = await net({ places: places(twelve), much: "few", roads: lines(few).slice(1) });
+    equal([gap.found.length, gap.groups.length], [1, 1], "one road is missing");
+    // A place between two others that a road passes already.
+    const passed = await net({ places: places([[0.2, 0.5], [0.5, 0.5], [0.8, 0.5]]), roads: [[[0.2, 0.5], [0.8, 0.5]]] });
+    equal([passed.found.length, passed.groups.length], [0, 1], "a place on a road");
+
+    // Two islands and a rock.
+    const sea = ground((x, y) => (Math.abs(x - 200) < 12 || (x > 378 && y > 226) ? (x > 392 && y > 234 ? 0.1 : -0.05) : 0.1));
+    const islands = await net({ relief: sea, places: places([...twelve, [0.99, 0.99]]) });
+    equal(islands.groups.map((g) => g.length), [6, 6, 1], "networks on two islands");
+    equal(islands.groups[2], [12], "the place on the rock");
+    // Near by the straight line, but behind mountains.
+    const wall = ground((x, y) => (Math.abs(y - 120) < 9 && x > 30 ? 1.4 : 0.1));
+    const behind = await net({ relief: wall, much: "few", places: places([[0.5, 0.42], [0.5, 0.58], [0.3, 0.42], [0.1, 0.42], [0.3, 0.58], [0.1, 0.58]]) });
+    equal(behind.found.some(({ from, to }) => from + to === 1), false, "a road over the mountains");
+    equal(behind.groups.length, 1, "networks around the mountains");
+
+    // Two countries, with a gap in the paint that a river left.
+    const points = Uint8Array.from({ length: 200 * 120 }, (_, i) => (Math.abs((i % 200) - 60) < 2 ? 0 : i % 200 < 100 ? 1 : 2));
+    const colors = { width: 200, height: 120, points };
+    const country = ([u]: Spot) => (u < 0.5 ? 1 : 2);
+    const closed = await net({ places: places(twelve, country), colors });
+    equal(closed.groups.map((g) => g.length), [6, 6], "networks in two countries");
+    for (const line of lines(closed)) equal(new Set(line.map(country)).size, 1, "countries of a road");
+
+    // On a map of the usual size it takes a moment.
+    const [large, wide] = [769, 513];
+    const { across, down } = cellsOf({ width: large, height: wide });
+    const hills = Float32Array.from({ length: large * wide }, (_, i) => 0.3 + 0.28 * Math.sin((i % large) / 23) * Math.cos(Math.floor(i / large) / 19));
+    const relief = { width: large, height: wide, strength: 60, heights: hills, lakes: new Uint8Array(large * wide), forest: new Uint8Array(across * down) };
+    const started = performance.now();
+    let steps = 0;
+    const hundred = await findNet({ relief, places: places(spots(12, 10)), roads: [], much: "many" }, () => steps++).net;
+    note("a network of roads between 120 places", performance.now() - started, 15_000);
+    equal([hundred.groups.length, steps > 100], [1, true], "networks, and progress");
+  });
+
+  await check("a network of roads is drafted, changed, added and undone, by kind and by color", async () => {
+    const map = () => state().overview.maps[0];
+    const lines = () => document.querySelectorAll(".road-top:not(.draft)").length;
+    const drafts = () => document.querySelectorAll(".road-top.draft").length;
+    const panel = () => document.getElementById("shaping")!;
+    const chosen = () => panel().querySelector("[role=status]")!.textContent!;
+    const tick = (text: string) => click("#shaping .check", text);
+    const open = async () => {
+      click("#automize");
+      await until("the panel", () => panel().querySelector(".kinds-of-pins"));
+    };
+    const automize = async () => {
+      click("#shaping button", texts.automize);
+      await until("the draft", () => panel().textContent!.includes(texts.draftHelp) || panel().textContent!.includes(texts.noRoadsNeeded), 25);
+    };
+    const add = async () => {
+      panel().querySelector<HTMLElement>(".actions .main")!.click();
+      await until("the panel is put away", () => panel().hidden);
+    };
+    const undo = () => click("#map-foot button", texts.undo);
+    const known = new Set(pins().map((p) => p.id));
+    const places: [string, number, number][] = [["Ashford", 0.36, 0.62], ["Birchford", 0.44, 0.7], ["Coldford", 0.56, 0.68], ["Dunford", 0.62, 0.55]];
+    for (const [name, u, v] of places) await addPin(u, v, name);
+    await addPin(0.03, 0.05, "Far Rock");
+    for (const p of pins().filter((p) => !known.has(p.id))) await backend.changePin(p.id, { title: null, note: "", icon: "oasis", color: "", from_zoom: 0, size: 100 });
+    const world = state().worlds.find((w) => w.name === "Sample World")!.id;
+    const again = () => openWorld(world);
+    await again();
+    const before = lines();
+
+    await open();
+    equal(document.getElementById("automize")!.getAttribute("aria-pressed"), "true", "the button");
+    tick(texts.signs.oasis);
+    equal(chosen(), texts.automizePlaces(5), "chosen by their kind");
+    // A single pin is taken away, and comes back.
+    marker("Far Rock").click();
+    equal([chosen(), dialog("ask").open], [texts.automizePlaces(4), false], "without one");
+    marker("Far Rock").click();
+    equal([chosen(), document.querySelectorAll(".pin.marked").length], [texts.automizePlaces(5), 5], "with it again");
+    click("#shaping button", texts.howManyRoads.few);
+    await automize();
+    equal([drafts(), lines(), map().roads.length], [3, before, before], "only a draft");
+    equal(panel().textContent!.includes(texts.notReached(["Far Rock"], false)), true, "the place that no road reaches");
+    // One is left out by a click on the map.
+    const areas = document.querySelectorAll(".road-area");
+    areas[areas.length - 1].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    equal([document.querySelectorAll(".road-top.draft.left").length, panel().querySelectorAll(".drafted input:checked").length], [1, 2], "left out");
+    await add();
+    await until("two roads", () => map().roads.length === before + 2 && lines() === before + 2 && !drafts());
+    equal(map().roads.filter((r) => r.automatic).length, 2, "automatic roads");
+    undo();
+    await until("undone", () => map().roads.length === before && lines() === before);
+
+    // The next time only what is missing comes, and nothing is asked for what is there.
+    await open();
+    await automize();
+    await add();
+    await until("three roads", () => map().roads.length === before + 3);
+    await open();
+    await automize();
+    equal([drafts(), panel().textContent!.includes(texts.noRoadsNeeded)], [0, true], "nothing twice");
+    click("#shaping button", texts.cancel);
+    equal(panel().hidden, true, "put away");
+
+    // A road with a name is the user's own. Of the others, the same ones take a new way.
+    const [named, ...others] = map().roads.filter((r) => r.automatic);
+    await backend.renameRoad(named.id, "The Old Way");
+    await backend.setOpen(others[0].id, true);
+    await again();
+    equal(map().roads.filter((r) => r.automatic).length, 2, "without the named one");
+    await open();
+    click("#shaping button", texts.redrawRoads);
+    await automize();
+    equal(panel().textContent!.includes(texts.roadsReplaced(2)), true, "what it replaces");
+    equal([lines(), drafts()], [before + 1, 2], "the named one stays");
+    await add();
+    await until("drawn again", () => map().roads.length === before + 3 && !drafts());
+    equal(map().roads.some((r) => r.id === others[0].id && r.open), true, "the same road, still open to players");
+
+    // By color: blue in the west, red in the east.
+    const [file, id] = [map().political[0].colors!, map().political[0].id];
+    const painted = await colorsFromFile(await backend.mapFile(file));
+    const middle = 0.5 * painted.width;
+    const halves = { ...painted, palette: [[63, 99, 168], [181, 72, 58]] as Color[], points: painted.points.map((_, i) => (i % painted.width < middle ? 1 : 2)) };
+    await backend.saveColors(id, await colorsToFile(halves));
+    await backend.changeRoads(map().id, { remove: map().roads.map((r) => r.id) });
+    await again();
+    await until("no roads", () => !lines());
+    await open();
+    const where = panel().querySelector("select")!;
+    where.value = id;
+    where.dispatchEvent(new Event("change"));
+    await until("the colors", () => panel().querySelectorAll(".colors button").length === 2);
+    click(`#shaping .colors [aria-label="${texts.realmColors["#3f63a8"]}"]`);
+    equal(chosen(), texts.automizePlaces(3), "on blue land, and the rock beside it");
+    marker("Far Rock").click();
+    await automize();
+    equal(panel().querySelector(".drafted")!.textContent, "Ashford – Birchford", "the road in the west");
+    click("#shaping button", texts.changeChoice);
+    equal(drafts(), 0, "no draft while choosing");
+    click(`#shaping .colors [aria-label="${texts.realmColors["#b5483a"]}"]`);
+    await automize();
+    equal([drafts(), panel().textContent!.includes(texts.severalNets(2, true))], [2, true], "one in each country");
+    click("#shaping button", texts.changeChoice);
+    tick(texts.crossBorders);
+    await automize();
+    equal(drafts(), 3, "over the border");
+
+    if (has3d) {
+      // It works in 3D too.
+      click("#shaping button", texts.cancel);
+      click("#map-3d");
+      await until("the map in 3D", () => document.querySelector(".relief .pin"), 20);
+      await open();
+      equal(chosen(), texts.automizePlaces(5), "still the same kind");
+      await automize();
+      await add();
+      await until("the roads", () => map().roads.length === 3);
+      undo();
+      await until("undone in 3D", () => !map().roads.length);
+      click("#map-3d");
+      await until("the flat map", () => document.querySelector("img.leaflet-image-layer"));
+    } else click("#shaping button", texts.cancel);
+
+    // Everything as it was for what comes next.
+    await backend.saveColors(id, await colorsToFile(painted));
+    for (const p of pins().filter((p) => !known.has(p.id))) await backend.removePin(p.id);
+    await again();
+    await until("the pins are gone", () => !pinNamed("Far Rock") && !lines());
   });
 
   await check("ways are measured in the air, on roads, over land and by sea, and take their time", async () => {

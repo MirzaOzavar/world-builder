@@ -903,7 +903,7 @@ export class ReliefMap implements MapScreen {
   }
 
   pave(roads: Road[]) {
-    this.lines = roads.map((road) => ({ id: road.id, line: pathOf(road, this.view.pins) }));
+    this.lines = roads.map((road) => ({ id: road.id, line: pathOf(road, this.view.pins), draft: road.draft }));
     // No trees stand on them.
     const { across } = cellsOf(this.relief);
     const { width, height } = this.relief;

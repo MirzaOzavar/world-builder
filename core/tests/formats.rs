@@ -199,7 +199,24 @@ fn a_pin_has_a_size_since_the_eleventh_version() {
 }
 
 #[test]
-fn a_map_has_a_size_for_its_pins_since_the_thirteenth_version() {
+fn only_since_the_thirteenth_version_a_road_can_be_automatic() {
+    for version in 5..=DATA_VERSION {
+        let s = setup();
+        let dir = s.dir.path().join("old");
+        copy_folder(&sample(version).join("backup"), &dir);
+        let store = Store::open(&dir, "PC", s.pc_clock.clone()).unwrap();
+        let roads = store.all("road").unwrap();
+        assert_eq!(roads.len(), 1);
+        for road in roads {
+            assert!(
+                matches!(road.body, Body::Road { automatic, .. } if automatic == (version >= 13))
+            );
+        }
+    }
+}
+
+#[test]
+fn a_map_has_a_size_for_its_pins_since_the_fourteenth_version() {
     for version in 1..=DATA_VERSION {
         let s = setup();
         let dir = s.dir.path().join("old");
@@ -208,6 +225,6 @@ fn a_map_has_a_size_for_its_pins_since_the_thirteenth_version() {
         let Body::Map { pin_size, .. } = store.all("map").unwrap().remove(0).body else {
             unreachable!()
         };
-        assert_eq!(pin_size, if version < 13 { 100 } else { 80 });
+        assert_eq!(pin_size, if version < 14 { 100 } else { 80 });
     }
 }

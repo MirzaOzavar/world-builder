@@ -298,8 +298,12 @@ pub fn as_now(version: u32, body: &mut serde_json::Value) {
     if version < 11 && body["kind"] == "pin" {
         body["size"] = 100.into();
     }
-    // Maps have a size for all of their pins since version 13.
-    if version < 13 && body["kind"] == "map" {
+    // Before version 13 the user made each road.
+    if version < 13 && body["kind"] == "road" {
+        body["automatic"] = false.into();
+    }
+    // Maps have a size for all of their pins since version 14.
+    if version < 14 && body["kind"] == "map" {
         body["pin_size"] = 100.into();
     }
 }

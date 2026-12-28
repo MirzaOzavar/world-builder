@@ -461,6 +461,9 @@ pub enum Body {
         name: String,
         /// The way it takes, from one pin to the other, measured like the place of a pin.
         points: Vec<[u32; 2]>,
+        /// Made together with others by the application, which may replace it with
+        /// a better one. False for a road that the user made.
+        automatic: bool,
         visibility: Visibility,
         home: Home,
     },

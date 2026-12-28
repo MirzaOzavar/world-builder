@@ -55,7 +55,13 @@ const STEPS: &[Step] = &[
     },
     // 12: stars are a new kind of item. Nothing that was there changes.
     |_| {},
-    // 13: a map has a size for all of its pins.
+    // 13: a road says whether it was made automatically.
+    |body| {
+        if body["kind"] == "road" {
+            body["automatic"] = false.into();
+        }
+    },
+    // 14: a map has a size for all of its pins.
     |body| {
         if body["kind"] == "map" {
             body["pin_size"] = 100.into();

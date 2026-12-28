@@ -425,6 +425,7 @@ fn fill(s: &mut Store) -> Result<()> {
             [300_000, 900_000],
             [250_000, 1_000_000],
         ],
+        automatic: true,
         visibility: Visibility::Private,
         home: Home::World,
     })?;

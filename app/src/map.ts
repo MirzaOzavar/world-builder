@@ -346,7 +346,9 @@ export class WorldMap implements MapScreen {
 
   showView(view: View) {
     if (!("zoom" in view) || !this.bounds) return false;
-    this.map.setView(view.center, view.zoom, { animate: false });
+    // Without `reset` it is only pushed there by whole pixels, and is a little off.
+    const exactly = { animate: false, reset: true };
+    this.map.setView(view.center, view.zoom, exactly);
     return true;
   }
 

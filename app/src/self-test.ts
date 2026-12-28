@@ -457,7 +457,8 @@ export async function run() {
     equal(steps()[0].title.startsWith(texts.stepBack("A long page")), true, steps()[0].title);
     back();
     await opened("A long page");
-    await until("the map as it was", () => JSON.stringify(zoomed()) === JSON.stringify(view));
+    await until("the map", () => JSON.stringify(zoomed()) === JSON.stringify(view)).catch(() => {});
+    equal(zoomed(), view, "the map as it was");
     equal(area.scrollTop, top, "place on the page");
     equal(steps().map((b) => b.disabled), [false, false], "buttons on the way");
     forward();

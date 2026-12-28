@@ -55,6 +55,12 @@ const STEPS: &[Step] = &[
     },
     // 12: stars are a new kind of item. Nothing that was there changes.
     |_| {},
+    // 13: a road says whether it was made automatically.
+    |body| {
+        if body["kind"] == "road" {
+            body["automatic"] = false.into();
+        }
+    },
 ];
 
 const _: () = assert!(STEPS.len() + 1 == DATA_VERSION as usize);

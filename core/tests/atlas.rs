@@ -536,6 +536,7 @@ fn road(map: &str, from: &str, to: &str) -> Body {
         to: to.into(),
         name: String::new(),
         points: vec![[250_000, 750_000], [300_000, 700_000], [400_000, 700_000]],
+        automatic: false,
         visibility: Visibility::Private,
         home: Home::World,
     }
@@ -594,6 +595,74 @@ fn a_road_joins_two_pins_and_is_called_after_them() {
     x.s.mac.remove(w, &id).unwrap();
     assert!(roads(&x.s.mac, w, owner, &x.map).is_empty());
     assert!(x.s.mac.get(&a).is_ok());
+}
+
+#[test]
+fn a_network_of_roads_is_made_and_undone_in_one_step() {
+    let Roads { mut x, a, b, road } = with_road();
+    let world = x.world.clone();
+    let w = Scope::World(&world);
+    let c = x.s.pc.create(w, pin(&x.map, None, "Inn"), false).unwrap();
+    let seen = |s: &Store| roads(s, w, Viewer::Owner, &x.map);
+    let way = |s: &Store| match s.get(&road).unwrap().body {
+        Body::Road {
+            points, automatic, ..
+        } => (points.len(), automatic),
+        _ => unreachable!(),
+    };
+    let new = |from: &Id, to: &Id| NewRoad {
+        from: from.clone(),
+        to: to.clone(),
+        points: vec![[1, 1], [2, 2]],
+    };
+    let changes = RoadChanges {
+        lead: vec![(road.clone(), vec![[5, 5], [6, 6]])],
+        add: vec![new(&b, &c), new(&a, &c)],
+        ..Default::default()
+    };
+    let added = x.s.pc.change_roads(w, &x.map, changes).unwrap();
+    assert_eq!(seen(&x.s.pc).len(), 3);
+    assert_eq!(way(&x.s.pc), (2, false));
+    for id in &added {
+        let body = x.s.pc.get(id).unwrap().body;
+        assert!(matches!(
+            body,
+            Body::Road {
+                automatic: true,
+                ..
+            }
+        ));
+    }
+
+    // One that cannot be made stops all of them.
+    let wrong = RoadChanges {
+        remove: vec![added[0].clone()],
+        add: vec![new(&a, &a)],
+        ..Default::default()
+    };
+    assert!(x.s.pc.change_roads(w, &x.map, wrong).is_err());
+    assert_eq!(seen(&x.s.pc).len(), 3);
+    let no_road = RoadChanges {
+        remove: vec![a.clone()],
+        ..Default::default()
+    };
+    assert!(x.s.pc.change_roads(w, &x.map, no_road).is_err());
+
+    let before = vec![[250_000, 750_000], [300_000, 700_000], [400_000, 700_000]];
+    let undo = RoadChanges {
+        remove: added.clone(),
+        lead: vec![(road.clone(), before)],
+        ..Default::default()
+    };
+    x.s.pc.change_roads(w, &x.map, undo).unwrap();
+    assert_eq!(seen(&x.s.pc), ["Akçakale – Mill"]);
+    assert_eq!(way(&x.s.pc), (3, false));
+    let again = RoadChanges {
+        bring_back: added,
+        ..Default::default()
+    };
+    x.s.pc.change_roads(w, &x.map, again).unwrap();
+    assert_eq!(seen(&x.s.pc).len(), 3);
 }
 
 #[test]

@@ -546,6 +546,7 @@ fn maps_apart(s: &mut Setup) -> (Id, Id, serde_json::Value) {
         to: pins[1].clone(),
         name: String::new(),
         points: vec![[250_000, 500_000], [500_000, 500_000]],
+        automatic: false,
         visibility: Visibility::Private,
         home: Home::World,
     });

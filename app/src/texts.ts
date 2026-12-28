@@ -122,6 +122,12 @@ export const texts = {
 
   // Categories
   categories: "Categories",
+  asList: "Show the categories as a list",
+  asBoxes: "Show the categories as boxes with pictures",
+  records: (count: number) => (count === 1 ? "1 record" : `${count} records`),
+  upTo: (name: string) => `Up to ${name}`,
+  emptyCategory: "Nothing is in here yet. A new record goes here.",
+  listEdge: "Drag to make the list wider or narrower. Double-click for the usual width.",
   withoutCategory: "Without a category",
   newCategory: "New category",
   newSubcategory: "New subcategory",

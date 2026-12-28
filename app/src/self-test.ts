@@ -614,6 +614,121 @@ export async function run() {
     equal(await backend.trash().then((t) => t.filter((i) => (i.kind as string) === "star").length), 0, "stars in the trash");
   });
 
+  await check("the categories are boxes with pictures too", async () => {
+    const list = document.getElementById("records")!;
+    const boxes = () => listed("li");
+    const path = () => [...document.querySelectorAll("#path button:not(.up, .edit), #path strong")].map((e) => e.textContent);
+    const enter = (name: string) => {
+      const box = [...list.querySelectorAll("li")].find((b) => b.querySelector("span")?.textContent === name);
+      if (!box) throw new Error(`no box ${name}`);
+      box.querySelector("button")!.click();
+    };
+    const back = () => document.querySelector<HTMLButtonElement>("#steps button")!.click();
+    const show = (as: string) => click(`#views [aria-label="${as}"]`);
+    // An own category with one below it, so that nothing else is in them.
+    const top = await backend.addCategory(null, "Lamps");
+    const below = await backend.addCategory(top, "Old lamps");
+    await backend.setCategory(recordId("Akçakale"), top, true);
+    await backend.setCategory(recordId("Yelda"), below, true);
+    const canvas = document.createElement("canvas");
+    [canvas.width, canvas.height] = [1600, 1200];
+    canvas.getContext("2d")!.fillRect(0, 0, 1600, 1200);
+    const photo = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg"));
+    const picture = await backend.addPicture(recordId("Yelda"), "", await photo!.arrayBuffer());
+    await openRecord("The Grey Heron");
+    click("#by-category");
+    show(texts.asBoxes);
+    if (!boxes().includes("Lamps") || boxes().includes("Old lamps")) throw new Error(`at the top: ${boxes()}`);
+    equal(document.getElementById("path")!.hidden, true, "a way at the top");
+    const across = () => getComputedStyle(list).gridTemplateColumns.split(" ").length;
+    equal(across(), 2, "boxes in a row");
+    if (list.scrollWidth > list.clientWidth) throw new Error("the boxes are wider than their place");
+    list.scrollTop = 150;
+    const scrolled = list.scrollTop;
+
+    enter("Lamps");
+    equal(boxes(), ["Old lamps", "Akçakale", texts.newSubcategory], "categories before records");
+    equal(list.querySelector("small")!.textContent, texts.records(1), "count");
+    equal(path(), [texts.worldSide, "Lamps"], "way");
+    equal(heading(), "The Grey Heron", "the page beside it");
+    enter("Old lamps");
+    equal(path(), [texts.worldSide, "Lamps", "Old lamps"], "way further down");
+    const image = list.querySelector("img")!;
+    await until("the small picture", () => image.complete && image.naturalWidth);
+    equal([image.naturalWidth, image.naturalHeight], [360, 270], "its size");
+    enter("Yelda");
+    await opened("Yelda");
+    equal(boxes()[0], "Yelda", "the boxes stay");
+    equal(list.querySelector('[aria-current="true"] span')!.textContent, "Yelda", "the open one");
+
+    // Back over the page, then over the categories, and forward.
+    back();
+    await opened("The Grey Heron");
+    equal(path().at(-1), "Old lamps", "category beside the page before");
+    const { editors } = state();
+    back();
+    await until("the category above", () => path().at(-1) === "Lamps");
+    if (state().editors !== editors) throw new Error("the page was drawn anew");
+    back();
+    await until("the top", () => boxes().includes("Lamps"));
+    equal(list.scrollTop, scrolled, "place in the boxes");
+    document.querySelectorAll<HTMLButtonElement>("#steps button")[1].click();
+    await until("forward", () => path().at(-1) === "Lamps");
+
+    // Up with the button, and with the way.
+    enter("Old lamps");
+    click("#path .up");
+    equal(path().at(-1), "Lamps", "one up");
+    enter("Old lamps");
+    click("#path .places button", texts.worldSide);
+    equal(boxes().includes("Lamps"), true, "at the top again");
+    // A record that is opened elsewhere shows where it is.
+    click("#all-records");
+    equal(document.getElementById("views")!.hidden, true, "no boxes for all records");
+    click("#by-category");
+    enter("Lamps");
+    enter("Akçakale");
+    await opened("Akçakale");
+    click('#page a[href^="record:"], .backlinks button');
+    await until("another page", () => heading() !== "Akçakale");
+    equal(path()[0], texts.worldSide, "where it is filed");
+    back();
+    await opened("Akçakale");
+    equal(path().at(-1), "Lamps", "where it was opened from");
+
+    // New ones go into the open category, and it can be emptied and removed.
+    await addRecord("A new lamp");
+    equal(boxes(), ["Old lamps", "A new lamp", "Akçakale", texts.newSubcategory], "with the new one");
+    await backend.deleteRecord(recordId("A new lamp"));
+    enter("Old lamps");
+    enter("Yelda");
+    await opened("Yelda");
+    click("#path .edit");
+    click("#ask button", texts.delete);
+    await until("the category above", () => path().at(-1) === "Lamps");
+
+    // A wider list has room for more, and is remembered.
+    const edge = document.getElementById("list-edge")!;
+    const width = () => document.querySelector("nav")!.offsetWidth;
+    const usual = width();
+    for (let i = 0; i < 10; i++) edge.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    if (width() <= usual) throw new Error("the list is not wider");
+    if (across() < 3) throw new Error(`${across()} boxes in a list of ${width()}`);
+    equal(localStorage.getItem("width of the list"), String(width()), "remembered");
+    edge.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    equal(width(), usual, "usual width");
+
+    // The list opens at the same category.
+    show(texts.asList);
+    equal(category("Lamps").classList.contains("here"), true, "open in the list");
+    equal(document.getElementById("path")!.hidden, true, "a way over the list");
+    toggle("Lamps");
+    await backend.deletePart(picture);
+    await backend.deleteCategory(top);
+    await openRecord("Akçakale");
+    click("#all-records");
+  });
+
   await check("a list tells all shortcuts", async () => {
     const press = (key: string, at: Element = document.body) =>
       at.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
@@ -3594,6 +3709,17 @@ async function speed() {
         await drawn();
       });
     }
+  });
+  await check("its categories as boxes", async () => {
+    click("#by-category");
+    click(`#views [aria-label="${texts.asBoxes}"]`);
+    const { name } = state().overview.categories[0];
+    await timed("opening a category", 500, async () => {
+      [...document.querySelectorAll<HTMLElement>("#records .folder")].find((b) => b.textContent!.includes(name))!.querySelector("button")!.click();
+      await drawn();
+    });
+    click(`#views [aria-label="${texts.asList}"]`);
+    click("#all-records");
   });
   await check("the network of it", async () => {
     await timed("showing the network", 2500, async () => {

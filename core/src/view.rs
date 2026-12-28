@@ -555,6 +555,28 @@ impl View<'_> {
             .collect())
     }
 
+    /// The file of the first picture of each record that has one. Only for the owner.
+    pub fn first_pictures(&self) -> Result<HashMap<Id, String>> {
+        let mut found = HashMap::new();
+        if self.viewer == Viewer::Player {
+            return Ok(found);
+        }
+        for item in self.store.all("picture")? {
+            let Body::Picture { record, .. } = item.body else {
+                continue;
+            };
+            if found.contains_key(&record) {
+                continue;
+            }
+            if let Some(first) = self.parts("picture", &record)?.first()
+                && let Some(image) = first.body.image()
+            {
+                found.insert(record, image.to_string());
+            }
+        }
+        Ok(found)
+    }
+
     // ---- categories ------------------------------------------------------------
 
     /// The world's categories, in a campaign followed by the campaign's own.

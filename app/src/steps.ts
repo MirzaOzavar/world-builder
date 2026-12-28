@@ -9,8 +9,10 @@ import { texts } from "./texts";
  * the top, what a search found, or nothing. */
 export type What = { record: string } | { own: string } | { search: string } | "nothing";
 
-/** What the user sees of it, which returns with it. */
-export type Seen = { scroll: number; tab?: string; map?: string; view?: View };
+/** What the user sees of it, which returns with it: the place on the page, its tab, the
+ * map and the part of it, and in `folder` the open category while the categories are
+ * boxes, or null at the top of them. */
+export type Seen = { scroll: number; tab?: string; map?: string; view?: View; folder?: string | null };
 
 /** `place` is the world or campaign. */
 export type Step = Seen & { what: What; place: string; name: string };
@@ -79,6 +81,16 @@ export class Steps {
     this.show();
   }
 
+  /** So is the same beside another category. To be called before that is opened. */
+  changeFolder(name: string) {
+    const { now } = this;
+    if (!now || !this.here) return;
+    this.leave();
+    this.add({ ...now, name });
+    this.here = true;
+    this.show();
+  }
+
   private add(step: Step) {
     this.all = [...this.all.slice(0, this.at + 1), step].slice(-MOST);
     this.at = this.all.length - 1;
@@ -131,6 +143,11 @@ export class Steps {
     }
   }
 }
+
+/** Whether only the open category is another. */
+export const onlyFolderDiffers = (a: Step, b: Step) =>
+  a.place === b.place && same(a.what, b.what) && a.map === b.map && a.tab === b.tab &&
+  a.folder !== undefined && b.folder !== undefined && a.folder !== b.folder;
 
 /** Shows the map as it was, if it is the same one. */
 export const lookAgain = (step: Step | undefined, map: MapScreen | undefined, shown: string | undefined): boolean =>

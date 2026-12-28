@@ -1,6 +1,6 @@
 [package]
 name = "world-builder"
-version = "0.44.0"
+version = "0.45.0"
 edition = "2024"
 publish = false
 
@@ -9,6 +9,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 base64 = "0.22"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 keyring = "4.2.0"
 open = "5.4.5"
 serde = { version = "1.0.230", features = ["derive"] }

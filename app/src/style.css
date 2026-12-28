@@ -48,7 +48,7 @@ header button { display: flex; gap: 7px; align-items: center; height: 34px; whit
 #search { flex: 0 1 480px; min-width: 150px; height: 36px; padding: 0 14px; border-color: transparent; }
 #status { flex: 1 0 150px; min-width: 0; overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--soft); }
 #status.error { color: var(--error); }
-#world { display: block; flex: none; min-width: calc(var(--list) - 98px); max-width: 380px; overflow: hidden; text-align: left; text-overflow: ellipsis; padding: 0 8px; background: none; font: 600 18px var(--writing); }
+#world { display: block; flex: none; min-width: calc(var(--list-usual) - 98px); max-width: 380px; overflow: hidden; text-align: left; text-overflow: ellipsis; padding: 0 8px; background: none; font: 600 18px var(--writing); }
 #world:not(:empty)::after { content: " ▾"; color: var(--soft); font: 14px var(--interface); }
 
 /* Back and forward, above the list. */
@@ -115,7 +115,7 @@ nav.changing .records { overflow: hidden; }
 .campaign-name { display: flex; gap: 9px; align-items: center; flex: none; margin: 0 4px 6px; padding: 4px 6px; text-align: left; font: 600 16px var(--writing); color: var(--campaign); }
 .campaign-name span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .campaign-name::after { content: "▾"; margin-left: auto; color: var(--soft); font: 14px var(--interface); }
-.lists { display: flex; gap: 18px; padding: 0 10px; margin-bottom: 8px; }
+.lists { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: center; padding: 0 4px 0 8px; margin-bottom: 8px; }
 .lists button { padding: 3px 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; font-size: 14px; color: var(--soft); }
 .lists button[aria-pressed="true"] { border-bottom-color: var(--accent); background: none; color: var(--text); }
 .records { flex: 1; min-height: 0; margin: 0; padding-right: 2px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
@@ -140,6 +140,48 @@ nav.changing .records { overflow: hidden; }
 .records .add button { padding-left: 37px; color: var(--soft); }
 .records .none { padding: 4px 10px 8px; color: var(--soft); }
 .records .of-world { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
+/* The list, or boxes with pictures. */
+.views { display: flex; margin-left: auto; }
+.views button { display: grid; place-content: center; width: 23px; height: 24px; padding: 0; border: 0; border-radius: 6px; }
+.views button:hover { color: var(--text); }
+.views button[aria-pressed="true"] { background: color-mix(in srgb, var(--edge) 55%, transparent); }
+.views .icon { width: 15px; height: 15px; }
+.path { flex: none; display: flex; gap: 4px; align-items: start; margin: 0 4px 6px; padding: 3px; border-radius: 8px; background: color-mix(in srgb, var(--edge) 22%, transparent); font-size: 13px; }
+.path .places { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; padding-top: 2px; line-height: 22px; }
+.path .places > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.path .places button { padding: 0 4px; border: 0; border-radius: 5px; color: var(--soft); }
+.path .places button:hover { background: var(--paper); color: var(--text); }
+.path .places strong { padding: 0 4px; font-weight: 600; white-space: normal; line-height: 1.3; }
+.path .places span { color: var(--soft); }
+.path :is(.up, .edit) { flex: none; display: grid; place-content: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; }
+.path :is(.up, .edit):hover { background: var(--paper); }
+.path .edit .icon { stroke-width: 2.2; color: var(--soft); }
+/* Two in a row, and more in a wider list. */
+.records.boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; align-content: start; padding: 2px 4px 8px; }
+.records.boxes li { display: grid; padding: 0; contain-intrinsic-size: auto 118px; }
+.records.boxes li > button:first-child { --light: color-mix(in srgb, var(--topic) 15%, var(--sheet)); flex-direction: column; gap: 0; justify-content: start; width: 100%; padding: 6px 6px 8px; border: 1px solid color-mix(in srgb, var(--topic) 26%, transparent); border-radius: 10px; background: linear-gradient(175deg, var(--light), color-mix(in srgb, var(--topic) 5%, var(--sheet))); text-align: center; }
+.records.boxes li > button:first-child:hover { border-color: var(--topic); background: color-mix(in srgb, var(--topic) 20%, var(--sheet)); }
+.records.boxes li > button.record[aria-current="true"]:first-child { border-color: var(--topic); background: color-mix(in srgb, var(--topic) 32%, var(--sheet)); box-shadow: inset 0 0 0 1px var(--topic); }
+.boxes .tile, .boxes img { flex: none; width: 100%; height: 62px; margin-bottom: 6px; border-radius: 6px; }
+.boxes .tile { display: grid; place-content: center; }
+.boxes img { object-fit: cover; object-position: 50% 25%; background: color-mix(in srgb, var(--topic) 12%, var(--sheet)); }
+.boxes .record .tile { background: color-mix(in srgb, var(--topic) 10%, transparent); }
+.boxes .tile .icon { width: 30px; height: 30px; stroke-width: 1.1; }
+/* The same pictures as in the bar at the top. */
+.boxes .folder .tile .icon { width: 46px; height: 46px; padding: 9px; border-radius: 12px; background: linear-gradient(160deg, color-mix(in srgb, var(--topic) 82%, #fff), color-mix(in srgb, var(--topic) 82%, #000)); color: var(--on-accent); fill: rgb(255 255 255 / 28%); stroke-width: 1.3; }
+.records.boxes li span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; width: 100%; font-size: 13px; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; }
+.boxes .folder span { font-weight: 600; }
+.records.boxes li small { width: 100%; margin: 2px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }
+.records.boxes li.pointed small { visibility: visible; }
+.records.boxes li > .bin { position: absolute; top: 5px; right: 5px; background: color-mix(in srgb, var(--back) 78%, transparent); }
+.records.boxes .add > button:first-child { --topic: var(--soft); border-style: dashed; background: none; }
+.records.boxes .add .icon { width: 24px; height: 24px; }
+.records.boxes .none { display: block; grid-column: 1 / -1; padding: 6px 6px 10px; }
+/* Drawn aside, it makes the list wider or narrower. */
+#list-edge { position: fixed; z-index: 1150; top: 56px; bottom: 0; left: calc(var(--list) - 5px); width: 9px; cursor: col-resize; touch-action: none; }
+#list-edge::after { content: ""; position: absolute; inset: 12px 3px; border-radius: 2px; }
+#list-edge:is(:hover, .held, :focus-visible)::after { background: var(--accent); }
+#list-edge:focus-visible { outline: none; }
 /* Those with a star. A long list of them leaves room for the other. */
 #starred { flex: none; max-height: 34%; margin: 0 0 6px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 button.star { display: grid; flex: none; place-content: center; width: 28px; height: 28px; padding: 0; border-color: transparent; background: none; color: var(--soft); }
@@ -724,7 +766,7 @@ dialog label { display: grid; gap: 4px; color: var(--soft); }
 /* Covers everything, since players look at it. */
 #players { position: fixed; inset: 0; z-index: 1200; display: grid; grid-template: 56px minmax(0, 1fr) / var(--list) minmax(0, 1fr); background: var(--back); }
 #players .top { grid-column: 1 / -1; display: flex; gap: 14px; align-items: center; padding: 0 16px 0 20px; }
-#players .top strong { min-width: calc(var(--list) - 112px); font: 600 18px var(--writing); }
+#players .top strong { min-width: calc(var(--list-usual) - 112px); font: 600 18px var(--writing); }
 #players .top input { flex: 0 1 480px; height: 36px; padding: 0 14px; border-color: transparent; }
 #players .top > button { margin-left: auto; height: 34px; border-color: transparent; }
 #players > ul { list-style: none; margin: 0; padding: 10px 12px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }

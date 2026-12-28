@@ -58,6 +58,8 @@ pub struct RecordRow {
     /// [`campaigns::standing`].
     pub standing: Option<&'static str>,
     pub template: Option<Id>,
+    /// The file of the first picture on its page.
+    pub picture: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -720,6 +722,7 @@ fn political_view(shown: Shown) -> PoliticalView {
 
 fn records_and_maps(view: &View, store: &Store) -> Result<(Vec<RecordRow>, Vec<MapView>)> {
     let differing = campaigns::differing(view, store)?;
+    let mut pictures = view.first_pictures()?;
     let mut records = vec![];
     let mut maps = vec![];
     let mut maps_of: HashMap<Id, Vec<Shown>> = HashMap::new();
@@ -768,6 +771,7 @@ fn records_and_maps(view: &View, store: &Store) -> Result<(Vec<RecordRow>, Vec<M
                 Body::Record { template, .. } if view.viewer() == Viewer::Owner => template.clone(),
                 _ => None,
             },
+            picture: pictures.remove(&record.id),
             id: record.id,
         });
     }

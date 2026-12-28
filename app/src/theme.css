@@ -101,7 +101,8 @@
   --interface: "Figtree", system-ui, sans-serif;
 
   /* The list on the left, and the page over the map. */
-  --list: clamp(210px, 17vw, 290px);
+  --list-usual: clamp(210px, 17vw, 290px);
+  --list: var(--list-usual);
   --page: clamp(400px, 38vw, 620px);
   --page-wide: min(1100px, 100% - 32px);
   --gap: 16px;

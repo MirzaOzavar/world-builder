@@ -77,7 +77,8 @@ export class Navigation {
     const show = (byCategory: boolean) => () => {
       this.byCategory = byCategory;
       this.draw();
-      if (byCategory && this.openPage) this.reveal(this.openPage);
+      // The boxes are still where they were left.
+      if (byCategory && this.openPage && !this.boxes) this.reveal(this.openPage);
     };
     $("all-records").textContent = texts.allRecords;
     $("all-records").onclick = show(false);

@@ -48,7 +48,7 @@ header button { display: flex; gap: 7px; align-items: center; height: 34px; whit
 #search { flex: 0 1 480px; min-width: 150px; height: 36px; padding: 0 14px; border-color: transparent; }
 #status { flex: 1 0 150px; min-width: 0; overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--soft); }
 #status.error { color: var(--error); }
-#world { display: block; flex: none; min-width: calc(var(--list-usual) - 98px); max-width: 380px; overflow: hidden; text-align: left; text-overflow: ellipsis; padding: 0 8px; background: none; font: 600 18px var(--writing); }
+#world { display: block; flex: none; min-width: calc(var(--title) - 98px); max-width: 380px; overflow: hidden; text-align: left; text-overflow: ellipsis; padding: 0 8px; background: none; font: 600 18px var(--writing); }
 #world:not(:empty)::after { content: " ▾"; color: var(--soft); font: 14px var(--interface); }
 
 /* Back and forward, above the list. */
@@ -157,7 +157,7 @@ nav.changing .records { overflow: hidden; }
 .path :is(.up, .edit):hover { background: var(--paper); }
 .path .edit .icon { stroke-width: 2.2; color: var(--soft); }
 /* Two in a row, and more in a wider list. */
-.records.boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; align-content: start; padding: 2px 4px 8px; }
+.records.boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(86px, 50% - 4px), 1fr)); gap: 8px; align-content: start; padding: 2px 4px 8px; }
 .records.boxes li { display: grid; padding: 0; contain-intrinsic-size: auto 118px; }
 .records.boxes li > button:first-child { --light: color-mix(in srgb, var(--topic) 15%, var(--sheet)); flex-direction: column; gap: 0; justify-content: start; width: 100%; padding: 6px 6px 8px; border: 1px solid color-mix(in srgb, var(--topic) 26%, transparent); border-radius: 10px; background: linear-gradient(175deg, var(--light), color-mix(in srgb, var(--topic) 5%, var(--sheet))); text-align: center; }
 .records.boxes li > button:first-child:hover { border-color: var(--topic); background: color-mix(in srgb, var(--topic) 20%, var(--sheet)); }
@@ -766,7 +766,7 @@ dialog label { display: grid; gap: 4px; color: var(--soft); }
 /* Covers everything, since players look at it. */
 #players { position: fixed; inset: 0; z-index: 1200; display: grid; grid-template: 56px minmax(0, 1fr) / var(--list) minmax(0, 1fr); background: var(--back); }
 #players .top { grid-column: 1 / -1; display: flex; gap: 14px; align-items: center; padding: 0 16px 0 20px; }
-#players .top strong { min-width: calc(var(--list-usual) - 112px); font: 600 18px var(--writing); }
+#players .top strong { min-width: calc(var(--title) - 112px); font: 600 18px var(--writing); }
 #players .top input { flex: 0 1 480px; height: 36px; padding: 0 14px; border-color: transparent; }
 #players .top > button { margin-left: auto; height: 34px; border-color: transparent; }
 #players > ul { list-style: none; margin: 0; padding: 10px 12px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }

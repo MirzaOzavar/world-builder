@@ -214,6 +214,8 @@ async function addPin(x: number, y: number, name: string, label = name) {
 }
 
 export async function run() {
+  // A test that broke off may have left the categories as boxes.
+  localStorage.removeItem("categories of worlds");
   await check("a new world", async () => {
     await until("welcome", () => !document.getElementById("welcome")!.hidden);
     fill("#welcome input", "Sample World");

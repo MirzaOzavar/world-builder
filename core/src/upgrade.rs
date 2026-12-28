@@ -67,6 +67,9 @@ const STEPS: &[Step] = &[
             body["pin_size"] = 100.into();
         }
     },
+    // 15: the file with the heights of a map tells planted forests from others, and places
+    // that stay without forest. Older files are read as before, so nothing here changes.
+    |_| {},
 ];
 
 const _: () = assert!(STEPS.len() + 1 == DATA_VERSION as usize);

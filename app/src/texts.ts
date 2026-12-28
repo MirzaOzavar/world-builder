@@ -821,6 +821,30 @@ export const texts = {
     const parts = [added && `${added} added`, led && `${led} drawn again`, removed && `${removed} removed`].filter((p) => !!p) as string[];
     return `Roads: ${list.format(parts)}.`;
   },
+  // Forests over a part of the land
+  forester: "Forest Automizer",
+  foresterHelp: "Plant forests over a part of the land at once",
+  foresterHelpFlat: "Plant forests over a part of the land at once. Forests stand on the map in 3D, so it opens.",
+  forestShare: "How much of the land",
+  forestReach: (most: number) => `Up to ${most}% is possible here. Sea and lakes do not count.`,
+  forestMost: (most: number) => `Only ${most}% is possible here. The rest is water, summits, cliffs, roads, and the land around settlements.`,
+  forestKept: (kept: number) => `Forests that are there already cover ${kept}%, and they stay. “No forest” in “Shape” removes them.`,
+  forestSize: "Size of the forests",
+  forestSizes: { large: "Large", medium: "Medium", small: "Small" },
+  forestRoom: "Free around settlements",
+  forestDistance: (percent: number) => `${percent.toFixed(1)}%`,
+  forestMiles: (miles: number) => `${miles < 10 ? miles.toFixed(1) : Math.round(miles)} miles`,
+  forestRoomHelp: (sized: boolean) => `Around a village${sized ? "" : ", as a part of the longer side of the map"}. Towns get one and a half times as much, and cities twice as much.`,
+  forestWholeHelp: "Choose a political map to plant only on certain colors.",
+  forestColorsHelp: "Click one or more colors. Without any, all of the land counts. Forests on other colors stay, so each color can get its own percentage.",
+  noForestColors: "Paint a political map and you can choose the land by its colors here.",
+  forestDraft: (share: number, kept: number, inside: boolean) =>
+    `This is a draft: ${share}% of the ${inside ? "chosen " : ""}land is forest${kept ? `, and ${kept}% was there before` : ""}. Nothing is saved yet.`,
+  forestSlow: "High percentages can slow the map down. Use them with care.",
+  anotherForest: "Another one",
+  anotherForestHelp: "The same settings, with the forests in other places",
+  addForests: "Add forests",
+  forestsMade: (share: number, inside: boolean) => `Forests planted: ${share}% of the ${inside ? "chosen " : ""}land.`,
   // Measuring
   measure: "Measure",
   measureHelp: "How far it is between two places, and how long the journey takes",

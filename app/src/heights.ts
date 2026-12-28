@@ -30,9 +30,14 @@ export type Relief = {
   heights: Float32Array;
   /** The points that are in a lake. The sea is what lies below 0. */
   lakes: Uint8Array;
-  /** The cells with forest, in rows. */
+  /** What each cell of forest is, in rows. */
   forest: Uint8Array;
 };
+
+/** The cells of `forest`: nothing, a forest of the user or of the picture, one that was
+ * planted automatically, and a place that the user keeps without forest. */
+export const [BARE, WOODS, PLANTED, SPARED] = [0, 1, 2, 3];
+export const isWood = (cell: number) => cell === WOODS || cell === PLANTED;
 
 /** So many points of the heights, in both directions, are one cell of forest. */
 export const CELL = 8;
@@ -87,11 +92,12 @@ export function follow(relief: Relief, { width: w, height: h, kinds }: Kinds, { 
 
 // ---- the file ------------------------------------------------------------------------
 
-/** "WBR2", width, height and strength, and then compressed: the heights as
+/** "WBR3", width, height and strength, and then compressed: the heights as
  * differences from their neighbors, lakes and forest. Numbers are little-endian and
- * have 16 bits. "WBR1", from version 0.12, ends after the heights. */
+ * have 16 bits. In "WBR2", until version 0.49, a cell has forest or not. "WBR1", from
+ * version 0.12, ends after the heights. */
 const NAME = [0x57, 0x42, 0x52];
-const NOW = "2".charCodeAt(0);
+const [FIRST, NOW] = ["1", "3"].map((n) => n.charCodeAt(0));
 const HEAD = 10;
 const STEPS = 4000;
 
@@ -129,11 +135,13 @@ export async function fromFile(file: ArrayBuffer, known: () => Promise<Relief>):
   const damaged = () => new Error("the heights of this map cannot be read");
   if (file.byteLength < HEAD || NAME.some((n, i) => new Uint8Array(file)[i] !== n)) throw damaged();
   const head = new DataView(file);
+  const version = head.getUint8(NAME.length);
+  if (version < FIRST || version > NOW) throw damaged();
   const [width, height, strength] = [4, 6, 8].map((at) => head.getUint16(at, true));
   const bytes = new Uint8Array(await through(new Uint8Array(file, HEAD), new DecompressionStream("deflate")));
   const count = width * height;
   const { across, down } = cellsOf({ width, height });
-  const old = new Uint8Array(file)[NAME.length] < NOW;
+  const old = version === FIRST;
   if (width < 2 || height < 2 || bytes.length !== (old ? count * 2 : count * 3 + across * down)) throw damaged();
   const steps = new Uint16Array(count);
   for (let i = 0; i < count; i++) {

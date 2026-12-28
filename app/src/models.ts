@@ -79,10 +79,10 @@ export const YARDS: Partial<Record<Building, Yard>> = {
   antenna: yard("dirt", EARTH, 0.17), portal: yard("dirt", 0x7d7468, 0.23), tree: yard("grass", GREEN, 0.13), spring: yard("grass", GREEN, 0.2),
 };
 
-type Trees = Record<"near" | "far" | "shadow", THREE.BufferGeometry>;
+type Trees = Record<"near" | "far" | "afar" | "shadow", THREE.BufferGeometry>;
 const groves = new Map<number, Trees>();
-/** Some trees that are always drawn together: from near, from far, and as what throws
- * their shadow. `kind` gives other ones. */
+/** Some trees that are always drawn together: from near, from far, from so far that
+ * only their shapes are seen, and as what throws their shadow. `kind` gives other ones. */
 export function grove(kind: number): Trees {
   if (!groves.has(kind)) groves.set(kind, newGrove(kind));
   return groves.get(kind)!;
@@ -102,6 +102,14 @@ function newGrove(kind: number): Trees {
   const all = (fine: boolean) =>
     finish(trees.flatMap(({ x, z, height, leafy, color, seed }) => (leafy ? broad(x, z, height, color, seed, fine ? 15 : 6) : fir(x, z, height, color, seed, fine ? 7 : 4, fine ? 7 : 5))));
   const PLAIN = stuff("plain", 0);
+  // Darker below, as if there were branches.
+  const afar = finish(
+    trees.map(({ x, z, height, leafy, color }) =>
+      leafy
+        ? part(new THREE.OctahedronGeometry(1, 0).scale(height * 0.4, height * 0.38, height * 0.4), stuff("plain", color), { x, y: height * 0.64, z, smooth: 1, light: (_, y) => 0.75 + 0.6 * (y / height) })
+        : part(new THREE.ConeGeometry(height * 0.29, height * 0.9, 5, 1, true), stuff("plain", color), { x, y: height * 0.55, z, light: (_, y) => 0.7 + 0.6 * (y / height) }),
+    ),
+  );
   const shadow = finish(
     trees.map(({ x, z, height, leafy }) =>
       leafy
@@ -109,5 +117,5 @@ function newGrove(kind: number): Trees {
         : part(new THREE.ConeGeometry(height * 0.24, height * 0.88, 6, 1, true), PLAIN, { x, y: height * 0.55, z, light: () => 1 }),
     ),
   );
-  return { near: all(true), far: all(false), shadow };
+  return { near: all(true), far: all(false), afar, shadow };
 }

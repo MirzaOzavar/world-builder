@@ -7,8 +7,9 @@ import { backend } from "./backend";
 import { type Asked, fromFile as coastFromFile, FRESH, LAND, LONGER_SIDE, SEA } from "./coast";
 import Finding from "./coast-find?worker";
 import { fromFile as colorsFromFile, toFile as colorsToFile, type Color } from "./colors";
+import { plantForests, middleOf, takenBack, type Wanted } from "./forests";
 import { waysOf } from "./journey";
-import { cellsOf, follow, fromFile, toFile, type Relief } from "./heights";
+import { BARE, CELL, cellsOf, isWood, PLANTED, SPARED, WOODS, follow, fromFile, toFile, type Relief } from "./heights";
 import { openWorld, state } from "./main";
 import type { WorldMap } from "./map";
 import type { ReliefMap } from "./relief";
@@ -60,6 +61,9 @@ const click = (selector: string, text?: string) => {
   if (!target) throw new Error(`no ${selector} ${text ?? ""}`);
   target.click();
 };
+
+/** The same heights with lakes and forest, as versions 0.13 to 0.49 kept them. Never changed. */
+const SECOND_RELIEF = "V0JSMhEACQBVAHicU6jIaPeImG6x/bjGcY7nHM9fzOjPD8jvD8gPANP9Afkc/TAAEuzPD2hHlg3o7+8/gSwL0iuBLAsC5ciyIL3syLIgtkY/mr3MrALCakyKEtwMXJIKzOwyMoqMBroGjLoGumCaUdeAnREGQIKMBrrCyLK6jIyMDMiyIL2iyLIgwIosC9KrgCwLYiszotnLyMDAwDAoCUYA+wpT9g==";
 
 /** A small political map as the first version with them kept it. Never changed. */
 const FIRST_COLORS = "V0JQMQcABQACtUg6AQL/eJxjYGRkIIAAAbsAGA==";
@@ -1988,6 +1992,81 @@ export async function run() {
     same(old, "from 0.12.0");
     const never = () => Promise.reject(new Error("nothing should be estimated"));
     same(await fromFile(await toFile(old), never), "kept again");
+    const second = Uint8Array.from(atob(SECOND_RELIEF), (c) => c.charCodeAt(0)).buffer;
+    same(await fromFile(second, never), "from 0.13.0 to 0.49.0");
+    // What was planted automatically and what stays free are told apart since 0.50.0.
+    const forest = known.forest.map((_, i) => [BARE, WOODS, PLANTED, SPARED][i % 4]);
+    equal([...(await fromFile(await toFile({ ...old, forest }), never)).forest], [...forest], "every kind of cell");
+    const newer = new Uint8Array(await toFile(old));
+    newer[3]++;
+    const refused = await fromFile(newer.buffer, never).then(() => false, () => true);
+    equal(refused, true, "a file of a later version is not misread");
+  });
+
+  await check("forests cover the chosen part of the land, and leave settlements, roads, water and summits free", async () => {
+    const [width, height] = [401, 321];
+    const { across, down } = cellsOf({ width, height });
+    const [heights, lakes] = [new Float32Array(width * height), new Uint8Array(width * height)];
+    for (let y = 0, i = 0; y < height; y++) {
+      for (let x = 0; x < width; x++, i++) {
+        heights[i] = x < 80 ? -0.1 : 0.1 + Math.exp(-(((x - 320) / 40) ** 2) - ((y - 80) / 40) ** 2);
+        if (Math.abs(x - 180) < 2) lakes[i] = 1;
+      }
+    }
+    const forest = new Uint8Array(across * down);
+    const cellAt = (x: number, y: number) => Math.floor(y / CELL) * across + Math.floor(x / CELL);
+    const [own, spared, road] = [cellAt(240, 240), cellAt(260, 240), cellAt(300, 240)];
+    forest[own] = WOODS;
+    forest[spared] = SPARED;
+    const relief: Relief = { width, height, strength: 60, heights, lakes, forest };
+    const wanted: Wanted = {
+      relief, share: 0.4, patches: "medium", seed: 5, distance: 0.05, grows: (cell) => cell !== road,
+      places: [{ at: [120 / 400, 160 / 320], room: 1 }, { at: [240 / 400, 80 / 320], room: 2 }],
+    };
+    const count = (cells: Uint8Array, kind: number) => cells.reduce((n, c) => n + Number(c === kind), 0);
+    const land = Array.from(forest, (_, c) => c).filter((c) => (c % across) * CELL >= 80);
+    const some = plantForests(wanted);
+    equal(Math.abs(some.share - 0.4) < 0.002 && Math.abs(count(some.forest, PLANTED) + 1 - 0.4 * land.length) <= 1, true, `the share, which is ${some.share}`);
+    equal([...plantForests(wanted).forest], [...some.forest], "the same again with the same number");
+    const other = plantForests({ ...wanted, seed: 6 });
+    equal([other.share === some.share, other.forest.some((c, i) => c !== some.forest[i])], [true, true], "another one");
+
+    const most = plantForests({ ...wanted, share: 1 });
+    equal([most.share, most.most > 0.7 && most.most < 0.95], [most.most, true], `as much as possible, which is ${most.most}`);
+    equal(some.most, most.most, "the most is known before");
+    for (const all of [some, most]) {
+      equal([all.forest[own], all.forest[spared], all.forest[road]], [WOODS, SPARED, BARE], "the user's forest, the free place and the road");
+      all.forest.forEach((kind, cell) => {
+        if (kind !== PLANTED) return;
+        const [u, v] = middleOf(relief, cell);
+        const [x, y] = [u * 400, v * 320];
+        if (x < 80 || Math.abs(x - 180) < 4) throw new Error(`trees in the water at ${x}, ${y}`);
+        if (heights[Math.round(y) * width + Math.round(x)] > 0.7) throw new Error(`trees on a summit at ${x}, ${y}`);
+        if (Math.hypot(x - 120, y - 160) < 20 || Math.hypot(x - 240, y - 80) < 40) throw new Error(`trees in a settlement at ${x}, ${y}`);
+      });
+    }
+    // Neighbors of trees are trees more often in large forests than in small ones.
+    const together = (patches: Wanted["patches"]) => {
+      const cells = plantForests({ ...wanted, share: 0.25, patches }).forest;
+      return cells.reduce((n, c, i) => n + Number(c === PLANTED && cells[i + 1] === PLANTED) + Number(c === PLANTED && cells[i + across] === PLANTED), 0);
+    };
+    const [large, medium, small] = (["large", "medium", "small"] as const).map(together);
+    if (!(large > medium && medium > small)) throw new Error(`neighbors: ${large}, ${medium}, ${small}`);
+    const near = (cells: Uint8Array) => land.filter((c) => Math.abs((c % across) - 22) === 1 && isWood(cells[c])).length / land.filter((c) => Math.abs((c % across) - 22) === 1).length;
+    const often = [1, 2, 3, 4, 5, 6, 7, 8].reduce((sum, seed) => sum + near(plantForests({ ...wanted, seed }).forest), 0) / 8;
+    if (often < 0.48) throw new Error(`beside the river only ${often} is forest`);
+
+    // Another part of the map keeps its forests, and the next planting replaces the last.
+    const isNorth = (cell: number) => cell < across * 20;
+    const again = plantForests({ ...wanted, relief: { ...relief, forest: some.forest }, share: 0.1, within: isNorth });
+    equal([...again.forest.slice(across * 20)], [...some.forest.slice(across * 20)], "the south");
+    equal(Math.abs(again.share - 0.1) < 0.005, true, `less than before in the north: ${again.share}`);
+    equal(count(plantForests({ ...wanted, relief: { ...relief, forest: some.forest }, share: 0 }).forest, PLANTED), 0, "none any more");
+    const later = some.forest.slice();
+    const [mine] = land.filter((c) => some.forest[c] === PLANTED);
+    later[mine] = SPARED;
+    const back = takenBack(later, forest, some.forest);
+    equal([back[mine], count(back, PLANTED), back[own]], [SPARED, 0, WOODS], "undone, but not what came after it");
   });
 
   if (!has3d) times.push("   no 3D graphics here, so 3D is not tested");
@@ -2195,6 +2274,67 @@ export async function run() {
       await until("no saved heights", () => state().overview.maps[0].relief === null);
     });
 
+    await check("forests are planted over a part of the land, tried again, kept and undone", async () => {
+      const panel = document.getElementById("shaping")!;
+      const says = () => panel.querySelector("[role=status]")!.textContent!;
+      const trees = () => relief()!.wooded;
+      const slide = async (n: number, value: number) => {
+        const input = panel.querySelectorAll<HTMLInputElement>('input[type="range"]')[n];
+        input.value = String(value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        await wait(200);
+      };
+      const cells = () => JSON.stringify([...relief()!.soil.relief.forest]);
+      const kept = () => state().overview.maps[0].relief;
+      // It opens the map in 3D when it is asked for on the flat one.
+      button3d();
+      await until("the flat map", () => document.querySelector(".leaflet-image-layer"));
+      click("#forests");
+      await until("the panel over the map in 3D", () => document.querySelector(".relief .pin") && !panel.hidden && panel.textContent!.includes(texts.forestSlow), 20);
+      const before = cells();
+      await slide(0, 0);
+      const none = trees();
+      await slide(0, 20);
+      const [few, first] = [trees(), says()];
+      await slide(0, 50);
+      if (!(none < few && few < trees())) throw new Error(`cells with forest: ${none}, ${few}, ${trees()}`);
+      equal([first.includes("20%"), says().includes("50%"), cells(), kept()], [true, true, before, null], "only a draft");
+      click("#shaping button", texts.anotherForest);
+      equal(says().includes("50%"), true, "as much in the next draft");
+      await slide(0, 100);
+      equal(panel.textContent!.includes("Only "), true, "the most that is possible");
+      click("#shaping button", texts.cancel);
+      equal([panel.hidden, trees(), cells(), document.getElementById("forests")!.getAttribute("aria-pressed")], [true, none, before, "false"], "nothing after cancelling");
+
+      click("#forests");
+      await until("the panel again", () => !panel.hidden);
+      await slide(0, 40);
+      const planted = trees();
+      click("#shaping button", texts.addForests);
+      await until("the forests are kept", () => kept() && panel.hidden && document.getElementById("map-foot")!.textContent!.includes(texts.forestsMade(40, false)), 20);
+      equal(trees(), planted, "the trees of the draft");
+      const added = cells();
+      const file = await fromFile(await backend.mapFile(kept()!), () => Promise.reject(new Error("nothing should be estimated")));
+      equal(JSON.stringify([...file.forest]), added, "what the file keeps");
+
+      // More of them replaces the last ones, and one click takes that back.
+      click("#forests");
+      await until("the panel once more", () => !panel.hidden);
+      await slide(0, 60);
+      click("#shaping button", texts.addForests);
+      await until("more trees", () => panel.hidden && document.querySelector("#map-foot button"), 20);
+      equal([trees() > planted, cells() !== added], [true, true], "more than before");
+      const now = kept();
+      click("#map-foot button", texts.undo);
+      await until("undone", () => kept() !== now && cells() === added, 20);
+      equal(trees(), planted, "trees after undoing");
+      click("#shape");
+      click("#shaping button", texts.estimateAgain);
+      await until("the estimate", () => trees() !== planted || cells() === before);
+      click("#shaping button", texts.shapeDone);
+      await until("no saved heights", () => kept() === null);
+    });
+
     await check("the finest and the coarser pictures in 3D can be drawn", async () => {
       const map = relief()!;
       const usual = map.detail;
@@ -2219,6 +2359,26 @@ export async function run() {
         }
         times.push(`   3D: pictures with detail ${detail}: ${[first, ...next].join(" ")} ms`);
       }
+      // The same with as much forest as the land can have.
+      const { relief: ground, grows } = map.soil;
+      for (const detail of [0, 1, 2, 3]) {
+        const full = plantForests({ relief: ground, grows, share: 1, patches: "medium", seed: 1, places: [], distance: 0 });
+        map.setQuality(detail);
+        const from = performance.now();
+        map.sketch(full.forest);
+        const planted = Math.round(performance.now() - from);
+        const next: number[] = [];
+        for (let last = performance.now(); next.length < 24 && last - from < 3000 && map.detail === detail; ) {
+          map.surface.dispatchEvent(new WheelEvent("wheel", { deltaY: next.length < 12 ? -60 : 60, clientX: 700, clientY: 400, bubbles: true, cancelable: true }));
+          await new Promise(requestAnimationFrame);
+          const now = performance.now();
+          next.push(Math.round(now - last));
+          last = now;
+        }
+        equal(map.sound, true, `full of forest, drawn without errors, detail ${detail}`);
+        times.push(`   3D: full of forest (${map.groves} groups of trees, placed in ${planted} ms), detail ${detail}: ${next.join(" ")} ms`);
+      }
+      map.sketch(undefined);
       map.setQuality(usual);
       await wait(300);
     });

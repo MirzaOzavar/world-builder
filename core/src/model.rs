@@ -385,6 +385,12 @@ pub enum Body {
         record: Id,
         category: Id,
     },
+    /// A record that the user keeps at hand, in the world or in one of its campaigns.
+    Star {
+        record: Id,
+        /// Empty for the world's own list.
+        campaign: Option<Id>,
+    },
     Map {
         /// What the map shows: a city, or a page made for the map itself.
         record: Id,
@@ -498,6 +504,7 @@ impl Body {
             Body::Combat { .. } => "combat",
             Body::Fighter { .. } => "fighter",
             Body::Membership { .. } => "membership",
+            Body::Star { .. } => "star",
             Body::Map { .. } => "map",
             Body::PoliticalMap { .. } => "political_map",
             Body::Picture { .. } => "picture",
@@ -581,6 +588,10 @@ impl Body {
             }
             Body::Membership { record, category } => {
                 refs.extend([(record, "record"), (category, "category")]);
+            }
+            Body::Star { record, campaign } => {
+                refs.push((record, "record"));
+                refs.extend(campaign.iter().map(|c| (c, "campaign")));
             }
             Body::PoliticalMap { map, .. } => refs.push((map, "map")),
             Body::Pin { map, record, .. } => {

@@ -350,6 +350,7 @@ impl View<'_> {
             Body::Combat { campaign, .. } => Some(campaign) == own,
             Body::Fighter { combat, .. } => here(combat)?,
             Body::Membership { record, category } => here(record)? && here(category)?,
+            Body::Star { record, campaign } => campaign.as_ref() == own && here(record)?,
             Body::Link { from, to, .. } => here(from)? && here(to)?,
             Body::PoliticalMap { map, .. } => here(map)?,
             Body::Pin { map, record, .. } => {
@@ -429,6 +430,7 @@ impl View<'_> {
             Body::Session { .. }
             | Body::Stop { .. }
             | Body::Secret { .. }
+            | Body::Star { .. }
             | Body::Creature { .. }
             | Body::Combat { .. }
             | Body::Fighter { .. }
@@ -540,6 +542,17 @@ impl View<'_> {
         let mut notes = self.shown(self.store.all("note")?)?;
         notes.sort_by_key(|n| -n.at);
         Ok(notes)
+    }
+
+    /// The records with a star in the world, or in the campaign if one is open.
+    pub fn starred(&self) -> Result<Vec<Id>> {
+        let stars = self.shown(self.store.all("star")?)?.into_iter();
+        Ok(stars
+            .filter_map(|s| match s.body {
+                Body::Star { record, .. } => Some(record),
+                _ => None,
+            })
+            .collect())
     }
 
     // ---- categories ------------------------------------------------------------

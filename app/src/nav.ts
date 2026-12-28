@@ -54,6 +54,8 @@ export class Navigation {
   /** What the lists show now, and their records. */
   private drawn = "";
   private entries = new Map<string, HTMLElement[]>();
+  /** The same of those with a star, which stand above the list. */
+  private stars = new Map<string, HTMLElement>();
 
   /** One trash can for the whole list, on the row under the pointer or with the cursor.
    * One on each would make a long list twice as heavy. */
@@ -190,15 +192,16 @@ export class Navigation {
     const looks = records.map((r) => lookOf(r.id).sign);
     const list = this.choosing
       ? [this.place, this.tell.campaigns()]
-      : [this.byCategory, this.here, [...this.expanded], records, looks, categories];
+      : [this.byCategory, this.here, [...this.expanded], records, looks, categories, overview.starred];
     const toDraw = JSON.stringify([this.choosing, overview.name, campaign?.world, ...list]);
     // Opening a page changes only which one is marked.
     if (toDraw !== this.drawn) this.turnSheet(overview);
     this.drawn = toDraw;
-    for (const entry of $("records").querySelectorAll('.record[aria-current="true"]')) {
+    for (const entry of $("sheet").querySelectorAll('.record[aria-current="true"]')) {
       entry.setAttribute("aria-current", "false");
     }
     for (const entry of this.entries.get(this.openPage ?? "") ?? []) entry.setAttribute("aria-current", "true");
+    this.stars.get(this.openPage ?? "")?.setAttribute("aria-current", "true");
     const goTo = this.category(this.newRecordsGoTo);
     $("new-name").setAttribute("placeholder", goTo ? texts.newRecordIn(goTo.name) : texts.newRecord);
   }
@@ -232,6 +235,28 @@ export class Navigation {
     const all = () => overview.records.map((r) => this.record(r, 0));
     const rows = this.choosing ? this.campaigns() : this.byCategory ? this.tree(overview) : all();
     $("records").replaceChildren(...rows);
+    this.drawStars(overview);
+  }
+
+  /** Always in sight, whatever the list below shows. */
+  private drawStars({ records, starred }: Overview) {
+    this.stars.clear();
+    const kept = new Set(starred);
+    const rows = this.choosing ? [] : records.filter((r) => kept.has(r.id));
+    const list = $("starred");
+    list.hidden = !rows.length;
+    list.setAttribute("aria-label", texts.starred);
+    list.replaceChildren(
+      ...rows.map(({ id, name }) => {
+        const look = lookOf(id);
+        const item = paint(make("li"), look);
+        const entry = button("", () => this.tell.openRecord(id), "record");
+        entry.append(icon(look.sign), make("span", name));
+        this.stars.set(id, entry);
+        item.append(entry, starButton({ id, name }, true, this.tell.change));
+        return item;
+      }),
+    );
   }
 
   private campaigns(): HTMLElement[] {
@@ -407,6 +432,16 @@ export class Navigation {
     );
     ask(category.name, texts.editCategoryText, [buttons]);
   }
+}
+
+/** Gives a record a star, or takes it away. */
+export function starButton({ id, name }: Named, on: boolean, change: (work: () => Promise<unknown>) => void) {
+  const element = button("", () => change(() => backend.setStar(id, !on)), "star");
+  element.append(icon("star"));
+  element.title = on ? texts.unstar(name) : texts.star(name);
+  element.setAttribute("aria-label", element.title);
+  element.setAttribute("aria-pressed", String(on));
+  return element;
 }
 
 /** Whether a record is of the open campaign, and not of its world. */

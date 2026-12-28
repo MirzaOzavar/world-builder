@@ -296,6 +296,16 @@ export class Space {
     this.turnTo(goal.at);
   }
 
+  /** Takes the eye along around the whole. If it only followed, it would never arrive,
+   * and the network would be drawn as often as the screen can. */
+  private turnBy(angle: number) {
+    this.turn += angle;
+    const { camera, flight, middle } = this;
+    const up = new V(0, 1, 0);
+    for (const at of [camera.position, flight.at]) at.sub(middle).applyAxisAngle(up, angle).add(middle);
+    for (const way of [flight.speed, flight.turning]) way.applyAxisAngle(up, angle);
+  }
+
   /** Moves the eye, and tells whether it goes on. */
   private travel(seconds: number): boolean {
     const { camera, flight } = this;
@@ -373,7 +383,7 @@ export class Space {
     if (lives) {
       this.time += seconds;
       // Seen as a whole it turns slowly.
-      if (this.follows === "all" && !this.held) this.turn += seconds * 0.035;
+      if (this.follows === "all" && !this.held) this.turnBy(seconds * 0.035);
     }
     let goesOn = false;
     if (this.form?.moves) {

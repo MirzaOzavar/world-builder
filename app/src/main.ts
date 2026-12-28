@@ -34,7 +34,7 @@ import { showPainting } from "./political-tools";
 import { showBackups, showHistory, showRecovered } from "./history";
 import { Journey, stopsOf, visitsOf } from "./journey";
 import { eye, marks, markState } from "./marks";
-import { Navigation } from "./nav";
+import { Navigation, starButton } from "./nav";
 import { Network } from "./network";
 import { namesLine } from "./names";
 import { gapsPage, showNotes } from "./notes";
@@ -43,20 +43,24 @@ import { showPinIcons, type IconAndSize, type PinIcons } from "./pin-icons";
 import { askPinLook, filterOptions, passes } from "./pins";
 import { askCreature } from "./creatures";
 import { chooseByKeys, resultsPage } from "./results";
+import { leads, setUpPreviews } from "./preview";
+import { rememberOpened, setUpRecent } from "./recent";
 import { Roads } from "./roads";
 import { covered, setUpPanel, showPanel } from "./panel";
-import { showPlayerView } from "./players";
+import { showPlayerView, stepInPlayerView } from "./players";
 import { sections } from "./sections";
 import { askOther, similarPage } from "./similar";
 import { tabOf, tabs } from "./tabs";
 import { templatesPage } from "./templates";
 import { secretsOfSession, secretsPage } from "./secrets";
 import { asRelief, isClean, isIn3d, load3d, politicalOf, setClean, setIn3d, setPolitical, showScreen } from "./screens";
+import { setUpShortcuts } from "./shortcuts";
+import { listenForSteps, lookAgain, Steps, type Step } from "./steps";
 import { endShaping, showShaping } from "./shape";
 import { texts } from "./texts";
 import { dropUndo, offerUndo } from "./undo";
 import { eventLine, timelinePage } from "./timeline";
-import { fitTools, setUpTools, showTools, toolsNamed, type ToolName } from "./tool-bar";
+import { fitTools, setUpTools, showTools, toolsNamed, toolText, type ToolName } from "./tool-bar";
 import { updateFirst } from "./updates";
 
 /** The choice screen does not open over somebody who is writing. */
@@ -80,6 +84,7 @@ let shownOwn = "";
 /** The open page as this computer last knew it. */
 let shownPage: Page | undefined;
 let navigation: Navigation;
+let steps: Steps;
 let editors: SectionEditor[] = [];
 let lastInput = 0;
 let openLater: number | undefined;
@@ -94,6 +99,8 @@ let ready: Tracker | undefined;
 let map: MapScreen | undefined;
 let chosenMap: string | undefined;
 let shownMap: string | undefined;
+/** The one that is drawn, while another may be on its way. */
+let drawnMap: string | undefined;
 let shownPins: string | undefined;
 let shownRoads: string | undefined;
 let roads: Roads;
@@ -454,8 +461,11 @@ async function leaveDeleted(world: string | undefined) {
   await findWorlds();
 }
 
-async function enter(id: string) {
-  opening++;
+/** Opens a world or campaign. `then` is what will be shown there at once, so that
+ * entering it is no step of its own. */
+async function enter(id: string, then?: { map?: string }) {
+  const turn = ++opening;
+  steps.leave();
   dropUndo();
   const before = worldHere();
   // The map is still that of the place before.
@@ -467,12 +477,14 @@ async function enter(id: string) {
   openPage = undefined;
   // A campaign is played on the maps of its world.
   if (worldHere() !== before) chosenMap = undefined;
+  chosenMap = then?.map ?? chosenMap;
   journey.forget();
   $("welcome").hidden = true;
   $<HTMLInputElement>("search").value = "";
   hidePage();
   await showCast(undefined, undefined);
   await refresh();
+  if (!then && turn === opening) steps.arrive("nothing", id, nameOfMap());
   showMapFoot();
 }
 
@@ -534,6 +546,7 @@ async function showOverview() {
   document.body.toggleAttribute("data-campaign", !!campaign);
   showToolsNow();
   navigation.show(overview, openPage);
+  steps.show();
   const template = $<HTMLSelectElement>("new-template");
   const chosen = template.value;
   template.replaceChildren(
@@ -591,11 +604,15 @@ function showPart(parts: Map<string, HTMLElement>) {
 /** Leaves the whole map to be seen. */
 async function closePage() {
   opening++;
+  steps.leave();
   await closeEditors();
+  const back = steps.arrive("nothing", place!, nameOfMap());
   hidePage();
   $<HTMLInputElement>("search").value = "";
+  chosenMap = back?.map ?? chosenMap;
   showMapFoot();
   await Promise.all([refresh(), showCast(undefined, undefined)]);
+  lookAgain(back, map, drawnMap);
 }
 
 function hidePage() {
@@ -631,12 +648,13 @@ function pinOfRecord(record: string) {
 }
 
 /** Moves the map to the pin of the record that was just opened. */
-function showItsPin(record: string) {
+function showItsPin(record: string, back?: Step) {
   const found = pinOfRecord(record);
   const clicked = !!found && found.pin.id === clickedPin;
+  const asBefore = lookAgain(back, map, drawnMap);
   if (!found) return showMapFoot();
   markPins(found.pin.id);
-  map?.reveal(found.pin.id, !clicked);
+  if (!asBefore) map?.reveal(found.pin.id, !clicked);
   showPinFoot(found.pin.id);
 }
 
@@ -649,10 +667,12 @@ export async function open(record: string) {
   if (turn !== opening) return;
   // The page before it stays until this one is here, so that nothing flickers.
   const waiting = kept.size > 0 || editors.some((e) => e.waiting);
+  steps.leave();
   await closeEditors();
   if (waiting || saves !== before) page = await read();
   if (turn !== opening) return;
-  const another = openPage !== page?.id;
+  const back = page && steps.arrive({ record: page.id }, place!, page.name);
+  const another = openPage !== page?.id || !!back;
   openPage = page?.id;
   shownPage = page;
   if (!page) {
@@ -660,6 +680,7 @@ export async function open(record: string) {
     await showCast(undefined, undefined);
     return showOverview();
   }
+  if (another) rememberOpened(place!, page.id);
   const options: FieldsOptions = {
     overview: () => overview,
     records: () => overview.records,
@@ -680,6 +701,7 @@ export async function open(record: string) {
   facts.append(...ofTemplate.elements);
   const free = sections(page, options);
   editors = [...ofTemplate.editors, ...free.editors];
+  if (back?.tab) chosenTab = { page: page.id, tab: back.tab };
   if (chosenTab.page !== page.id) chosenTab = { page: page.id, tab: "main" };
   const followed = page.sections.find((s) => s.id === toFollow);
   if (followed) chosenTab.tab = tabOf(followed, page.place);
@@ -712,30 +734,32 @@ export async function open(record: string) {
   const bottom = [adds];
   if (page.linked_from.length) {
     const links = make("p", `${texts.linkedFrom}: `, "backlinks");
-    links.append(...page.linked_from.map((from) => paint(button(from.name, () => run(open(from.id))), lookOf(from.id))));
+    links.append(...page.linked_from.map((from) => paint(leads(from.id, button(from.name, () => run(open(from.id)))), lookOf(from.id))));
     bottom.push(links);
   }
   const showItsMap = (id: string) => {
     network.close();
-    chosenMap = id;
-    run(showMap());
+    run(chooseMap(id));
   };
   $("page").style.setProperty("--topic", topic(lookOf(page.id)));
   // The map that has its pin is shown, if this one does not.
   const pin = pinOfRecord(page.id);
   if (another && pin) chosenMap = pin.map;
+  chosenMap = back?.map ?? chosenMap;
   fillPage(
     ...pictures.banner,
     pageHead(page),
     ...standingLine(page, overview, options),
     ...tabs(page, { before: top, after: bottom }, free.elements, chosenTab, { ...options, showMap: showItsMap }),
   );
-  if (another) $("page-area").scrollTop = 0;
+  if (another) $("page-area").scrollTop = back?.scroll ?? 0;
   showPart(free.elements);
   await Promise.all([showOverview(), showCast(page, options)]);
   if (!another || turn !== opening) return;
-  showItsPin(page.id);
-  if (page.session) journey.follow(page.id);
+  showItsPin(page.id, back);
+  if (!page.session) return;
+  journey.follow(page.id);
+  lookAgain(back, map, drawnMap);
 }
 
 /** A campaign's first own words make a text differ from the world, and private.
@@ -788,7 +812,8 @@ function pageHead(page: Page) {
       : [button(texts.joinOther, () => askOther(page, overview.records, (work) => run(join(work))))]),
     button(texts.delete, () => deleteRecord(page)),
   ];
-  head.append(make("h1", page.name), bin(texts.deleteThis(page.name), () => deleteRecord(page)), menu(rare));
+  const star = starButton(page, overview.starred.includes(page.id), (work) => run(changePage(page.id, work)));
+  head.append(make("h1", page.name), star, bin(texts.deleteThis(page.name), () => deleteRecord(page)), menu(rare));
   return head;
 }
 
@@ -804,6 +829,7 @@ function deleteRecord(record: Named) {
       return offerUndo(texts.inTrash(record.name), () => run(backend.bringBack(record.id).then(showAgain)));
     }
     opening++;
+    steps.leave();
     await closeEditors();
     await backend.deleteRecord(record.id);
     openPage = undefined;
@@ -869,16 +895,20 @@ async function showOwn(what: string, read: () => Promise<HTMLElement[]>) {
   await readOverview();
   const content = await read();
   if (turn !== opening) return;
+  steps.leave();
   await closeEditors();
   const area = $("page-area");
   // A change on the page does not lose the place.
   const top = shownOwn === what && openPage === undefined ? area.scrollTop : 0;
+  const back = steps.arrive({ own: what }, place!, toolText(what) ?? ready?.name ?? "");
+  chosenMap = back?.map ?? chosenMap;
   shownOwn = what;
   openPage = undefined;
   $("page").style.removeProperty("--topic");
   fillPage(...content);
-  area.scrollTop = top;
+  area.scrollTop = back?.scroll ?? top;
   await Promise.all([showOverview(), showCast(undefined, undefined)]);
+  lookAgain(back, map, drawnMap);
 }
 
 /** The button at the top whose page is shown. One combat is a page of its own. */
@@ -914,7 +944,13 @@ const showCombats = () =>
 async function showCombat(id: string) {
   if (tracker?.id === id) {
     // The other computer may have deleted it.
-    if (!(await tracker.receive())) await showCombats();
+    if (!(await tracker.receive())) return showCombats();
+    // Only the map behind it was another.
+    const back = steps.arrive({ own: `combat ${id}` }, place!, steps.now!.name);
+    if (!back) return;
+    chosenMap = back.map ?? chosenMap;
+    await showOverview();
+    lookAgain(back, map, drawnMap);
     return;
   }
   const now = await backend.stepCombat(id, { do: "look" });
@@ -942,38 +978,102 @@ async function showAgain(): Promise<void> {
     await refresh();
     return showCombat(tracker.id);
   }
-  const own: Record<string, () => Promise<void>> = {
-    templates: showTemplates,
-    similar: showSimilar,
-    gaps: showGaps,
-    timeline: showTimeline,
-    sessions: showSessions,
-    knowledge: showKnowledge,
-    combats: showCombats,
-    "for-the-world": showProposals,
-  };
-  return (own[shownOwn] ?? refresh)();
+  return (ownPages[shownOwn] ?? refresh)();
+}
+
+const ownPages: Record<string, () => Promise<void>> = {
+  templates: showTemplates,
+  similar: showSimilar,
+  gaps: showGaps,
+  timeline: showTimeline,
+  sessions: showSessions,
+  knowledge: showKnowledge,
+  combats: showCombats,
+  "for-the-world": showProposals,
+};
+
+// ---- back and forward ----------------------------------------------------------------
+
+/** How the panel and the map look now. */
+const seenNow = () => ({
+  scroll: $("page-area").scrollTop,
+  tab: chosenTab.page === openPage ? chosenTab.tab : undefined,
+  map: drawnMap,
+  view: map?.viewNow(),
+});
+
+/** A record of another world or campaign is looked for when that is open. */
+const isStill = ({ place: where, what }: Step) =>
+  isThere(where) &&
+  (where !== place || typeof what === "string" || !("record" in what) || overview.records.some((r) => r.id === what.record));
+
+/** One after the other, however fast the button is pressed. */
+let stepping = Promise.resolve();
+const step = (by: 1 | -1) => run((stepping = stepping.catch(() => {}).then(() => goStep(by))));
+
+async function goStep(by: 1 | -1): Promise<void> {
+  if (!place) return;
+  await saveAll();
+  const to = steps.go(by);
+  if (!to) return;
+  if (to.place !== place) {
+    await enter(to.place, to);
+    if (!isStill(to)) {
+      steps.arrive("nothing", place, nameOfMap());
+      return goStep(by);
+    }
+  }
+  await showStep(to);
+}
+
+async function showStep({ what }: Step): Promise<void> {
+  $<HTMLInputElement>("search").value = "";
+  if (what === "nothing") return closePage();
+  if ("record" in what) return open(what.record);
+  if ("search" in what) {
+    $<HTMLInputElement>("search").value = what.search;
+    return search(what.search);
+  }
+  if (what.own.startsWith("combat ")) return showCombat(what.own.slice(7)).catch(showCombats);
+  await ownPages[what.own]();
+}
+
+/** The user chose another map. */
+async function chooseMap(id: string) {
+  if (id !== shownView()?.id) steps.changeMap(overview.maps.find((m) => m.id === id)?.name ?? "");
+  chosenMap = id;
+  await refresh();
 }
 
 async function search(query: string) {
-  if (!query.trim()) return openPage ? open(openPage) : closePage();
+  if (!query.trim()) {
+    const before = steps.endSearch();
+    return before ? showStep(before) : closePage();
+  }
   const turn = ++opening;
+  steps.leave();
   // What was just written should be found too, but saving it may have to wait
   // for a large synchronization, and then the search goes first.
   await Promise.race([closeEditors(), new Promise((done) => setTimeout(done, SAVED_BY_THEN))]);
   const found = await backend.search(query);
   if (turn !== opening) return;
   const campaigns = worlds.find((w) => w.id === place)?.campaigns ?? [];
-  const inCampaign = (campaign: string, then: () => void) => run(enter(campaign).then(then));
+  const inCampaign = (campaign: string, then: () => void) => run(enter(campaign, {}).then(then));
   const screens = toolsNamed(query, campaigns, inCampaign);
+  const back = steps.arrive({ search: query }, place!, texts.searchFor(query.trim()));
   $("page").style.removeProperty("--topic");
   fillPage(...resultsPage(query, found, (one) => run(openFound(one)), screens));
+  $("page-area").scrollTop = back?.scroll ?? 0;
+  if (!back) return;
+  chosenMap = back.map ?? chosenMap;
+  await showMap();
+  lookAgain(back, map, drawnMap);
 }
 
 /** Opens something that was found, in the campaign where it is. */
 async function openFound({ kind, id, name, item, campaign }: Found) {
   if (kind === "campaign") return enter(id);
-  if (campaign) await enter(campaign.id);
+  if (campaign) await enter(campaign.id, {});
   $<HTMLInputElement>("search").value = "";
   switch (kind) {
     case "record":
@@ -998,6 +1098,8 @@ async function openFound({ kind, id, name, item, campaign }: Found) {
 
 // ---- the map -----------------------------------------------------------------------
 
+/** What the whole window without a page is called. */
+const nameOfMap = () => shownView()?.name ?? overview.name;
 const shownView = () => overview.maps.find((m) => m.id === chosenMap) ?? overview.maps[0];
 /** The pin whose click is opening its record. */
 let clickedPin: string | undefined;
@@ -1008,6 +1110,7 @@ const drawnFrom = (view: MapView | undefined) => JSON.stringify(view?.pins.map((
 function drawMap(view: MapView, in3d: boolean) {
   shownPins = drawnFrom(view);
   shownRoads = undefined;
+  drawnMap = view.id;
   const flat = () => {
     setIn3d(view.id, false);
     run(showMap().then(() => showMapFoot(make("span", texts.no3d))));
@@ -1164,7 +1267,7 @@ async function showMap() {
     roads.stop();
     endShaping($("shaping"), asRelief(map));
     map?.close();
-    map = undefined;
+    map = drawnMap = undefined;
     showMapFoot();
     showMapTools(view);
     if (in3d) await load3d();
@@ -1574,6 +1677,9 @@ function showChoice(question: Question) {
 // ---- starting ---------------------------------------------------------------------------
 
 function setUp() {
+  steps = new Steps(seenNow, isStill, step);
+  $("steps").append(...steps.buttons);
+  listenForSteps((by) => ($("players").hidden ? step(by) : stepInPlayerView(by)));
   navigation = new Navigation({
     openRecord: (id) => run(open(id)),
     change: (work) =>
@@ -1712,12 +1818,14 @@ function setUp() {
     clearTimeout(timer);
     timer = window.setTimeout(() => run(search(input.value)), 150);
   };
+  setUpPreviews(() => overview, showError);
+  setUpRecent(input, () => ({ place, records: overview?.records ?? [], openPage }), openRecord);
+  setUpShortcuts();
   $("sync").onclick = () => run(saveAll().then(() => backend.syncNow()));
   $("drive").onclick = openDrive;
   $("add-map").onclick = askMap;
   $<HTMLSelectElement>("maps").onchange = (e) => {
-    chosenMap = (e.target as HTMLSelectElement).value;
-    run(refresh());
+    run(chooseMap((e.target as HTMLSelectElement).value));
   };
   $("new-record").onsubmit = (event) => {
     event.preventDefault();

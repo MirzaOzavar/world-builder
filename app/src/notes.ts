@@ -3,6 +3,7 @@ import { backend, type Named } from "./backend";
 import { $, ask, bin, button, make } from "./dom";
 import { recordPicker } from "./fields";
 import { lookOf, paint } from "./look";
+import { leads } from "./preview";
 import { texts } from "./texts";
 import { offerUndo } from "./undo";
 
@@ -96,7 +97,7 @@ export async function gapsPage(openRecord: (id: string) => void): Promise<HTMLEl
   const gaps = await backend.gaps();
   const list = make("ul", "", "results");
   for (const gap of gaps.slice(0, SHOWN)) {
-    const entry = paint(button("", () => openRecord(gap.record)), lookOf(gap.record));
+    const entry = paint(leads(gap.record, button("", () => openRecord(gap.record))), lookOf(gap.record));
     entry.append(make("strong", gap.name));
     if (gap.undecided.length) entry.append(make("span", texts.gapUndecided(gap.undecided.join(", ")), "undecided"));
     if (gap.empty.length) entry.append(make("span", texts.gapEmpty(gap.empty.join(", "))));

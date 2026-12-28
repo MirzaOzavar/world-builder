@@ -6,6 +6,7 @@ import type { FieldsOptions } from "./fields";
 import { plainText } from "./history";
 import { icon, lookOf, paint } from "./look";
 import { eye, mark, type MarkOptions } from "./marks";
+import { leads } from "./preview";
 import { texts } from "./texts";
 
 type Session = NonNullable<Overview["campaign"]>["sessions"][number];
@@ -70,7 +71,7 @@ function row(secret: Secret, options: ListOptions, ...action: HTMLElement[]): HT
   const { record, section, title, text, open } = secret;
   const item = paint(make("li"), lookOf(record.id));
   const head = make("div", "", "head");
-  const name = button("", () => options.openRecord(record.id), "name");
+  const name = leads(record.id, button("", () => options.openRecord(record.id), "name"));
   name.append(make("strong", record.name), ...(title ? [make("span", title)] : []));
   const seen = eye(title || record.name, open, (to) => options.change(() => backend.setOpen(section, to)));
   head.append(name, ...action, seen);
@@ -100,7 +101,7 @@ export function secretsPage(overview: Overview, options: ListOptions): HTMLEleme
   const group = (heading: string, of: Secret[], open?: Session) => {
     if (!of.length) return [];
     const head = make("h2");
-    head.append(open ? button(heading, () => options.openRecord(open.record)) : heading);
+    head.append(open ? leads(open.record, button(heading, () => options.openRecord(open.record))) : heading);
     return [head, listOf(of.map((s) => row(s, options, learnedButton(s, options))))];
   };
   const waiting = secrets.filter((s) => !s.learned_in);

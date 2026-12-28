@@ -1036,6 +1036,7 @@ impl View<'_> {
                 | Body::Session { .. }
                 | Body::Stop { .. }
                 | Body::Secret { .. }
+                | Body::Star { .. }
                 | Body::Combat { .. }
                 | Body::Fighter { .. }
                 | Body::Note { .. } => None,

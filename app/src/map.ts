@@ -12,6 +12,9 @@ import type { Surface } from "./strokes";
  * `party` is where it is at the end, unless that is not on this map. */
 export type Trail = { past: Place[][]; now: Place[]; party?: Place };
 
+/** What is seen of a map: its middle and zoom in 2D, or the camera in 3D. */
+export type View = { center: [number, number]; zoom: number } | { at: number[]; target: number[] };
+
 /** What the rest of the window does with a map, in 2D and in 3D. */
 export interface MapScreen extends Surface {
   readonly ready: Promise<void>;
@@ -39,6 +42,10 @@ export interface MapScreen extends Surface {
   /** Moves the map so that a pin can be seen. One that can be seen well already
    * stays, unless `always`. */
   reveal(id: string, always: boolean): void;
+  /** What is seen now, and seeing that again. The answer is whether it could be shown,
+   * which a view in 2D cannot be in 3D. */
+  viewNow(): View | undefined;
+  showView(view: View): boolean;
   /** Lays a political map over the clean map, or takes it away. */
   lay(political: Political | undefined): void;
   /** Keeps what was changed on it, if that is not done at once. */
@@ -329,6 +336,20 @@ export class WorldMap implements MapScreen {
     const middle = map.unproject(corner.add(start).add([width / 2, height / 2]), zoom);
     const animate = !matchMedia("(prefers-reduced-motion: reduce)").matches;
     map.setView(middle, zoom, { animate, duration: 0.4 });
+  }
+
+  viewNow(): View | undefined {
+    if (!this.bounds) return undefined;
+    const { lat, lng } = this.map.getCenter();
+    return { center: [lat, lng], zoom: this.map.getZoom() };
+  }
+
+  showView(view: View) {
+    if (!("zoom" in view) || !this.bounds) return false;
+    // Without `reset` it is only pushed there by whole pixels, and is a little off.
+    const exactly = { animate: false, reset: true };
+    this.map.setView(view.center, view.zoom, exactly);
+    return true;
   }
 
   /** Beside a page the map may be moved further, to see its left end too. */

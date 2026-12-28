@@ -25,6 +25,30 @@ impl Store {
         }
     }
 
+    /// Gives a record a star, or takes it away. A world and each of its campaigns have
+    /// stars of their own.
+    pub fn set_star(&mut self, scope: Scope, record: &str, on: bool) -> Result<()> {
+        let campaign = {
+            let view = self.view(scope, Viewer::Owner)?;
+            if !matches!(view.need(record)?.body, Body::Record { .. }) {
+                return Err(Error::NotFound(format!("record {record}")));
+            }
+            view.campaign().map(String::from)
+        };
+        let id = id_for("star", record, campaign.as_deref().unwrap_or_default());
+        let body = Body::Star {
+            record: record.into(),
+            campaign,
+        };
+        if on {
+            self.put(&id, &body)
+        } else if self.get(&id).is_ok() {
+            self.delete(&id)
+        } else {
+            Ok(())
+        }
+    }
+
     /// Adds a main category to the world or to the campaign's own workspace, or
     /// a category under `parent`.
     pub fn add_category(&mut self, scope: Scope, parent: Option<&str>, name: &str) -> Result<Id> {

@@ -153,6 +153,8 @@ export type Overview = Sent & {
   calendar: Calendar;
   /** How many quick notes wait to be filed. */
   notes: number;
+  /** Records with a star. */
+  starred: string[];
 };
 export type Calendar = { name: string; days: number }[];
 export type ForPlayers = { records: RecordRow[]; maps: MapView[]; calendar: Calendar };
@@ -329,6 +331,7 @@ export const backend = {
   addStop: (session: string, record: string) => call<string>("add_stop", { session, record }),
   /** Without a session the players do not know it yet. */
   setSecret: (section: string, learnedIn: string | null) => call<void>("set_secret", { section, learnedIn }),
+  setStar: (record: string, on: boolean) => call<void>("set_star", { record, on }),
   forgetSecret: (section: string) => call<void>("forget_secret", { section }),
   combats: () => call<CombatRow[]>("combats"),
   addCombat: (name: string) => call<string>("add_combat", { name }),

@@ -5,6 +5,7 @@ import { whenText } from "./dates";
 import { button, make } from "./dom";
 import { linkList, type FieldsOptions } from "./fields";
 import { lookOf, paint } from "./look";
+import { leads } from "./preview";
 import { texts } from "./texts";
 
 const MAIN = "main";
@@ -119,7 +120,7 @@ function withBar(tabs: Tab[], chosen: { tab: string }): HTMLElement[] {
 function parents({ place }: Page, options: FieldsOptions): HTMLElement[] {
   if (!place?.parents.length) return [];
   const line = make("p", `${texts.isIn}: `, "backlinks");
-  line.append(...place.parents.map((p) => paint(button(p.name, () => options.openRecord(p.id)), lookOf(p.id))));
+  line.append(...place.parents.map((p) => paint(leads(p.id, button(p.name, () => options.openRecord(p.id))), lookOf(p.id))));
   return [line];
 }
 
@@ -130,7 +131,7 @@ function events(events: PlaceTabs["events"], options: FieldsOptions): HTMLElemen
   for (const event of events) {
     const when = whenText(event.when, options.overview().calendar);
     const state = event.progress === "happened" ? "" : texts.progress[event.progress];
-    const entry = button("", () => options.openRecord(event.record));
+    const entry = leads(event.record, button("", () => options.openRecord(event.record)));
     entry.append(make("strong", event.name), make("span", [when, state].filter(Boolean).join(", ")));
     const item = make("li");
     item.append(entry);

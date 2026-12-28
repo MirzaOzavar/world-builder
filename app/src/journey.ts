@@ -6,6 +6,7 @@ import { arc, distance, lengthOf, pathOf, placeOf, type Place } from "./lines";
 import { lookOf, paint } from "./look";
 import type { MapScreen, Trail } from "./map";
 import { calm } from "./screens";
+import { leads } from "./preview";
 import { texts } from "./texts";
 
 type Session = NonNullable<Overview["campaign"]>["sessions"][number];
@@ -386,7 +387,7 @@ export function stopsOf(record: string, options: FieldsOptions, show: () => void
       return go;
     };
     row.append(
-      paint(button(stop.name, () => options.openRecord(stop.record)), lookOf(stop.record)),
+      paint(leads(stop.record, button(stop.name, () => options.openRecord(stop.record))), lookOf(stop.record)),
       ...(pinned.has(stop.record) ? [] : [make("small", texts.onNoMap)]),
       move(-1, texts.stopEarlier, "↑"),
       move(1, texts.stopLater, "↓"),
@@ -422,8 +423,7 @@ export function visitsOf(record: string, options: FieldsOptions): HTMLElement[] 
   const line = make("p", `${texts.partyWasHere} `, "backlinks visits");
   line.append(
     ...here.toReversed().map((s) => {
-      const open = button(texts.session(s.number), () => options.openRecord(s.record));
-      open.title = s.name;
+      const open = leads(s.record, button(texts.session(s.number), () => options.openRecord(s.record)));
       return open;
     }),
   );

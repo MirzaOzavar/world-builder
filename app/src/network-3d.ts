@@ -661,6 +661,7 @@ export class Space {
     return {
       still: this.paused && !this.asked && !this.form?.moves,
       eye: this.camera.position.toArray(),
+      over: this.over,
       detail: quality,
       sound: !renderer.getContext().getError() && programs.every(({ diagnostics }) => diagnostics?.runnable !== false),
     };

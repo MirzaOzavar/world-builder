@@ -1,10 +1,12 @@
 // The clean map that belongs to a map: finding it, correcting it and keeping it.
 import { backend, imageUrl, type MapView } from "./backend";
-import { fromFile, LAND, LONGER_SIDE, toFile, type Asked, type Kind, type Kinds } from "./coast";
+import { FRESH, fromFile, LAND, LONGER_SIDE, toFile, type Asked, type Kind, type Kinds } from "./coast";
 import { draw, drawAll, FINER, type Part } from "./coast-draw";
 import Finding from "./coast-find?worker";
 import { make } from "./dom";
+import type { Place } from "./lines";
 import { Painted, type Keeping, type Points, type Spot } from "./painted";
+import { riverAlong } from "./river";
 
 /** Below this part of the map, no water worth the name was found. */
 const HARDLY = 0.002;
@@ -76,9 +78,11 @@ export async function kindsOf(view: MapView): Promise<Kinds> {
 export class Coast extends Painted {
   /** Whether there is any water on the map worth the name. */
   hasWater = true;
-  /** Called when a part was drawn anew. */
-  onDrawn = (_: Part) => {};
+  /** Called with each part that was drawn anew. */
+  readonly drawn = new Set<(part: Part) => void>();
   private search: Promise<Search> | undefined;
+  /** Where the pointer has drawn a river until now. */
+  private course: Spot[] = [];
 
   private constructor(
     private readonly image: string,
@@ -123,12 +127,12 @@ export class Coast extends Painted {
 
   protected draw(part: Part) {
     draw(this.c, this.kinds, part);
-    this.onDrawn(part);
+    for (const tell of this.drawn) tell(part);
   }
 
   protected async drawLarge(part: Part) {
     await drawAll(this.c, this.kinds, part);
-    this.onDrawn(part);
+    for (const tell of this.drawn) tell(part);
   }
 
   protected file() {
@@ -142,6 +146,31 @@ export class Coast extends Painted {
 
   stroke(from: Spot, to: Spot, radius: number, kind: Kind) {
     this.paint(from, to, radius, kind);
+  }
+
+  /** One more piece of a river, as the pointer draws it. */
+  flow(from: Spot, to: Spot, radius: number) {
+    this.course.push(...(this.course.length ? [] : [from]), to);
+    this.paint(from, to, radius, FRESH, (i) => this.points[i] === LAND);
+  }
+
+  /** What was drawn becomes a river: smooth, and wider toward its mouth. */
+  endFlow(radius: number): Points | undefined {
+    const { course, stroking, width, height, points } = this;
+    this.course = [];
+    if (!stroking) return undefined;
+    const { before, part } = stroking;
+    points.set(before);
+    const isWater = (i: number) => before[i] !== LAND;
+    const drawn = course.map(({ u, v }): Place => [u * width, v * height]);
+    const river = riverAlong(drawn, radius * Math.max(width, height), isWater, width, height);
+    river.forEach(({ at: [x, y], half }, i) => {
+      const [a, b] = river[Math.max(0, i - 1)].at;
+      this.put({ u: a / width, v: b / height }, { u: x / width, v: y / height }, half / Math.max(width, height), FRESH, (n) => !isWater(n));
+    });
+    const now = this.stroking!.part;
+    this.draw([Math.min(part[0], now[0]), Math.min(part[1], now[1]), Math.max(part[2], now[2]), Math.max(part[3], now[3])]);
+    return this.endStroke();
   }
 
   /** Changes the area around a place, as far as its color reaches in the picture. */

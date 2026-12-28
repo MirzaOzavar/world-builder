@@ -11,9 +11,11 @@ const HALF = 0.032;
 const [WAY, DASH] = [0.05, 0.26];
 /** So close together it follows the ground. */
 const STEP = 0.025;
+/** No bridge is longer. A bridge is so much higher in the middle, for each unit of its length. */
+const [BRIDGE, ARCH] = [0.9, 0.09];
 /** Across a road: where, and which part of it is the darker edge. */
 const ACROSS = [-1, -0.68, 0.68, 1];
-const [EDGE, TOP, MARKED] = [0x3a2614, 0xa07a55, 0xffe9b0].map((c) => new THREE.Color(c));
+const [EDGE, TOP, MARKED, STONE, PARAPET] = [0x3a2614, 0xa07a55, 0xffe9b0, 0xb9b2a4, 0x5b554c].map((c) => new THREE.Color(c));
 const [PAST, NOW, MEASURED] = [[0xe9d3b4, 0xa8483c], [0xfff3df, 0xe8322a], [0x0f2a3d, 0x45e0ff]].map((colors) => colors.map((c) => new THREE.Color(c)));
 
 /** How bands lie over each other where they meet. */
@@ -29,9 +31,15 @@ class Bands {
   private spots = new Float32Array(0);
   /** How far along its band each piece of it ends, and which band it is. */
   protected pieces: { band: number; to: number }[] = [];
+  /** Where each band begins among its points */
+  private begins: number[] = [];
+  /** Whether each point is on a bridge. */
+  protected bridges = new Uint8Array(0);
 
   constructor(
     private readonly ground: (u: number, v: number) => number,
+    /** Whether there is a river or a lake. */
+    private readonly isFresh: (u: number, v: number) => boolean,
     private readonly layer: Layer,
   ) {
     this.material = new THREE.MeshLambertMaterial({
@@ -53,9 +61,11 @@ class Bands {
     const spots: number[] = [];
     const [at, up, color, index]: number[][] = [[], [], [], []];
     this.pieces = [];
+    this.begins = [];
     bands.forEach(({ line, half, colors: [edge, top], dash }, band) => {
       const points = close(line.map(([u, v]) => [(u - 0.5) * wide, (v - 0.5) * deep]));
       let long = 0;
+      this.begins.push(at.length / 3 / ACROSS.length);
       points.forEach(([x, z], i) => {
         const [before, after] = [points[Math.max(0, i - 1)], points[Math.min(points.length - 1, i + 1)]];
         const [dx, dz] = [after[0] - before[0], after[1] - before[1]];
@@ -98,7 +108,42 @@ class Bands {
     if (!this.mesh.visible) return;
     const at = this.mesh.geometry.getAttribute("position") as THREE.BufferAttribute;
     for (let i = 0; i < at.count; i++) at.setY(i, this.ground(this.spots[2 * i], this.spots[2 * i + 1]) + this.layer.lift);
+    this.bridge(at);
     at.needsUpdate = true;
+  }
+
+  /** Over a river it goes from bank to bank. */
+  private bridge(at: THREE.BufferAttribute) {
+    const count = at.count / ACROSS.length;
+    this.bridges = new Uint8Array(count);
+    const isWet = (point: number) => {
+      const first = point * ACROSS.length;
+      const [a, b] = [first, first + ACROSS.length - 1];
+      return this.isFresh((this.spots[2 * a] + this.spots[2 * b]) / 2, (this.spots[2 * a + 1] + this.spots[2 * b + 1]) / 2);
+    };
+    const heightOf = (point: number) => Math.max(...ACROSS.map((_, n) => at.getY(point * ACROSS.length + n)));
+    this.begins.forEach((begin, band) => {
+      const end = this.begins[band + 1] ?? count;
+      for (let i = begin; i < end; i++) {
+        if (!isWet(i)) continue;
+        let last = i;
+        while (last + 1 < end && isWet(last + 1)) last++;
+        // It begins a little before the water. One that ends in it is none.
+        const [from, to] = [i - 3, last + 3];
+        i = last;
+        if (from < begin || to >= end) continue;
+        const [one, other] = [from * ACROSS.length, to * ACROSS.length];
+        const long = Math.hypot(at.getX(one) - at.getX(other), at.getZ(one) - at.getZ(other));
+        if (long > BRIDGE) continue;
+        const [a, b] = [heightOf(from), heightOf(to)];
+        for (let n = from; n <= to; n++) {
+          const part = (n - from) / (to - from);
+          const y = a + (b - a) * part + ARCH * long * 4 * part * (1 - part);
+          this.bridges[n] = 1;
+          for (let k = 0; k < ACROSS.length; k++) at.setY(n * ACROSS.length + k, Math.max(y, at.getY(n * ACROSS.length + k)));
+        }
+      }
+    });
   }
 
   close() {
@@ -109,14 +154,34 @@ class Bands {
 
 export class RoadBands extends Bands {
   private paths: Path[] = [];
+  /** The colors without bridges. */
+  private plain: Float32Array | undefined;
 
-  constructor(ground: (u: number, v: number) => number) {
-    super(ground, { lift: 0.007, before: 1 });
+  constructor(ground: (u: number, v: number) => number, isFresh: (u: number, v: number) => boolean) {
+    super(ground, isFresh, { lift: 0.007, before: 1 });
   }
 
   show(paths: Path[], marked: string | undefined, wide: number, deep: number) {
     this.paths = paths;
+    this.plain = undefined;
     this.lay(paths.map(({ id, line }) => ({ line, half: HALF, colors: [EDGE, id === marked ? MARKED : TOP] })), wide, deep);
+  }
+
+  /** A bridge is made of stone. */
+  settle() {
+    super.settle();
+    if (!this.mesh.visible) return;
+    const color = this.mesh.geometry.getAttribute("color") as THREE.BufferAttribute;
+    this.plain ??= Float32Array.from(color.array);
+    color.array.set(this.plain);
+    this.bridges.forEach((is, point) => {
+      if (!is) return;
+      ACROSS.forEach((_, n) => {
+        const { r, g, b } = n === 0 || n === ACROSS.length - 1 ? PARAPET : STONE;
+        color.setXYZ(point * ACROSS.length + n, r, g, b);
+      });
+    });
+    color.needsUpdate = true;
   }
 
   /** The road at a place, or not farther from it than `within`, a part of the scene. */
@@ -135,8 +200,8 @@ export class WayBands extends Bands {
   /** What stands before it is seen faintly through mountains and trees. */
   readonly hidden: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
 
-  constructor(ground: (u: number, v: number) => number) {
-    super(ground, { lift: 0.012, before: 3 });
+  constructor(ground: (u: number, v: number) => number, isFresh: (u: number, v: number) => boolean) {
+    super(ground, isFresh, { lift: 0.012, before: 3 });
     this.mesh.receiveShadow = false;
     const material = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.45, depthTest: false, depthWrite: false });
     this.hidden = new THREE.Mesh(this.mesh.geometry, material);

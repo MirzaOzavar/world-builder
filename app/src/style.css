@@ -630,7 +630,9 @@ article:not(:hover, :focus-within) > .aside > button:not(.bin) { opacity: 0; }
 #shaping .brushes button { padding: 5px 0; }
 #shaping .brushes [aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 #shaping .brushes.two { grid-template-columns: repeat(2, 1fr); }
-#shaping .brushes.kinds { grid-template-columns: 1fr 1fr 1.4fr; }
+#shaping .brushes:is(.kinds, .four) { grid-template-columns: repeat(4, 1fr); }
+#shaping .brushes[hidden], #shaping label[hidden] { display: none; }
+#shaping h3 { margin: 0 0 -6px; font-size: 14px; font-weight: 600; }
 #shaping .brushes.ways { grid-template-columns: 1fr 0.8fr 1.4fr; }
 #shaping .colors { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
 #shaping .colors button { height: 28px; padding: 0; border: 1px solid rgb(0 0 0 / 35%); border-radius: 6px; background: var(--swatch, var(--field)); }

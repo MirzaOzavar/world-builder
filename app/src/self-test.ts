@@ -6,7 +6,7 @@ import { backend } from "./backend";
 import { fromFile as coastFromFile, FRESH, LAND, SEA } from "./coast";
 import { fromFile as colorsFromFile } from "./colors";
 import { waysOf } from "./journey";
-import { cellsOf, fromFile, toFile, type Relief } from "./heights";
+import { cellsOf, follow, fromFile, toFile, type Relief } from "./heights";
 import { openWorld, state } from "./main";
 import type { WorldMap } from "./map";
 import type { ReliefMap } from "./relief";
@@ -1011,7 +1011,7 @@ export async function run() {
     const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((k, i) => k === b[i]);
     const before = kinds().kinds.slice();
     click("#shape");
-    click("#shaping .kinds button", texts.sea);
+    click("#shaping .kinds button", texts.waterTools.sea[0]);
     const started = performance.now();
     pointer("pointerdown", 0.45, 0.5);
     for (let i = 1; i <= 10; i++) pointer("pointermove", 0.45 + i / 100, 0.5);
@@ -1022,7 +1022,7 @@ export async function run() {
     equal(same(kinds().kinds, before), true, "undone");
 
     click("#shaping button", texts.wholeArea);
-    click("#shaping .kinds button", texts.land);
+    click("#shaping .kinds button", texts.waterTools.land[0]);
     pointer("pointerdown", 2200 / 6000, 1500 / 4000);
     await until("the lake is land", () => at(2200 / 6000, 1500 / 4000) === LAND);
     equal([at(0.03, 0.03), at(0.47, 0.6)], [SEA, LAND], "the rest");
@@ -1052,6 +1052,152 @@ export async function run() {
     const file = Uint8Array.from(atob(FIRST_COAST), (c) => c.charCodeAt(0)).buffer;
     const { width, height, kinds } = await coastFromFile(file);
     equal([width, height, ...kinds], [7, 5, ...Array.from({ length: 35 }, (_, i) => (i * i) % 3 ? (i % 4 ? SEA : FRESH) : LAND)], "kinds");
+  });
+
+  await check("in 3D rivers run down, lakes are level, and other heights stay", async () => {
+    const [width, height] = [241, 161];
+    const count = width * height;
+    // Land that climbs from the sea in the west, with hills across the way of the river.
+    const heights = Float32Array.from({ length: count }, (_, i) => {
+      const [x, y] = [i % width, Math.floor(i / width)];
+      return x < 20 ? -0.05 : 0.02 + x * 0.002 + 0.15 * Math.max(0, Math.sin(x / 9)) + 0.05 * Math.max(0, Math.sin(y / 7));
+    });
+    const { across, down } = cellsOf({ width, height });
+    const ground: Relief = { width, height, strength: 60, heights, lakes: new Uint8Array(count), forest: new Uint8Array(across * down) };
+    const clean = (river: boolean, lake: boolean) => {
+      const [w, h] = [501, 335];
+      const kinds = Uint8Array.from({ length: w * h }, (_, i) => {
+        const [x, y] = [((i % w) / (w - 1)) * (width - 1), (Math.floor(i / w) / (h - 1)) * (height - 1)];
+        if (x < 19.7) return SEA;
+        if (river && x < 190 && Math.abs(y - 60 - 12 * Math.sin(x / 20)) < 1) return FRESH;
+        return lake && Math.hypot(x - 120, y - 130) < 14 ? FRESH : LAND;
+      });
+      return { width: w, height: h, kinds };
+    };
+    const dry = follow(ground, clean(false, false));
+    equal(dry.heights.every((h, i) => h === heights[i] || heights[i] < 0), true, "land without new water");
+    const wet = follow(dry, clean(true, true));
+    const course: number[] = [];
+    for (let x = 21; x < 188; x++) course.push(wet.heights[Math.round(60 + 12 * Math.sin(x / 20)) * width + x]);
+    const [rises, below] = [course.filter((h, i) => i && h < course[i - 1] - 0.0005).length, course.filter((h) => h <= 0).length];
+    equal([rises, below], [0, 0], "places where the river runs up, or lies below the sea");
+    const lake = [...wet.heights].filter((_, i) => wet.lakes[i] && Math.floor(i / width) > 110);
+    if (lake.length < 400) throw new Error(`only ${lake.length} points of the lake`);
+    equal(Math.max(...lake) - Math.min(...lake), 0, "the height of the lake from end to end");
+    equal(wet.heights[20 * width + 220], dry.heights[20 * width + 220], "far from the water");
+    const again = follow(wet, clean(true, true));
+    equal(again.heights.every((h, i) => h === wet.heights[i]), true, "the same a second time");
+    // A lake that is new leaves the river as it is.
+    const [river, both] = [follow(dry, clean(true, false)), follow(follow(dry, clean(true, false)), clean(true, true))];
+    equal(course.every((_, i) => both.heights[Math.round(60 + 12 * Math.sin((21 + i) / 20)) * width + 21 + i] === river.heights[Math.round(60 + 12 * Math.sin((21 + i) / 20)) * width + 21 + i]), true, "the river beside a new lake");
+  });
+
+  await check("a river, a lake and the sea are made on the clean map in 2D and in 3D", async () => {
+    const kinds = () => state().coast!.now.kinds;
+    const at = (u: number, v: number) => {
+      const { width, height, kinds: all } = kinds();
+      return all[Math.floor(v * height) * width + Math.floor(u * width)];
+    };
+    const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((k, i) => k === b[i]);
+    const tool = (name: keyof typeof texts.waterTools) => click("#shaping .brushes button", texts.waterTools[name][0]);
+    click("#map-clean");
+    await until("the clean map", () => document.querySelector(".clean-map"));
+    click("#shape");
+    const first = kinds().kinds.slice();
+    const draw = (from: [number, number], to: [number, number]) => {
+      const pointer = (kind: string, part: number) => {
+        const on = document.querySelector(".clean-map")!.getBoundingClientRect();
+        const [u, v] = [from[0] + (to[0] - from[0]) * part, from[1] + (to[1] - from[1]) * part];
+        flat()!.map.getContainer().dispatchEvent(new PointerEvent(kind, { bubbles: true, button: 0, clientX: on.left + u * on.width, clientY: on.top + v * on.height }));
+      };
+      pointer("pointerdown", 0);
+      for (let i = 1; i <= 12; i++) pointer("pointermove", i / 12);
+      pointer("pointerup", 1);
+    };
+    tool("river");
+    equal([...document.querySelectorAll<HTMLElement>("#shaping label")].filter((l) => !l.hidden).map((l) => l.firstChild!.textContent), [texts.riverWidth], "what can be set for a river");
+    draw([0.62, 0.62], [0.9, 0.75]);
+    const wide = (u: number) => {
+      const { width, height, kinds: all } = kinds();
+      let points = 0;
+      for (let y = Math.floor(height * 0.55); y < height * 0.8; y++) points += Number(all[y * width + Math.floor(u * width)] === FRESH);
+      return points;
+    };
+    if (!wide(0.63) || wide(0.63) >= wide(0.74)) throw new Error(`the river is ${wide(0.63)} points wide at its spring and ${wide(0.74)} farther down`);
+    equal([at(0.03, 0.03), at(0.9, 0.75)], [SEA, SEA], "the sea into which it flows");
+    click("#shaping button", texts.undoStroke);
+    equal(same(kinds().kinds, first), true, "undone in 2D");
+    const pin = pinNamed("Akçakale")!;
+    if (at(pin.x / 1e6, pin.y / 1e6) === LAND) {
+      tool("lake");
+      draw([pin.x / 1e6, pin.y / 1e6], [pin.x / 1e6, pin.y / 1e6]);
+      equal(document.querySelector("#shaping")!.textContent!.includes(texts.pinsInWater(["Akçakale"])), true, "the pin in the water is named");
+      click("#shaping button", texts.undoStroke);
+    }
+    click("#shaping button", texts.shapeDone);
+    click("#map-clean");
+    await until("the picture", () => document.querySelector("img.leaflet-image-layer"));
+    if (!has3d) return;
+
+    click("#map-3d");
+    await until("the picture in 3D", () => document.querySelector(".relief .pin"), 20);
+    click("#shape");
+    equal([...document.querySelectorAll<HTMLButtonElement>("#shaping .four button")].every((b) => b.disabled), true, "no water on the picture");
+    click("#shaping button", texts.toCleanMap);
+    await until("the tools on the clean map", () => document.querySelector("#shaping .four button:enabled"), 20);
+    await wait(1000);
+    const map = relief()!;
+    const before = kinds().kinds.slice();
+    const area = map.surface.getBoundingClientRect();
+    const paint = (dx: number, dy: number) => {
+      const spot = (part: number) => ({ clientX: area.left + area.width / 2 + dx * part, clientY: area.top + area.height / 2 + dy * part });
+      map.surface.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, ...spot(0) }));
+      for (let i = 1; i <= 6; i++) map.surface.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, ...spot(i / 6) }));
+      map.surface.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0, ...spot(1) }));
+      return [map.under(spot(0))!, map.under(spot(0.5))!, map.under(spot(1))!];
+    };
+    const height = (spots: { u: number; v: number }[]) => spots.map(({ u, v }) => map.heightAt(u, v));
+    tool("lake");
+    const started = performance.now();
+    const lake = paint(60, 0);
+    note("a lake in 3D", performance.now() - started, 4000);
+    equal(lake.map(({ u, v }) => at(u, v)), [FRESH, FRESH, FRESH], "a lake");
+    const level = height(lake);
+    if (Math.max(...level) - Math.min(...level) > 1e-6 || level[0] <= 0) throw new Error(`the lake lies at ${level.join(", ")}`);
+    tool("sea");
+    const sea = paint(0, 0);
+    equal([at(sea[0].u, sea[0].v), map.heightAt(sea[0].u, sea[0].v) < 0], [SEA, true], "sea at the height of the sea");
+    click("#shaping button", texts.undoStroke);
+    click("#shaping button", texts.undoStroke);
+    await until("undone in 3D", () => same(kinds().kinds, before));
+    tool("river");
+    const river = paint(80, 40);
+    equal(at(river[1].u, river[1].v), FRESH, "a river");
+    const kept = [kinds().kinds.slice(), height(river)] as const;
+    equal(map.sound, true, "drawn without errors");
+    click("#shaping button", texts.shapeDone);
+    await until("it is kept", () => state().overview.maps[0].relief);
+    click("#map-3d");
+    await until("the river in 2D", () => document.querySelector(".clean-map"));
+    equal(same(kinds().kinds, kept[0]), true, "the same water in 2D");
+    click("#map-3d");
+    await until("the map in 3D", () => document.querySelector(".relief .pin"), 20);
+    const read = river.map(({ u, v }) => relief()!.heightAt(u, v));
+    if (read.some((h, i) => Math.abs(h - kept[1][i]) > 0.001)) throw new Error(`kept ${kept[1].join(", ")}, read ${read.join(", ")}`);
+    // As it was before, for the steps after this one.
+    click("#shape");
+    click("#shaping button", texts.estimateAgain);
+    await wait(1000);
+    click("#shaping button", texts.shapeDone);
+    await until("no saved heights", () => state().overview.maps[0].relief === null);
+    click("#map-3d");
+    await until("the flat map", () => document.querySelector(".clean-map"));
+    click("#shape");
+    click("#shaping button", texts.undoStroke);
+    await until("the river is gone", () => same(kinds().kinds, before));
+    click("#shaping button", texts.shapeDone);
+    click("#map-clean");
+    await until("the picture again", () => document.querySelector("img.leaflet-image-layer"));
   });
 
   await check("a political map is painted over the clean map, and only on land", async () => {

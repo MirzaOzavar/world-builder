@@ -15,7 +15,7 @@ export interface Surface {
   hold(to: boolean): void;
 }
 
-type Tool = {
+export type Tool = {
   /** Without a radius it is no brush, and only clicks count. */
   radius: () => number | undefined;
   stroke: (from: Spot, to: Spot) => void;

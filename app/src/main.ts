@@ -1229,7 +1229,7 @@ function showMapTools(view: MapView | undefined) {
       measure.stop();
       const correcting = !!endCorrecting && !painting && !icons;
       if (endCorrecting) stopCorrecting();
-      if (!correcting && map && coast) endCorrecting = showCorrecting($("shaping"), map, coast.now, run, stopCorrecting);
+      if (!correcting && map && coast) endCorrecting = showCorrecting($("shaping"), map, coast.now, shownView, run, stopCorrecting);
     };
     return;
   }
@@ -1240,9 +1240,16 @@ function showMapTools(view: MapView | undefined) {
     if (painting || icons) stopCorrecting();
     const end = () => {
       endShaping($("shaping"), relief);
-      run(relief.save().then(refresh));
+      run(saveMap().then(refresh));
     };
-    if ($("shaping").hidden) showShaping($("shaping"), relief, run, end);
+    const toClean = () => {
+      if (!view) return;
+      endShaping($("shaping"), relief);
+      setClean(view.id, true);
+      const again = () => shownView()?.id === view.id && asRelief(map) && isClean(view.id) && $("shaping").hidden && shape.click();
+      run(saveMap().then(refresh).then(again));
+    };
+    if ($("shaping").hidden) showShaping($("shaping"), relief, { run, view: shownView, toClean, done: end });
     else end();
   };
 }
@@ -1431,7 +1438,7 @@ function closeTools() {
   const relief = asRelief(map);
   if (relief && !$("shaping").hidden) {
     endShaping($("shaping"), relief);
-    run(relief.save().then(refresh));
+    run(saveMap().then(refresh));
   }
 }
 

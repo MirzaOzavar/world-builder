@@ -56,6 +56,12 @@ export abstract class Painted {
   /** Paints from one place to the next, where `may` allows it. `radius` is a part of the
    * longer side. */
   protected paint(from: Spot, to: Spot, radius: number, value: number, may?: (point: number) => boolean) {
+    const part = this.put(from, to, radius, value, may);
+    if (part) this.draw(part);
+  }
+
+  /** The same without drawing it. Gives back what has to be drawn. */
+  protected put(from: Spot, to: Spot, radius: number, value: number, may?: (point: number) => boolean): Part | undefined {
     const { width, height, points } = this;
     const r = Math.max(1, radius * Math.max(width, height));
     const [ax, ay, bx, by] = [from.u * width, from.v * height, to.u * width, to.v * height];
@@ -77,15 +83,16 @@ export abstract class Painted {
         if (!may || may(i)) points[i] = value;
       }
     }
-    this.draw([x0, y0, x1, y1]);
+    return [x0, y0, x1, y1];
   }
 
-  /** The stroke is complete, and can be undone as one. */
-  endStroke() {
+  /** The stroke is complete, and can be undone as one. Gives back what was there before. */
+  endStroke(): Points | undefined {
     if (!this.stroking) return;
     const { before, part } = this.stroking;
     this.stroking = undefined;
     this.remember(before, part);
+    return before;
   }
 
   /** Puts other points in place of all, as one step. */

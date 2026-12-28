@@ -1,21 +1,71 @@
-// The tools that correct the heights of a map in 3D.
+// The tools that correct the heights of a map in 3D, and make water on its clean map.
+import type { MapView } from "./backend";
 import { button, labelled, make } from "./dom";
 import type { Brush, ReliefMap } from "./relief";
 import { letMove, mayMove } from "./screens";
+import { paintOn } from "./strokes";
 import { texts } from "./texts";
+import { inTheWater, reachSliders, usualReach, WATER_TOOLS, waterTool, type WaterTool } from "./water-tools";
+
+type Window = {
+  run: (work: Promise<unknown>) => void;
+  /** The map that is shown, as it is known now. */
+  view: () => MapView | undefined;
+  /** Shows the clean map, on which water can be made, and then these tools again. */
+  toClean: () => void;
+  done: () => void;
+};
+
+/** Ends what the pointer does with the water tool that is chosen. */
+let endWater: (() => void) | undefined;
 
 /** Fills `area` with the tools for this map. The first brush is ready at once. */
-export function showShaping(area: HTMLElement, map: ReliefMap, run: (work: Promise<unknown>) => void, done: () => void) {
-  const brushes = make("div", "", "brushes");
-  const choose = (brush: Brush) => {
-    map.setBrush(brush);
-    for (const b of brushes.children) b.setAttribute("aria-pressed", String((b as HTMLElement).dataset.brush === brush));
+export function showShaping(area: HTMLElement, map: ReliefMap, { run, view, toClean, done }: Window) {
+  const { clean } = map;
+  const [brushes, waters] = [make("div", "", "brushes"), make("div", "", "brushes four")];
+  const reach = usualReach();
+  const { sliders, show } = reachSliders(reach);
+  const [help, wet] = [make("small"), make("small", "", "warning")];
+  const press = (chosen: string) => {
+    for (const b of [...brushes.children, ...waters.children]) b.setAttribute("aria-pressed", String((b as HTMLElement).dataset.brush === chosen));
+    wet.textContent = "";
   };
-  for (const [brush, text] of Object.entries(texts.brushes) as [Brush, string][]) {
-    const one = button(text, () => choose(brush));
-    one.dataset.brush = brush;
-    brushes.append(one);
-  }
+  const letGo = () => {
+    endWater?.();
+    endWater = undefined;
+  };
+  const choose = (brush: Brush) => {
+    letGo();
+    map.setBrush(brush);
+    press(brush);
+    show(undefined);
+    size.hidden = false;
+    help.textContent = texts.brushHelp;
+  };
+  const chooseWater = (tool: WaterTool) => {
+    if (!clean) return;
+    letGo();
+    map.setBrush(undefined);
+    press(tool);
+    show(tool);
+    size.hidden = true;
+    help.textContent = `${texts.waterTools[tool][1]} ${texts.brushHelp}`;
+    const brush = waterTool(clean, () => tool, reach, (before) => {
+      map.flood(before, tool === "lake");
+      const now = view();
+      wet.textContent = now ? inTheWater(now, before, clean.kinds, tool) : "";
+    });
+    endWater = paintOn(map, { ...brush, click: async () => {} }, run);
+  };
+  const add = <T extends string>(row: HTMLElement, name: T, text: string, onclick: (name: T) => void) => {
+    const one = button(text, () => onclick(name));
+    one.dataset.brush = name;
+    row.append(one);
+    return one;
+  };
+  for (const [brush, text] of Object.entries(texts.brushes) as [Brush, string][]) add(brushes, brush, text, choose);
+  for (const tool of WATER_TOOLS) add(waters, tool, texts.waterTools[tool][0], chooseWater).disabled = !clean;
+  const needsClean = make("small", texts.waterNeedsClean);
   const slider = (min: number, max: number, now: number, change: (value: number) => void) => {
     const input = make("input");
     input.type = "range";
@@ -23,9 +73,12 @@ export function showShaping(area: HTMLElement, map: ReliefMap, run: (work: Promi
     input.oninput = () => change(Number(input.value));
     return input;
   };
-  const size = slider(1, 12, map.brushSize * 100, (value) => (map.brushSize = value / 100));
+  const size = labelled(texts.brushSize, slider(1, 12, map.brushSize * 100, (value) => (map.brushSize = value / 100)));
   const strength = slider(0, 150, map.strength, (value) => (map.strength = value));
-  const undo = button(texts.undoStroke, () => map.undo());
+  const undo = button(texts.undoStroke, () => {
+    wet.textContent = "";
+    run(map.undo());
+  });
   const again = button(texts.estimateAgain, () => run(map.estimateAgain()));
   map.onChange = () => {
     undo.disabled = !map.canUndo;
@@ -44,10 +97,15 @@ export function showShaping(area: HTMLElement, map: ReliefMap, run: (work: Promi
   actions.append(undo, again, button(texts.shapeDone, done, "main"));
   area.replaceChildren(
     brushes,
-    labelled(texts.brushSize, size),
+    make("h3", texts.waterAndLand),
+    waters,
+    ...(clean ? [] : [needsClean, button(texts.toCleanMap, toClean)]),
+    size,
+    ...sliders,
     labelled(texts.strength, strength),
     movement,
-    make("small", texts.brushHelp),
+    help,
+    wet,
     actions,
   );
   area.hidden = false;
@@ -58,6 +116,8 @@ export function showShaping(area: HTMLElement, map: ReliefMap, run: (work: Promi
 export function endShaping(area: HTMLElement, map: ReliefMap | undefined) {
   area.hidden = true;
   area.replaceChildren();
+  endWater?.();
+  endWater = undefined;
   if (!map) return;
   map.onChange = () => {};
   map.setBrush(undefined);

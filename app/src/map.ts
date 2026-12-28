@@ -1,7 +1,7 @@
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { imageUrl, type MapView, type Pin, type Road } from "./backend";
-import type { Kinds } from "./coast";
+import type { Coast } from "./coast-map";
 import { make } from "./dom";
 import { beginning, PARTS, pathOf, type Place } from "./lines";
 import { dress, partyToken, pinInside } from "./pins";
@@ -65,7 +65,7 @@ export type Options = {
   /** A click on a road. Without it roads are only looked at. */
   openRoad?: (id: string) => void;
   /** The drawing to be shown instead of the picture. */
-  clean?: { canvas: HTMLCanvasElement; kinds: Kinds };
+  clean?: Coast;
 };
 
 /** In steps of zoom, each of which doubles the size. */

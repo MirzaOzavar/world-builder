@@ -224,7 +224,9 @@ body[data-wide] #cast { display: none; }
 #map-mark:empty, #delete-map:empty { display: none; }
 #delete-map .bin { width: 36px; height: 100%; }
 #map-mark .mark { height: 100%; min-width: 36px; }
-#map-foot { position: absolute; z-index: 1000; bottom: var(--gap); left: calc(var(--free) + var(--gap)); max-width: calc(100% - var(--free) - 300px); display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 12px; border-radius: 8px; background: color-mix(in srgb, var(--paper) 88%, transparent); font-size: 13px; color: var(--soft); }
+#map-foot { position: absolute; z-index: 1000; bottom: var(--gap); left: calc(var(--free) + var(--gap)); max-width: calc(100% - var(--free) - 316px); display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 12px; border-radius: 8px; background: color-mix(in srgb, var(--paper) 88%, transparent); font-size: 13px; color: var(--soft); }
+/* Beside a page there is no room for it and the bar in one row. */
+body[data-page] #map-foot { bottom: calc(var(--gap) + 42px); max-width: calc(100% - var(--free) - 2 * var(--gap)); }
 #map-foot button { padding: 1px 8px; font-size: 13px; }
 #map-foot .remove { display: flex; gap: 5px; align-items: center; }
 #map-foot .remove .icon { width: 13px; height: 13px; }
@@ -567,8 +569,9 @@ article:not(:hover, :focus-within) > .aside > button:not(.bin) { opacity: 0; }
 /* `--pins` is how large all pins of the map are. `relief.ts` has the same sizes. */
 .pin { --size: max(6px, calc(14px * var(--pins, 1))); }
 .pin.with-sign { --size: max(10px, calc(24px * var(--pins, 1))); }
-/* One above a building would hide it if it grew too. */
-.pin.with-sign.standing { --size: max(10px, calc(24px * min(1, var(--pins, 1)))); }
+/* In 3D the buildings grow. The signs would hide them if they did so too. */
+.relief .pin { --size: max(6px, calc(14px * min(1, var(--pins, 1)))); }
+.relief .pin.with-sign { --size: max(10px, calc(24px * min(1, var(--pins, 1)))); }
 .leaflet-marker-icon.pin { width: var(--size); height: var(--size); margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2); display: grid; place-content: center; border-radius: 50%; background: var(--back); color: var(--topic); box-shadow: 0 0 0 1.5px var(--topic), 0 2px 6px rgb(0 0 0 / 55%); }
 .pin > div { display: grid; }
 .pin .icon { width: calc(var(--size) * 0.625); height: calc(var(--size) * 0.625); }

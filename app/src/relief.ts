@@ -860,7 +860,6 @@ export class ReliefMap implements MapScreen {
       dress(element, pin, this.marked.includes(pin.id));
       const spot = { u: pin.x / PARTS, v: pin.y / PARTS };
       const kind = buildingOf(signOf(pin));
-      element.classList.toggle("standing", !!kind);
       const standing = kind && { spot, kind, percent: percentOf(pin.size), from: pin.from_zoom };
       const shown: Shown = { pin, element, spot, ground: new THREE.Vector3(), tall: 0, width: 0, standing };
       this.put(shown);
@@ -1084,11 +1083,10 @@ export class ReliefMap implements MapScreen {
   }
 
   /** How far a pin goes to each side of its middle, in pixels. The style has the same sizes. */
-  private halfOf({ element, standing }: Shown) {
-    const part = this.pinSize / 100;
-    if (!element.classList.contains("with-sign")) return Math.max(6, 14 * part) / 2;
-    // One above a building would hide it if it grew too.
-    return Math.max(10, 24 * (standing ? Math.min(1, part) : part)) / 2;
+  private halfOf({ element }: Shown) {
+    // It would hide the building below it if it grew too.
+    const part = Math.min(1, this.pinSize / 100);
+    return (element.classList.contains("with-sign") ? Math.max(10, 24 * part) : Math.max(6, 14 * part)) / 2;
   }
 
   private layPins() {

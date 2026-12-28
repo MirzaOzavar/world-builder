@@ -61,6 +61,12 @@ const STEPS: &[Step] = &[
             body["automatic"] = false.into();
         }
     },
+    // 14: a map has a size for all of its pins.
+    |body| {
+        if body["kind"] == "map" {
+            body["pin_size"] = 100.into();
+        }
+    },
 ];
 
 const _: () = assert!(STEPS.len() + 1 == DATA_VERSION as usize);

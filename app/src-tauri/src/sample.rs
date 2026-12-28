@@ -101,6 +101,7 @@ pub fn large_world(s: &mut Store, name: &str, records: usize, image: &[u8]) -> R
             relief: None,
             coast: None,
             size: None,
+            pin_size: 100,
             position: 0,
             visibility: Visibility::Private,
             home: Home::World,

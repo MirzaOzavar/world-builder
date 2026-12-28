@@ -376,6 +376,7 @@ fn fill(s: &mut Store) -> Result<()> {
         relief: Some(s.save_image(b"heights")?),
         coast: Some(s.save_image(b"coast")?),
         size: Some([1_200_000, 800_500]),
+        pin_size: 80,
         position: 1,
         visibility: Visibility::Open,
         home: Home::World,

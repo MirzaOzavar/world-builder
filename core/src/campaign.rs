@@ -20,7 +20,15 @@ type Fields = Map<String, Value>;
 /// What says where an item belongs. A campaign cannot change these.
 const FIXED: [&str; 4] = ["kind", "home", "created", "copy_of"];
 /// Changing only these is arrangement. It is not something to approve.
-const ARRANGEMENT: [&str; 6] = ["visibility", "position", "tab", "relief", "coast", "size"];
+const ARRANGEMENT: [&str; 7] = [
+    "visibility",
+    "position",
+    "tab",
+    "relief",
+    "coast",
+    "size",
+    "pin_size",
+];
 
 fn fields(body: &Body) -> Result<Fields> {
     match serde_json::to_value(body)? {

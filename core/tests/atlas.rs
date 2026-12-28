@@ -760,3 +760,31 @@ fn a_copy_leaves_out_a_road_whose_pin_is_left_out() {
             .unwrap();
     assert_eq!((page.pins.len(), page.roads.len()), (1, 0));
 }
+
+#[test]
+fn all_pins_of_a_map_have_a_size_and_a_campaign_can_have_its_own() {
+    let mut x = sample();
+    let world = x.world.clone();
+    let w = Scope::World(&world);
+    let of = |s: &Store, scope: Scope| {
+        let page = s.view(scope, Viewer::Owner).unwrap().map(&x.map).unwrap();
+        match page.map.body {
+            Body::Map { pin_size, .. } => pin_size,
+            _ => unreachable!(),
+        }
+    };
+    assert_eq!(of(&x.s.pc, w), 100);
+    x.s.pc.set_pin_size(w, &x.map, 60).unwrap();
+    let keep = CampaignMode::KeepDifferences;
+    let main = x.s.pc.create_campaign(&world, "Main", keep).unwrap();
+    let c = Scope::Campaign(&main);
+    assert_eq!(of(&x.s.pc, c), 60);
+    x.s.pc.set_pin_size(c, &x.map, 150).unwrap();
+    assert!(x.s.pc.proposals(&main).unwrap().is_empty());
+    done(x.s.pc.sync(&x.s.cloud));
+    done(x.s.mac.sync(&x.s.cloud));
+    assert_eq!((of(&x.s.mac, w), of(&x.s.mac, c)), (60, 150));
+    assert!(x.s.pc.set_pin_size(w, &x.map, 0).is_err());
+    let town = x.town.clone();
+    assert!(x.s.pc.set_pin_size(w, &town, 60).is_err());
+}

@@ -467,6 +467,18 @@ impl Store {
         })
     }
 
+    /// Keeps how large all pins of a map are, in percent of the usual size.
+    pub fn set_pin_size(&mut self, scope: Scope, map: &str, percent: u32) -> Result<()> {
+        if percent == 0 {
+            return Err(Error::NotAllowed("pins cannot be 0% large".into()));
+        }
+        self.change_map(scope, map, |body| {
+            if let Body::Map { pin_size, .. } = body {
+                *pin_size = percent;
+            }
+        })
+    }
+
     /// Keeps the colors of a political map, relative to the image of its map. Gives
     /// back the name of the file.
     pub fn set_colors(&mut self, scope: Scope, political: &str, points: &[u8]) -> Result<String> {

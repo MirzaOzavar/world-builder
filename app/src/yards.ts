@@ -2,11 +2,15 @@
 // and fades into it.
 import * as THREE from "three";
 import type { Yard } from "./models";
-import { layerOf } from "./surfaces";
+import type { Styles } from "./styles";
+import { layerOf } from "./surface-names";
 import { earthen } from "./terrain";
 
 const [RINGS, ROUND] = [9, 36];
 const LIFT = 0.004;
+
+/** In which color a style dips them, and how much. */
+const DIPS: Partial<Record<Styles["buildings"], [number, number]>> = { cartoon: [0xf0d398, 0.5], snow: [0xe6edf4, 0.6], old: [0xc7ad78, 0.85] };
 
 /** `radius` is that of the yard on this map. */
 type Place = { yard: Yard; radius: number; spot: { u: number; v: number } };
@@ -22,6 +26,7 @@ export class Yards {
   });
   readonly mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
   private yards: Place[] = [];
+  private dip: [THREE.Color, number] | undefined;
   /** The triangles of all yards, one after the other. */
   private all: number[] = [];
 
@@ -69,6 +74,12 @@ export class Yards {
     this.mesh.visible = index.length > 0;
   }
 
+  /** It is seen after `settle`. */
+  wear(style: Styles["buildings"]) {
+    const [color, much] = DIPS[style] ?? [0, 0];
+    this.dip = much ? [new THREE.Color(color), much] : undefined;
+  }
+
   /** After the ground changed, or a building moved. */
   settle() {
     if (!this.yards.length) return;
@@ -78,6 +89,7 @@ export class Yards {
     let i = 0;
     this.yards.forEach(({ yard, radius, spot }, n) => {
       of.set(yard.color);
+      if (this.dip) of.lerp(...this.dip);
       const at = (x: number, z: number) => this.ground(spot.u + x / wide, spot.v + z / deep);
       const point = (x: number, z: number, seen: number) => {
         const y = at(x, z);

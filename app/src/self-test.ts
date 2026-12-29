@@ -13,7 +13,8 @@ import { BARE, CELL, cellsOf, isWood, PLANTED, SPARED, WOODS, follow, fromFile, 
 import { openWorld, state } from "./main";
 import type { WorldMap } from "./map";
 import type { ReliefMap } from "./relief";
-import { bringOver, isUsual, reset, setSetting, setting, SETTING_NAMES, type Setting, type Value } from "./settings";
+import { bringOver, isUsual, reset, setSetting, setting, SETTING_NAMES, type Setting, type Value, usualOf, valuesOf } from "./settings";
+import { PARTS, SETS, SET_NAMES, wearEverywhere, type Styles } from "./styles";
 import { texts } from "./texts";
 import { daysOf, distanceInWords, measure, milesOf, paceOf, sizeInWords, timeInWords, type Measured } from "./travel";
 import { findWay } from "./way";
@@ -2093,6 +2094,13 @@ export async function run() {
   });
 
   const button3d = () => click("#map-3d");
+  const isClean = () => !!relief()?.clean;
+  /** The panel "Environment", which shows the map in 3D first. */
+  const openEnvironment = async (tab: string) => {
+    if (!document.querySelector("#shaping .looks")) click("#environment");
+    await until("the panel Environment", () => document.querySelector("#shaping .looks"), 20);
+    click(`#shaping [data-tab="${tab}"]`);
+  };
   const pinIn3d = (label: string) => relief()!.markers.get(pinNamed(label)!.id)!.element;
   await check("without 3D graphics a map stays flat, and says so", async () => {
     const { getContext } = HTMLCanvasElement.prototype;
@@ -2375,10 +2383,10 @@ export async function run() {
         pointer("pointerup", x + dx);
       };
       const at = height();
-      click("#shape");
       const brush = (name: string) => click("#shaping .brushes button", name);
       const trees = () => relief()!.groves;
       const before = trees();
+      await openEnvironment("forest");
       brush(texts.brushes.plant);
       await paint(60);
       if (trees() <= before) throw new Error("no trees were planted");
@@ -2388,6 +2396,11 @@ export async function run() {
       if (trees() >= planted) throw new Error("no trees were cleared");
       click("#shaping button", texts.undoStroke);
       equal(trees(), planted, "trees after undoing");
+      // A second click lets go of it, and the pointer turns the map again.
+      brush(texts.brushes.clear);
+      equal(relief()!.brush, undefined, "no brush");
+      click("#shape");
+      equal(document.querySelector("#shaping .looks"), null, "one set of tools at a time");
       brush(texts.brushes.raise);
       await paint(60);
       const raised = height();
@@ -2428,8 +2441,12 @@ export async function run() {
       // It opens the map in 3D when it is asked for on the flat one.
       button3d();
       await until("the flat map", () => document.querySelector(".leaflet-image-layer"));
-      click("#forests");
-      await until("the panel over the map in 3D", () => document.querySelector(".relief .pin") && !panel.hidden && panel.textContent!.includes(texts.forestSlow), 20);
+      const automizer = async () => {
+        await openEnvironment("forest");
+        click("#shaping button", `${texts.forester}…`);
+        await until("the panel over the map in 3D", () => document.querySelector(".relief .pin") && panel.textContent!.includes(texts.forestSlow));
+      };
+      await automizer();
       const before = cells();
       await slide(0, 0);
       const none = trees();
@@ -2443,10 +2460,12 @@ export async function run() {
       await slide(0, 100);
       equal(panel.textContent!.includes("Only "), true, "the most that is possible");
       click("#shaping button", texts.cancel);
-      equal([panel.hidden, trees(), cells(), document.getElementById("forests")!.getAttribute("aria-pressed")], [true, none, before, "false"], "nothing after cancelling");
+      await until("the panel before it", () => panel.querySelector(".looks"));
+      equal([trees(), cells()], [none, before], "nothing after cancelling");
+      click("#shaping button", texts.shapeDone);
+      equal([panel.hidden, document.getElementById("environment")!.getAttribute("aria-pressed")], [true, "false"], "all put away");
 
-      click("#forests");
-      await until("the panel again", () => !panel.hidden);
+      await automizer();
       await slide(0, 40);
       const planted = trees();
       click("#shaping button", texts.addForests);
@@ -2457,8 +2476,7 @@ export async function run() {
       equal(JSON.stringify([...file.forest]), added, "what the file keeps");
 
       // More of them replaces the last ones, and one click takes that back.
-      click("#forests");
-      await until("the panel once more", () => !panel.hidden);
+      await automizer();
       await slide(0, 60);
       click("#shaping button", texts.addForests);
       await until("more trees", () => panel.hidden && document.querySelector("#map-foot button"), 20);
@@ -2522,21 +2540,92 @@ export async function run() {
       await wait(300);
     });
 
-    // Apart from the check above, because without a graphics card each fine picture takes seconds.
-    await check("the water like in a cartoon can be drawn, fine and coarse", async () => {
+    await check("the look of a map in 3D is chosen for all maps, or for this one alone", async () => {
+      const own = () => state().overview.maps[0].styles;
+      const pressed = () => document.querySelector<HTMLElement>('#shaping .looks [aria-pressed="true"]')?.dataset.style;
+      const look = (name: string) => click(`#shaping .looks [data-style="${name}"]`);
+      const sides = () => {
+        const panel = document.getElementById("shaping")!;
+        if (panel.scrollWidth > panel.clientWidth) throw new Error("the panel is wider than its place");
+      };
+      if (isClean()) click("#map-clean");
+      await until("the picture", () => relief() && !relief()!.clean);
+      await openEnvironment("everything");
+      equal(pressed(), "realistic", "at first");
+      sides();
+      // The user's own picture keeps its colors.
+      equal(relief()!.canPaintGround, false, "the ground of a picture");
+      click("#shaping button", texts.toCleanMap);
+      await until("the clean map with the panel", () => relief()?.clean && document.querySelector("#shaping .looks"), 20);
+      equal(relief()!.canPaintGround, true, "the ground of a clean map");
+      look("winter");
+      equal([pressed(), setting("forest"), setting("water"), setting("light"), own()], ["winter", "snow", "frozen", "day", null], "winter on all maps");
+      click('#shaping [data-tab="water"]');
+      equal(pressed(), "frozen", "the water of it");
+      look("cartoon");
+      click('#shaping [data-tab="everything"]');
+      equal(pressed(), undefined, "a mixture is none of the ready ones");
+
+      click("#shaping button", texts.onlyThisMap);
+      await until("a look of its own", () => own());
+      equal([own()!.forest, own()!.water], ["snow", "cartoon"], "it begins with what was shown");
+      look("old");
+      await until("another one", () => own()!.forest === "old");
+      equal([setting("forest"), pressed()], ["snow", "old"], "the others keep theirs");
+      for (const part of PARTS) reset(part);
+      equal(pressed(), "old", "this one keeps its own");
+      click("#shaping button", texts.allMaps);
+      await until("none of its own", () => own() === null);
+      equal(pressed(), "realistic", "the look of all maps");
+      click("#shaping button", texts.onlyThisMap);
+      await until("its own again", () => own()?.forest === "old");
+      click("#shaping button", texts.allMaps);
+      await until("none in the end", () => own() === null);
+      for (const tab of PARTS) {
+        click(`#shaping [data-tab="${tab}"]`);
+        equal([pressed(), document.querySelectorAll("#shaping .looks button").length], [usualOf(tab), valuesOf(tab).length], tab);
+        sides();
+      }
+      click("#shaping button", texts.shapeDone);
+      equal(relief()!.sound, true, "the graphics card takes it");
+    });
+
+    // Without a graphics card a fine picture takes seconds, so there only some are drawn.
+    await check("a map in 3D is drawn in every style, fine and coarse", async () => {
       const map = relief()!;
       const usual = map.detail;
-      await withSetting("water", "cartoon", async () => {
-        for (const detail of [0, 3]) {
-          const before = map.drawings;
-          const from = performance.now();
+      equal(map.canPaintGround, true, "on the clean map");
+      const { relief: ground, grows } = map.soil;
+      const started = performance.now();
+      const costs = new Map<string, number>();
+      try {
+        map.sketch(plantForests({ relief: ground, grows, share: 0.6, patches: "medium", seed: 1, places: [], distance: 0 }).forest);
+        for (const detail of [3, 0]) {
           map.setQuality(detail);
-          await until("the picture", () => map.drawings > before, 40);
-          equal(map.sound, true, `drawn without errors, detail ${detail}`);
-          times.push(`   3D: water like in a cartoon, detail ${detail}: ${Math.round(performance.now() - from)} ms`);
+          const looks: [string, Partial<Styles>][] = [...SET_NAMES.map((name): [string, Partial<Styles>] => [name, SETS[name]]), ["wooden at night", { ...SETS.realistic, buildings: "wooden", light: "night" }]];
+          for (const [name, styles] of looks) {
+            if (performance.now() - started > 60_000) {
+              times.push(`   3D: ${name}, detail ${detail}: not drawn, because this computer is too slow`);
+              continue;
+            }
+            wearEverywhere(styles);
+            const cost = map.cost(usual === 3 ? 1 : 10);
+            equal(map.sound, true, `${name} drawn without errors, detail ${detail}`);
+            costs.set(`${name} ${detail}`, cost);
+            times.push(`   3D: ${name}, detail ${detail}: ${cost.toFixed(1)} ms`);
+          }
         }
+      } finally {
+        for (const part of PARTS) reset(part);
+        map.sketch(undefined);
         map.setQuality(usual);
-      });
+      }
+      const realistic = costs.get("realistic 0");
+      for (const [name, cost] of costs) {
+        if (realistic && name.endsWith(" 0") && cost > 2 * realistic + 5) throw new Error(`${name} takes ${cost.toFixed(1)} ms, and realistic ${realistic.toFixed(1)}`);
+      }
+      click("#map-clean");
+      await until("the picture again", () => relief() && !relief()!.clean, 20);
       await wait(300);
     });
 

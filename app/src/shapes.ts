@@ -2,7 +2,7 @@
 // `finish` makes one shape of them, darker where little light gets in.
 import * as THREE from "three";
 import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
-import { FIRST_LEAF, layerOf, sizeOf, type Surface } from "./surfaces";
+import { FIRST_LEAF, layerOf, sizeOf, type Surface } from "./surface-names";
 
 export type Part = THREE.BufferGeometry;
 export type Place = { x?: number; y?: number; z?: number; turn?: number };

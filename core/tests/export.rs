@@ -521,6 +521,7 @@ fn maps_apart(s: &mut Setup) -> (Id, Id, serde_json::Value) {
         coast: None,
         size: Some([5_000, 4_000]),
         pin_size: 100,
+        styles: None,
         position: 0,
         visibility: Visibility::Private,
         home: Home::World,

@@ -141,6 +141,7 @@ fn data_that_could_not_be_shown_is_refused() {
         coast: None,
         size: None,
         pin_size: 100,
+        styles: None,
         position: 0,
         visibility: Visibility::Private,
         home: Home::World,

@@ -70,6 +70,12 @@ const STEPS: &[Step] = &[
     // 15: the file with the heights of a map tells planted forests from others, and places
     // that stay without forest. Older files are read as before, so nothing here changes.
     |_| {},
+    // 16: a map can have a look of its own in 3D.
+    |body| {
+        if body["kind"] == "map" {
+            body["styles"] = Value::Null;
+        }
+    },
 ];
 
 const _: () = assert!(STEPS.len() + 1 == DATA_VERSION as usize);

@@ -228,3 +228,18 @@ fn a_map_has_a_size_for_its_pins_since_the_fourteenth_version() {
         assert_eq!(pin_size, if version < 14 { 100 } else { 80 });
     }
 }
+
+#[test]
+fn a_map_can_have_a_look_of_its_own_since_the_sixteenth_version() {
+    for version in 1..=DATA_VERSION {
+        let s = setup();
+        let dir = s.dir.path().join("old");
+        copy_folder(&sample(version).join("backup"), &dir);
+        let store = Store::open(&dir, "PC", s.pc_clock.clone()).unwrap();
+        let Body::Map { styles, .. } = store.all("map").unwrap().remove(0).body else {
+            unreachable!()
+        };
+        let forest = styles.map(|s| s["forest"].clone());
+        assert_eq!(forest.as_deref(), (version >= 16).then_some("autumn"));
+    }
+}

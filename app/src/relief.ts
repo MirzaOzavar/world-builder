@@ -21,10 +21,12 @@ import { isNear, Scenery, type Spot, type Standing } from "./scenery";
 import { fixedLevel } from "./quality";
 import { calm, mayMove } from "./screens";
 import { onSetting, setting } from "./settings";
+import { EDGES } from "./ground-styles";
+import { PARTS as STYLED, stylesOf, type Styles } from "./styles";
 import { measured, withoutCard } from "./drawer";
 import { Shore } from "./cartoon";
 import { Fps } from "./fps";
-import { sky, surfaces } from "./surfaces";
+import { LAMPS, sky, surfaces } from "./surfaces";
 import { addGround, AROUND, carve } from "./terrain";
 import { addWater } from "./water";
 import { LEAST_ZOOM, ZoomBar } from "./zoom-bar";
@@ -68,6 +70,20 @@ const DETAIL = [
   { pixels: 0.5, step: 4, shadows: false, groves: 250, moves: false, surface: false },
 ];
 
+type Light = {
+  /** The color of the sun or the moon, how strong it is, and how high it stands. */
+  sun: [color: number, much: number, high: number];
+  sky: [above: number, below: number, much: number];
+  lamps: number;
+  /** How much of the sky is seen in water and in things that shine. */
+  shine: number;
+};
+const LIGHTS: Record<Styles["light"], Light> = {
+  day: { sun: [0xffecd2, 2.7, 8], sky: [0xe9efff, 0x8f806a, 2.3], lamps: LAMPS, shine: 1 },
+  dusk: { sun: [0xffb066, 3.3, 3.2], sky: [0xb7b4d6, 0x8a6a5c, 1.35], lamps: 7, shine: 0.7 },
+  night: { sun: [0x8fb0ff, 1, 8], sky: [0x5a78c8, 0x1a2440, 0.75], lamps: 26, shine: 0.25 },
+};
+
 /** Which part of the trees stands there when the user wants fewer. */
 const FEWER = 0.3;
 const WHEEL = { slow: 0.5, normal: 1, fast: 2 };
@@ -94,7 +110,8 @@ export class ReliefMap implements MapScreen {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(VIEW, 1, 0.1, 200);
   private readonly controls: OrbitControls;
-  private readonly sun = new THREE.DirectionalLight(0xffecd2, 2.7);
+  private readonly sun = new THREE.DirectionalLight();
+  private readonly sky = new THREE.HemisphereLight();
   private readonly ground = new THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>(
     new THREE.BufferGeometry(),
     new THREE.MeshLambertMaterial(),
@@ -107,6 +124,10 @@ export class ReliefMap implements MapScreen {
   private readonly clock = { value: 0 };
   private readonly overlay: Overlay;
   private readonly shore = new Shore();
+  /** How each part of the map looks now. */
+  private styles = stylesOf(undefined);
+  /** How much light comes from the sky, for the water. */
+  private readonly day = { value: 1 };
   private readonly look = { high: { value: 1 }, bare: { value: 0 } };
   private readonly scenery = new Scenery(
     this.clock,
@@ -152,6 +173,8 @@ export class ReliefMap implements MapScreen {
   private timer: number | undefined;
   private readonly redrawn = (part: Drawn) => this.renew(part);
 
+  /** The political map that lies over it. */
+  private political: Political | undefined;
   private passes = (_: Pin) => true;
   private marked: string[] = [];
   private markedRoad: string | undefined;
@@ -208,7 +231,7 @@ export class ReliefMap implements MapScreen {
     this.settings = [
       onSetting("quality", () => this.setQuality(level() ?? 0)),
       ...(["shadows", "trees"] as const).map((name) => onSetting(name, () => this.setQuality(quality))),
-      onSetting("water", () => this.changeWater()),
+      ...STYLED.map((part) => onSetting(part, () => this.wear())),
       onSetting("wheel", () => (this.controls.zoomSpeed = WHEEL[setting("wheel")])),
       onSetting("animations", () => (this.controls.enableDamping = !calm())),
       ...(["moves", "animations", "fps"] as const).map((name) => onSetting(name, () => this.wake())),
@@ -228,10 +251,15 @@ export class ReliefMap implements MapScreen {
     Object.assign(this.controls, { enableDamping: !calm(), dampingFactor: 0.14, zoomToCursor: true, maxPolarAngle: 1.45, minDistance: 0.5, zoomSpeed: WHEEL[setting("wheel")] });
     this.controls.addEventListener("change", () => this.wake());
     this.controls.addEventListener("start", () => (this.flight = undefined));
-    scene.add(new THREE.HemisphereLight(0xe9efff, 0x8f806a, 2.3), sun, sun.target, ground, this.base, this.sides, circle, this.scenery.group, this.roads.mesh, this.way.mesh, this.way.hidden, this.measured.mesh, this.measured.hidden);
+    scene.add(this.sky, sun, sun.target, ground, this.base, this.sides, circle, this.scenery.group, this.roads.mesh, this.way.mesh, this.way.hidden, this.measured.mesh, this.measured.hidden);
     this.token.append(partyToken());
-    addGround(ground.material, this.look);
-    addWater(ground.material, this.clock, this.shore);
+    addGround(ground.material, this.look, () => this.onGround);
+    addWater(ground.material, this.clock, this.shore, this.day, () => this.styles.water);
+    // The shader depends on them, which three.js cannot see.
+    ground.material.customProgramCacheKey = () => {
+      const { ground, mountains, water } = this.onGround;
+      return `ground ${ground} ${mountains} ${water}`;
+    };
     this.overlay = new Overlay(renderer, ground.material, () => this.wake());
     sun.shadow.mapSize.set(2048, 2048);
     this.sides.receiveShadow = true;
@@ -251,7 +279,7 @@ export class ReliefMap implements MapScreen {
   private async start() {
     const [picture] = await Promise.all([load(this.view.image), surfaces()]);
     const relief = await this.heights(picture);
-    await prepare(this.view.pins.flatMap((pin) => buildingOf(signOf(pin)) ?? []), () => this.closed);
+    await prepare(this.view.pins.flatMap((pin) => buildingOf(signOf(pin)) ?? []), stylesOf(this.view.styles).forest, () => this.closed);
     if (this.closed) return;
     const longer = Math.max(picture.naturalWidth, picture.naturalHeight);
     this.wide = (LONG * picture.naturalWidth) / longer;
@@ -261,6 +289,8 @@ export class ReliefMap implements MapScreen {
     this.look.bare.value = Number(!!this.options.clean);
     this.shine = sky(this.renderer);
     this.scenery.mirror(this.shine.texture);
+    this.styles = stylesOf(this.view.styles);
+    this.dress();
     this.use(relief);
     this.loaded = true;
     this.resized.observe(this.element);
@@ -430,12 +460,14 @@ export class ReliefMap implements MapScreen {
       geometry.setIndex(around.slice(1).flatMap((_, i) => [2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 2, 2 * i + 1, 2 * i + 3]));
     }
     const [at, color] = [geometry.getAttribute("position"), geometry.getAttribute("color")] as THREE.BufferAttribute[];
+    const sea = EDGES.water[this.styles.water] ?? [0x2c6277, 0x14304a];
+    const land = EDGES.ground[this.onGround.ground] ?? [0x7a6244, 0x3a2f28];
     around.forEach(([x, y], i) => {
       const h = this.shown[y * width + x] * high;
       const [px, pz] = [(x / (width - 1) - 0.5) * this.wide, (y / (height - 1) - 0.5) * this.deep];
       at.setXYZ(2 * i, px, h, pz);
       at.setXYZ(2 * i + 1, px, Math.min(low, h), pz);
-      const [top, foot] = h < 0 ? [0x2c6277, 0x14304a] : [0x7a6244, 0x3a2f28];
+      const [top, foot] = h < 0 ? sea : land;
       color.set(new THREE.Color(top).toArray(), 6 * i);
       color.set(new THREE.Color(foot).toArray(), 6 * i + 3);
     });
@@ -693,6 +725,21 @@ export class ReliefMap implements MapScreen {
     return measured(this.renderer);
   }
 
+  /** Milliseconds for a picture of what is seen now, however often the screen shows one. */
+  cost(pictures: number) {
+    const context = this.renderer.getContext();
+    // To read a point waits for the graphics card.
+    const wait = () => context.readPixels(0, 0, 1, 1, context.RGBA, context.UNSIGNED_BYTE, new Uint8Array(4));
+    const draw = () => this.renderer.render(this.scene, this.camera);
+    // The first one makes the shaders.
+    draw();
+    wait();
+    const from = performance.now();
+    for (let i = 0; i < pictures; i++) draw();
+    wait();
+    return (performance.now() - from) / pictures;
+  }
+
   /** How coarse the picture is now. 0 is the finest. */
   get detail() {
     return quality;
@@ -718,21 +765,60 @@ export class ReliefMap implements MapScreen {
   /** Tells the shader of the ground what to draw. */
   private define() {
     const { material } = this.ground;
-    material.defines = { ...(DETAIL[quality].surface && { FINE: "" }), ...(setting("water") === "cartoon" && { CARTOON: "" }) };
+    material.defines = { ...(DETAIL[quality].surface && { FINE: "" }), ...(this.styles.water !== "realistic" && { COAST: "" }) };
     material.needsUpdate = true;
   }
 
-  /** The water shall look different. */
-  private changeWater() {
-    if (!this.loaded) return;
-    this.findShore();
-    this.define();
+  // ---- styles --------------------------------------------------------------------------
+
+  /** The user's own picture and political colors have to stay as they are, so there the
+   * ground keeps its look. */
+  get canPaintGround() {
+    return !!this.options.clean && !this.political;
+  }
+
+  private get onGround(): Pick<Styles, "ground" | "mountains" | "water"> {
+    return this.canPaintGround ? this.styles : { ground: "realistic", mountains: "realistic", water: this.styles.water };
+  }
+
+  /** What was chosen may be another look now. */
+  private wear() {
+    const [before, now] = [this.styles, stylesOf(this.view.styles)];
+    const changed = (...parts: (keyof Styles)[]) => parts.some((part) => before[part] !== now[part]);
+    if (!this.loaded || !changed(...STYLED)) return;
+    this.styles = now;
+    this.worked = true;
+    this.dress();
+    if (changed("water")) this.findShore();
+    if (changed("water", "ground", "mountains")) this.define();
+    if (changed("water", "ground")) this.edge();
+    if (changed("roads")) this.markRoad(this.markedRoad);
+    if (changed("forest")) this.plant();
+    if (changed("buildings")) this.settle();
+    this.renderer.shadowMap.needsUpdate = true;
     this.wake();
   }
 
-  /** Only the water like in a cartoon has to know where the coast is. */
+  /** Brings the light and the styles to all that has its own way to show them. */
+  private dress() {
+    const { styles, sun, sky } = this;
+    const light = LIGHTS[styles.light];
+    sun.color.set(light.sun[0]);
+    sun.intensity = light.sun[1];
+    sky.color.set(light.sky[0]);
+    sky.groundColor.set(light.sky[1]);
+    sky.intensity = light.sky[2];
+    this.day.value = light.shine;
+    this.scenery.light(light.lamps, light.shine);
+    this.scenery.wear(styles);
+    this.roads.wear(styles.roads);
+    // The next picture aims it again.
+    this.shaded = { x: 0, z: 0, around: 0 };
+  }
+
+  /** All looks of the water but the realistic one have to know where the coast is. */
   private findShore() {
-    if (setting("water") === "cartoon") this.shore.update(this.relief, this.wide / (this.relief.width - 1));
+    if (this.styles.water !== "realistic") this.shore.update(this.relief, this.wide / (this.relief.width - 1));
   }
 
   private fly(at: THREE.Vector3, target: THREE.Vector3, ms: number) {
@@ -814,7 +900,7 @@ export class ReliefMap implements MapScreen {
     const wide = around > 8 ? 11 : around * 1.3;
     this.shaded = wide === 11 ? { x: 0, z: 0, around: 11 } : { x: target.x, z: target.z, around: wide };
     sun.target.position.set(this.shaded.x, 0, this.shaded.z);
-    sun.position.set(-9, 8, -3).setLength(16).add(sun.target.position);
+    sun.position.set(-9, LIGHTS[this.styles.light].sun[2], -3).setLength(16).add(sun.target.position);
     Object.assign(sun.shadow.camera, { left: -wide, right: wide, top: wide, bottom: -wide, near: 1, far: 32 });
     sun.shadow.camera.updateProjectionMatrix();
     sun.shadow.normalBias = 0.0018 * wide;
@@ -1208,7 +1294,13 @@ export class ReliefMap implements MapScreen {
   }
 
   lay(political: Political | undefined) {
+    const could = this.canPaintGround;
+    this.political = political;
     this.overlay.show(political);
+    if (could === this.canPaintGround || !this.loaded) return;
+    this.define();
+    this.edge();
+    this.wake();
   }
 
   /** Plants or clears forest around a point. Tells whether anything changed. */
@@ -1366,6 +1458,12 @@ export class ReliefMap implements MapScreen {
     return this.strokes.length > 0;
   }
 
+  /** Whether the last stroke planted or cleared trees. */
+  get canUndoForest() {
+    const last = this.strokes.at(-1);
+    return !!last && "forest" in last;
+  }
+
   async undo() {
     const last = this.strokes.pop();
     if (!last) return;
@@ -1445,6 +1543,7 @@ export class ReliefMap implements MapScreen {
   /** Another computer or an older state brought other heights. */
   async follow(view: MapView) {
     this.view = view;
+    this.wear();
     // What is being changed here now is newer.
     if (view.relief === this.saved || this.kept !== this.changes) return;
     this.saved = view.relief;

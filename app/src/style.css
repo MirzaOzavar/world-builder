@@ -267,7 +267,7 @@ body[data-page][data-wide] :is(#map-bar, #map-foot) { visibility: hidden; }
 .measured-end[hidden] { display: none; }
 .relief .measured-end { position: absolute; top: 0; left: 0; box-sizing: border-box; }
 body[data-measuring] :is(.leaflet-container, .relief, .relief .pin, .leaflet-marker-icon.pin, .road-area) { cursor: crosshair; }
-#add-road[aria-pressed="true"], #automize[aria-pressed="true"], #forests[aria-pressed="true"], #measure[aria-pressed="true"], #journey[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+#add-road[aria-pressed="true"], #automize[aria-pressed="true"], #environment[aria-pressed="true"], #measure[aria-pressed="true"], #journey[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .zoom-bar { position: absolute; z-index: 1000; right: var(--gap); bottom: var(--gap); display: flex; align-items: center; gap: 4px; height: 34px; padding: 0 4px; border-radius: 8px; background: color-mix(in srgb, var(--paper) 92%, transparent); box-shadow: 0 2px 8px rgb(0 0 0 / 35%); color: var(--text); font-size: 13px; cursor: default; }
 .zoom-bar button { flex: none; width: 26px; height: 26px; padding: 0; border: 0; background: none; color: inherit; font-size: 18px; line-height: 1; }
 .zoom-bar button:hover:not(:disabled) { background: var(--field); }
@@ -657,6 +657,20 @@ article:not(:hover, :focus-within) > .aside > button:not(.bin) { opacity: 0; }
 #shaping .brushes.two { grid-template-columns: repeat(2, 1fr); }
 #shaping .brushes:is(.kinds, .four) { grid-template-columns: repeat(4, 1fr); }
 #shaping .brushes[hidden], #shaping label[hidden] { display: none; }
+#shaping.environment { width: 330px; max-height: calc(100% - 3 * var(--gap) - 80px); overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#shaping.environment [hidden] { display: none; }
+#shaping .tabs { display: grid; margin: 0; grid-template-columns: repeat(4, auto); gap: 2px; }
+#shaping .tabs button { padding: 5px 2px; border: 0; border-bottom: 2px solid transparent; border-radius: 5px 5px 0 0; background: none; font-size: 13px; }
+#shaping .tabs button:hover { background: var(--field); }
+#shaping .tabs [aria-selected="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 24%, transparent); }
+#shaping .looks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+#shaping .looks button { display: grid; padding: 0; overflow: hidden; border-radius: 8px; text-align: left; }
+#shaping .looks i { height: 50px; background-repeat: no-repeat; }
+#shaping .looks span { padding: 2px 7px 3px; font-size: 13px; }
+#shaping .looks button:hover { border-color: var(--soft); }
+#shaping .looks [aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+#shaping .looks [aria-pressed="true"] span { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+#shaping .trees { display: grid; gap: 12px; }
 #shaping h3 { margin: 0 0 -6px; font-size: 14px; font-weight: 600; }
 #shaping .brushes.ways { grid-template-columns: 1fr 0.8fr 1.4fr; }
 #shaping .colors { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }

@@ -1,16 +1,14 @@
 // The small models that stand on a map in 3D. Each is one shape, however many
 // parts it has, so all copies of it are drawn at once.
-import * as THREE from "three";
+import type * as THREE from "three";
 import type { Building } from "./buildings";
 import { PLACES } from "./models-places";
 import { THINGS } from "./models-things";
-import { broad, coarsely, dice, finish, fir, part, stuff, type Part } from "./shapes";
+import { coarsely, finish, type Part } from "./shapes";
+import { grove, GROVES, type ForestStyle } from "./trees";
 
 const SHAPES = { ...PLACES, ...THINGS } as Record<Building, () => Part[]>;
 export const ALL_BUILDINGS = Object.keys(SHAPES) as Building[];
-
-/** How many different groups of trees there are. */
-export const GROVES = 3;
 
 const made = new Map<string, THREE.BufferGeometry>();
 /** Each shape is made once for the whole window. `far` is one with fewer parts. */
@@ -22,9 +20,9 @@ export function building(kind: Building, far = false) {
 
 /** Makes the shapes of a map before it is shown, a little at a time, so that the window
  * never stands still. */
-export async function prepare(kinds: Building[], stop: () => boolean) {
+export async function prepare(kinds: Building[], forest: ForestStyle, stop: () => boolean) {
   const steps = [...new Set(kinds)].flatMap((kind) => [() => building(kind), () => building(kind, true)]);
-  for (const step of [...steps, ...Array.from({ length: GROVES }, (_, kind) => () => grove(kind))]) {
+  for (const step of [...steps, ...Array.from({ length: GROVES }, (_, kind) => () => grove(kind, forest))]) {
     if (stop()) return;
     step();
     await new Promise((next) => setTimeout(next));
@@ -78,44 +76,3 @@ export const YARDS: Partial<Record<Building, Yard>> = {
   skyline: yard("cobble", 0x85888c, 0.28), factory: yard("dirt", 0x7d7468, 0.23), rocket: yard("dirt", EARTH, 0.23), dome: yard("dirt", EARTH, 0.28),
   antenna: yard("dirt", EARTH, 0.17), portal: yard("dirt", 0x7d7468, 0.23), tree: yard("grass", GREEN, 0.13), spring: yard("grass", GREEN, 0.2),
 };
-
-type Trees = Record<"near" | "far" | "afar" | "shadow", THREE.BufferGeometry>;
-const groves = new Map<number, Trees>();
-/** Some trees that are always drawn together: from near, from far, from so far that
- * only their shapes are seen, and as what throws their shadow. `kind` gives other ones. */
-export function grove(kind: number): Trees {
-  if (!groves.has(kind)) groves.set(kind, newGrove(kind));
-  return groves.get(kind)!;
-}
-
-function newGrove(kind: number): Trees {
-  const next = dice(7 + kind * 100);
-  const trees: { x: number; z: number; height: number; leafy: boolean; color: THREE.Color; seed: number }[] = [];
-  for (let tries = 0; trees.length < 14 && tries < 1500; tries++) {
-    const [angle, away] = [next() * 2 * Math.PI, 0.132 * Math.sqrt(next())];
-    const [x, z] = [Math.cos(angle) * away, Math.sin(angle) * away];
-    const leafy = next() < [0.1, 0.45, 0.8][kind % 3];
-    if (trees.some((t) => Math.hypot(t.x - x, t.z - z) < (leafy || t.leafy ? 0.05 : 0.043))) continue;
-    const color = new THREE.Color().setHSL(leafy ? 0.215 + next() * 0.075 : 0.29 + next() * 0.07, leafy ? 0.36 : 0.24 + next() * 0.1, leafy ? 0.27 + next() * 0.07 : 0.23 + next() * 0.06, THREE.SRGBColorSpace);
-    trees.push({ x, z, leafy, color, height: leafy ? 0.078 + next() * 0.03 : 0.09 + next() * 0.055, seed: 1 + Math.floor(next() * 9999) });
-  }
-  const all = (fine: boolean) =>
-    finish(trees.flatMap(({ x, z, height, leafy, color, seed }) => (leafy ? broad(x, z, height, color, seed, fine ? 15 : 6) : fir(x, z, height, color, seed, fine ? 7 : 4, fine ? 7 : 5))));
-  const PLAIN = stuff("plain", 0);
-  // Darker below, as if there were branches.
-  const afar = finish(
-    trees.map(({ x, z, height, leafy, color }) =>
-      leafy
-        ? part(new THREE.OctahedronGeometry(1, 0).scale(height * 0.4, height * 0.38, height * 0.4), stuff("plain", color), { x, y: height * 0.64, z, smooth: 1, light: (_, y) => 0.75 + 0.6 * (y / height) })
-        : part(new THREE.ConeGeometry(height * 0.29, height * 0.9, 5, 1, true), stuff("plain", color), { x, y: height * 0.55, z, light: (_, y) => 0.7 + 0.6 * (y / height) }),
-    ),
-  );
-  const shadow = finish(
-    trees.map(({ x, z, height, leafy }) =>
-      leafy
-        ? part(new THREE.IcosahedronGeometry(1, 0).scale(height * 0.36, height * 0.34, height * 0.36), PLAIN, { x, y: height * 0.64, z, light: () => 1 })
-        : part(new THREE.ConeGeometry(height * 0.24, height * 0.88, 6, 1, true), PLAIN, { x, y: height * 0.55, z, light: () => 1 }),
-    ),
-  );
-  return { near: all(true), far: all(false), afar, shadow };
-}

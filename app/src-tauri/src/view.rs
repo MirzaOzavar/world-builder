@@ -4,7 +4,7 @@ use crate::campaigns::{self, CampaignView, SessionView};
 use crate::details::Details;
 use crate::timeline::{self, EventView};
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use world_builder_core::model::id_for;
 use world_builder_core::{
     BackupKind, Body, Change, Content, FieldKind, GapKind, Home, Id, Item, Mark, Match, MatchKind,
@@ -180,6 +180,8 @@ pub struct MapView {
     pub size: Option<[u32; 2]>,
     /// How large all of its pins are, in percent.
     pub pin_size: u32,
+    /// Its own look in 3D, if it has one.
+    pub styles: Option<BTreeMap<String, String>>,
     /// What is painted over the clean map.
     pub political: Vec<PoliticalView>,
     pub open: bool,
@@ -744,15 +746,22 @@ fn records_and_maps(view: &View, store: &Store) -> Result<(Vec<RecordRow>, Vec<M
     for record in view.records()? {
         for map in maps_of.remove(&record.id).unwrap_or_default() {
             let page = view.map(&map.id)?;
-            let (relief, coast, size, pin_size) = match &map.body {
+            let (relief, coast, size, pin_size, styles) = match &map.body {
                 Body::Map {
                     relief,
                     coast,
                     size,
                     pin_size,
+                    styles,
                     ..
-                } => (relief.clone(), coast.clone(), *size, *pin_size),
-                _ => (None, None, None, 100),
+                } => (
+                    relief.clone(),
+                    coast.clone(),
+                    *size,
+                    *pin_size,
+                    styles.clone(),
+                ),
+                _ => (None, None, None, 100, None),
             };
             maps.push(MapView {
                 open: marks(&map).open,
@@ -762,6 +771,7 @@ fn records_and_maps(view: &View, store: &Store) -> Result<(Vec<RecordRow>, Vec<M
                 coast,
                 size,
                 pin_size,
+                styles,
                 political: page.political.into_iter().map(political_view).collect(),
                 pins: page.pins.into_iter().filter_map(pin_view).collect(),
                 roads: page.roads.into_iter().filter_map(road_view).collect(),

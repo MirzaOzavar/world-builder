@@ -2540,6 +2540,11 @@ export async function run() {
       await wait(300);
     });
 
+    const choosePolitical = (id: string) => {
+      const select = document.querySelector<HTMLSelectElement>("#political")!;
+      select.value = id;
+      select.dispatchEvent(new Event("change"));
+    };
     await check("the look of a map in 3D is chosen for all maps, or for this one alone", async () => {
       const own = () => state().overview.maps[0].styles;
       const pressed = () => document.querySelector<HTMLElement>('#shaping .looks [aria-pressed="true"]')?.dataset.style;
@@ -2557,6 +2562,12 @@ export async function run() {
       equal(relief()!.canPaintGround, false, "the ground of a picture");
       click("#shaping button", texts.toCleanMap);
       await until("the clean map with the panel", () => relief()?.clean && document.querySelector("#shaping .looks"), 20);
+      // The colors of a political map stay as they are, until it is taken away.
+      const kept = () => document.querySelector("#shaping .warning:not([hidden])")?.textContent;
+      await until("the political map", () => state().political && kept() === texts.politicalKeepsGround);
+      equal(relief()!.canPaintGround, false, "the ground of a political map");
+      choosePolitical("");
+      await until("the clean map alone", () => !state().political && !kept());
       equal(relief()!.canPaintGround, true, "the ground of a clean map");
       look("winter");
       equal([pressed(), setting("forest"), setting("water"), setting("light"), own()], ["winter", "snow", "frozen", "day", null], "winter on all maps");
@@ -2624,6 +2635,8 @@ export async function run() {
       for (const [name, cost] of costs) {
         if (realistic && name.endsWith(" 0") && cost > 2 * realistic + 5) throw new Error(`${name} takes ${cost.toFixed(1)} ms, and realistic ${realistic.toFixed(1)}`);
       }
+      choosePolitical(state().overview.maps[0].political[0].id);
+      await until("the political map again", () => state().political);
       click("#map-clean");
       await until("the picture again", () => relief() && !relief()!.clean, 20);
       await wait(300);

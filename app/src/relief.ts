@@ -731,7 +731,8 @@ export class ReliefMap implements MapScreen {
     // To read a point waits for the graphics card.
     const wait = () => context.readPixels(0, 0, 1, 1, context.RGBA, context.UNSIGNED_BYTE, new Uint8Array(4));
     const draw = () => this.renderer.render(this.scene, this.camera);
-    // The first one makes the shaders.
+    // As before each picture that is shown. The first one makes the shaders.
+    this.scenery.look(this.camera);
     draw();
     wait();
     const from = performance.now();

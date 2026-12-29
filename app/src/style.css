@@ -239,7 +239,7 @@ body[data-page][data-wide] :is(#map-bar, #map-foot) { visibility: hidden; }
 .leaflet-container { font: inherit; }
 .road-edge { stroke: #3a2614; stroke-opacity: 0.9; }
 .road-top { stroke: #b67a45; stroke-opacity: 1; }
-.road-top.marked { stroke: #ffe9b0; stroke-width: 4.4; }
+.road-top.marked { stroke: #ffe9b0; stroke-width: 2.8; }
 .road-top.draft { stroke: #9be35a; }
 .road-top.draft.left { stroke: #aab2c0; stroke-dasharray: 5 6; }
 .road-top.draft.marked { stroke: #ffe9b0; }

@@ -17,6 +17,8 @@ import { letMove } from "./screens";
 import { texts } from "./texts";
 import { daysOf, inMiles, measure, milesOf, paceOf, sizeInWords, timeInWords, type Measured } from "./travel";
 import { findWay } from "./way";
+import { lengthOf } from "./lines";
+import { Land } from "./way-land";
 import { Along, nearestPoint, pavedBy } from "./way-search";
 
 /** The map that is shown, in the kind that it now is. */
@@ -1621,6 +1623,44 @@ export async function run() {
     for (const name of ["North Gate", "South Gate", "Lone Rock"]) await backend.removePin(pinNamed(name)!.id);
     await openWorld(state().worlds.find((w) => w.name === "Sample World")!.id);
     await until("the road has gone with its pins", () => !pinNamed("North Gate") && !roads().length && !lines());
+  });
+
+  await check("a network does not go far around over hills", async () => {
+    type Spot = [number, number];
+    // Hills and lakes everywhere: a road that is there is easier ground, but no reason to go far around.
+    let seed = 1013616960;
+    const random = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+    const [wide, deep] = [561, 361];
+    const hills = Array.from({ length: 26 }, () => [random() * wide, random() * deep, 12 + random() * 45, random() < 0.65 ? 0.3 + random() * 1.1 : -0.35 - random() * 0.3]);
+    const cells = cellsOf({ width: wide, height: deep });
+    const rough: Relief = { width: wide, height: deep, strength: 60, heights: new Float32Array(wide * deep), lakes: new Uint8Array(wide * deep), forest: new Uint8Array(cells.across * cells.down) };
+    for (const i of rough.forest.keys()) rough.forest[i] = random() < 0.2 ? 1 : 0;
+    for (const i of rough.heights.keys()) rough.heights[i] = hills.reduce((sum, [x, y, size, high]) => sum + high * Math.exp(-(((i % wide) - x) ** 2 + (Math.floor(i / wide) - y) ** 2) / size ** 2), 0.15);
+    for (let n = 0; n < 6; n++) {
+      const [x, y, size] = [random() * wide, random() * deep, 5 + random() * 9];
+      for (const i of rough.lakes.keys()) if (Math.hypot((i % wide) - x, Math.floor(i / wide) - y) < size) rough.lakes[i] = 1;
+    }
+    const homes: Spot[] = [];
+    while (homes.length < 26) {
+      const [x, y] = [random() * (wide - 1), random() * (deep - 1)];
+      const i = Math.round(y) * wide + Math.round(x);
+      if (rough.heights[i] > 0.05 && rough.heights[i] < 0.8 && !rough.lakes[i] && homes.every(([u, v]) => Math.hypot(u - x, v - y) > 18)) homes.push([x, y]);
+    }
+    const bare = new Land(rough);
+    for (const [much, most] of [["many", 1.7], ["normal", 2.2]] as const) {
+      const found = await findNet({ relief: rough, places: homes.map(([x, y]) => ({ at: [x / (wide - 1), y / (deep - 1)], country: 0 })), roads: [], much }, () => {}).net;
+      const paved = pavedBy(found.found.map(({ way }) => way.map(([x, y]): Spot => [(x / 1e6) * (wide - 1), (y / 1e6) * (deep - 1)])), wide, deep);
+      const along = new Along(paved, wide);
+      const on = homes.map((p) => nearestPoint(p, 2, wide, deep, (i) => !!paved[i]));
+      homes.forEach((one, a) =>
+        homes.slice(0, a).forEach((other, b) => {
+          if (Math.hypot(one[0] - other[0], one[1] - other[1]) > 190) return;
+          const way = bare.way(one, other);
+          const times = way ? along.length(on[a], on[b]) / lengthOf(way, 1) : 0;
+          if (times > most) throw new Error(`over hills the way is ${times.toFixed(2)} times as long with ${much} roads`);
+        }),
+      );
+    }
   });
 
   await check("a network joins all places that can be reached, and nothing twice", async () => {

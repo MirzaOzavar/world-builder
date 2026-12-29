@@ -65,6 +65,7 @@ export const texts = {
     quality: { name: "3D quality", help: "How finely maps and the network are drawn in 3D. Automatic makes it coarser when this computer is too slow.", values: { auto: "Automatic", high: "High", medium: "Medium", low: "Low" } },
     shadows: { name: "Shadows", help: "On maps in 3D. Low quality has none." },
     trees: { name: "Trees", help: "How many of the trees on a map in 3D are drawn. The forest itself stays as it is.", values: { all: "As the quality allows", fewer: "Fewer" } },
+    water: { name: "Water look", help: "On maps in 3D. Cartoon has clear colors, a net of light and white waves that run to the coast.", values: { realistic: "Realistic", cartoon: "Cartoon" } },
     moves: { name: "Moving water and trees", help: "On maps in 3D, and the lights in the network. In low quality a map stands still." },
     fps: { name: "Show FPS", help: "How many pictures a second are drawn in 3D. Water alone needs no more than 30." },
     distances: { name: "Distances in", help: "In measured ways and sizes of maps.", values: { both: "Miles (km)", miles: "Miles", km: "Kilometers" } },

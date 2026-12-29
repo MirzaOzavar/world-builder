@@ -12,6 +12,7 @@ const SETTINGS = {
   quality: { values: ["auto", "high", "medium", "low"], usual: "auto" },
   shadows: { values: yesNo, usual: "on" },
   trees: { values: ["all", "fewer"], usual: "all" },
+  water: { values: ["realistic", "cartoon"], usual: "realistic" },
   moves: { values: yesNo, usual: "on" },
   fps: { values: yesNo, usual: "off" },
 

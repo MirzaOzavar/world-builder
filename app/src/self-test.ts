@@ -1240,6 +1240,29 @@ export async function run() {
     equal(course.every((_, i) => both.heights[Math.round(60 + 12 * Math.sin((21 + i) / 20)) * width + 21 + i] === river.heights[Math.round(60 + 12 * Math.sin((21 + i) / 20)) * width + 21 + i]), true, "the river beside a new lake");
   });
 
+  await check("waves of the cartoon water know where the coast is, also after a change", async () => {
+    const { Shore } = await import("./cartoon");
+    const [width, height] = [300, 200];
+    const land = { width, height, heights: new Float32Array(width * height).fill(-0.1), lakes: new Uint8Array(width * height) };
+    const island = (x: number, y: number, r: number, h: number) => {
+      for (let i = 0; i < land.heights.length; i++) if (Math.hypot((i % width) - x, Math.floor(i / width) - y) < r) land.heights[i] = h;
+    };
+    const seen = (shore: InstanceType<typeof Shore>) => shore.uniforms.shore.value!.image.data as Uint8Array;
+    island(100, 100, 40, 0.3);
+    const [changed, fresh] = [new Shore(), new Shore()];
+    changed.update(land, 0.02);
+    const at = (x: number) => seen(changed)[(100 * width + x) * 4];
+    equal([at(100) < at(141), at(141) < at(150), at(150) < at(170)], [true, true, true], "farther from the coast");
+    island(230, 60, 12, 0.3);
+    island(95, 105, 9, -0.1);
+    land.lakes[100 * width + 120] = 1;
+    changed.update(land, 0.02);
+    fresh.update(land, 0.02);
+    // Only the part around a change is made again, and it has to fit to the rest.
+    const most = seen(changed).reduce((m, n, i) => Math.max(m, Math.abs(n - seen(fresh)[i])), 0);
+    if (most > 1) throw new Error(`after a change a distance is ${most} off`);
+    for (const shore of [changed, fresh]) shore.close();
+  });
   await check("a river, a lake and the sea are made on the clean map in 2D and in 3D", async () => {
     const kinds = () => state().coast!.now.kinds;
     const at = (u: number, v: number) => {
@@ -2496,6 +2519,24 @@ export async function run() {
       }
       map.sketch(undefined);
       map.setQuality(usual);
+      await wait(300);
+    });
+
+    // Apart from the check above, because without a graphics card each fine picture takes seconds.
+    await check("the water like in a cartoon can be drawn, fine and coarse", async () => {
+      const map = relief()!;
+      const usual = map.detail;
+      await withSetting("water", "cartoon", async () => {
+        for (const detail of [0, 3]) {
+          const before = map.drawings;
+          const from = performance.now();
+          map.setQuality(detail);
+          await until("the picture", () => map.drawings > before, 40);
+          equal(map.sound, true, `drawn without errors, detail ${detail}`);
+          times.push(`   3D: water like in a cartoon, detail ${detail}: ${Math.round(performance.now() - from)} ms`);
+        }
+        map.setQuality(usual);
+      });
       await wait(300);
     });
 

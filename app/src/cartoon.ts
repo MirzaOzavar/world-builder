@@ -11,17 +11,19 @@ const INLAND = 8;
 /** So far a point also changes others when the distances are softened, and by `BREADTH`. */
 const SOFT = 8;
 /** So many points away the breadth of the water still matters for the foam. */
-const BREADTH = 8;
+const BREADTH = 5;
 
 /** How broad the water around each point is, by the farthest from the coast that can be
- * reached through water in a few steps. */
+ * reached through water in a few steps. The land at the coast has it too, because the
+ * graphics card mixes neighbors. */
 function breadths(out: Float32Array, w: number, h: number): Float32Array {
   let [from, to]: Float32Array[] = [out, new Float32Array(out.length)];
-  for (let step = 0; step < BREADTH; step++) {
+  for (let step = 0; step < BREADTH + 2; step++) {
     for (let y = 0, i = 0; y < h; y++) {
       for (let x = 0; x < w; x++, i++) {
         let most = from[i];
-        if (most) {
+        // The last two go onto the land.
+        if (most || step >= BREADTH) {
           if (x && from[i - 1] > most) most = from[i - 1];
           if (x < w - 1 && from[i + 1] > most) most = from[i + 1];
           if (y && from[i - w] > most) most = from[i - w];
@@ -141,15 +143,15 @@ export class Shore {
     // The coast itself lies in the middle between a point of land and one of water.
     // Softened, waves have no corners.
     const far = blurred(out.map((d, i) => Math.max(-INLAND, Math.min(REACH, near[i] ? d - 0.5 : 0.5 - into[i]))), w, h, 1.2);
-    const broad = breadths(out, w, h);
+    // Softened, a narrow inlet would be land.
+    for (let i = 0; i < far.length; i++) if (near[i]) far[i] = Math.max(0.3, far[i]);
+    const broad = breadths(far.map((d, i) => (near[i] ? d : 0)), w, h);
     const texture = uniforms.shore.value!;
     const data = texture.image.data as Uint8Array;
     for (let y = y0; y < y1; y++) {
       for (let x = x0, i = y * width + x0; x < x1; x++, i++) {
         const n = (y - v0) * w + x - u0;
-        const off = far[n];
-        // Softened, a narrow inlet would be land.
-        data[i * 4] = (((wet[i] ? Math.max(0.3, off) : off) + INLAND) / (REACH + INLAND)) * 255;
+        data[i * 4] = ((far[n] + INLAND) / (REACH + INLAND)) * 255;
         data[i * 4 + 1] = wet[i] === 2 ? 255 : 0;
         data[i * 4 + 2] = Math.min(1, broad[n] / REACH) * 255;
       }
@@ -219,7 +221,7 @@ export const CARTOON = /* glsl */ `
     float foam = 0.003 + 0.025 * open;
     #endif
     // A pond or a narrow bay is not all foam.
-    foam = min(foam, 0.3 * coast.b * reach);
+    foam = min(foam, 0.4 * coast.b * reach);
     white = max(white, smoothstep(foam + edge, foam - edge, off) * mix(1.0, 0.6, lake));
     sea = mix(sea, ${color(0xffffff)}, white * 0.92);
     // Names and signs that are drawn on the sea of a picture can still be read.

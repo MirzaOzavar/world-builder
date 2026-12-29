@@ -28,6 +28,8 @@
   WriteRegStr SHCTX "${UNINSTKEY}" "DisplayName" "${SHOWNNAME}"
   !insertmacro RenameShortcut "$SMPROGRAMS"
   !insertmacro RenameShortcut "$DESKTOP"
+  ; Otherwise Windows can go on showing the icon of the earlier version (SHCNE_ASSOCCHANGED).
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL

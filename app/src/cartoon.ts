@@ -8,8 +8,32 @@ import type { Relief } from "./heights";
 const REACH = 40;
 /** The same for the land behind it, which makes the line of the coast smooth. */
 const INLAND = 8;
-/** So far a point changes others when the distances are softened. */
-const SOFT = 4;
+/** So far a point also changes others when the distances are softened, and by `BREADTH`. */
+const SOFT = 8;
+/** So many points away the breadth of the water still matters for the foam. */
+const BREADTH = 8;
+
+/** How broad the water around each point is, by the farthest from the coast that can be
+ * reached through water in a few steps. */
+function breadths(out: Float32Array, w: number, h: number): Float32Array {
+  let [from, to]: Float32Array[] = [out, new Float32Array(out.length)];
+  for (let step = 0; step < BREADTH; step++) {
+    for (let y = 0, i = 0; y < h; y++) {
+      for (let x = 0; x < w; x++, i++) {
+        let most = from[i];
+        if (most) {
+          if (x && from[i - 1] > most) most = from[i - 1];
+          if (x < w - 1 && from[i + 1] > most) most = from[i + 1];
+          if (y && from[i - w] > most) most = from[i - w];
+          if (y < h - 1 && from[i + w] > most) most = from[i + w];
+        }
+        to[i] = most;
+      }
+    }
+    [from, to] = [to, from === out ? new Float32Array(out.length) : from];
+  }
+  return from;
+}
 /** Points along each side of the square with the net. */
 const SIDE = 256;
 const CELLS = 7;
@@ -66,7 +90,7 @@ function pattern() {
 /** What the cartoon look needs to know of one map. Nothing is made before it is used. */
 export class Shore {
   readonly uniforms = {
-    /** How far it is to the coast, and whether the water is a lake or a river. */
+    /** How far it is to the coast, whether the water is a lake or a river, and how broad it is. */
     shore: { value: null as THREE.DataTexture | null },
     cells: { value: null as THREE.Texture | null },
     /** The length of `REACH` in the scene. */
@@ -87,8 +111,8 @@ export class Shore {
       // No kind of water, so that all of it is new.
       this.wet = new Uint8Array(width * height).fill(9);
       uniforms.shore.value?.dispose();
-      const texture = new THREE.DataTexture(new Uint8Array(width * height * 2), width, height, THREE.RGFormat);
-      Object.assign(texture, { magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, unpackAlignment: 1 });
+      const texture = new THREE.DataTexture(new Uint8Array(width * height * 4), width, height);
+      Object.assign(texture, { magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
       uniforms.shore.value = texture;
     }
     const { wet } = this;
@@ -117,14 +141,17 @@ export class Shore {
     // The coast itself lies in the middle between a point of land and one of water.
     // Softened, waves have no corners.
     const far = blurred(out.map((d, i) => Math.max(-INLAND, Math.min(REACH, near[i] ? d - 0.5 : 0.5 - into[i]))), w, h, 1.2);
+    const broad = breadths(out, w, h);
     const texture = uniforms.shore.value!;
     const data = texture.image.data as Uint8Array;
     for (let y = y0; y < y1; y++) {
       for (let x = x0, i = y * width + x0; x < x1; x++, i++) {
-        const off = far[(y - v0) * w + x - u0];
+        const n = (y - v0) * w + x - u0;
+        const off = far[n];
         // Softened, a narrow inlet would be land.
-        data[i * 2] = (((wet[i] ? Math.max(0.3, off) : off) + INLAND) / (REACH + INLAND)) * 255;
-        data[i * 2 + 1] = wet[i] === 2 ? 255 : 0;
+        data[i * 4] = (((wet[i] ? Math.max(0.3, off) : off) + INLAND) / (REACH + INLAND)) * 255;
+        data[i * 4 + 1] = wet[i] === 2 ? 255 : 0;
+        data[i * 4 + 2] = Math.min(1, broad[n] / REACH) * 255;
       }
     }
     texture.needsUpdate = true;
@@ -151,7 +178,7 @@ export const CARTOON_CODE = /* glsl */ `
 
 /** Gives the water its color. `depth` and `spot` come from water.ts. */
 export const CARTOON = /* glsl */ `
-  vec2 coast = texture2D(shore, vec2(vMapUv.x, 1.0 - vMapUv.y)).rg;
+  vec3 coast = texture2D(shore, vec2(vMapUv.x, 1.0 - vMapUv.y)).rgb;
   // How far the coast is, in the units of the scene.
   float off = (coast.r * ${(REACH + INLAND).toFixed(1)} - ${INLAND.toFixed(1)}) / ${REACH.toFixed(1)} * reach;
   float edge = max(fwidth(off), 0.002);
@@ -191,6 +218,8 @@ export const CARTOON = /* glsl */ `
     #else
     float foam = 0.003 + 0.025 * open;
     #endif
+    // A pond or a narrow bay is not all foam.
+    foam = min(foam, 0.3 * coast.b * reach);
     white = max(white, smoothstep(foam + edge, foam - edge, off) * mix(1.0, 0.6, lake));
     sea = mix(sea, ${color(0xffffff)}, white * 0.92);
     // Names and signs that are drawn on the sea of a picture can still be read.

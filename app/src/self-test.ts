@@ -1191,7 +1191,7 @@ export async function run() {
     island(100, 100, 40, 0.3);
     const [changed, fresh] = [new Shore(), new Shore()];
     changed.update(land, 0.02);
-    const at = (x: number) => seen(changed)[(100 * width + x) * 2];
+    const at = (x: number) => seen(changed)[(100 * width + x) * 4];
     equal([at(100) < at(141), at(141) < at(150), at(150) < at(170)], [true, true, true], "farther from the coast");
     island(230, 60, 12, 0.3);
     island(95, 105, 9, -0.1);

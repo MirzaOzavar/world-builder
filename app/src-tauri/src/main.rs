@@ -26,7 +26,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::http::{Response, StatusCode};
 use tauri::ipc::{InvokeBody, Request};
-use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
+use tauri::{
+    AppHandle, Emitter, LogicalSize, Manager, RunEvent, State, WebviewWindow, WindowEvent,
+};
 use update::{Check, Updates};
 use view::{Found, Named, Overview, PageView, Sent, TieView};
 use world_builder_core::{
@@ -207,6 +209,26 @@ fn tell_progress(handle: &AppHandle) -> impl Fn(u8) {
             let _ = handle.emit("update-progress", percent);
         }
     }
+}
+
+/// The window is not made for less, in points of the screen.
+const LEAST_ROOM: (f64, f64) = (800.0, 560.0);
+
+/// Shows everything in the window larger or smaller, but only so large that what needs
+/// room still has it.
+#[tauri::command(async)]
+fn set_zoom(window: WebviewWindow, percent: u16) -> Answer<()> {
+    let told = |e: tauri::Error| e.to_string();
+    let scale = window.scale_factor().map_err(told)?;
+    let size = window.inner_size().map_err(told)?.to_logical(scale);
+    window
+        .set_zoom(zoom_for(f64::from(percent) / 100.0, size))
+        .map_err(told)
+}
+
+fn zoom_for(wanted: f64, room: LogicalSize<f64>) -> f64 {
+    let fits = (room.width / LEAST_ROOM.0).min(room.height / LEAST_ROOM.1);
+    wanted.clamp(0.8, 1.5).min(fits.max(1.0))
 }
 
 /// Opens the page on GitHub where the token is made.
@@ -1979,6 +2001,7 @@ fn main() {
             install_update,
             open_installer,
             open_token_page,
+            set_zoom,
             save_update_token,
             create_world,
             add_world_from_file,
@@ -2113,4 +2136,19 @@ fn main() {
                 _ => {}
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_larger_view_leaves_enough_room() {
+        let zoom = |wanted, width, height| zoom_for(wanted, LogicalSize::new(width, height));
+        assert_eq!(zoom(1.5, 2400.0, 1400.0), 1.5);
+        assert_eq!(zoom(1.5, 1000.0, 800.0), 1.25);
+        assert_eq!(zoom(1.5, 1600.0, 616.0), 1.1);
+        assert_eq!(zoom(1.25, 700.0, 500.0), 1.0);
+        assert_eq!(zoom(0.8, 800.0, 560.0), 0.8);
+    }
 }

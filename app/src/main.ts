@@ -29,11 +29,12 @@ import type { SectionEditor } from "./editor";
 import { categoriesAndTemplate, fields, otherLinks, recordChoices, type FieldsOptions } from "./fields";
 import { toFile } from "./heights";
 import { lookOf, paint, readLooks, topic, type Sign } from "./look";
+import { setUpAppearance } from "./appearance";
 import type { MapScreen } from "./map";
 import { Measure } from "./measure";
 import { Political } from "./political";
 import { showPainting } from "./political-tools";
-import { showBackups, showHistory, showRecovered } from "./history";
+import { saveAsFiles, showBackups, showHistory, showRecovered } from "./history";
 import { Journey, stopsOf, visitsOf } from "./journey";
 import { eye, marks, markState } from "./marks";
 import { Navigation, starButton } from "./nav";
@@ -48,6 +49,7 @@ import { chooseByKeys, resultsPage } from "./results";
 import { leads, setUpPreviews } from "./preview";
 import { rememberOpened, setUpRecent } from "./recent";
 import { Roads } from "./roads";
+import { setUpOptions } from "./options";
 import { covered, setUpPanel, showPanel } from "./panel";
 import { showPlayerView, stepInPlayerView } from "./players";
 import { sections } from "./sections";
@@ -56,7 +58,8 @@ import { tabOf, tabs } from "./tabs";
 import { templatesPage } from "./templates";
 import { secretsOfSession, secretsPage } from "./secrets";
 import { asRelief, isClean, isIn3d, load3d, politicalOf, setClean, setIn3d, setPolitical, showScreen } from "./screens";
-import { setUpShortcuts } from "./shortcuts";
+import { onSetting, setting } from "./settings";
+import { setUpShortcuts, showShortcuts } from "./shortcuts";
 import { setUpListEdge } from "./list-edge";
 import { listenForSteps, lookAgain, onlyFolderDiffers, Steps, type Step } from "./steps";
 import { endShaping, showShaping } from "./shape";
@@ -64,7 +67,7 @@ import { texts } from "./texts";
 import { dropUndo, offerUndo } from "./undo";
 import { eventLine, timelinePage } from "./timeline";
 import { fitTools, setUpTools, showTools, toolsNamed, toolText, type ToolName } from "./tool-bar";
-import { updateFirst } from "./updates";
+import { lookForUpdates, updateFirst } from "./updates";
 
 /** The choice screen does not open over somebody who is writing. */
 const STILL_WRITING = 5000;
@@ -290,6 +293,14 @@ async function findWorlds() {
   showWelcome();
 }
 
+async function backups() {
+  await saveAll();
+  await showBackups(run, async () => {
+    await closeEditors();
+    await findWorlds();
+  });
+}
+
 /** The worlds with their campaigns, and ways to open, add, delete and bring back. */
 function showWorlds() {
   const dialog = $<HTMLDialogElement>("ask");
@@ -331,13 +342,6 @@ function showWorlds() {
     dialog.close();
     run(createWorld(name));
   });
-  const backups = async () => {
-    await saveAll();
-    await showBackups(run, async () => {
-      await closeEditors();
-      await findWorlds();
-    });
-  };
   ask(texts.worlds, "", [
     ...rows,
     ...(worlds.length ? [button(texts.newCampaign, addCampaign)] : []),
@@ -380,7 +384,11 @@ const askMapsFile = () =>
     texts.mapsFile,
     (file) => backend.addMapsFromFile(worldHere()!, file),
     async (map) => {
+      const before = new Set(overview.maps.map((m) => m.id));
       chosenMap = map;
+      await refresh();
+      if (setting("newMaps") === "2d") return;
+      for (const { id } of overview.maps) if (!before.has(id)) setIn3d(id, true);
       await refresh();
     },
   );
@@ -1741,6 +1749,7 @@ function askMap() {
       return;
     }
     chosenMap = await backend.addMap(name, await image.arrayBuffer());
+    if (setting("newMaps") === "3d") setIn3d(chosenMap, true);
     dialog.close();
     await refresh();
   };
@@ -1940,6 +1949,15 @@ function setUp() {
   setUpPreviews(() => overview, showError);
   setUpRecent(input, () => ({ place, records: overview?.records ?? [], openPage }), openRecord);
   setUpShortcuts();
+  setUpOptions({
+    drive: openDrive,
+    backups: () => run(backups()),
+    files: () => run(saveAll().then(saveAsFiles)),
+    updates: () => run(lookForUpdates()),
+    shortcuts: showShortcuts,
+  });
+  setUpAppearance(showError);
+  onSetting("distances", () => measure.show());
   $("sync").onclick = () => run(saveAll().then(() => backend.syncNow()));
   $("drive").onclick = openDrive;
   $("add-map").onclick = askMap;
@@ -1977,6 +1995,7 @@ async function start() {
   await findWorlds();
   if (sync.question) showChoice(sync.question);
   if (now.recovered) showRecovered(now.recovered);
+  else if (!sync.question && worlds.length && setting("start") === "worlds") showWorlds();
   return now.self_test;
 }
 

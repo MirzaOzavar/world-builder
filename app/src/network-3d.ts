@@ -6,7 +6,10 @@ import { make } from "./dom";
 import { Nerves, along, type Cell, type Detail, type Fiber } from "./nerves";
 import { chance, direction, Form } from "./network-form";
 import { color, KINDS, type Kind, type Line, Words } from "./network-draw";
+import { Fps } from "./fps";
+import { fixedLevel } from "./quality";
 import { calm, mayMove } from "./screens";
+import { onSetting } from "./settings";
 
 /** What is linked, without a place. */
 type Dot = Line["source"];
@@ -106,6 +109,8 @@ export class Space {
   private slow: number[] = [];
   private time = 0;
   private closed = false;
+  private readonly fps: Fps;
+  private readonly settings: (() => void)[];
   private readonly refocus = () => this.wake();
   private readonly drop = () => this.keys.clear();
 
@@ -115,7 +120,14 @@ export class Space {
   ) {
     // Throws when the computer has no 3D graphics.
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-    if (withoutCard(this.renderer)) quality = DETAIL.length - 1;
+    const slowest = withoutCard(this.renderer);
+    const level = () => fixedLevel(slowest) ?? (slowest ? DETAIL.length - 1 : undefined);
+    quality = level() ?? quality;
+    this.fps = new Fps(this.box);
+    this.settings = [
+      onSetting("quality", () => this.setDetail(level() ?? 0)),
+      ...(["moves", "animations", "fps"] as const).map((name) => onSetting(name, () => this.wake())),
+    ];
     this.camera.rotation.order = "YXZ";
     this.box.id = "web-space";
     this.canvas.tabIndex = 0;
@@ -401,6 +413,7 @@ export class Space {
     }
     goesOn = this.travel(seconds) || goesOn;
     this.draw();
+    this.fps.drew(now, quality);
     this.paused = !goesOn;
     if (goesOn) this.wake();
     else if (lives) this.next();
@@ -494,7 +507,7 @@ export class Space {
     if (this.slow.length < 30) return;
     const usual = this.slow.sort((a, b) => a - b)[15];
     this.slow = [];
-    if (usual <= SLOW_FRAME || quality === DETAIL.length - 1) return;
+    if (fixedLevel(false) !== undefined || usual <= SLOW_FRAME || quality === DETAIL.length - 1) return;
     this.setDetail(Math.min(DETAIL.length - 1, quality + (usual > 70 ? 2 : 1)));
   }
 
@@ -673,6 +686,8 @@ export class Space {
     cancelAnimationFrame(this.frame);
     removeEventListener("focus", this.refocus);
     removeEventListener("blur", this.drop);
+    for (const forget of this.settings) forget();
+    this.fps.remove();
     this.nerves.close();
     this.renderer.dispose();
     this.renderer.forceContextLoss();

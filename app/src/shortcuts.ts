@@ -19,6 +19,7 @@ const LIST: [string, [Ways, string][]][] = [
       [isMac ? [["⌘", "["], [words.sideButton]] : [["Alt", "←"], [words.sideButton]], words.back],
       [isMac ? [["⌘", "]"], [words.sideButton]] : [["Alt", "→"], [words.sideButton]], words.forward],
       [[[ctrl, shift, "N"]], words.note],
+      [[[ctrl, ","]], words.options],
       [[["F1"], ["?"]], words.list],
     ],
   ],
@@ -56,7 +57,7 @@ const LIST: [string, [Ways, string][]][] = [
   ],
 ];
 
-function show() {
+export function showShortcuts() {
   const dialog = $<HTMLDialogElement>("ask");
   const groups = LIST.map(([title, rows]) => {
     const group = make("section");
@@ -86,12 +87,12 @@ export function setUpShortcuts() {
   const opens = withIcon($("keys"), "keyboard", texts.shortcuts);
   opens.title = `${texts.shortcuts} (F1)`;
   opens.setAttribute("aria-label", opens.title);
-  opens.onclick = show;
+  opens.onclick = showShortcuts;
   document.addEventListener("keydown", (event) => {
     const asked = event.key === "F1" || (event.key === "?" && !isWriting(document.activeElement));
     if (!asked || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
     // Players may look at the other screen.
-    if (!document.querySelector("dialog[open]") && $("players").hidden) show();
+    if (!document.querySelector("dialog[open]") && $("players").hidden) showShortcuts();
   });
 }

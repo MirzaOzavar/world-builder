@@ -6,6 +6,7 @@ import { make } from "./dom";
 import { beginning, PARTS, pathOf, type Place } from "./lines";
 import { dress, partyToken, pinInside } from "./pins";
 import type { Political } from "./political";
+import { onSetting, setting } from "./settings";
 import type { Surface } from "./strokes";
 import { LEAST_ZOOM, MOST_ZOOM, ZoomBar } from "./zoom-bar";
 
@@ -78,6 +79,8 @@ export type Options = {
 
 /** In the numbers of the map library, where each doubles the size. */
 const MOST_CUT_OFF = 0.5;
+/** So many pixels of the mouse wheel make the map twice as large. */
+const WHEEL = { slow: 120, normal: 60, fast: 30 };
 /** A pin closer to an edge than this is brought to the middle. */
 const EDGE = 48;
 
@@ -88,6 +91,8 @@ export class WorldMap implements MapScreen {
   readonly markers = new Map<string, L.Marker>();
   readonly ready: Promise<void>;
   private readonly bar: ZoomBar;
+  /** Ends listening to the settings. */
+  private readonly forget: () => void;
   private marked: string[] = [];
   private markedRoad: string | undefined;
   private renderer: L.Renderer | undefined;
@@ -128,8 +133,10 @@ export class WorldMap implements MapScreen {
       // Any size, so that the bar and the wheel can show exactly what is wanted.
       zoomSnap: 0,
       zoomDelta: 0.5,
+      wheelPxPerZoomLevel: WHEEL[setting("wheel")],
       zoomControl: false,
     });
+    this.forget = onSetting("wheel", () => (this.map.options.wheelPxPerZoomLevel = WHEEL[setting("wheel")]));
     this.bar = new ZoomBar(element, (percent) => this.zoomTo(percent));
     this.sizePins(view.pin_size);
     this.circle.hidden = true;
@@ -487,6 +494,7 @@ export class WorldMap implements MapScreen {
   }
 
   close() {
+    this.forget();
     this.bar.remove();
     this.map.remove();
   }

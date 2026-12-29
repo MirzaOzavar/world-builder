@@ -3,6 +3,7 @@
 import type { Named, Overview } from "./backend";
 import { $, button, withIcon } from "./dom";
 import { paint, type Look } from "./look";
+import { onSetting, setting } from "./settings";
 import { texts } from "./texts";
 
 type Tool = Look & { text: string; help?: string };
@@ -45,6 +46,7 @@ export function setUpTools(open: Record<ToolName, () => void>) {
     $(id).onclick = open[id];
   }
   window.addEventListener("resize", fitAgain);
+  onSetting("toolNames", fitAgain);
   // The names are wider or narrower in the typeface that arrives.
   void document.fonts.ready.then(fitAgain);
 }
@@ -90,7 +92,7 @@ export function fitTools() {
   const held = JSON.stringify(parts.map((p) => !p.hidden && p.id !== "status" && [p.textContent, p.className]));
   if (held === measured) return;
   measured = held;
-  for (const names of ["beside", "below", "none"]) {
+  for (const names of setting("toolNames") === "never" ? ["none"] : ["beside", "below", "none"]) {
     bar.dataset.names = names;
     if (bar.scrollWidth <= bar.clientWidth) return;
   }

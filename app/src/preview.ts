@@ -4,6 +4,7 @@ import { whenText } from "./dates";
 import { make } from "./dom";
 import { plainText } from "./history";
 import { icon, lookOf, paint } from "./look";
+import { setting } from "./settings";
 import { texts } from "./texts";
 
 /** So long the pointer rests before the card appears, so that none flashes up on the
@@ -36,7 +37,7 @@ function hide() {
 export function setUpPreviews(overview: () => Overview, onError: (error: unknown) => void) {
   document.addEventListener("pointerover", (event) => {
     // A finger does not rest over anything.
-    const link = event.pointerType === "touch" ? null : (event.target as Element).closest<HTMLElement>(LINKS);
+    const link = event.pointerType === "touch" || setting("previews") === "off" ? null : (event.target as Element).closest<HTMLElement>(LINKS);
     if (link === (over ?? null)) return;
     hide();
     if (!link) return;

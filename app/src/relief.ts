@@ -20,9 +20,10 @@ import { RoadBands, WayBands, type Path } from "./roads-3d";
 import { isNear, Scenery, type Spot, type Standing } from "./scenery";
 import { calm, mayMove } from "./screens";
 import { measured, withoutCard } from "./drawer";
+import { Shore } from "./cartoon";
 import { sky, surfaces } from "./surfaces";
 import { addGround, AROUND, carve } from "./terrain";
-import { addWater } from "./water";
+import { addWater, type WaterLook } from "./water";
 import { LEAST_ZOOM, ZoomBar } from "./zoom-bar";
 
 /** The longer side of every map, in the units of the scene. */
@@ -98,6 +99,8 @@ export class ReliefMap implements MapScreen {
   );
   private readonly clock = { value: 0 };
   private readonly overlay: Overlay;
+  private readonly shore = new Shore();
+  private cartoon = false;
   private readonly look = { high: { value: 1 }, bare: { value: 0 } };
   private readonly scenery = new Scenery(
     this.clock,
@@ -208,7 +211,7 @@ export class ReliefMap implements MapScreen {
     scene.add(new THREE.HemisphereLight(0xe9efff, 0x8f806a, 2.3), sun, sun.target, ground, this.base, this.sides, circle, this.scenery.group, this.roads.mesh, this.way.mesh, this.way.hidden, this.measured.mesh, this.measured.hidden);
     this.token.append(partyToken());
     addGround(ground.material, this.look);
-    addWater(ground.material, this.clock);
+    addWater(ground.material, this.clock, this.shore);
     this.overlay = new Overlay(renderer, ground.material, () => this.wake());
     sun.shadow.mapSize.set(2048, 2048);
     this.sides.receiveShadow = true;
@@ -371,6 +374,7 @@ export class ReliefMap implements MapScreen {
     water.clearUpdateRanges();
     water.addUpdateRange(y0 * width, (y1 - y0) * width);
     water.needsUpdate = true;
+    if (this.cartoon) this.shore.update(this.relief, across);
     this.settle();
   }
 
@@ -674,18 +678,34 @@ export class ReliefMap implements MapScreen {
   setQuality(to: number) {
     quality = to;
     const { renderer, ground } = this;
-    const { step, shadows, surface } = DETAIL[to];
+    const { step, shadows } = DETAIL[to];
     ground.geometry.setIndex(this.meshes.get(step)!);
     renderer.shadowMap.enabled = this.sun.castShadow = shadows;
     renderer.shadowMap.needsUpdate = true;
-    ground.material.needsUpdate = true;
     this.slow = [];
     this.watched = 0;
-    ground.material.defines = surface ? { FINE: "" } : {};
+    this.define();
     this.plant();
     // They lie on what is drawn.
     this.settle();
     this.resize();
+  }
+
+  /** Tells the shader of the ground what to draw. */
+  private define() {
+    const { material } = this.ground;
+    material.defines = { ...(DETAIL[quality].surface && { FINE: "" }), ...(this.cartoon && { CARTOON: "" }) };
+    material.needsUpdate = true;
+  }
+
+  /** Changes how the water looks, also while the map is open. */
+  setWater(look: WaterLook) {
+    const cartoon = look === "cartoon";
+    if (cartoon === this.cartoon) return;
+    this.cartoon = cartoon;
+    if (cartoon && this.loaded) this.shore.update(this.relief, this.wide / (this.relief.width - 1));
+    this.define();
+    this.wake();
   }
 
   private fly(at: THREE.Vector3, target: THREE.Vector3, ms: number) {
@@ -1422,6 +1442,7 @@ export class ReliefMap implements MapScreen {
     removeEventListener("focus", this.focused);
     this.scenery.close();
     this.overlay.close();
+    this.shore.close();
     this.roads.close();
     this.way.close();
     this.measured.close();

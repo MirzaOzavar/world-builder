@@ -2601,40 +2601,40 @@ export async function run() {
       equal(relief()!.sound, true, "the graphics card takes it");
     });
 
-    // Without a graphics card a fine picture takes seconds, so there only some are drawn.
-    await check("a map in 3D is drawn in every style, fine and coarse", async () => {
-      const map = relief()!;
-      const usual = map.detail;
-      equal(map.canPaintGround, true, "on the clean map");
-      const { relief: ground, grows } = map.soil;
-      const started = performance.now();
-      const costs = new Map<string, number>();
-      try {
-        map.sketch(plantForests({ relief: ground, grows, share: 0.6, patches: "medium", seed: 1, places: [], distance: 0 }).forest);
-        for (const detail of [3, 0]) {
-          map.setQuality(detail);
-          const looks: [string, Partial<Styles>][] = [...SET_NAMES.map((name): [string, Partial<Styles>] => [name, SETS[name]]), ["wooden at night", { ...SETS.realistic, buildings: "wooden", light: "night" }]];
-          for (const [name, styles] of looks) {
-            if (performance.now() - started > 60_000) {
-              times.push(`   3D: ${name}, detail ${detail}: not drawn, because this computer is too slow`);
-              continue;
-            }
-            wearEverywhere(styles);
-            const cost = map.cost(usual === 3 ? 1 : 10);
-            equal(map.sound, true, `${name} drawn without errors, detail ${detail}`);
-            costs.set(`${name} ${detail}`, cost);
-            times.push(`   3D: ${name}, detail ${detail}: ${cost.toFixed(1)} ms`);
-          }
+    // Without a graphics card a fine picture takes seconds, so each has its own check, and slow computers draw only some.
+    const usualDetail = relief()!.detail;
+    const costs = new Map<string, number>();
+    const styled: [string, Partial<Styles>][] = [...SET_NAMES.map((name): [string, Partial<Styles>] => [name, SETS[name]]), ["wooden at night", { ...SETS.realistic, buildings: "wooden", light: "night" }]];
+    const beganStyles = performance.now();
+    for (const detail of [3, 0]) {
+      for (const [name, styles] of styled) {
+        const what = `${name}, detail ${detail}`;
+        if (performance.now() - beganStyles > 60_000) {
+          times.push(`   3D: ${what}: not drawn, because this computer is too slow`);
+          continue;
         }
-      } finally {
-        for (const part of PARTS) reset(part);
-        map.sketch(undefined);
-        map.setQuality(usual);
+        await check(`a map in 3D is drawn in the style ${what}`, async () => {
+          const map = relief()!;
+          equal(map.canPaintGround, true, "on the clean map");
+          if (name === "realistic") {
+            const { relief: ground, grows } = map.soil;
+            map.sketch(plantForests({ relief: ground, grows, share: 0.6, patches: "medium", seed: 1, places: [], distance: 0 }).forest);
+            map.setQuality(detail);
+          }
+          wearEverywhere(styles);
+          const cost = map.cost(usualDetail === 3 ? 1 : 10);
+          equal(map.sound, true, "drawn without errors");
+          costs.set(what, cost);
+          times.push(`   3D: ${what}: ${cost.toFixed(1)} ms`);
+          const realistic = costs.get("realistic, detail 0");
+          if (!detail && realistic && cost > 2 * realistic + 5) throw new Error(`it takes ${cost.toFixed(1)} ms, and realistic ${realistic.toFixed(1)}`);
+        });
       }
-      const realistic = costs.get("realistic 0");
-      for (const [name, cost] of costs) {
-        if (realistic && name.endsWith(" 0") && cost > 2 * realistic + 5) throw new Error(`${name} takes ${cost.toFixed(1)} ms, and realistic ${realistic.toFixed(1)}`);
-      }
+    }
+    await check("after all styles a map in 3D is as before", async () => {
+      for (const part of PARTS) reset(part);
+      relief()!.sketch(undefined);
+      relief()!.setQuality(usualDetail);
       choosePolitical(state().overview.maps[0].political[0].id);
       await until("the political map again", () => state().political);
       click("#map-clean");

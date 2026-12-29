@@ -2498,14 +2498,6 @@ export async function run() {
         }
         times.push(`   3D: pictures with detail ${detail}: ${[first, ...next].join(" ")} ms`);
       }
-      for (const detail of [0, 3]) {
-        map.setQuality(detail);
-        const before = map.drawings;
-        await withSetting("water", "cartoon", async () => {
-          await until("the water like in a cartoon", () => map.drawings > before, 40);
-          equal(map.sound, true, `water like in a cartoon, drawn without errors, detail ${detail}`);
-        });
-      }
       // The same with as much forest as the land can have.
       const { relief: ground, grows } = map.soil;
       for (const detail of [0, 1, 2, 3]) {
@@ -2527,6 +2519,24 @@ export async function run() {
       }
       map.sketch(undefined);
       map.setQuality(usual);
+      await wait(300);
+    });
+
+    // Apart from the check above, because without a graphics card each fine picture takes seconds.
+    await check("the water like in a cartoon can be drawn, fine and coarse", async () => {
+      const map = relief()!;
+      const usual = map.detail;
+      await withSetting("water", "cartoon", async () => {
+        for (const detail of [0, 3]) {
+          const before = map.drawings;
+          const from = performance.now();
+          map.setQuality(detail);
+          await until("the picture", () => map.drawings > before, 40);
+          equal(map.sound, true, `drawn without errors, detail ${detail}`);
+          times.push(`   3D: water like in a cartoon, detail ${detail}: ${Math.round(performance.now() - from)} ms`);
+        }
+        map.setQuality(usual);
+      });
       await wait(300);
     });
 

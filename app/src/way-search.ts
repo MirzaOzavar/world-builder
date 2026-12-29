@@ -13,6 +13,11 @@ for (let y = -2; y <= 2; y++) {
   for (let x = -2; x <= 2; x++) if ((x || y) && (Math.abs(x) + Math.abs(y) === 3 || Math.max(Math.abs(x), Math.abs(y)) === 1)) STEPS.push([x, y]);
 }
 
+// The searches look at millions of steps, so they make no lists on the way.
+const DX = Int32Array.from(STEPS, ([x]) => x);
+const DY = Int32Array.from(STEPS, ([, y]) => y);
+const FAR = Float64Array.from(STEPS, ([x, y]) => Math.hypot(x, y));
+
 /** Points in the order of their effort. */
 class Queue {
   private readonly points: number[] = [];
@@ -28,16 +33,19 @@ class Queue {
     while (i) {
       const up = (i - 1) >> 1;
       if (efforts[up] <= effort) break;
-      [points[i], efforts[i]] = [points[up], efforts[up]];
+      points[i] = points[up];
+      efforts[i] = efforts[up];
       i = up;
     }
-    [points[i], efforts[i]] = [point, effort];
+    points[i] = point;
+    efforts[i] = effort;
   }
 
   take(): number {
     const { points, efforts } = this;
     const first = points[0];
-    const [point, effort] = [points.pop()!, efforts.pop()!];
+    const point = points.pop()!;
+    const effort = efforts.pop()!;
     const count = points.length;
     if (!count) return first;
     let i = 0;
@@ -46,10 +54,12 @@ class Queue {
       if (next >= count) break;
       if (next + 1 < count && efforts[next + 1] < efforts[next]) next++;
       if (efforts[next] >= effort) break;
-      [points[i], efforts[i]] = [points[next], efforts[next]];
+      points[i] = points[next];
+      efforts[i] = efforts[next];
       i = next;
     }
-    [points[i], efforts[i]] = [point, effort];
+    points[i] = point;
+    efforts[i] = effort;
     return first;
   }
 }
@@ -103,6 +113,9 @@ export function nearestPoint([x, y]: Place, reach: number, w: number, h: number,
   return found;
 }
 
+/** Like `Math.hypot`, but much faster. */
+const away = (x: number, y: number) => Math.sqrt(x * x + y * y);
+
 /** How long one step on the ground is in units of height. */
 const unitOf = ({ width, height }: Field) => LONG / (Math.max(width, height) - 1);
 
@@ -110,21 +123,22 @@ const unitOf = ({ width, height }: Field) => LONG / (Math.max(width, height) - 1
 function stepping(field: Field) {
   const { width: w, heights, effort, paved, road, uneven, step, thin, within } = field;
   const unit = unitOf(field);
-  const longs = STEPS.map(([dx, dy]) => Math.hypot(dx, dy));
-  const ways = STEPS.map(([dx, dy]) => Math.hypot(dx * step[0], dy * step[1]));
+  const ways = Float64Array.from(STEPS, ([dx, dy]) => Math.hypot(dx * step[0], dy * step[1]));
   // What a step passes between its two points.
   const passed = STEPS.map(([dx, dy]) => {
     const [half, down] = [Math.abs(dx) > 1 ? dx / 2 : dx, Math.abs(dy) > 1 ? dy / 2 : dy];
     return [Math.abs(dy) > 1 ? down * w : half, Math.abs(dx) > 1 || Math.abs(dy) > 1 ? down * w + half : down * w];
   });
+  const [one, other] = [0, 1].map((side) => Int32Array.from(passed, (p) => p[side]));
   return (i: number, n: number, next: number): number => {
     if (!effort[next] || (within && within[next] !== within[i])) return Infinity;
-    const long = longs[n];
+    const long = FAR[n];
     let over = (effort[i] + effort[next]) / 2;
     if (thin) {
       if (long > 1.5) return Infinity;
-    } else if (STEPS[n][0] && STEPS[n][1]) {
-      const [p, q] = [i + passed[n][0], i + passed[n][1]];
+    } else if (DX[n] && DY[n]) {
+      const p = i + one[n];
+      const q = i + other[n];
       if (!effort[p] || !effort[q] || (within && (within[p] !== within[i] || within[q] !== within[i]))) return Infinity;
       over = (effort[i] + effort[next] + effort[p] + effort[q]) / 4;
     }
@@ -153,9 +167,11 @@ export function leastEffort(field: Field, start: number, end: number): Place[] |
     if (i === end) break;
     if (done[i]) continue;
     done[i] = 1;
-    const [x, y] = [i % w, Math.floor(i / w)];
-    for (let n = 0; n < STEPS.length; n++) {
-      const [nx, ny] = [x + STEPS[n][0], y + STEPS[n][1]];
+    const x = i % w;
+    const y = (i - x) / w;
+    for (let n = 0; n < DX.length; n++) {
+      const nx = x + DX[n];
+      const ny = y + DY[n];
       if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
       const next = ny * w + nx;
       if (done[next] || !effort[next]) continue;
@@ -163,7 +179,7 @@ export function leastEffort(field: Field, start: number, end: number): Place[] |
       if (now >= spent[next]) continue;
       spent[next] = now;
       before[next] = i;
-      queue.add(next, now + least * Math.hypot((nx - ex) * step[0], (ny - ey) * step[1]));
+      queue.add(next, now + least * away((nx - ex) * step[0], (ny - ey) * step[1]));
     }
   }
   if (start !== end && before[end] < 0) return;
@@ -197,16 +213,18 @@ export function neighbors(field: Field, starts: number[]): Link[] {
     const i = queue.take();
     if (done[i]) continue;
     done[i] = 1;
-    const [x, y] = [i % w, Math.floor(i / w)];
-    for (let n = 0; n < STEPS.length; n++) {
-      const [nx, ny] = [x + STEPS[n][0], y + STEPS[n][1]];
+    const x = i % w;
+    const y = (i - x) / w;
+    for (let n = 0; n < DX.length; n++) {
+      const nx = x + DX[n];
+      const ny = y + DY[n];
       if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
       const next = ny * w + nx;
       if (done[next] || !effort[next]) continue;
       const now = spent[i] + taking(i, n, next);
       if (now >= spent[next]) continue;
       spent[next] = now;
-      long[next] = long[i] + Math.hypot(...STEPS[n]);
+      long[next] = long[i] + FAR[n];
       owner[next] = owner[i];
       queue.add(next, now);
     }
@@ -225,7 +243,7 @@ export function neighbors(field: Field, starts: number[]): Link[] {
       const [a, b] = owner[i] < owner[next] ? [owner[i], owner[next]] : [owner[next], owner[i]];
       const all = spent[i] + taking(i, n, next) + spent[next];
       const key = a * starts.length + b;
-      if (all < (links.get(key)?.effort ?? Infinity)) links.set(key, { a, b, effort: all, long: long[i] + Math.hypot(...STEPS[n]) + long[next] });
+      if (all < (links.get(key)?.effort ?? Infinity)) links.set(key, { a, b, effort: all, long: long[i] + FAR[n] + long[next] });
     }
   }
   return [...links.values()].sort((one, other) => one.effort - other.effort);

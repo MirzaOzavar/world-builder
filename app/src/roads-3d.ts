@@ -7,7 +7,7 @@ import { earthen } from "./terrain";
 export type Path = { id: string; line: Place[]; draft?: Road["draft"] };
 
 /** Half the width of a road, in the units of the scene. */
-const HALF = 0.032;
+const HALF = 0.012;
 /** The same of the party's way, and how long a dash of it is together with the gap. */
 const [WAY, DASH] = [0.05, 0.26];
 /** So close together it follows the ground. */
@@ -21,6 +21,9 @@ const [EDGE, TOP, MARKED, STONE, PARAPET] = [0x3a2614, 0xa07a55, 0xffe9b0, 0xb9b
 const DRAFT = { taken: new THREE.Color(0x9be35a), left: new THREE.Color(0x6d7480) };
 const [PAST, NOW, MEASURED] = [[0xe9d3b4, 0xa8483c], [0xfff3df, 0xe8322a], [0x0f2a3d, 0x45e0ff]].map((colors) => colors.map((c) => new THREE.Color(c)));
 
+/** So many corners of triangles has a strip along a piece, and all strips of it together. */
+const [STRIP, PIECE] = [6, 6 * (ACROSS.length - 1)];
+
 /** How bands lie over each other where they meet. */
 type Layer = { lift: number; before: number };
 /** `colors` are those of the edges and of the top. */
@@ -29,7 +32,7 @@ type Band = { line: Place[]; half: number; colors: THREE.Color[]; dash?: number 
 /** Bands that lie on the ground. */
 class Bands {
   protected readonly material: THREE.MeshLambertMaterial;
-  readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+  readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>;
   /** Where each point lies on the map. */
   private spots = new Float32Array(0);
   /** How far along its band each piece of it ends, and which band it is. */
@@ -159,15 +162,37 @@ export class RoadBands extends Bands {
   private paths: Path[] = [];
   /** The colors without bridges. */
   private plain: Float32Array | undefined;
+  /** The middle of the roads, over all edges, so that nothing crosses a road where others meet it. */
+  private readonly over: THREE.MeshLambertMaterial;
 
   constructor(ground: (u: number, v: number) => number, isFresh: (u: number, v: number) => boolean) {
     super(ground, isFresh, { lift: 0.007, before: 1 });
+    this.over = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -16 });
+    earthen(this.over);
+    this.mesh.material = [this.material, this.over];
   }
 
   show(paths: Path[], marked: string | undefined, wide: number, deep: number) {
     this.paths = paths;
     this.plain = undefined;
     this.lay(paths.map(({ id, line, draft }) => ({ line, half: HALF, colors: [EDGE, id === marked ? MARKED : draft ? DRAFT[draft] : TOP], dash: draft === "left" ? DASH : undefined })), wide, deep);
+    this.sort();
+  }
+
+  /** The edges of all roads first, then what is between them. */
+  private sort() {
+    const { geometry } = this.mesh;
+    const all = Array.from(geometry.getIndex()!.array);
+    const isEdge = (i: number) => i % PIECE < STRIP || i % PIECE >= PIECE - STRIP;
+    const edges = all.filter((_, i) => isEdge(i));
+    geometry.setIndex([...edges, ...all.filter((_, i) => !isEdge(i))]);
+    geometry.addGroup(0, edges.length, 0);
+    geometry.addGroup(edges.length, all.length - edges.length, 1);
+  }
+
+  close() {
+    super.close();
+    this.over.dispose();
   }
 
   /** A bridge is made of stone. */
@@ -236,8 +261,7 @@ export class WayBands extends Bands {
     const before = this.pieces.length - last.length;
     const long = last.at(-1)?.to ?? 0;
     const walked = part < 1 ? last.filter((p) => p.to <= long * part).length : last.length;
-    // Two triangles for each strip of a piece.
-    this.mesh.geometry.setDrawRange(0, (before + walked) * (ACROSS.length - 1) * 6);
+    this.mesh.geometry.setDrawRange(0, (before + walked) * PIECE);
   }
 
   close() {

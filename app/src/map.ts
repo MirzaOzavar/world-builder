@@ -279,9 +279,9 @@ export class WorldMap implements MapScreen {
     const lines = roads.map((road) => pathOf(road, this.pins).map(([u, v]) => this.place(u * PARTS, v * PARTS)));
     const line = (i: number, className: string, weight: number, interactive = false) =>
       L.polyline(lines[i], { renderer, pane: "roads", className, weight, interactive, smoothFactor: 0.5 });
-    this.paving = L.layerGroup(roads.map((_, i) => line(i, "road-edge", 6)));
+    this.paving = L.layerGroup(roads.map((_, i) => line(i, "road-edge", 3.2)));
     roads.forEach(({ id, draft }, i) => {
-      const top = line(i, `road-top ${draft ? `draft ${draft}` : ""}`, 3.2);
+      const top = line(i, `road-top ${draft ? `draft ${draft}` : ""}`, 1.8);
       this.roads.push({ id, top });
       this.paving!.addLayer(top);
     });

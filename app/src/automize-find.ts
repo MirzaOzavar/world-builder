@@ -13,10 +13,13 @@ import { Along, nearestPoint, neighbors, under, type Link } from "./way-search";
 
 /** Between any two places the way over the roads may be so many times as long as the best
  * one from stop to stop. */
-const DETOURS = { normal: 2, many: 1.4 };
+const DETOURS = { normal: 1.7, many: 1.4 };
 /** If it is longer, a road is built on each part of the best way that it makes so much
  * shorter. */
 const SPARES = 1.15;
+/** So many places closest to each one are looked at even if they are no neighbors, where
+ * the way from stop to stop is so many times as long as the straight line. */
+const [CLOSEST, AROUND] = [8, 1.25];
 /** Places so close to each other are one, and so near a place is on a road, in points. */
 const SAME = 2;
 /** A road needs so many new points. */
@@ -26,6 +29,9 @@ const NEW = 2;
 const GAP = 8;
 
 const tell = (told: Told) => postMessage(told);
+
+/** Two places that a road can join, and how long it would be. */
+type Part = Omit<Link, "effort">;
 
 /** Which places belong together. */
 class Groups {
@@ -93,9 +99,19 @@ function pieces(paved: Uint8Array, w: number): Int32Array {
   return piece;
 }
 
+/** Pairs of places that lie close to each other, and how far away in a straight line. */
+function near(at: Place[]): [number, number, number][] {
+  const pairs = new Map<string, [number, number, number]>();
+  at.forEach(([x, y], a) => {
+    const others = at.map(([u, v], b): [number, number] => [b, Math.hypot(u - x, v - y)]).filter(([b]) => b !== a);
+    for (const [b, straight] of others.sort((one, other) => one[1] - other[1]).slice(0, CLOSEST)) pairs.set([Math.min(a, b), Math.max(a, b)].join(), [Math.min(a, b), Math.max(a, b), straight]);
+  });
+  return [...pairs.values()];
+}
+
 /** The best ways between all places if each link had its road: how long they are, and for
  * each start the link by which a place is reached. */
-function shortest(count: number, links: Link[]) {
+function shortest(count: number, links: Part[]) {
   const at: number[][] = Array.from({ length: count }, () => []);
   links.forEach(({ a, b }, i) => {
     at[a].push(i);
@@ -160,23 +176,28 @@ function find({ relief, places, roads, much, colors }: Asked): Told {
   // As if there were no roads yet, because those can lead far around.
   const links = neighbors({ ...field, within, road: 1, uneven: true }, starts.map((s) => s.point));
   const found: { from: number; to: number; way: Place[] }[] = [];
+  const all = links.length * (much === "few" ? 1 : 2);
   let done = 0;
-  const step = () => tell({ done: ++done, all: links.length * (much === "few" ? 1 : 2) });
-  /** Builds a road, unless its way is there already or hardly shorter than `now`. */
-  const build = (link: Link, now = Infinity, road?: number) => {
+  const step = () => tell({ done: ++done, all });
+  const lay = (link: Part, road?: number, least = Infinity) => {
     const [one, other] = [starts[link.a], starts[link.b]];
     const way = land.way(at[one.place], at[other.place], one.point, other.point, within, road);
     if (!way) return false;
-    if (new Set(under(way, w).filter((i) => !paved[i])).size < NEW) return true;
-    if (now < SPARES * lengthOf(way, 1)) return false;
+    const isNew = new Set(under(way, w).filter((i) => !paved[i])).size >= NEW;
+    if (least < Infinity && (!isNew || lengthOf(way, 1) > least)) return false;
+    if (!isNew) return true;
     land.lay(way);
     found.push({ from: one.place, to: other.place, way: way.map(land.toParts) });
     return true;
   };
+  /** Builds a road that makes the way of a link much shorter than `now`. Best one that
+   * shares what is there. Over hard ground that is only the way around again, and then it
+   * goes its own way. */
+  const spare = (link: Part, now: number, road: number) => lay(link, road, now / SPARES) || lay(link, 1, now / SPARES);
 
   for (const link of links) {
     const [one, other] = [starts[link.a].place, starts[link.b].place];
-    if (groups.of(one) !== groups.of(other) && build(link)) groups.join(one, other);
+    if (groups.of(one) !== groups.of(other) && lay(link)) groups.join(one, other);
     step();
   }
 
@@ -191,7 +212,18 @@ function find({ relief, places, roads, much, colors }: Asked): Told {
       if (ends[a] >= 0) along.lengths(ends[a], ends).forEach((long, b) => (roadway[a][b] = roadway[b][a] = long));
     };
     starts.forEach((_, a) => measure(a));
-    const best = shortest(count, links);
+    const parts: Part[] = [...links];
+    let best = shortest(count, parts);
+    const known = new Set(links.flatMap(({ a, b }) => [a * count + b, b * count + a]));
+    // A third place beside the way can keep two from being neighbors.
+    const more = near(starts.map(({ place }) => at[place])).filter(([a, b, straight]) => !known.has(a * count + b) && best.long[a][b] < Infinity && best.long[a][b] > AROUND * straight);
+    for (const [a, b] of more) {
+      const way = land.way(at[starts[a].place], at[starts[b].place], starts[a].point, starts[b].point, within, 1);
+      const long = way ? lengthOf(way, 1) : Infinity;
+      if (long * SPARES < best.long[a][b]) parts.push({ a, b, long });
+    }
+    if (parts.length > links.length) best = shortest(count, parts);
+    const useless = new Set<Part>();
     const pairs: { a: number; b: number; long: number }[] = [];
     for (let a = 0; a < count; a++) for (let b = a + 1; b < count; b++) if (best.long[a][b] < Infinity) pairs.push({ a, b, long: best.long[a][b] });
     pairs.sort((one, other) => one.long - other.long);
@@ -200,9 +232,15 @@ function find({ relief, places, roads, much, colors }: Asked): Told {
       if (roadway[a][b] <= detour * long) continue;
       // What is missing on the best way from stop to stop.
       for (let to = b; to !== a; ) {
-        const link = links[best.by[a][to]];
+        const link = parts[best.by[a][to]];
         const from = link.a === to ? link.b : link.a;
-        if (roadway[from][to] > SPARES * link.long && build(link, roadway[from][to], 1 / detour)) {
+        // What did not help once does not help later, when there are more roads.
+        if (!useless.has(link) && roadway[from][to] > SPARES * link.long) {
+          if (!spare(link, roadway[from][to], 1 / detour)) {
+            useless.add(link);
+            to = from;
+            continue;
+          }
           measure(from);
           measure(to);
           for (const via of [from, to]) {

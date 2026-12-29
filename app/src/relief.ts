@@ -18,8 +18,11 @@ import { prepare, sizeOf, tallOf } from "./models";
 import { dress, partyToken, percentOf, pinInside, signOf } from "./pins";
 import { RoadBands, WayBands, type Path } from "./roads-3d";
 import { isNear, Scenery, type Spot, type Standing } from "./scenery";
+import { fixedLevel } from "./quality";
 import { calm, mayMove } from "./screens";
+import { onSetting, setting } from "./settings";
 import { measured, withoutCard } from "./drawer";
+import { Fps } from "./fps";
 import { sky, surfaces } from "./surfaces";
 import { addGround, AROUND, carve } from "./terrain";
 import { addWater } from "./water";
@@ -63,6 +66,10 @@ const DETAIL = [
   { pixels: 0.75, step: 2, shadows: false, groves: 2000, moves: false, surface: false },
   { pixels: 0.5, step: 4, shadows: false, groves: 250, moves: false, surface: false },
 ];
+
+/** Which part of the trees stands there when the user wants fewer. */
+const FEWER = 0.3;
+const WHEEL = { slow: 0.5, normal: 1, fast: 2 };
 
 /** Water needs no more pictures in a second, and this many cost little power. */
 const WATER_FRAME = 1000 / 30;
@@ -153,6 +160,9 @@ export class ReliefMap implements MapScreen {
   private beside = new Set<number>();
   private covered = 0;
   private readonly bar: ZoomBar;
+  private readonly fps: Fps;
+  /** Each ends listening to one of the settings. */
+  private readonly settings: (() => void)[];
   /** How large all pins are, in percent. */
   private pinSize = 100;
   private closed = false;
@@ -189,7 +199,17 @@ export class ReliefMap implements MapScreen {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
     this.saved = view.relief;
     // The processor has to draw. It should not begin with pictures that take seconds.
-    if (withoutCard(this.renderer)) quality = DETAIL.length - 1;
+    const slowest = withoutCard(this.renderer);
+    const level = () => fixedLevel(slowest) ?? (slowest ? DETAIL.length - 1 : undefined);
+    quality = level() ?? quality;
+    this.fps = new Fps(this.box);
+    this.settings = [
+      onSetting("quality", () => this.setQuality(level() ?? 0)),
+      ...(["shadows", "trees"] as const).map((name) => onSetting(name, () => this.setQuality(quality))),
+      onSetting("wheel", () => (this.controls.zoomSpeed = WHEEL[setting("wheel")])),
+      onSetting("animations", () => (this.controls.enableDamping = !calm())),
+      ...(["moves", "animations", "fps"] as const).map((name) => onSetting(name, () => this.wake())),
+    ];
     const { renderer, box, scene, camera, sun, ground, circle } = this;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
@@ -202,7 +222,7 @@ export class ReliefMap implements MapScreen {
     this.pinSize = view.pin_size;
     this.labels.style.setProperty("--pins", String(this.pinSize / 100));
     this.controls = new OrbitControls(camera, box);
-    Object.assign(this.controls, { enableDamping: !calm(), dampingFactor: 0.14, zoomToCursor: true, maxPolarAngle: 1.45, minDistance: 0.5 });
+    Object.assign(this.controls, { enableDamping: !calm(), dampingFactor: 0.14, zoomToCursor: true, maxPolarAngle: 1.45, minDistance: 0.5, zoomSpeed: WHEEL[setting("wheel")] });
     this.controls.addEventListener("change", () => this.wake());
     this.controls.addEventListener("start", () => (this.flight = undefined));
     scene.add(new THREE.HemisphereLight(0xe9efff, 0x8f806a, 2.3), sun, sun.target, ground, this.base, this.sides, circle, this.scenery.group, this.roads.mesh, this.way.mesh, this.way.hidden, this.measured.mesh, this.measured.hidden);
@@ -421,7 +441,10 @@ export class ReliefMap implements MapScreen {
 
   private plant() {
     this.worked = true;
-    this.scenery.plant({ ...this.relief, forest: this.draft ?? this.relief.forest }, DETAIL[quality].groves, new Set([...this.cleared, ...this.flooded()]), !DETAIL[quality].surface);
+    const forest = this.draft ?? this.relief.forest;
+    const { groves } = DETAIL[quality];
+    const limit = setting("trees") === "fewer" ? Math.ceil(FEWER * Math.min(groves, forest.filter(isWood).length)) : groves;
+    this.scenery.plant({ ...this.relief, forest }, limit, new Set([...this.cleared, ...this.flooded()]), !DETAIL[quality].surface);
     this.renderer.shadowMap.needsUpdate = true;
     this.wake();
   }
@@ -674,9 +697,10 @@ export class ReliefMap implements MapScreen {
   setQuality(to: number) {
     quality = to;
     const { renderer, ground } = this;
+    if (!this.loaded) return;
     const { step, shadows, surface } = DETAIL[to];
     ground.geometry.setIndex(this.meshes.get(step)!);
-    renderer.shadowMap.enabled = this.sun.castShadow = shadows;
+    renderer.shadowMap.enabled = this.sun.castShadow = shadows && setting("shadows") === "on";
     renderer.shadowMap.needsUpdate = true;
     ground.material.needsUpdate = true;
     this.slow = [];
@@ -704,11 +728,6 @@ export class ReliefMap implements MapScreen {
     this.changedView = true;
     this.asked = performance.now();
     this.next();
-  }
-
-  /** After a setting changed. */
-  redraw() {
-    this.wake();
   }
 
   private next() {
@@ -754,6 +773,7 @@ export class ReliefMap implements MapScreen {
       this.aimSun();
     }
     this.renderer.render(this.scene, camera);
+    this.fps.drew(now, quality);
     this.measure(now, changedView ? SLOW_FRAME : 2 * WATER_FRAME);
     if (this.flight) this.wake();
     if (moves) this.next();
@@ -802,7 +822,7 @@ export class ReliefMap implements MapScreen {
     const all = this.slow.map((part) => Math.round(part * limit)).join(" ");
     this.slow = [];
     this.watched = 0;
-    if (usual <= 1) return;
+    if (usual <= 1 || fixedLevel(false) !== undefined) return;
     const to = Math.min(DETAIL.length - 1, quality + (far ? 3 : usual > 4 ? 2 : 1));
     if (to === quality) return;
     slowdowns.push(`${to} after ${all} ms`);
@@ -1420,6 +1440,8 @@ export class ReliefMap implements MapScreen {
     cancelAnimationFrame(this.frame);
     this.resized.disconnect();
     removeEventListener("focus", this.focused);
+    for (const forget of this.settings) forget();
+    this.fps.remove();
     this.scenery.close();
     this.overlay.close();
     this.roads.close();

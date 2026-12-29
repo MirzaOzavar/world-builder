@@ -1,6 +1,7 @@
 // How far it is between two places of a map, and how long the journey takes.
 import type { Relief } from "./heights";
 import type { Place } from "./lines";
+import { setting } from "./settings";
 import Finding from "./travel-find?worker";
 
 /** The size of a map is kept in thousandths of a mile, so that a small one can be exact. */
@@ -78,8 +79,15 @@ export const daysOf = ({ miles }: Found, who: Traveller) =>
 
 /** Exact for a short way, and round for a long one. */
 const round = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: n < 1 ? 2 : n < 100 ? 1 : 0 });
-export const inMiles = (miles: number) => `${round(miles)} ${round(miles) === "1" ? "mile" : "miles"} (${round(miles * KM)} km)`;
-export const sizeInWords = ([x, y]: Place) => `${round(x)} × ${round(y)} miles (${round(x * KM)} × ${round(y * KM)} km)`;
+/** The unit that the user thinks in, how many of them a mile has, and its name. */
+export const unit = () => (setting("distances") === "km" ? { perMile: KM, name: "km" } : { perMile: 1, name: "miles" });
+/** `write` puts the number of miles, or of kilometers, into words. */
+function inUnits(write: (perMile: number) => string, one = false) {
+  const [miles, km] = [`${write(1)} ${one ? "mile" : "miles"}`, `${write(KM)} km`];
+  return { both: `${miles} (${km})`, miles, km }[setting("distances")];
+}
+export const distanceInWords = (miles: number) => inUnits((per) => round(miles * per), round(miles) === "1");
+export const sizeInWords = ([x, y]: Place) => inUnits((per) => `${round(x * per)} × ${round(y * per)}`);
 
 const count = (n: number, one: string) => {
   const whole = Math.floor(n);

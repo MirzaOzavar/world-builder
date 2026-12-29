@@ -233,6 +233,8 @@ These features work across the applicable world and campaign workspaces.
 
 - **Tools at the top:** quick note, timeline, the network, sessions, what the players know, combats, the list of gaps, the trash and the like are buttons in the bar at the top, each with a small picture and a color that fits what it opens. In a narrow window their names stand below the pictures or, without room for that, appear when the pointer rests on them.
 
+- **Options:** one window, opened with the gear at the top or Ctrl/⌘ and the comma key, holds the settings in six sections: graphics, maps, appearance, pages and writing, sync and backups, about. A change holds at once, and each section can be set back to its defaults. The settings belong to the computer and are not synchronized, because the user's computers differ in screen and graphics card; what belongs to a world, such as its calendar or the size of a map, stays with the world. New settings are added to one table in the code.
+
 - **Quick Note:** one keyboard shortcut captures an idea, which can be filed in the right place later.
 
 - **List of gaps:** collects fields marked "not decided yet" and parts left empty.

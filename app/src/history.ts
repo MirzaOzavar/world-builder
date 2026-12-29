@@ -45,6 +45,20 @@ export function showRecovered({ backup, kept_in }: { backup: number | null; kept
   ]);
 }
 
+/** Saves everything as files, and tells where. */
+export async function saveAsFiles() {
+  ask(texts.exporting, "", []);
+  try {
+    const now = new Date();
+    const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString();
+    const folder = await backend.export(local.slice(0, 19).replace("T", " ").replaceAll(":", "."));
+    ask(texts.exported, folder, [button(texts.close, close)]);
+  } catch (error) {
+    close();
+    throw error;
+  }
+}
+
 /** `run` shows errors, `returned` shows what is there after going back. */
 export async function showBackups(run: (work: Promise<unknown>) => void, returned: () => Promise<void>) {
   const backups = await backend.backups();
@@ -71,24 +85,12 @@ export async function showBackups(run: (work: Promise<unknown>) => void, returne
     return row;
   });
   const now = button(texts.backUpNow, () => run(backend.backUpNow().then(() => showBackups(run, returned))));
-  const save = async () => {
-    ask(texts.exporting, "", []);
-    try {
-      const now = new Date();
-      const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString();
-      const folder = await backend.export(local.slice(0, 19).replace("T", " ").replaceAll(":", "."));
-      ask(texts.exported, folder, [button(texts.close, close)]);
-    } catch (error) {
-      close();
-      throw error;
-    }
-  };
   const files = make("p", texts.exportText);
   ask(texts.backups, rows.length ? texts.backupsText : texts.backupsEmpty, [
     ...rows,
     now,
     files,
-    button(texts.exportNow, () => run(save())),
+    button(texts.exportNow, () => run(saveAsFiles())),
     button(texts.close, close),
   ]);
 }

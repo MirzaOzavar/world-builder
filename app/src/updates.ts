@@ -56,6 +56,14 @@ function showVersion() {
   $("version").textContent = text(version);
 }
 
+/** Asks again, for the case that a version came out since the start. */
+export async function lookForUpdates() {
+  ask(texts.updates, texts.lookingForUpdate, []);
+  last = await backend.checkForUpdate();
+  showVersion();
+  showUpdates();
+}
+
 function showUpdates() {
   const dialog = $<HTMLDialogElement>("ask");
   const close = button(texts.close, () => dialog.close());

@@ -788,3 +788,35 @@ fn all_pins_of_a_map_have_a_size_and_a_campaign_can_have_its_own() {
     let town = x.town.clone();
     assert!(x.s.pc.set_pin_size(w, &town, 60).is_err());
 }
+
+#[test]
+fn a_map_can_have_a_look_of_its_own_and_give_it_back() {
+    let mut x = sample();
+    let world = x.world.clone();
+    let w = Scope::World(&world);
+    let look = |forest: &str| Some([("forest".to_string(), forest.to_string())].into());
+    let of = |s: &Store, scope: Scope| {
+        let page = s.view(scope, Viewer::Owner).unwrap().map(&x.map).unwrap();
+        match page.map.body {
+            Body::Map { styles, .. } => styles,
+            _ => unreachable!(),
+        }
+    };
+    assert_eq!(of(&x.s.pc, w), None);
+    x.s.pc.set_styles(w, &x.map, look("autumn")).unwrap();
+    let keep = CampaignMode::KeepDifferences;
+    let main = x.s.pc.create_campaign(&world, "Main", keep).unwrap();
+    let c = Scope::Campaign(&main);
+    assert_eq!(of(&x.s.pc, c), look("autumn"));
+    x.s.pc.set_styles(c, &x.map, look("snow")).unwrap();
+    // It is nothing to approve.
+    assert!(x.s.pc.proposals(&main).unwrap().is_empty());
+    done(x.s.pc.sync(&x.s.cloud));
+    done(x.s.mac.sync(&x.s.cloud));
+    assert_eq!(of(&x.s.mac, w), look("autumn"));
+    assert_eq!(of(&x.s.mac, c), look("snow"));
+    x.s.mac.set_styles(w, &x.map, None).unwrap();
+    assert_eq!(of(&x.s.mac, w), None);
+    let town = x.town.clone();
+    assert!(x.s.pc.set_styles(w, &town, None).is_err());
+}

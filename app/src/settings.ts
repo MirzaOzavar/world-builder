@@ -12,9 +12,17 @@ const SETTINGS = {
   quality: { values: ["auto", "high", "medium", "low"], usual: "auto" },
   shadows: { values: yesNo, usual: "on" },
   trees: { values: ["all", "fewer"], usual: "all" },
-  water: { values: ["realistic", "cartoon"], usual: "realistic" },
   moves: { values: yesNo, usual: "on" },
   fps: { values: yesNo, usual: "off" },
+
+  // The look of all maps in 3D that have none of their own: see styles.ts.
+  forest: { values: ["realistic", "cartoon", "autumn", "snow", "dead", "old"], usual: "realistic" },
+  ground: { values: ["realistic", "meadow", "cartoon", "desert", "snow", "ash", "old"], usual: "realistic" },
+  mountains: { values: ["realistic", "cartoon", "snow", "red", "volcanic", "old"], usual: "realistic" },
+  water: { values: ["realistic", "cartoon", "frozen", "old"], usual: "realistic" },
+  roads: { values: ["realistic", "paved", "cartoon", "snow", "old"], usual: "realistic" },
+  buildings: { values: ["realistic", "cartoon", "wooden", "snow", "old"], usual: "realistic" },
+  light: { values: ["day", "dusk", "night"], usual: "day" },
 
   distances: { values: ["both", "miles", "km"], usual: "both" },
   newMaps: { values: ["2d", "3d"], usual: "2d" },
@@ -35,6 +43,7 @@ export type Value<S extends Setting> = (typeof SETTINGS)[S]["values"][number];
 
 export const SETTING_NAMES = Object.keys(SETTINGS) as Setting[];
 export const valuesOf = <S extends Setting>(name: S): readonly Value<S>[] => SETTINGS[name].values;
+export const usualOf = <S extends Setting>(name: S): Value<S> => SETTINGS[name].usual;
 export const isSwitch = (name: Setting) => (SETTINGS[name].values as readonly string[]) === yesNo;
 
 const keyOf = (name: Setting) => `setting ${name}`;

@@ -16,6 +16,9 @@ type Window = {
   done: () => void;
 };
 
+/** Forests are planted in the panel "Environment". */
+const HEIGHTS: Brush[] = ["raise", "lower", "smooth"];
+
 /** Ends what the pointer does with the water tool that is chosen. */
 let endWater: (() => void) | undefined;
 
@@ -63,7 +66,7 @@ export function showShaping(area: HTMLElement, map: ReliefMap, { run, view, toCl
     row.append(one);
     return one;
   };
-  for (const [brush, text] of Object.entries(texts.brushes) as [Brush, string][]) add(brushes, brush, text, choose);
+  for (const brush of HEIGHTS) add(brushes, brush, texts.brushes[brush], choose);
   for (const tool of WATER_TOOLS) add(waters, tool, texts.waterTools[tool][0], chooseWater).disabled = !clean;
   const needsClean = make("small", texts.waterNeedsClean);
   const slider = (min: number, max: number, now: number, change: (value: number) => void) => {

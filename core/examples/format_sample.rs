@@ -377,6 +377,11 @@ fn fill(s: &mut Store) -> Result<()> {
         coast: Some(s.save_image(b"coast")?),
         size: Some([1_200_000, 800_500]),
         pin_size: 80,
+        styles: Some(
+            [("forest", "autumn"), ("water", "cartoon")]
+                .map(|(part, style)| (part.into(), style.into()))
+                .into(),
+        ),
         position: 1,
         visibility: Visibility::Open,
         home: Home::World,

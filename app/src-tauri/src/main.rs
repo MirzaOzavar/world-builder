@@ -20,6 +20,7 @@ use details::Details;
 use google::{Account, Addresses, Google, Link, Vault};
 use serde::{Deserialize, Serialize};
 use small::SmallImages;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
@@ -1369,6 +1370,7 @@ fn add_map(app: State<App>, request: Request) -> Answer<Id> {
                 coast: None,
                 size: None,
                 pin_size: 100,
+                styles: None,
                 position: 0,
                 visibility: Visibility::Private,
                 home: Home::World,
@@ -1425,6 +1427,19 @@ fn set_map_size(app: State<App>, place: Id, map: Id, size: [u32; 2]) -> Answer<(
 #[tauri::command(async)]
 fn set_pin_size(app: State<App>, place: Id, map: Id, percent: u32) -> Answer<()> {
     write(&app, |s| s.set_pin_size(s.scope_of(&place)?, &map, percent))
+}
+
+/// The look that a map has of its own in 3D, or none.
+#[tauri::command(async)]
+fn set_styles(
+    app: State<App>,
+    place: Id,
+    map: Id,
+    styles: Option<BTreeMap<String, String>>,
+) -> Answer<()> {
+    write(&app, |s| {
+        s.set_styles(s.scope_of(&place)?, &map, styles.clone())
+    })
 }
 
 /// Back to the heights estimated from the picture.
@@ -2098,6 +2113,7 @@ fn main() {
             save_coast,
             set_map_size,
             set_pin_size,
+            set_styles,
             add_political_map,
             rename_political_map,
             save_colors,

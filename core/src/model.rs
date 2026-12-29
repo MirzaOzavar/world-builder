@@ -10,6 +10,7 @@
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 
 pub type Id = String;
 
@@ -409,6 +410,10 @@ pub enum Body {
         /// How large all of its pins are, in percent of the usual size. The size of a
         /// single pin is a part of this.
         pin_size: u32,
+        /// How each part of it looks in 3D, such as "forest": "autumn", if it has a look
+        /// of its own. Without one it looks like all maps on the computer that shows it.
+        /// The window knows the names, and shows what it does not know as usual.
+        styles: Option<BTreeMap<String, String>>,
         position: i64,
         visibility: Visibility,
         home: Home,

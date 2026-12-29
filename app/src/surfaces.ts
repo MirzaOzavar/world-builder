@@ -4,18 +4,8 @@
 import * as THREE from "three";
 import colorFile from "./surfaces/color.webp";
 import reliefFile from "./surfaces/relief.webp";
-
-/** In the order of the pictures, with the size of one square in the scene. */
-const SURFACES = {
-  plain: 0.08, plaster: 0.12, masonry: 0.07, rubble: 0.07, brick: 0.07, tiles: 0.058, slate: 0.058, planks: 0.05,
-  bark: 0.05, thatch: 0.07, rock: 0.13, cloth: 0.07, metal: 0.08, cobble: 0.11, dirt: 0.16, grass: 0.2,
-  sand: 0.2, ripples: 0.5, glass: 0.1, crops: 0.07, fir: 1, leaves: 1, frond: 1,
-};
-export type Surface = keyof typeof SURFACES;
-const NAMES = Object.keys(SURFACES) as Surface[];
-export const layerOf = (surface: Surface) => NAMES.indexOf(surface);
-export const sizeOf = (surface: Surface) => SURFACES[surface];
-export const FIRST_LEAF = layerOf("fir");
+import { FIRST_LEAF, NAMES } from "./surface-names";
+import { DRESSES, type Dress } from "./thing-styles";
 
 /** Points along each side of a square. */
 const SIDE = 256;
@@ -83,16 +73,24 @@ export const SURFACE_CODE = /* glsl */ `
 /** Goes in place of the tone mapping of three.js, which changes all colors. */
 export const GENTLE = ["#include <tonemapping_fragment>", "gl_FragColor.rgb = gentle(gl_FragColor.rgb);"] as const;
 
+/** How bright windows and fires are by day. */
+export const LAMPS = 1.6;
+type Solid = { clock?: { value: number }; lamps?: { value: number }; plain?: boolean; dress?: Dress };
+
 /** One material for everything that stands on a map. Its shapes come from `finish` in
- * shapes.ts. With `clock` the leaves move in the wind. A `plain` one is for computers
- * without a graphics card: nothing shines, and the surfaces are flat. */
-export function solid(clock?: { value: number }, plain = false): THREE.Material {
+ * shapes.ts. With `clock` the leaves move in the wind, and `lamps` is how bright the windows
+ * are. A `plain` one is for computers without a graphics card: nothing shines, and the
+ * surfaces are flat. */
+export function solid({ clock = { value: 0 }, lamps = { value: LAMPS }, plain = false, dress }: Solid = {}): THREE.Material {
+  const { color = "", rim = "" }: { color?: string; rim?: string } = dress ? DRESSES[dress] : {};
   const material = plain ? new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ side: THREE.DoubleSide });
   if (plain) material.defines = { PLAIN: "" };
+  // The shader depends on it, which three.js cannot see.
+  material.customProgramCacheKey = () => `solid ${dress}`;
   // The edges of leaves cover a part of a point. That must not make holes in the picture.
   if (!plain) Object.assign(material, { alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, LAYERS, { time: clock ?? { value: 0 } });
+    Object.assign(shader.uniforms, LAYERS, { time: clock, lamps });
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
@@ -102,6 +100,7 @@ export function solid(clock?: { value: number }, plain = false): THREE.Material 
         varying vec4 vTint;
         varying vec3 vKind;
         varying vec2 vAt;
+        varying float vUp;
         uniform float time;`,
       )
       .replace(
@@ -110,6 +109,7 @@ export function solid(clock?: { value: number }, plain = false): THREE.Material 
         vTint = tint;
         vKind = kind.xyz * vec3(255.0, 1.0, 1.0);
         vAt = uv;
+        vUp = normal.y;
         #ifdef USE_INSTANCING
         if (kind.w > 0.0) {
           vec3 place = instanceMatrix[3].xyz;
@@ -126,6 +126,8 @@ export function solid(clock?: { value: number }, plain = false): THREE.Material 
         varying vec4 vTint;
         varying vec3 vKind;
         varying vec2 vAt;
+        varying float vUp;
+        uniform float lamps;
         ${SURFACE_CODE}`,
       )
       .replace(
@@ -145,7 +147,8 @@ export function solid(clock?: { value: number }, plain = false): THREE.Material 
           if (here <= 0.02) discard;
           diffuseColor.a = min(here, 1.0);
           #endif
-        }`,
+        }
+        ${color}`,
       )
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = leaf ? 0.75 : relief.b;")
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vKind.y;")
@@ -154,9 +157,10 @@ export function solid(clock?: { value: number }, plain = false): THREE.Material 
         `if (leaf) normal *= faceDirection;
         #ifndef PLAIN
         normal = bent(normal, -vViewPosition, vAt, (relief.rg * 2.0 - 1.0) * (leaf ? 0.5 : 1.0));
-        #endif`,
+        #endif
+        ${rim}`,
       )
-      .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance = vTint.rgb * (leaf ? 0.05 : vKind.z * 1.6);")
+      .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance = vTint.rgb * (leaf ? 0.05 : vKind.z * lamps);")
       .replace(
         "#include <aomap_fragment>",
         `reflectedLight.indirectDiffuse *= mix(0.45, 1.0, shade);

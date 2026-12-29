@@ -7,6 +7,7 @@ use crate::timeline::EventRow;
 use crate::turkish::plain;
 use crate::view::{Mark, Named, Page, Related, Scope, Shown, View, Viewer};
 use crate::{Content, Error, Home, Result, Visibility};
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MapPage {
@@ -475,6 +476,20 @@ impl Store {
         self.change_map(scope, map, |body| {
             if let Body::Map { pin_size, .. } = body {
                 *pin_size = percent;
+            }
+        })
+    }
+
+    /// Gives a map a look of its own in 3D, or takes it away again.
+    pub fn set_styles(
+        &mut self,
+        scope: Scope,
+        map: &str,
+        to: Option<BTreeMap<String, String>>,
+    ) -> Result<()> {
+        self.change_map(scope, map, |body| {
+            if let Body::Map { styles, .. } = body {
+                *styles = to.clone();
             }
         })
     }

@@ -18,6 +18,8 @@ import {
   type World,
 } from "./backend";
 import { showAutomizer, type Automizer } from "./automizer";
+import { showEnvironment, type Environment } from "./environment";
+import type { ReliefMap } from "./relief";
 import { showForester, type Forester } from "./forester";
 import { Coast } from "./coast-map";
 import { showCorrecting } from "./coast-tools";
@@ -113,6 +115,7 @@ let roads: Roads;
 /** While a network of roads is made. */
 let automizer: Automizer | undefined;
 let forester: Forester | undefined;
+let environment: Environment | undefined;
 let journey: Journey;
 let measure: Measure;
 let network: Network;
@@ -1178,9 +1181,9 @@ function putToolsAway() {
   endCorrecting?.();
   endCorrecting = undefined;
   painting = false;
-  icons = automizer = forester = undefined;
+  icons = automizer = forester = environment = undefined;
   offerAutomizer();
-  offerForester();
+  offerEnvironment();
 }
 
 function stopCorrecting() {
@@ -1208,7 +1211,7 @@ async function findCoast(view: MapView) {
 function showMapTools(view: MapView | undefined) {
   roads.offer();
   offerAutomizer();
-  offerForester();
+  offerEnvironment();
   journey.draw();
   measure.draw();
   const in3d = !!view && isIn3d(view.id);
@@ -1244,7 +1247,7 @@ function showMapTools(view: MapView | undefined) {
     shape.title = texts.correctHelp;
     shape.onclick = () => {
       measure.stop();
-      const correcting = !!endCorrecting && !painting && !icons && !automizer && !forester;
+      const correcting = !!endCorrecting && !painting && !icons && !automizer && !forester && !environment;
       if (endCorrecting) stopCorrecting();
       if (!correcting && map && coast) endCorrecting = showCorrecting($("shaping"), map, coast.now, shownView, run, stopCorrecting);
     };
@@ -1254,7 +1257,7 @@ function showMapTools(view: MapView | undefined) {
   shape.title = texts.shapeHelp;
   shape.onclick = () => {
     measure.stop();
-    if (painting || icons || automizer || forester) stopCorrecting();
+    if (painting || icons || automizer || forester || environment) stopCorrecting();
     const end = () => {
       endShaping($("shaping"), relief);
       run(saveMap().then(refresh));
@@ -1349,6 +1352,7 @@ async function showMap() {
   journey.draw();
   measure.draw();
   forester?.refresh();
+  environment?.refresh();
 }
 
 /** Shows the roads of the map, with those of a draft. */
@@ -1524,18 +1528,18 @@ function startAutomizer() {
   offerAutomizer();
 }
 
-/** The button of the panel that plants forests. */
-function offerForester() {
-  const start = $("forests");
+/** The button of the panel that chooses how the map looks, and that plants forests. */
+function offerEnvironment() {
+  const start = $("environment");
   start.hidden = !shownView() || !map;
-  start.textContent = texts.forester;
-  start.title = asRelief(map) ? texts.foresterHelp : texts.foresterHelpFlat;
-  start.setAttribute("aria-pressed", String(!!forester));
-  start.onclick = () => (forester ? stopCorrecting() : run(startForester()));
+  start.textContent = texts.environment;
+  start.title = asRelief(map) ? texts.environmentHelp : texts.environmentHelpFlat;
+  start.setAttribute("aria-pressed", String(!!environment || !!forester));
+  start.onclick = () => (environment || forester ? stopCorrecting() : run(startEnvironment()));
 }
 
-/** Forests stand on the map in 3D only, so that is shown first. */
-async function startForester() {
+/** Only the map in 3D has these looks, so that is shown first. */
+async function startEnvironment() {
   const view = shownView();
   if (!view || !map) return;
   closeTools();
@@ -1546,8 +1550,26 @@ async function startForester() {
   }
   const relief = asRelief(map);
   await relief?.ready;
-  if (!relief || relief !== map || forester || shownView()?.id !== view.id) return;
+  if (!relief || relief !== map || environment || shownView()?.id !== view.id) return;
   // Something else may have been opened meanwhile.
+  closeTools();
+  environment = showEnvironment($("shaping"), relief, {
+    view: shownView,
+    keep: (styles) => backend.setStyles(view.id, styles).then(refresh),
+    plantForests: () => startForester(relief),
+    toClean: () => {
+      stopCorrecting();
+      setClean(view.id, true);
+      run(saveMap().then(refresh).then(() => (isClean(view.id) ? startEnvironment() : undefined)));
+    },
+    run,
+    done: stopCorrecting,
+  });
+  endCorrecting = environment.end;
+  offerEnvironment();
+}
+
+function startForester(relief: ReliefMap) {
   closeTools();
   forester = showForester($("shaping"), relief, {
     view: shownView,
@@ -1556,13 +1578,13 @@ async function startForester() {
     run,
     done: (made) => {
       putToolsAway();
-      if (!made) return showMapFoot();
+      if (!made) return run(startEnvironment());
       const undo = () => run(made.undo().then(() => showMapFoot()));
       showMapFoot(make("span", made.text), button(texts.undo, undo));
     },
   });
   endCorrecting = forester.end;
-  offerForester();
+  offerEnvironment();
 }
 
 /** While icons are chosen, the pins that get them stay marked. */

@@ -2,8 +2,11 @@
 import * as THREE from "three";
 import { CELL, cellsOf, isWood, type Relief } from "./heights";
 import type { Building } from "./buildings";
-import { building, grove, GROVES, sizeOf, YARDS } from "./models";
-import { release, solid } from "./surfaces";
+import { building, sizeOf, YARDS } from "./models";
+import type { Styles } from "./styles";
+import { LAMPS, release, solid } from "./surfaces";
+import type { Dress } from "./thing-styles";
+import { DRESS_OF, grove, GROVES } from "./trees";
 import { Yards } from "./yards";
 
 /** Seconds, for all that moves. */
@@ -56,11 +59,16 @@ const [AFAR, AFAR_SIMPLE] = [9, 4];
 
 export class Scenery {
   readonly group = new THREE.Group();
-  /** Nothing shines in the second one, for slow computers. */
-  private readonly materials: [THREE.Material, THREE.Material];
+  /** One for each dress, and nothing shines in those for slow computers. */
+  private readonly materials = new Map<string, THREE.Material>();
+  private readonly lamps = { value: LAMPS };
+  private sky: THREE.Texture | undefined;
+  /** How much of the sky is seen in things that shine. */
+  private bright = 1;
+  private styles: Pick<Styles, "forest" | "buildings"> = { forest: "realistic", buildings: "realistic" };
   private readonly unseen = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   /** Each shape is made once and then only copied. */
-  private readonly shapes = new Map<Building | number, Shapes>();
+  private readonly shapes = new Map<string, Shapes>();
   private buildings: Kind[] = [];
   private groves: Kind[] = [];
   private readonly yards: Yards;
@@ -74,35 +82,77 @@ export class Scenery {
   private simple = false;
 
   constructor(
-    clock: Clock,
+    private readonly clock: Clock,
     private readonly ground: (u: number, v: number, to: THREE.Vector3) => THREE.Vector3,
     surface: (u: number, v: number) => number,
     size: () => { wide: number; deep: number },
   ) {
-    // Trees bend a little in the wind, more at the top.
-    this.materials = [solid(clock), solid(clock, true)];
     this.yards = new Yards(surface, size);
     this.group.add(this.yards.mesh);
   }
 
   /** What is seen in things that shine. The ground does without it, which is much less work. */
   mirror(sky: THREE.Texture) {
-    (this.materials[0] as THREE.MeshStandardMaterial).envMap = sky;
+    this.sky = sky;
+    this.shine();
+  }
+
+  /** How bright the windows are, and the sky that things show. */
+  light(lamps: number, bright: number) {
+    this.lamps.value = lamps;
+    this.bright = bright;
+    this.shine();
+  }
+
+  private shine() {
+    for (const material of this.materials.values()) {
+      if (material instanceof THREE.MeshStandardMaterial) Object.assign(material, { envMap: this.sky ?? null, envMapIntensity: this.bright });
+    }
+  }
+
+  /** Buildings change at once, and forests when they are planted again. */
+  wear(styles: Pick<Styles, "forest" | "buildings">) {
+    this.styles = styles;
+    this.yards.wear(styles.buildings);
+    this.dressBuildings();
+  }
+
+  private dressBuildings() {
+    for (const { near, far } of this.buildings) near.material = far.material = this.materialOfBuildings;
+  }
+
+  private get materialOfBuildings() {
+    const { buildings } = this.styles;
+    return this.material(buildings === "realistic" ? undefined : buildings);
+  }
+
+  private material(dress: Dress | undefined): THREE.Material {
+    const name = `${dress} ${this.simple}`;
+    let material = this.materials.get(name);
+    if (!material) {
+      // Trees bend a little in the wind, more at the top.
+      material = solid({ clock: this.clock, lamps: this.lamps, plain: this.simple, dress });
+      this.materials.set(name, material);
+      this.shine();
+    }
+    return material;
   }
 
   /** `limit` is how many groups of trees this computer draws. None stand in the cells
    * that are `cleared`. */
   plant(relief: Pick<Relief, "width" | "height" | "forest">, limit: number, cleared: Set<number>, simple = false) {
     this.simple = simple;
-    for (const { near, far } of this.buildings) near.material = far.material = this.materials[Number(simple)];
+    this.dressBuildings();
     let cells: number[] = [];
     relief.forest.forEach((has, i) => isWood(has) && !cleared.has(i) && cells.push(i));
     // Fewer trees are thinned out everywhere, instead of leaving a part empty.
     if (cells.length > limit) cells = cells.sort((a, b) => chance(a) - chance(b)).slice(0, limit);
     const copies = cells.map((cell) => ({ spot: this.spotOf(relief, cell), turn: chance(cell) * 6, size: 0.85 + chance(cell + 0.5) * 0.35 }));
     this.free(this.groves);
+    const { forest } = this.styles;
+    const material = this.material(DRESS_OF[forest]);
     this.groves = Array.from({ length: GROVES }, (_, kind) =>
-      this.add(kind, () => grove(kind), copies.filter((_, i) => i % GROVES === kind)),
+      this.add(`${forest} ${kind}`, () => grove(kind, forest), copies.filter((_, i) => i % GROVES === kind), material),
     );
     this.settle();
   }
@@ -143,7 +193,7 @@ export class Scenery {
     this.free(this.buildings);
     this.buildings = [...new Set(spots.map((s) => s.kind))].map((kind) => {
       const copies = spots.filter((s) => s.kind === kind).map(({ spot, percent, from }) => ({ spot, turn: 0.4, size: sizeOf(kind, percent), from }));
-      return this.add(kind, () => ({ near: building(kind), far: building(kind, true), shadow: building(kind, true) }), copies);
+      return this.add(kind, () => ({ near: building(kind), far: building(kind, true), shadow: building(kind, true) }), copies, this.materialOfBuildings);
     });
     this.paved = spots.filter(({ kind }) => YARDS[kind]);
     this.yards.show(this.paved.map(({ spot, kind, percent }) => ({ spot, yard: YARDS[kind]!, radius: YARDS[kind]!.radius * sizeOf(kind, percent) })));
@@ -235,12 +285,12 @@ export class Scenery {
     }
   }
 
-  private add(name: Building | number, make: () => Shapes, copies: Copy[]): Kind {
+  private add(name: string, make: () => Shapes, copies: Copy[], material: THREE.Material): Kind {
     if (!this.shapes.has(name)) this.shapes.set(name, make());
     const shapes = this.shapes.get(name)!;
     const places = new Float32Array(copies.length * 16);
     const [near, far, shadow, afar] = [shapes.near, shapes.far, shapes.shadow, ...(shapes.afar ? [shapes.afar] : [])].map((shape) => {
-      const mesh: Copies = new THREE.InstancedMesh(shape, this.materials[Number(this.simple)], copies.length);
+      const mesh: Copies = new THREE.InstancedMesh(shape, material, copies.length);
       mesh.receiveShadow = true;
       // `look` has done this.
       mesh.frustumCulled = false;
@@ -271,7 +321,7 @@ export class Scenery {
     this.free([...this.buildings, ...this.groves]);
     for (const shape of [...this.shapes.values()].flatMap(({ near, far, afar, shadow }) => [near, far, shadow, ...(afar ? [afar] : [])])) shape.dispose();
     this.yards.close();
-    for (const material of this.materials) material.dispose();
+    for (const material of this.materials.values()) material.dispose();
     this.unseen.dispose();
     release();
   }

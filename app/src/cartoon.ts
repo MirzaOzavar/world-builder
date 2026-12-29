@@ -4,6 +4,9 @@ import * as THREE from "three";
 import { blurred, distances } from "./grids";
 import type { Relief } from "./heights";
 
+/** A color for a shader. */
+export const hex = (color: number) => `vec3(${new THREE.Color(color).toArray().map((n) => n.toFixed(4)).join(", ")})`;
+
 /** So many points of the heights from a coast its waves begin. */
 const REACH = 40;
 /** The same for the land behind it, which makes the line of the coast smooth. */
@@ -89,7 +92,7 @@ function pattern() {
   return texture;
 }
 
-/** What the cartoon look needs to know of one map. Nothing is made before it is used. */
+/** What all looks but the realistic one need to know of one map. Nothing is made before it is used. */
 export class Shore {
   readonly uniforms = {
     /** How far it is to the coast, whether the water is a lake or a river, and how broad it is. */
@@ -164,10 +167,8 @@ export class Shore {
   }
 }
 
-const color = (hex: number) => `vec3(${new THREE.Color(hex).toArray().map((n) => n.toFixed(4)).join(", ")})`;
-
 /** Among the functions of the shader. */
-export const CARTOON_CODE = /* glsl */ `
+export const COAST_CODE = /* glsl */ `
   uniform sampler2D shore, cells;
   uniform float reach;
   /** From 0 to 1: thin lines of light that drift and melt into each other. */
@@ -178,15 +179,21 @@ export const CARTOON_CODE = /* glsl */ `
     return max(smoothstep(0.15, 0.03, one), 0.5 * smoothstep(0.13, 0.02, two));
   }`;
 
-/** Gives the water its color. `depth` and `spot` come from water.ts. */
-export const CARTOON = /* glsl */ `
+/** For all looks that know where the coast is. `off` is how far it is. */
+export const COAST = /* glsl */ `
   vec3 coast = texture2D(shore, vec2(vMapUv.x, 1.0 - vMapUv.y)).rgb;
   // How far the coast is, in the units of the scene.
   float off = (coast.r * ${(REACH + INLAND).toFixed(1)} - ${INLAND.toFixed(1)}) / ${REACH.toFixed(1)} * reach;
   float edge = max(fwidth(off), 0.002);
   wet = smoothstep(-edge, edge, off);
+  float lake = smoothstep(0.3, 0.7, coast.g);
+  // Names and signs that are drawn on the sea of a picture can still be read.
+  vec3 names = vec3(0.0);
+  if (bare < 0.5) names = texture2D(map, vMapUv).rgb - texture2D(map, vMapUv, 5.0).rgb;`;
+
+/** Gives the water its color. `spot` comes from water.ts. */
+export const CARTOON = /* glsl */ `
   if (wet > 0.0) {
-    float lake = smoothstep(0.3, 0.7, coast.g);
     #ifdef FINE
     // Two that lie askew, so that no squares can be seen.
     vec2 drift = time * vec2(0.004, -0.003);
@@ -196,15 +203,15 @@ export const CARTOON = /* glsl */ `
     #endif
     float far = off + (patches - 0.5) * 0.22;
     // Three clear colors with a soft step between them.
-    vec3 sea = mix(${color(0x7ce3dc)}, ${color(0x3fbfd9)}, smoothstep(0.12, 0.2, far));
-    sea = mix(sea, ${color(0x2b98cc)}, smoothstep(0.42, 0.56, far));
-    sea = mix(sea, ${color(0x5cc8e4)}, lake);
+    vec3 sea = mix(${hex(0x7ce3dc)}, ${hex(0x3fbfd9)}, smoothstep(0.12, 0.2, far));
+    sea = mix(sea, ${hex(0x2b98cc)}, smoothstep(0.42, 0.56, far));
+    sea = mix(sea, ${hex(0x5cc8e4)}, lake);
     float white = 0.0;
     float open = 1.0 - lake;
     #ifdef FINE
     // It is strong in shallow water, and comes and goes farther out.
     float light = net(spot) * mix(smoothstep(0.36, 0.62, patches), 1.0, smoothstep(0.55, 0.1, off));
-    sea = mix(sea, ${color(0xd9fbfa)}, light * mix(0.45, 0.22, smoothstep(0.1, 0.6, off)) * mix(1.0, 0.6, lake));
+    sea = mix(sea, ${hex(0xd9fbfa)}, light * mix(0.45, 0.22, smoothstep(0.1, 0.6, off)) * mix(1.0, 0.6, lake));
     // Two waves are always on their way in. They break up far out, and are whole at the coast.
     float torn = texture2D(cells, spot * 0.55 + time * vec2(0.008, 0.005)).g;
     float wash = 0.0;
@@ -223,11 +230,6 @@ export const CARTOON = /* glsl */ `
     // A pond or a narrow bay is not all foam.
     foam = min(foam, 0.4 * coast.b * reach);
     white = max(white, smoothstep(foam + edge, foam - edge, off) * mix(1.0, 0.6, lake));
-    sea = mix(sea, ${color(0xffffff)}, white * 0.92);
-    // Names and signs that are drawn on the sea of a picture can still be read.
-    if (bare < 0.5) {
-      vec3 drawn = texture2D(map, vMapUv).rgb - texture2D(map, vMapUv, 5.0).rgb;
-      sea = max(sea + drawn * (1.0 - white), 0.0);
-    }
-    diffuseColor.rgb = mix(diffuseColor.rgb, sea, wet);
+    sea = mix(sea, ${hex(0xffffff)}, white * 0.92);
+    diffuseColor.rgb = mix(diffuseColor.rgb, max(sea + names * (1.0 - white), 0.0), wet);
   }`;

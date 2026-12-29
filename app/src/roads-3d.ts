@@ -2,6 +2,8 @@
 import * as THREE from "three";
 import type { Road } from "./backend";
 import { nearest, type Place } from "./lines";
+import type { Styles } from "./styles";
+import { layerOf, type Surface } from "./surface-names";
 import { earthen } from "./terrain";
 
 export type Path = { id: string; line: Place[]; draft?: Road["draft"] };
@@ -16,7 +18,21 @@ const STEP = 0.025;
 const [BRIDGE, ARCH] = [0.9, 0.09];
 /** Across a road: where, and which part of it is the darker edge. */
 const ACROSS = [-1, -0.68, 0.68, 1];
-const [EDGE, TOP, MARKED, STONE, PARAPET] = [0x3a2614, 0xa07a55, 0xffe9b0, 0xb9b2a4, 0x5b554c].map((c) => new THREE.Color(c));
+const MARKED = new THREE.Color(0xffe9b0);
+type RoadLook = { edge: THREE.Color; top: THREE.Color; surface: Surface; stone: THREE.Color; parapet: THREE.Color; dash?: number };
+/** `stone` and `parapet` are those of its bridges. */
+const roadLook = (edge: number, top: number, surface: Surface, stone = 0xb9b2a4, parapet = 0x5b554c, dash?: number): RoadLook => {
+  const [a, b, c, d] = [edge, top, stone, parapet].map((color) => new THREE.Color(color));
+  return { edge: a, top: b, surface, stone: c, parapet: d, dash };
+};
+const LOOKS: Record<Styles["roads"], RoadLook> = {
+  realistic: roadLook(0x3a2614, 0xa07a55, "dirt"),
+  paved: roadLook(0x4a4640, 0xa39c90, "cobble"),
+  cartoon: roadLook(0xb98a4e, 0xf0d398, "plain", 0xd9d2e0, 0x8d8396),
+  snow: roadLook(0xb9c0c8, 0xa8927c, "dirt"),
+  // A line of ink that is broken.
+  old: roadLook(0x4a3220, 0x4a3220, "plain", 0x7a5c3c, 0x4a3220, 0.16),
+};
 /** Roads that are not added yet: one that will be, and one that will not. */
 const DRAFT = { taken: new THREE.Color(0x9be35a), left: new THREE.Color(0x6d7480) };
 const [PAST, NOW, MEASURED] = [[0xe9d3b4, 0xa8483c], [0xfff3df, 0xe8322a], [0x0f2a3d, 0x45e0ff]].map((colors) => colors.map((c) => new THREE.Color(c)));
@@ -32,6 +48,8 @@ type Band = { line: Place[]; half: number; colors: THREE.Color[]; dash?: number 
 /** Bands that lie on the ground. */
 class Bands {
   protected readonly material: THREE.MeshLambertMaterial;
+  /** The number of the surface that it is made of. */
+  protected readonly surface = { value: layerOf("dirt") };
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>;
   /** Where each point lies on the map. */
   private spots = new Float32Array(0);
@@ -55,7 +73,7 @@ class Bands {
       polygonOffsetFactor: -2 * layer.before,
       polygonOffsetUnits: -8 * layer.before,
     });
-    earthen(this.material);
+    earthen(this.material, this.surface);
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
     this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
@@ -160,6 +178,7 @@ class Bands {
 
 export class RoadBands extends Bands {
   private paths: Path[] = [];
+  private look = LOOKS.realistic;
   /** The colors without bridges. */
   private plain: Float32Array | undefined;
   /** The middle of the roads, over all edges, so that nothing crosses a road where others meet it. */
@@ -168,14 +187,21 @@ export class RoadBands extends Bands {
   constructor(ground: (u: number, v: number) => number, isFresh: (u: number, v: number) => boolean) {
     super(ground, isFresh, { lift: 0.007, before: 1 });
     this.over = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -16 });
-    earthen(this.over);
+    earthen(this.over, this.surface);
     this.mesh.material = [this.material, this.over];
+  }
+
+  /** It is seen when they are shown again. */
+  wear(style: Styles["roads"]) {
+    this.look = LOOKS[style];
+    this.surface.value = layerOf(this.look.surface);
   }
 
   show(paths: Path[], marked: string | undefined, wide: number, deep: number) {
     this.paths = paths;
     this.plain = undefined;
-    this.lay(paths.map(({ id, line, draft }) => ({ line, half: HALF, colors: [EDGE, id === marked ? MARKED : draft ? DRAFT[draft] : TOP], dash: draft === "left" ? DASH : undefined })), wide, deep);
+    const { edge, top, dash } = this.look;
+    this.lay(paths.map(({ id, line, draft }) => ({ line, half: HALF, colors: [edge, id === marked ? MARKED : draft ? DRAFT[draft] : top], dash: draft === "left" ? DASH : dash })), wide, deep);
     this.sort();
   }
 
@@ -205,7 +231,7 @@ export class RoadBands extends Bands {
     this.bridges.forEach((is, point) => {
       if (!is) return;
       ACROSS.forEach((_, n) => {
-        const { r, g, b } = n === 0 || n === ACROSS.length - 1 ? PARAPET : STONE;
+        const { r, g, b } = n === 0 || n === ACROSS.length - 1 ? this.look.parapet : this.look.stone;
         color.setXYZ(point * ACROSS.length + n, r, g, b);
       });
     });

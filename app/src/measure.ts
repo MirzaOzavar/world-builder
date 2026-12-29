@@ -6,7 +6,7 @@ import { groundOf } from "./ground";
 import { PARTS, pathOf, placeOf, type Place } from "./lines";
 import type { MapScreen } from "./map";
 import { texts } from "./texts";
-import { daysOf, inMiles, LARGEST, measure, milesOf, paceOf, PER_MILE, sizeInWords, timeInWords, TRAVELLERS, type Measured, type Way } from "./travel";
+import { daysOf, distanceInWords, LARGEST, measure, milesOf, paceOf, PER_MILE, sizeInWords, timeInWords, TRAVELLERS, unit, type Measured, type Way } from "./travel";
 
 /** A pin, or a place without one. */
 type End = { pin: string } | { at: Place };
@@ -160,7 +160,8 @@ export class Measure {
 
   // ---- what is shown ---------------------------------------------------------------------------
 
-  private show() {
+  /** Also after another unit was chosen. */
+  show() {
     const { area, now, start } = this;
     start.setAttribute("aria-pressed", String(!!now));
     document.body.toggleAttribute("data-measuring", !!now);
@@ -203,7 +204,7 @@ export class Measure {
         row.dataset.way = way;
         row.disabled = !there;
         row.setAttribute("aria-pressed", String(way === this.way));
-        row.append(make("span", texts.ways[way]), there ? make("strong", inMiles(milesOf(there))) : make("em", missing[way]));
+        row.append(make("span", texts.ways[way]), there ? make("strong", distanceInWords(milesOf(there))) : make("em", missing[way]));
         list.append(row);
       }
     }
@@ -213,7 +214,7 @@ export class Measure {
     for (const who of TRAVELLERS[this.way]) {
       const pace = paceOf(who);
       const row = make("div");
-      row.title = texts.pace(pace.day, pace.hours);
+      row.title = texts.pace(pace.day, pace.hours, unit());
       row.append(make("dt", texts.travellers[who]), make("dd", timeInWords(daysOf(chosen, who), pace)));
       times.append(row);
     }
@@ -226,16 +227,17 @@ export class Measure {
     const map = this.window.map();
     const dialog = $<HTMLDialogElement>("ask");
     const form = make("form", "", "map-size");
+    const { perMile, name } = unit();
     const [width, height] = [0, 1].map((side) => {
       const input = make("input");
-      Object.assign(input, { type: "number", min: "0.001", max: String(LARGEST), step: "any", required: true });
-      if (view.size) input.value = String(view.size[side] / PER_MILE);
+      Object.assign(input, { type: "number", min: "0.001", max: String(Math.floor(LARGEST * perMile)), step: "any", required: true });
+      if (view.size) input.value = String(Number(((view.size[side] / PER_MILE) * perMile).toPrecision(7)));
       return input;
     });
-    const inKm = make("small");
+    const words = make("small");
     const tell = () => {
-      const size: Place = [width.valueAsNumber, height.valueAsNumber];
-      inKm.textContent = size.every((n) => n > 0) ? sizeInWords(size) : texts.mapSizeHelp;
+      const size: Place = [width.valueAsNumber / perMile, height.valueAsNumber / perMile];
+      words.textContent = size.every((n) => n > 0) ? sizeInWords(size) : texts.mapSizeHelp;
     };
     // The other side follows from the picture until the user writes it too.
     const written = new Set<HTMLInputElement>();
@@ -251,20 +253,20 @@ export class Measure {
     width.oninput = typed(width, height, 1 / aspect);
     height.oninput = typed(height, width, aspect);
     const fields = make("div", "", "sides");
-    for (const [input, name] of [[width, texts.milesWide], [height, texts.milesHigh]] as const) {
-      const label = make("label", name);
+    for (const [input, side] of [[width, texts.mapWide(name)], [height, texts.mapHigh(name)]] as const) {
+      const label = make("label", side);
       label.append(input);
       fields.append(label);
     }
-    form.append(fields, inKm, make("button", texts.saveSize, "main"), button(texts.cancel, () => dialog.close()));
+    form.append(fields, words, make("button", texts.saveSize, "main"), button(texts.cancel, () => dialog.close()));
     form.onsubmit = (event) => {
       event.preventDefault();
-      const [x, y] = [width, height].map((input) => Math.max(1, Math.round(input.valueAsNumber * PER_MILE)));
+      const [x, y] = [width, height].map((input) => Math.max(1, Math.round((input.valueAsNumber / perMile) * PER_MILE)));
       dialog.close();
       this.window.run(backend.setMapSize(view.id, [x, y]).then(this.window.refresh).then(then));
     };
     tell();
-    ask(texts.mapSizeTitle(view.name), texts.mapSizeText, [form]);
+    ask(texts.mapSizeTitle(view.name), texts.mapSizeText(name), [form]);
     width.select();
   }
 }

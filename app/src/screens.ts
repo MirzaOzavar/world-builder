@@ -3,6 +3,7 @@ import type { MapView } from "./backend";
 import type { Coast } from "./coast-map";
 import { WorldMap, type MapScreen, type Options } from "./map";
 import type { ReliefMap } from "./relief";
+import { setting } from "./settings";
 
 /** `clean` is the drawing to be shown instead of the picture. */
 type More = Options & { clean?: Coast } & Pick<ConstructorParameters<typeof ReliefMap>[2], "failed" | "onError" | "saveHeights">;
@@ -32,14 +33,10 @@ export function setPolitical(map: string, political: string | undefined) {
   localStorage.setItem(POLITICAL, JSON.stringify(political ? { ...others, [map]: political } : others));
 }
 
-export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-/** Whether water and trees may move, as the user chose on this computer. */
-const STILL = "still maps";
-export const mayMove = () => !calm() && localStorage.getItem(STILL) === null;
-export function letMove(to: boolean) {
-  if (to) localStorage.removeItem(STILL);
-  else localStorage.setItem(STILL, "yes");
-}
+/** Whether nothing should fly or slide, as set in the system or in the options. */
+export const calm = () => setting("animations") === "fewer" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** Whether water and trees may move. */
+export const mayMove = () => !calm() && setting("moves") === "on";
 
 export const asRelief = (map: MapScreen | undefined) => (map && "strength" in map ? (map as ReliefMap) : undefined);
 

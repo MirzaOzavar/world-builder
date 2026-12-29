@@ -1,5 +1,6 @@
 // Every text of the interface, in one place, so that Turkish can be added.
 import type { GoesWith } from "./backend";
+import type { Setting, Value } from "./settings";
 
 const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 
@@ -28,6 +29,9 @@ function inBrackets(goes: GoesWith): string {
   return parts.length ? ` (${list.format(parts)})` : "";
 }
 
+/** Each value of a setting has a name, unless it is a switch. */
+type SettingTexts = { [S in Setting]: { name: string; help: string } & (Value<S> extends "on" | "off" ? object : { values: Record<Value<S>, string> }) };
+
 export const texts = {
   search: "Search",
   newRecord: "New record",
@@ -45,6 +49,46 @@ export const texts = {
   unstar: (name: string) => `Take the star from ${name}`,
   nothingWritten: "Nothing is written here yet.",
   shortcuts: "Shortcuts",
+  options: "Options",
+  optionsHere: "These settings are for this computer. Your other one keeps its own.",
+  resetOptions: "Reset to defaults",
+  optionSections: {
+    graphics: "Graphics",
+    maps: "Maps",
+    appearance: "Appearance",
+    pages: "Pages and writing",
+    sync: "Sync and backups",
+    about: "About",
+  },
+  /** The names of the values are missing where a switch says enough. */
+  settings: {
+    quality: { name: "3D quality", help: "How finely maps and the network are drawn in 3D. Automatic makes it coarser when this computer is too slow.", values: { auto: "Automatic", high: "High", medium: "Medium", low: "Low" } },
+    shadows: { name: "Shadows", help: "On maps in 3D. Low quality has none." },
+    trees: { name: "Trees", help: "How many of the trees on a map in 3D are drawn. The forest itself stays as it is.", values: { all: "As the quality allows", fewer: "Fewer" } },
+    water: { name: "Water look", help: "On maps in 3D. Cartoon has clear colors, a net of light and white waves that run to the coast.", values: { realistic: "Realistic", cartoon: "Cartoon" } },
+    moves: { name: "Moving water and trees", help: "On maps in 3D, and the lights in the network. In low quality a map stands still." },
+    fps: { name: "Show FPS", help: "How many pictures a second are drawn in 3D. Water alone needs no more than 30." },
+    distances: { name: "Distances in", help: "In measured ways and sizes of maps.", values: { both: "Miles (km)", miles: "Miles", km: "Kilometers" } },
+    newMaps: { name: "New maps open in", help: "Each map can still be switched above it.", values: { "2d": "2D", "3d": "3D" } },
+    wheel: { name: "Mouse wheel on maps", help: "How fast it brings a map closer.", values: { slow: "Slow", normal: "Normal", fast: "Fast" } },
+    size: { name: "Size of everything", help: "In a small window it grows only as far as there is room.", values: { "80": "80%", "90": "90%", "100": "100%", "110": "110%", "125": "125%", "150": "150%" } },
+    reading: { name: "Text size on pages", help: "Of the texts that you write.", values: { small: "Small", normal: "Normal", large: "Large" } },
+    toolNames: { name: "Names on the top buttons", help: "Without them there is more room. The name appears under the pointer.", values: { room: "If there is room", never: "Never" } },
+    animations: { name: "Animations", help: "Fewer also keeps water and trees still.", values: { system: "As in the system", fewer: "Fewer" } },
+    previews: { name: "Preview card on links", help: "Shows the beginning of a page while the pointer rests on a link to it." },
+    undoStays: { name: "Undo line stays for", help: "After something was deleted. The trash keeps it longer.", values: { "12": "12 seconds", "30": "30 seconds", always: "Until I close it" } },
+    start: { name: "At the start, open", help: "The list lies over the world that was open last.", values: { last: "The last world", worlds: "The list of worlds" } },
+  } satisfies SettingTexts,
+  optionActions: {
+    drive: { name: "Google Drive", help: "The account through which your computers are kept the same.", open: "Open" },
+    backups: { name: "Backups", help: "Go back to an earlier day, or make a backup now.", open: "Open" },
+    files: { name: "Save as files", help: "Your pages, the pictures and the complete data, as files that other programs can read.", open: "Save" },
+    updates: { name: "Version and updates", help: "Looks for a newer version now.", open: "Look for updates" },
+    shortcuts: { name: "Shortcuts", help: "All keys and other quick ways.", open: "Show" },
+  },
+  levels: ["High", "Medium", "Low", "Lowest"],
+  fps: (pictures: number) => `${pictures} FPS`,
+  fpsRests: "Nothing moves",
   shortcutWords: {
     everywhere: "Everywhere",
     search: "Search. Before you type, it shows what you opened last",
@@ -53,6 +97,7 @@ export const texts = {
     sideButton: "mouse side button",
     note: "Quick note",
     list: "This list",
+    options: "Options",
     inSearch: "In the search",
     choose: "Choose a result",
     openChosen: "Open it, or the first one",
@@ -833,7 +878,6 @@ export const texts = {
   forestSizes: { large: "Large", medium: "Medium", small: "Small" },
   forestRoom: "Free around settlements",
   forestDistance: (percent: number) => `${percent.toFixed(1)}%`,
-  forestMiles: (miles: number) => `${miles < 10 ? miles.toFixed(1) : Math.round(miles)} miles`,
   forestRoomHelp: (sized: boolean) => `Around a village${sized ? "" : ", as a part of the longer side of the map"}. Towns get one and a half times as much, and cities twice as much.`,
   forestWholeHelp: "Choose a political map to plant only on certain colors.",
   forestColorsHelp: "Click one or more colors. Without any, all of the land counts. Forests on other colors stay, so each color can get its own percentage.",
@@ -864,17 +908,19 @@ export const texts = {
   noSeaBetween: "no way by sea",
   howLong: (way: string) => `How long it takes: ${way.toLowerCase()}`,
   travellers: { foot: "On foot", horse: "On a horse", caravan: "With a caravan", army: "An army on the march", courier: "A courier who changes horses", mount: "On a flying mount", airship: "In an airship", sailing: "In a sailing ship", galley: "In a galley" },
-  pace: (day: { road: number; open: number; forest: number; mountain: number }, hours: number) =>
-    day.road === day.mountain
-      ? `${day.road} miles in a day of ${hours} hours`
-      : `Miles in a day of ${hours} hours: ${day.road} on a road, ${day.open} over open land, ${day.forest} in a forest, ${day.mountain} in mountains and over water`,
+  pace: (miles: { road: number; open: number; forest: number; mountain: number }, hours: number, unit: { perMile: number; name: string }) => {
+    const [road, open, forest, mountain] = [miles.road, miles.open, miles.forest, miles.mountain].map((n) => Math.round(n * unit.perMile));
+    return road === mountain
+      ? `${road} ${unit.name} in a day of ${hours} hours`
+      : `In a day of ${hours} hours: ${road} ${unit.name} on a road, ${open} over open land, ${forest} in a forest, ${mountain} in mountains and over water`;
+  },
   travelDay: "On average. A day of travel has 8 hours, that of a courier 10; ships and airships go on day and night. A month is counted as 30 days.",
   mapSize: (size: string) => `The map: ${size}`,
   changeSize: "Change",
   mapSizeTitle: (map: string) => `How large is “${map}”?`,
-  mapSizeText: "How many miles is it from the left edge of the map to the right one, and from the top to the bottom? All distances are measured with this.",
-  milesWide: "Miles wide (x)",
-  milesHigh: "Miles high (y)",
+  mapSizeText: (unit: string) => `How many ${unit} is it from the left edge of the map to the right one, and from the top to the bottom? All distances are measured with this.`,
+  mapWide: (unit: string) => `Width in ${unit} (x)`,
+  mapHigh: (unit: string) => `Height in ${unit} (y)`,
   mapSizeHelp: "When you write one, the other follows from the picture. You can change both.",
   saveSize: "Save",
   shape: "Shape",

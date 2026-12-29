@@ -2,10 +2,8 @@
 // offers it stands over everything, wherever the click was.
 import { backend } from "./backend";
 import { button, make } from "./dom";
+import { setting } from "./settings";
 import { texts } from "./texts";
-
-/** Long enough to read it and to think again. After that there is the trash. */
-const STAYS = 12_000;
 
 let line: HTMLElement | undefined;
 let timer: number | undefined;
@@ -26,9 +24,12 @@ export function offerUndo(text: string, undo: () => void) {
     undo();
   });
   line.append(make("span", text), back);
+  // Long enough to read it and to think again. After that there is the trash.
+  const stays = setting("undoStays");
+  if (stays === "always") line.append(button(texts.close, dropUndo, "quiet"));
+  else timer = window.setTimeout(dropUndo, Number(stays) * 1000);
   // Behind an open dialog nothing can be clicked.
   (document.querySelector("dialog[open]") ?? document.body).append(line);
-  timer = window.setTimeout(dropUndo, STAYS);
 }
 
 /** Deletes an item without a question. `change` runs something and shows the result. */

@@ -12,6 +12,7 @@ import { signOf } from "./pins";
 import type { ReliefMap } from "./relief";
 import { choice } from "./strokes";
 import { texts } from "./texts";
+import { distanceInWords } from "./travel";
 
 type Window = {
   /** The map that is shown, as it is known now. */
@@ -127,7 +128,7 @@ export function showForester(area: HTMLElement, map: ReliefMap, window: Window):
   const around = (value: number) => {
     const size = view()?.size;
     if (!size) return texts.forestDistance(value / 10);
-    return texts.forestMiles(Math.round((value / 1000) * Math.max(...size)) / 1000);
+    return distanceInWords((value / 1_000_000) * Math.max(...size));
   };
 
   const save = async () => {

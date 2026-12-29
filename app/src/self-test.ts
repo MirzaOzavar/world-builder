@@ -13,9 +13,9 @@ import { BARE, CELL, cellsOf, isWood, PLANTED, SPARED, WOODS, follow, fromFile, 
 import { openWorld, state } from "./main";
 import type { WorldMap } from "./map";
 import type { ReliefMap } from "./relief";
-import { letMove } from "./screens";
+import { bringOver, isUsual, reset, setSetting, setting, SETTING_NAMES, type Setting, type Value } from "./settings";
 import { texts } from "./texts";
-import { daysOf, inMiles, measure, milesOf, paceOf, sizeInWords, timeInWords, type Measured } from "./travel";
+import { daysOf, distanceInWords, measure, milesOf, paceOf, sizeInWords, timeInWords, type Measured } from "./travel";
 import { findWay } from "./way";
 import { lengthOf } from "./lines";
 import { Land } from "./way-land";
@@ -169,6 +169,11 @@ const addRecord = async (name: string) => {
 const pins = () => state().overview.maps[0].pins;
 const pinNamed = (label: string) => pins().find((p) => p.label === label);
 const marker = (label: string) => flat()!.markers.get(pinNamed(label)!.id)!.getElement()!;
+/** Does something while one of the options is set. */
+async function withSetting<S extends Setting>(name: S, to: Value<S>, work: () => Promise<void>) {
+  setSetting(name, to);
+  await work().finally(() => reset(name));
+}
 const world = () => document.getElementById("world")!.textContent!;
 const dialog = (id: string) => document.getElementById(id) as HTMLDialogElement;
 
@@ -755,6 +760,61 @@ export async function run() {
     click("#keys");
     equal(dialog("ask").open, true, "with the button");
     dialog("ask").close();
+  });
+
+  await check("the options hold every setting, apply it at once and can be reset", async () => {
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: ",", ctrlKey: true, bubbles: true, cancelable: true }));
+    await until("the options", () => dialog("options").open);
+    const seen: string[] = [];
+    const sections = [...document.querySelectorAll<HTMLElement>("#options nav button")].map((b) => b.dataset.section!);
+    for (const section of sections) {
+      click(`#options [data-section="${section}"]`);
+      const inside = document.querySelector<HTMLElement>("#options .settings")!;
+      if (inside.scrollWidth > inside.clientWidth) throw new Error(`${section} is wider than its window`);
+      for (const row of document.querySelectorAll<HTMLElement>("#options [data-setting]")) {
+        const name = row.dataset.setting as Setting;
+        if (!SETTING_NAMES.includes(name)) continue;
+        seen.push(name);
+        if (!isUsual(name)) throw new Error(`${name} is not as usual at first`);
+      }
+    }
+    equal(seen.sort(), [...SETTING_NAMES].sort(), "settings that are shown");
+    click('#options [data-section="appearance"]');
+    const back = () => document.querySelector<HTMLButtonElement>("#options .reset")!;
+    equal(back().disabled, true, "nothing to reset");
+    click('#options [data-setting="reading"] [data-value="large"]');
+    click('#options [data-setting="toolNames"] [data-value="never"]');
+    equal(document.documentElement.style.getPropertyValue("--reading"), "1.2", "size of the texts");
+    equal(document.querySelector<HTMLElement>("header")!.dataset.names, "none", "names in the bar");
+    equal(back().disabled, false, "something to reset");
+    const wide = innerWidth;
+    const size = document.querySelector<HTMLSelectElement>('#options [data-setting="size"] select')!;
+    size.value = "110";
+    size.dispatchEvent(new Event("change"));
+    await until("everything larger", () => Math.abs(innerWidth - wide / 1.1) < 4);
+    back().click();
+    await until("everything as before", () => Math.abs(innerWidth - wide) < 2);
+    equal(document.documentElement.style.getPropertyValue("--reading"), "1", "size of the texts after the reset");
+    equal(back().disabled, true, "all is reset");
+    click('#options [data-section="pages"]');
+    click('#options [data-setting="previews"] input');
+    equal([setting("previews"), localStorage.getItem("setting previews")], ["off", "off"], "a switch");
+    reset("previews");
+    equal(document.querySelector<HTMLInputElement>('#options [data-setting="previews"] input')!.checked, true, "the switch follows");
+    localStorage.setItem("still maps", "yes");
+    bringOver();
+    equal([setting("moves"), localStorage.getItem("still maps")], ["off", null], "what version 0.50 kept");
+    reset("moves");
+    localStorage.setItem("setting quality", "from a later version");
+    equal(setting("quality"), "auto", "a value that is not known");
+    localStorage.removeItem("setting quality");
+    click('#options [data-section="sync"]');
+    click('#options [data-setting="backups"] button');
+    await until("the backups over it", () => dialog("ask").open && dialog("ask").textContent?.includes(texts.backUpNow));
+    dialog("ask").close();
+    click('#options [data-section="graphics"]');
+    click("#options > .main");
+    equal(dialog("options").open, false, "closed");
   });
 
   await check("a pin without a record finds one that is made later", async () => {
@@ -1945,7 +2005,9 @@ export async function run() {
     near("around the peninsula", miles(crossing).sea, 2 * Math.hypot(108, 60) + 40, 0.03);
     equal((await measure({ relief: islands, from: [0.02, 0.5], to: [0.82, 0.5], roads: [], size })).sea, undefined, "a ship from inland");
 
-    equal([inMiles(1), inMiles(12.34), inMiles(1234.4)], ["1 mile (1.6 km)", "12.3 miles (19.9 km)", "1,234 miles (1,987 km)"], "miles and kilometres");
+    equal([1, 12.34, 1234.4].map(distanceInWords), ["1 mile (1.6 km)", "12.3 miles (19.9 km)", "1,234 miles (1,987 km)"], "miles and kilometres");
+    await withSetting("distances", "miles", async () => equal([distanceInWords(1), sizeInWords([10, 20])], ["1 mile", "10 × 20 miles"], "only miles"));
+    await withSetting("distances", "km", async () => equal([distanceInWords(1), sizeInWords([10, 20])], ["1.6 km", "16.1 × 32.2 km"], "only kilometres"));
     equal(sizeInWords([1200, 800.5]), "1,200 × 801 miles (1,931 × 1,288 km)", "the size");
     const foot = paceOf("foot");
     equal([0.01, 0.05, 0.14, 0.5, 1, 2.4, 12.3, 435.2, 1234.5].map((days) => timeInWords(days, foot)), ["5 minutes", "25 minutes", "1 hour", "4 hours", "1 day", "2½ days", "12 days", "435 days (14½ months)", "1,235 days (3½ years)"], "times");
@@ -2439,10 +2501,10 @@ export async function run() {
       for (const detail of [0, 3]) {
         map.setQuality(detail);
         const before = map.drawings;
-        map.setWater("cartoon");
-        await until("the water like in a cartoon", () => map.drawings > before, 40);
-        equal(map.sound, true, `water like in a cartoon, drawn without errors, detail ${detail}`);
-        map.setWater("real");
+        await withSetting("water", "cartoon", async () => {
+          await until("the water like in a cartoon", () => map.drawings > before, 40);
+          equal(map.sound, true, `water like in a cartoon, drawn without errors, detail ${detail}`);
+        });
       }
       // The same with as much forest as the land can have.
       const { relief: ground, grows } = map.soil;
@@ -2482,12 +2544,48 @@ export async function run() {
       }
       took.sort((a, b) => a - b);
       times.push(`   3D: usual picture ${Math.round(took[took.length >> 1])} ms, slow ones ${Math.round(took[Math.floor(took.length * 0.95)])} ms, detail ${relief()!.detail}`);
-      letMove(false);
+      setSetting("moves", "off");
       await wait(1500);
       const before = relief()!.drawings;
       await wait(500);
       equal(relief()!.drawings, before, "pictures drawn while nothing moves");
-      letMove(true);
+      setSetting("moves", "on");
+    });
+
+    await check("the options change a map in 3D while it is open", async () => {
+      const usual = relief()!.detail;
+      const { groves } = relief()!;
+      const level = async (quality: Value<"quality">) => {
+        setSetting("quality", quality);
+        await wait(100);
+        return relief()!.detail;
+      };
+      try {
+        equal([await level("medium"), await level("high")], [1, 0], "levels");
+        const { relief: ground, grows } = relief()!.soil;
+        relief()!.sketch(plantForests({ relief: ground, grows, share: 1, patches: "medium", seed: 1, places: [], distance: 0 }).forest);
+        const all = relief()!.groves;
+        setSetting("trees", "fewer");
+        if (all < 5 || relief()!.groves > all / 2) throw new Error(`${relief()!.groves} of ${all} trees`);
+        setSetting("shadows", "off");
+        setSetting("fps", "on");
+        const box = document.querySelector<HTMLElement>(".relief")!;
+        for (let i = 0; i < 3; i++) {
+          box.dispatchEvent(new WheelEvent("wheel", { deltaY: i % 2 ? 60 : -60, clientX: 700, clientY: 400, bubbles: true, cancelable: true }));
+          await wait(100);
+        }
+        const shown = await until("the pictures a second", () => document.querySelector(".fps")?.textContent);
+        if (!shown.endsWith(texts.levels[0])) throw new Error(`the display says ${shown}`);
+        equal(relief()!.sound, true, "the graphics card takes it");
+        setSetting("fps", "off");
+        await until("no display", () => !document.querySelector(".fps"));
+      } finally {
+        for (const name of SETTING_NAMES) reset(name);
+        relief()!.sketch(undefined);
+      }
+      // Without a graphics card it starts from the lowest again.
+      relief()!.setQuality(usual);
+      equal(relief()!.groves, groves, "trees as before");
     });
   }
   // The next steps are about the flat map.

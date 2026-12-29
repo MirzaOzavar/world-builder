@@ -2,7 +2,7 @@
 import type { MapView } from "./backend";
 import { button, labelled, make } from "./dom";
 import type { Brush, ReliefMap } from "./relief";
-import { letMove, mayMove } from "./screens";
+import { setSetting, setting } from "./settings";
 import { paintOn } from "./strokes";
 import { texts } from "./texts";
 import { inTheWater, reachSliders, usualReach, WATER_TOOLS, waterTool, type WaterTool } from "./water-tools";
@@ -86,11 +86,8 @@ export function showShaping(area: HTMLElement, map: ReliefMap, { run, view, toCl
   };
   const moves = make("input");
   moves.type = "checkbox";
-  moves.checked = mayMove();
-  moves.onchange = () => {
-    letMove(moves.checked);
-    map.redraw();
-  };
+  moves.checked = setting("moves") === "on";
+  moves.onchange = () => setSetting("moves", moves.checked ? "on" : "off");
   const movement = make("label", "", "check");
   movement.append(moves, texts.waterMoves);
   const actions = make("div", "", "actions");

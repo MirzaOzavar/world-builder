@@ -4,9 +4,6 @@ import { CARTOON, CARTOON_CODE, type Shore } from "./cartoon";
 import type { Clock } from "./scenery";
 import { layerOf } from "./surfaces";
 
-/** Like today's water, or like in a cartoon. */
-export type WaterLook = "real" | "cartoon";
-
 /** Comes after `addGround`, whose surfaces it uses, and moves only with its `FINE`. The ground needs a value `water` at each point: 0 on land, and else the depth.
  * With `CARTOON` among the `defines` the water is drawn as in cartoon.ts, also without `FINE`. */
 export function addWater(material: THREE.MeshLambertMaterial, clock: Clock, shore: Shore) {

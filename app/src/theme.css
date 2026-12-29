@@ -37,6 +37,8 @@
 }
 
 :root {
+  /* How large the texts of the pages are, set in the options. */
+  --reading: 1;
   color-scheme: dark;
 
   /* Surfaces, from the back to the front. */

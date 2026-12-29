@@ -298,6 +298,8 @@ export const backend = {
   openInstaller: () => invoke<void>("open_installer"),
   onUpdateProgress: (tell: (percent: number) => void) =>
     listen<number>("update-progress", (event) => tell(event.payload)),
+  /** In percent. The window decides how much of it has room. */
+  setZoom: (percent: number) => invoke<void>("set_zoom", { percent }),
   openTokenPage: () => invoke<void>("open_token_page"),
   saveUpdateToken: (token: string) => invoke<Check>("save_update_token", { token }),
   createWorld: (name: string) => invoke<string>("create_world", { name }),

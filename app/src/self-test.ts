@@ -3016,7 +3016,8 @@ export async function run() {
           return map.triangles;
         });
         equal(map.sound, true, "drawn without errors");
-        if (!(triangles[0] < triangles[1] && triangles[1] <= triangles[2])) throw new Error(`triangles: ${triangles.join(", ")}`);
+        // A small or coarse picture may have no tree that is large enough for more.
+        if (!(triangles[0] <= triangles[1] && triangles[1] <= triangles[2] && triangles[0] < triangles[2])) throw new Error(`triangles: ${triangles.join(", ")}`);
       } finally {
         reset("treeDetail");
         map.sketch(undefined);

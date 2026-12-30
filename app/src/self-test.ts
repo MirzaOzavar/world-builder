@@ -20,7 +20,7 @@ import type { ReliefMap } from "./relief";
 import { bringOver, isUsual, reset, setSetting, setting, SETTING_NAMES, type Setting, type Value, usualOf, valuesOf } from "./settings";
 import { PARTS, SETS, SET_NAMES, wearEverywhere, type Styles } from "./styles";
 import { texts } from "./texts";
-import { daysOf, distanceInWords, measure, milesOf, paceOf, sizeInWords, timeInWords, type Measured } from "./travel";
+import { daysOf, distanceInWords, measure, milesOf, paceOf, placeAfter, sizeInWords, timeInWords, type Found, type Measured } from "./travel";
 import { findWay } from "./way";
 import { crossings } from "./bridges";
 import { asPoints, curve, jointsOf, lengthOf, nearest } from "./lines";
@@ -2140,7 +2140,17 @@ export async function run() {
     equal(sizeInWords([1200, 800.5]), "1,200 × 801 miles (1,931 × 1,288 km)", "the size");
     const foot = paceOf("foot");
     equal([0.01, 0.05, 0.14, 0.5, 1, 2.4, 12.3, 435.2, 1234.5].map((days) => timeInWords(days, foot)), ["5 minutes", "25 minutes", "1 hour", "4 hours", "1 day", "2½ days", "12 days", "435 days (14½ months)", "1,235 days (3½ years)"], "times");
-    near("a day on foot", 24 / daysOf({ line: [], miles: { road: 24, open: 0, forest: 0, mountain: 0, water: 0 } }, "foot"), 24);
+    // A road of 24 miles is a day, and the mountains behind it take their time.
+    const mixed: Found = {
+      line: [[0, 0], [1, 1]],
+      miles: { road: 24, open: 0, forest: 0, mountain: 24, water: 0 },
+      legs: [{ to: [0.5, 0], ground: "road", miles: 24 }, { to: [0.5, 1], ground: "mountain", miles: 24 }],
+    };
+    equal([0, 0.5, 1, 2, 99].map((days) => placeAfter(mixed, "foot", days)), [[0, 0], [0.25, 0], [0.5, 0], [0.5, 0.5], [0.5, 1]], "how far some days lead");
+    for (const [way, there] of Object.entries(paved)) {
+      if (there) near(`the pieces of the way: ${way}`, there.legs.reduce((sum, leg) => sum + leg.miles, 0), milesOf(there), 1e-6);
+    }
+    near("a day on foot", 24 / daysOf({ miles: { road: 24, open: 0, forest: 0, mountain: 0, water: 0 } }, "foot"), 24);
   });
 
   await check("two places on the map are measured, after its size was told", async () => {
@@ -4135,6 +4145,115 @@ export async function run() {
     equal(lines(), 0, "put away");
     await openWorld(table);
     equal(document.getElementById("journey")!.hidden, true, "in the world");
+  });
+
+  await check("the party stands on each map where the user puts it, and travels along a measured way", async () => {
+    const campaign = state().worlds.find((w) => w.id === table)!.campaigns.find((c) => c.name === "The Long Road")!.id;
+    await openWorld(table);
+    equal(document.getElementById("party")!.hidden, true, "none in the world");
+    await openWorld(campaign);
+    await until("the map", () => flat()?.markers.size && document.querySelector<HTMLImageElement>(".leaflet-image-layer")?.naturalWidth, 20);
+    if (pageShown()) click("#close-page");
+    const now = () => state().overview.maps[0].party;
+    const sign = () => document.querySelector<HTMLElement>("#map .party-sign");
+    const foot = () => document.getElementById("map-foot")!.textContent!;
+    const panel = () => document.getElementById("measured")!;
+    const undo = () => click(".undone button", texts.undo);
+    const stopsNow = () => state().overview.campaign!.sessions[0].stops.map((s) => s.name).join(", ");
+    const isAt = (x: number, y: number) => {
+      const party = now();
+      return !!party && Math.hypot(party.x / 1e6 - x, party.y / 1e6 - y) < 0.01;
+    };
+    const press = (x: number, y: number) => {
+      const box = document.querySelector(".leaflet-image-layer")!.getBoundingClientRect();
+      const at = { clientX: box.left + box.width * x, clientY: box.top + box.height * y, bubbles: true, cancelable: true };
+      for (const kind of ["mousedown", "mouseup", "click", "dblclick"]) document.getElementById("map")!.dispatchEvent(new MouseEvent(kind, at));
+    };
+
+    // The second click of a double-click makes no pin there.
+    const before = pins().length;
+    click("#party button");
+    await until("what to click", () => foot().includes(texts.clickParty));
+    press(0.2, 0.3);
+    await until("the party", () => isAt(0.2, 0.3) && sign() && foot().includes("Put here on"));
+    equal([dialog("ask").open, pins().length], [false, before], "no pin");
+    // On a pin it only stands at the same place.
+    click("#map-foot button", texts.putElsewhere);
+    marker("Old Ferry").click();
+    const ferry = pinNamed("Old Ferry")!;
+    await until("it is at the pin", () => now()?.x === ferry.x && now()?.y === ferry.y);
+    equal([pageShown(), stopsNow()], [false, "Old Ferry, High Bridge"], "no page, and the journey stays");
+    undo();
+    await until("it is back", () => isAt(0.2, 0.3));
+
+    // It is seen with every zoom and without pins, until it is hidden.
+    click("#party button:last-child");
+    await until("it is hidden", () => now()?.hidden && !sign());
+    click("#party button:last-child");
+    await until("it is seen again", () => !now()?.hidden && sign());
+
+    // Players see it where they see the map.
+    const map = state().overview.maps[0].id;
+    await backend.setOpen(map, true);
+    const forPlayers = async () => (await backend.forPlayers()).maps.find((m) => m.id === map)!.party;
+    equal(!!(await forPlayers()), true, "players see it");
+    await backend.setParty(map, { ...now()!, hidden: true });
+    equal(await forPlayers(), null, "nor do players see a hidden one");
+    await backend.setParty(map, { ...now()!, hidden: false });
+
+    // It is measured from where it stands, and travels as far as the days allow.
+    await backend.setMapSize(map, [400_000, 400_000]);
+    await openWorld(campaign);
+    await until("the party again", () => sign() && !document.getElementById("party")!.hidden);
+    if (pageShown()) click("#close-page");
+    sign()!.click();
+    click("#map-foot button", texts.measureFromHere);
+    press(0.7, 0.3);
+    const air = () => panel().querySelector<HTMLButtonElement>('[data-way="air"]');
+    await until("the ways", air, 20);
+    air()!.click();
+    const days = () => panel().querySelector<HTMLInputElement>(".for-party input")!;
+    // 200 miles, of which a mount flies 64 in a day.
+    const travel = (count: string) => {
+      days().value = count;
+      days().dispatchEvent(new Event("input", { bubbles: true }));
+      click("#measured .for-party button", texts.travel);
+    };
+    travel("1");
+    await until("a day later", () => isAt(0.2 + 64 / 400, 0.3));
+    await until("the rest of the way", () => air()?.textContent?.match(/13[5-7]/), 20);
+    undo();
+    await until("a day earlier", () => isAt(0.2, 0.3));
+    await until("the whole way", () => air()?.textContent?.match(/(199|20[01])/), 20);
+    travel("9");
+    await until("it arrived", () => isAt(0.7, 0.3) && panel().textContent!.includes(texts.measureTo));
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    equal(stopsNow(), "Old Ferry, High Bridge", "the journey is left alone");
+
+    if (has3d) {
+      click("#map-3d");
+      const inside = await until("the party in 3D", () => document.querySelector<HTMLElement>(".relief .party-now:not([hidden])"), 20);
+      await until("where it stands", () => inside.style.transform);
+      const { left, top } = inside.getBoundingClientRect();
+      const drag = (kind: string, x: number) => inside.dispatchEvent(new PointerEvent(kind, { bubbles: true, button: 0, pointerId: 1, clientX: left + x, clientY: top - 30 }));
+      // Without a real mouse nothing can be captured.
+      inside.setPointerCapture = () => {};
+      drag("pointerdown", 0);
+      drag("pointermove", -60);
+      drag("pointerup", -60);
+      await until("it was dragged in 3D", () => now()!.x < 690_000);
+      undo();
+      await until("undone in 3D", () => isAt(0.7, 0.3));
+      click("#map-3d");
+      await until("the flat map", () => flat()?.markers.size && sign());
+    }
+    if (!foot().includes("Put here on")) sign()!.click();
+    click(`#map-foot [aria-label="${texts.removeParty}"]`);
+    await until("it is gone", () => !now() && !sign());
+    undo();
+    await until("it is there again", () => isAt(0.7, 0.3) && sign());
+    await backend.setOpen(map, false);
+    await openWorld(table);
   });
 
   await check("a campaign keeps what its players know, and since which session", async () => {

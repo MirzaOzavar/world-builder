@@ -6,10 +6,10 @@ import { groundOf } from "./ground";
 import { PARTS, pathOf, placeOf, type Place } from "./lines";
 import type { MapScreen } from "./map";
 import { texts } from "./texts";
-import { daysOf, distanceInWords, LARGEST, measure, milesOf, paceOf, PER_MILE, sizeInWords, timeInWords, TRAVELLERS, unit, type Measured, type Way } from "./travel";
+import { daysOf, distanceInWords, LARGEST, measure, milesOf, paceOf, PER_MILE, placeAfter, sizeInWords, timeInWords, TRAVELLERS, unit, type Found, type Measured, type Traveller, type Way } from "./travel";
 
-/** A pin, or a place without one. */
-type End = { pin: string } | { at: Place };
+/** A pin, a place without one, or the party, wherever it goes. */
+type End = { pin: string } | { at: Place } | { party: true };
 
 type Window = {
   /** The map that is shown, as it is known now. */
@@ -19,6 +19,8 @@ type Window = {
   refresh: () => Promise<void>;
   /** Puts away what else is done with the map. */
   begin: () => void;
+  /** Moves the party on this map. Nothing where there is none, as in a world. */
+  moveParty: () => ((to: Place, text: string) => Promise<void>) | undefined;
   run: (work: Promise<unknown>) => void;
 };
 
@@ -37,6 +39,9 @@ export class Measure {
   private way: Way = "both";
   /** What was measured last. When it changes, it is measured again. */
   private asked = "";
+  /** How the party travels, and for how many days. */
+  private who: Traveller = "foot";
+  private days = 1;
 
   constructor(
     private readonly start: HTMLElement,
@@ -57,13 +62,13 @@ export class Measure {
     return !!this.now;
   }
 
-  /** Begins with a pin, or without any place yet. */
-  begin(pin?: string) {
+  /** Begins with a pin or the party, or without any place yet. */
+  begin(from?: End) {
     const view = this.window.view();
     if (!view) return;
-    if (!view.size) return this.askSize(view, () => this.begin(pin));
+    if (!view.size) return this.askSize(view, () => this.begin(from));
     this.window.begin();
-    this.now = { map: view.id, ends: pin ? [{ pin }] : [] };
+    this.now = { map: view.id, ends: from ? [from] : [] };
     this.found = undefined;
     this.draw();
   }
@@ -81,6 +86,11 @@ export class Measure {
   /** Tells whether a click on a pin was meant for measuring. */
   pick(pin: string): boolean {
     return this.choose({ pin });
+  }
+
+  /** The same for a click on the party. */
+  pickParty(): boolean {
+    return this.choose({ party: true });
   }
 
   /** Tells whether a click on the map was meant for measuring. */
@@ -103,11 +113,15 @@ export class Measure {
   }
   private placeOf(end: End): Place | undefined {
     if ("at" in end) return end.at;
+    if ("party" in end) {
+      const party = this.window.view()?.party;
+      return party ? placeOf(party) : undefined;
+    }
     const pin = this.pinOf(end);
     return pin && placeOf(pin);
   }
   private nameOf(end: End) {
-    return this.pinOf(end)?.label || texts.somewhere;
+    return "party" in end ? texts.party : this.pinOf(end)?.label || texts.somewhere;
   }
 
   // ---- measuring -----------------------------------------------------------------------------
@@ -218,7 +232,59 @@ export class Measure {
       row.append(make("dt", texts.travellers[who]), make("dd", timeInWords(daysOf(chosen, who), pace)));
       times.append(row);
     }
-    return [list, make("h4", texts.howLong(texts.ways[this.way])), times, make("small", texts.travelDay)];
+    return [list, make("h4", texts.howLong(texts.ways[this.way])), times, make("small", texts.travelDay), ...this.forParty(chosen)];
+  }
+
+  // ---- the party ------------------------------------------------------------------------------------
+
+  /** Takes the party to the end of the way, or from its beginning some days along it. */
+  private forParty(chosen: Found): HTMLElement[] {
+    const move = this.window.moveParty();
+    const [from, to] = this.now?.ends ?? [];
+    if (!move || !from || !to || "party" in to) return [];
+    const area = make("div", "", "for-party");
+    const name = this.nameOf(to);
+    const arrive = (text: string) => {
+      const end = this.placeOf(to)!;
+      // From there it can go on.
+      this.now!.ends = [{ party: true }];
+      this.window.run(move(end, text));
+    };
+    const there = button(texts.movePartyHere, () => arrive(texts.partyMoved));
+    if (!("party" in from)) {
+      area.append(there);
+      return [make("h4", texts.party), area];
+    }
+    const travellers = TRAVELLERS[this.way];
+    if (!travellers.includes(this.who)) this.who = travellers[0];
+    const days = make("input");
+    Object.assign(days, { type: "number", min: "0.5", step: "0.5", value: String(this.days) });
+    days.setAttribute("aria-label", texts.travelDays);
+    const who = make("select");
+    who.setAttribute("aria-label", texts.travelHow);
+    who.append(...travellers.map((t) => new Option(texts.travellers[t], t, false, t === this.who)));
+    const go = button(texts.travel, () => {
+      const [spent, whole] = [this.days, daysOf(chosen, this.who)];
+      if (spent >= whole) return arrive(texts.partyArrived(name, timeInWords(whole, paceOf(this.who))));
+      this.window.run(move(placeAfter(chosen, this.who, spent), texts.partyTravelled(spent)));
+    }, "main");
+    const says = make("small");
+    const tell = () => {
+      const typed = Number(days.value);
+      go.disabled = !(typed > 0);
+      if (typed > 0) this.days = typed;
+      const whole = daysOf(chosen, this.who);
+      const time = timeInWords(whole, paceOf(this.who));
+      says.textContent = this.days >= whole ? texts.arrivesAfter(time) : texts.wholeWay(time);
+    };
+    days.oninput = tell;
+    who.onchange = () => {
+      this.who = who.value as Traveller;
+      tell();
+    };
+    tell();
+    area.append(days, make("span", texts.days), who, go);
+    return [make("h4", texts.partyTravels), area, says, there];
   }
 
   // ---- the size of the map ------------------------------------------------------------------------

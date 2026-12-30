@@ -8,7 +8,7 @@ export type Place = [u: number, v: number];
  * they stay when a larger or smaller drawing replaces it. */
 export const PARTS = 1_000_000;
 
-export const placeOf = ({ x, y }: Pin): Place => [x / PARTS, y / PARTS];
+export const placeOf = ({ x, y }: { x: number; y: number }): Place => [x / PARTS, y / PARTS];
 
 export const asPlaces = (points: Road["points"]) => points.map(([x, y]): Place => [x / PARTS, y / PARTS]);
 export const asPoints = (line: Place[]) => line.map((at) => at.map((n) => Math.round(Math.min(1, Math.max(0, n)) * PARTS)) as Road["points"][number]);

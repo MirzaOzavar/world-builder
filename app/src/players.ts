@@ -4,6 +4,7 @@
 import { backend, type Page } from "./backend";
 import { $, button, make } from "./dom";
 import { icon, lookOf, paint, readLooks } from "./look";
+import { placeOf } from "./lines";
 import type { MapScreen } from "./map";
 import { readOnlyBanner } from "./pictures";
 import { Reading } from "./reading";
@@ -213,6 +214,7 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
     if (map === now) {
       now.pave(view.roads);
       if (view.roads.length) run(drawBridges(now, view));
+      if (view.party) now.stand({ at: placeOf(view.party), title: texts.party });
     }
     // Only one that players may see is among these.
     const chosen = coast && view.political.find((p) => p.id === politicalOf(view.id));

@@ -1650,6 +1650,27 @@ fn move_pin(app: State<App>, place: Id, pin: Id, x: u32, y: u32) -> Answer<()> {
     })
 }
 
+/// Puts the party of a campaign somewhere on a map, and gives back where it was.
+#[tauri::command(async)]
+fn move_party(
+    app: State<App>,
+    place: Id,
+    map: Id,
+    x: u32,
+    y: u32,
+) -> Answer<Option<view::PartyView>> {
+    write(&app, |s| {
+        let before = s.move_party(&place, &map, [x, y])?;
+        Ok(before.map(view::PartyView::from))
+    })
+}
+
+/// Hides or shows the party, takes it away, or puts it back as it was.
+#[tauri::command(async)]
+fn set_party(app: State<App>, place: Id, map: Id, to: Option<view::PartyView>) -> Answer<()> {
+    write(&app, |s| s.set_party(&place, &map, to.map(Into::into)))
+}
+
 /// Joins two pins of a map with a road. The window found the way.
 #[tauri::command(async)]
 fn add_road(
@@ -2168,6 +2189,8 @@ fn main() {
             connect_pin,
             create_record_for_pin,
             move_pin,
+            move_party,
+            set_party,
             change_pin,
             remove_pin,
             add_road,

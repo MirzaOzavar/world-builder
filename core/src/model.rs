@@ -510,6 +510,20 @@ pub enum Body {
         visibility: Visibility,
         home: Home,
     },
+    /// Where the party of a campaign is on one map. There is at most one for each map,
+    /// and it is no pin: it stands anywhere, and opens nothing.
+    Party {
+        campaign: Id,
+        map: Id,
+        /// Measured like the place of a pin.
+        x: u32,
+        y: u32,
+        /// When it was put there, in milliseconds since 1970.
+        moved: i64,
+        /// The user does not want to see it for now. Then players do not see it either.
+        hidden: bool,
+        visibility: Visibility,
+    },
     /// A road between two pins of a map. It follows the land, and is not shown while
     /// one of its pins is gone.
     Road {
@@ -587,6 +601,7 @@ impl Body {
             Body::PoliticalMap { .. } => "political_map",
             Body::Picture { .. } => "picture",
             Body::Pin { .. } => "pin",
+            Body::Party { .. } => "party",
             Body::Road { .. } => "road",
             Body::Difference { .. } => "difference",
             Body::Note { .. } => "note",
@@ -693,6 +708,9 @@ impl Body {
                 refs.push((map, "map"));
                 refs.extend(record.iter().map(|r| (r, "record")));
             }
+            Body::Party { campaign, map, .. } => {
+                refs.extend([(campaign, "campaign"), (map, "map")]);
+            }
             Body::Road { map, from, to, .. } => {
                 refs.extend([(map, "map"), (from, "pin"), (to, "pin")]);
             }
@@ -746,6 +764,7 @@ impl Body {
             | Body::PoliticalMap { visibility, .. }
             | Body::Picture { visibility, .. }
             | Body::Pin { visibility, .. }
+            | Body::Party { visibility, .. }
             | Body::Road { visibility, .. } => Some(*visibility),
             _ => None,
         }
@@ -762,6 +781,7 @@ impl Body {
             | Body::PoliticalMap { visibility, .. }
             | Body::Picture { visibility, .. }
             | Body::Pin { visibility, .. }
+            | Body::Party { visibility, .. }
             | Body::Road { visibility, .. } => *visibility = to,
             _ => return false,
         }

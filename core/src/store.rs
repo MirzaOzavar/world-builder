@@ -460,6 +460,9 @@ impl Store {
             Body::Pin { x, y, .. } if *x > PIN_RANGE || *y > PIN_RANGE => {
                 no("a pin must be on the map")
             }
+            Body::Party { x, y, .. } if *x > PIN_RANGE || *y > PIN_RANGE => {
+                no("the party must be on the map")
+            }
             Body::Road { from, to, .. } if from == to => no("a road needs two pins"),
             Body::Road { points, joints, .. }
                 if !(2..=model::LONGEST_ROAD).contains(&points.len())

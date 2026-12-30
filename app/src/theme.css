@@ -77,6 +77,9 @@
   /* The party's way on the map, and the paper it is drawn on. */
   --way: #e8322a;
   --way-edge: #fff3df;
+  /* Where the party is now. */
+  --party: #ffc93c;
+  --party-edge: #2b1a4a;
   /* A way that is measured. */
   --measured: #45e0ff;
   --measured-edge: #0f2a3d;

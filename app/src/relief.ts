@@ -13,11 +13,11 @@ import { CELL, cellsOf, follow, HIGHEST, isWood, LOWEST, SPARED, WOODS, type Rel
 import { Overlay } from "./overlay";
 import type { Political } from "./political";
 import { beginning, PARTS, pathOf, type Place } from "./lines";
-import { handleClass, type Handle, type MapScreen, type Options, type Trail, type View } from "./map";
+import { handleClass, type Handle, type MapScreen, type Options, type PartyStand, type Trail, type View } from "./map";
 import { buildingOf } from "./buildings";
 import { Regions, type Paint } from "./regions";
 import { prepare, sizeOf, tallOf } from "./models";
-import { dress, partyToken, percentOf, pinInside, signOf } from "./pins";
+import { dress, partySign, partyToken, percentOf, pinInside, signOf } from "./pins";
 import { RoadBands, WayBands, type Path } from "./roads-3d";
 import { isNear, Scenery, type Spot, type Standing } from "./scenery";
 import { fixedLevel } from "./quality";
@@ -43,6 +43,8 @@ const LARGEST_PICTURE = 4096;
 const VIEW = 38;
 /** How long the line is from a pin down to the ground, in pixels. */
 const LINE = 8;
+/** The sign of the party in pixels, and its pole. The style has the same sizes. */
+const [SIGN, POLE, LONGEST_POLE] = [36, 16, 90];
 const EDGE = 48;
 const MOST_UNDONE = 30;
 /** The eye never goes farther than this, so that all of the map is still drawn. */
@@ -175,6 +177,8 @@ export class ReliefMap implements MapScreen {
   private walked = 1;
   /** Where the party is on the map. */
   private party: THREE.Vector3 | undefined;
+  /** Where it is now, which is not a part of its way. */
+  private stands: { element: HTMLElement; spot: Place; ground: THREE.Vector3 } | undefined;
   private readonly focused = () => this.wake();
   private readonly resized: ResizeObserver;
   /** The triangles for each step between the points of the grid. */
@@ -464,7 +468,7 @@ export class ReliefMap implements MapScreen {
     this.bent.settle();
     this.way.settle();
     this.measured.settle();
-    for (const { spot, ground } of [...this.ends, ...this.handles]) this.point(spot[0], spot[1], ground);
+    for (const { spot, ground } of [...this.ends, ...this.handles, ...(this.stands ? [this.stands] : [])]) this.point(spot[0], spot[1], ground);
     this.travel(this.walked);
     this.renderer.shadowMap.needsUpdate = true;
     this.wake();
@@ -1038,20 +1042,29 @@ export class ReliefMap implements MapScreen {
 
   reveal(id: string, always: boolean) {
     const shown = this.markers.get(id);
-    if (!shown || !this.loaded) return;
+    if (shown) this.bring(shown.ground, shown.pin.from_zoom, always);
+  }
+
+  revealPlace([u, v]: Place, always: boolean) {
+    if (this.loaded) this.bring(this.point(u, v), 0, always);
+  }
+
+  /** `from` is the zoom that is needed at least, in percent. */
+  private bring(ground: THREE.Vector3, from: number, always: boolean) {
+    if (!this.loaded) return;
     const { camera, controls } = this;
     const { width, height } = this.size();
-    const spot = shown.ground.clone().project(camera);
+    const spot = ground.clone().project(camera);
     const [x, y] = [((spot.x + 1) / 2) * width, ((1 - spot.y) / 2) * height];
     const seen = spot.z < 1 && x > this.hiddenPart(width) + EDGE && x < width - EDGE && y > EDGE && y < height - EDGE;
     const now = camera.position.distanceTo(controls.target);
     const [at, middle] = this.home();
     const whole = at.distanceTo(middle);
-    const needed = shown.pin.from_zoom > 100 ? (whole * 100) / shown.pin.from_zoom : Infinity;
+    const needed = from > 100 ? (whole * 100) / from : Infinity;
     if (seen && !always && now <= needed) return;
     const away = Math.min(now, needed, always ? whole * 0.62 : Infinity);
     const direction = this.flight ? at.sub(middle) : camera.position.clone().sub(controls.target);
-    const target = shown.ground.clone();
+    const target = ground.clone();
     this.fly(direction.setLength(away).add(target), target, 600);
   }
 
@@ -1074,7 +1087,7 @@ export class ReliefMap implements MapScreen {
   // ---- pins ----------------------------------------------------------------------------
 
   show(pins: Pin[]) {
-    this.labels.replaceChildren(...this.handles.map((h) => h.element));
+    this.labels.replaceChildren(...this.handles.map((h) => h.element), ...(this.stands ? [this.stands.element] : []));
     this.markers.clear();
     if (!this.loaded) return;
     for (const pin of pins) {
@@ -1221,6 +1234,89 @@ export class ReliefMap implements MapScreen {
     this.trail = trail;
     this.way.show(trail?.past ?? [], trail?.now ?? [], this.wide, this.deep);
     this.travel(1);
+  }
+
+  stand(party: PartyStand | undefined) {
+    this.stands?.element.remove();
+    this.stands = undefined;
+    if (party && this.loaded) {
+      const element = make("div", "", "party-now");
+      element.append(partySign(party.title));
+      this.stands = { element, spot: [...party.at], ground: this.point(...party.at) };
+      this.holdParty(this.stands, party.at);
+      this.labels.append(element);
+    }
+    this.wake();
+  }
+
+  /** The party is clicked, or dragged to another place. */
+  private holdParty(shown: { element: HTMLElement; spot: Place; ground: THREE.Vector3 }, begin: Place) {
+    const { element } = shown;
+    const { openParty, moveParty } = this.options;
+    if (!openParty) return;
+    /** Where it was taken, and how far its foot is from there. */
+    let from: { x: number; y: number; dx: number; dy: number } | undefined;
+    let moved = false;
+    const put = (spot: Place) => {
+      shown.spot = spot;
+      this.point(...spot, shown.ground);
+      this.wake();
+    };
+    element.tabIndex = 0;
+    element.setAttribute("role", "button");
+    element.addEventListener("pointerdown", (e) => {
+      if (this.brush) return;
+      e.stopPropagation();
+      if (e.button !== 0) return;
+      const { width, height } = this.size();
+      const [foot, box] = [shown.ground.clone().project(this.camera), this.box.getBoundingClientRect()];
+      const [x, y] = [box.left + ((foot.x + 1) / 2) * width, box.top + ((1 - foot.y) / 2) * height];
+      from = { x: e.clientX, y: e.clientY, dx: x - e.clientX, dy: y - e.clientY };
+      moved = false;
+      if (moveParty) element.setPointerCapture(e.pointerId);
+    });
+    element.addEventListener("pointermove", (e) => {
+      if (!from || !moveParty) return;
+      if (!moved && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 4) return;
+      const spot = this.under({ clientX: e.clientX + from.dx, clientY: e.clientY + from.dy });
+      if (!spot) return;
+      moved = true;
+      put([spot.u, spot.v]);
+    });
+    element.addEventListener("pointerup", () => {
+      if (from && moved) moveParty?.(shown.spot);
+      from = undefined;
+    });
+    element.addEventListener("pointercancel", () => {
+      if (from && moved) put([...begin]);
+      from = undefined;
+    });
+    element.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!moved) openParty();
+      moved = false;
+    });
+    element.addEventListener("dblclick", (e) => e.stopPropagation());
+    element.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") openParty();
+    });
+  }
+
+  /** Its pole is long enough to leave the pins free that it would stand on. */
+  private layStanding(width: number, height: number, pins: { x: number; y: number; half: number }[]) {
+    if (!this.stands) return;
+    const { element, ground } = this.stands;
+    const spot = ground.clone().project(this.camera);
+    element.hidden = spot.z >= 1;
+    const [x, y] = [((spot.x + 1) / 2) * width, ((1 - spot.y) / 2) * height];
+    element.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    let pole = POLE;
+    const near = pins.filter((pin) => Math.abs(pin.x - x) < pin.half + SIGN / 2 && pin.y < y + pin.half);
+    // From the lowest pin upwards, as far as they stand close together.
+    for (const pin of near.sort((a, b) => b.y - a.y)) {
+      if (pin.y + pin.half > y - pole - SIGN && y - (pin.y - pin.half) + 2 > pole) pole = Math.min(LONGEST_POLE, y - (pin.y - pin.half) + 2);
+    }
+    element.style.setProperty("--pole", `${pole.toFixed(1)}px`);
   }
 
   survey(ends: Place[], line: Place[]) {
@@ -1401,6 +1497,7 @@ export class ReliefMap implements MapScreen {
       taken.push([x - half, y - half + 1, x + half, y + half - 1]);
     });
     this.layParty(width, height, seen);
+    this.layStanding(width, height, seen);
     this.layEnds(width, height);
     for (const { shown, x, y, half } of seen) {
       const { pin, element, ground, width: long } = shown;

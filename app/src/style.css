@@ -279,6 +279,30 @@ body[data-page][data-wide] :is(#map-bar, #map-foot) { visibility: hidden; }
 #map-foot .way button { padding: 0 4px; border: 0; background: none; color: var(--topic); font-weight: 600; }
 #map-foot .way .before { opacity: 0.65; }
 #map-foot .way .away { text-decoration: underline dotted; text-underline-offset: 3px; }
+/* Where the party is now. The element is at the place itself, without a size of its own. */
+.party-now { --pole: max(16px, calc(12px * var(--pins, 1) + 4px)); width: 0; height: 0; cursor: pointer; }
+.relief .party-now { position: absolute; top: 0; left: 0; z-index: 10001; touch-action: none; user-select: none; }
+.party-now[hidden] { display: none; }
+.party-sign { position: absolute; bottom: var(--pole); left: -18px; box-sizing: border-box; display: grid; place-content: center; width: 36px; height: 36px; border: 2.5px solid var(--party-edge); border-radius: 50%; background: var(--party); color: var(--party-edge); box-shadow: 0 0 0 1.5px rgb(0 0 0 / 55%), 0 3px 10px rgb(0 0 0 / 60%); }
+.party-sign .icon { width: 21px; height: 21px; }
+.party-sign::before, .party-sign::after { content: ""; position: absolute; top: 100%; left: 50%; translate: -50% 0; pointer-events: none; }
+.party-sign::before { width: 5px; height: calc(var(--pole) + 1px); border-radius: 0 0 3px 3px; background: rgb(0 0 0 / 60%); }
+.party-sign::after { width: 2.5px; height: var(--pole); background: var(--party-edge); }
+.party-now:focus-visible { outline: none; }
+.party-now:focus-visible .party-sign { outline: 2px solid var(--accent); outline-offset: 3px; }
+.correcting .party-now, .relief.shaping .party-now { pointer-events: none !important; opacity: 0.6; }
+#party { display: flex; }
+#party[hidden] { display: none; }
+#party button { height: 100%; border: 0; border-radius: 8px; background: none; }
+#party button:first-child { display: flex; gap: 6px; align-items: center; }
+#party button[aria-pressed="true"] { color: var(--party); font-weight: 600; }
+#party button + button { padding: 0 10px; border-left: 1px solid var(--line); border-radius: 0 8px 8px 0; color: var(--soft); font-size: 13px; }
+#party button[hidden] { display: none; }
+#party .icon { width: 16px; height: 16px; }
+#measured .for-party { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+#measured .for-party input { width: 66px; }
+#measured .for-party select { flex: 1; min-width: 0; }
+body[data-placing] :is(.leaflet-container, .relief, .relief .pin, .leaflet-marker-icon.pin, .road-area) { cursor: crosshair; }
 .measured-edge { stroke: var(--measured-edge); stroke-width: 7; stroke-opacity: 0.9; }
 .measured-line { stroke: var(--measured); stroke-width: 3.6; stroke-opacity: 1; }
 .measured-end { display: grid; place-content: center; width: 34px; height: 34px; border: 3px solid var(--measured); border-radius: 50%; box-shadow: 0 0 0 2px var(--measured-edge), inset 0 0 0 2px var(--measured-edge); pointer-events: none !important; }

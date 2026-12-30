@@ -2,7 +2,7 @@
 // runs beside the window.
 import { CELL, cellsOf, isWood } from "./heights";
 import type { Place } from "./lines";
-import { GROUNDS, type Asked, type Found, type Ground, type Measured } from "./travel";
+import { GROUNDS, type Asked, type Found, type Ground, type Leg, type Measured } from "./travel";
 import { joined, leastEffort, nearestPoint, pavedBy, straightened, type Field } from "./way-search";
 
 /** How much more effort a step is than on open, flat land. */
@@ -43,16 +43,24 @@ function find({ relief, from, to, roads, size }: Asked): Measured {
 
   const over = (points: Place[], ground: (i: number) => Ground): Found => {
     const miles = Object.fromEntries(GROUNDS.map((g) => [g, 0])) as Found["miles"];
+    const legs: Leg[] = [];
+    const inMap = (x: number, y: number): Place => [x / (w - 1), y / (h - 1)];
     for (let i = 1; i < points.length; i++) {
       const [[ax, ay], [bx, by]] = [points[i - 1], points[i]];
       const [dx, dy] = [bx - ax, by - ay];
       const parts = Math.ceil(2 * Math.hypot(dx, dy));
+      let leg: Leg | undefined;
       for (let n = 0; n < parts; n++) {
         const at = (n + 0.5) / parts;
-        miles[ground(Math.round(ay + dy * at) * w + Math.round(ax + dx * at))] += Math.hypot(dx * mile[0], dy * mile[1]) / parts;
+        const over = ground(Math.round(ay + dy * at) * w + Math.round(ax + dx * at));
+        const long = Math.hypot(dx * mile[0], dy * mile[1]) / parts;
+        miles[over] += long;
+        if (leg?.ground !== over) legs.push((leg = { to: [0, 0], ground: over, miles: 0 }));
+        leg.miles += long;
+        leg.to = inMap(ax + (dx * (n + 1)) / parts, ay + (dy * (n + 1)) / parts);
       }
     }
-    return { line: points.map(([x, y]) => [x / (w - 1), y / (h - 1)]), miles };
+    return { line: points.map(([x, y]) => inMap(x, y)), miles, legs };
   };
 
   /** The way between the points nearest to both places, together with the places. */

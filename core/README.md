@@ -18,6 +18,7 @@ cargo run --release --example measure     # speed with 50,000 sections
 | `structure.rs` | Categories, order, filing quick notes |
 | `campaign.rs` | The three campaign modes, differences, approval, separate copies, roles, sessions |
 | `plan.rs` | The plan of a session: steps, cards, what happened |
+| `party.rs` | Where the party of a campaign is now, on each map |
 | `timeline.rs` | The calendar, dates, events in order |
 | `atlas.rs` | Maps, pins, the page of a place with its tabs |
 | `view.rs` | Everything a screen reads. Decides what belongs where and what a player may see. |

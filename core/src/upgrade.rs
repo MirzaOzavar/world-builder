@@ -93,6 +93,8 @@ const STEPS: &[Step] = &[
     // 19: the steps, cards and happenings of a session are new kinds of items. Nothing
     // that was there changes.
     |_| {},
+    // 20: where the party is on a map is a new kind of item. Nothing that was there changes.
+    |_| {},
 ];
 
 const _: () = assert!(STEPS.len() + 1 == DATA_VERSION as usize);

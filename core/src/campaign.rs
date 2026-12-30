@@ -1050,6 +1050,7 @@ impl View<'_> {
                 | Body::Card { .. }
                 | Body::Happening { .. }
                 | Body::Secret { .. }
+                | Body::Party { .. }
                 | Body::Star { .. }
                 | Body::Combat { .. }
                 | Body::Fighter { .. }

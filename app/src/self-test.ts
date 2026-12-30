@@ -2766,9 +2766,13 @@ export async function run() {
       for (const part of PARTS) reset(part);
       const before = map.viewNow()!;
       // Low over the land, to the north.
-      map.showView({ at: [0, 1, 5], target: [0, 0.5, 0] });
-      await wait(100);
-      await until("the low view", () => map.above[3] === 255, 20);
+      // Where the pointer is on the land is known only after the next picture.
+      const goTo = async (view: typeof before) => {
+        const { drawings } = map;
+        map.showView(view);
+        await until("the other view", () => map.drawings > drawings, 20);
+      };
+      await goTo({ at: [0, 1, 5], target: [0, 0.5, 0] });
       await openEnvironment("light");
       const seen = new Map<string, number[]>();
       for (const light of ["sunrise", "day", "night", "dusk", "day"] as const) {
@@ -2791,7 +2795,7 @@ export async function run() {
       equal(map.above, day, "the sky again");
       equal(map.sound, true, "drawn without errors");
       click("#shaping button", texts.shapeDone);
-      map.showView(before);
+      await goTo(before);
     }, 60);
     await check("parts of a map in 3D, a road and a pin look different from the rest", async () => {
       const map = relief()!;

@@ -2760,6 +2760,39 @@ export async function run() {
         });
       }
     }
+    await check("the sky around a map in 3D changes with the light and can be switched off", async () => {
+      const map = relief()!;
+      map.setQuality(usualDetail);
+      for (const part of PARTS) reset(part);
+      const before = map.viewNow()!;
+      // Low over the land, to the north.
+      map.showView({ at: [0, 1, 5], target: [0, 0.5, 0] });
+      await wait(100);
+      await until("the low view", () => map.above[3] === 255, 20);
+      await openEnvironment("light");
+      const seen = new Map<string, number[]>();
+      for (const light of ["sunrise", "day", "night", "dusk", "day"] as const) {
+        click(`#shaping .looks [data-style="${light}"]`);
+        equal(setting("light"), light, "the light that is chosen");
+        const color = map.above;
+        // The clouds stand still, so the same light has the same sky.
+        if (seen.has(light)) equal(color, seen.get(light), "the sky by day again");
+        seen.set(light, color);
+        times.push(`   3D: sky, ${light}: ${map.cost(usualDetail === 3 ? 1 : 10).toFixed(1)} ms`);
+      }
+      const [sunrise, day, night, sunset] = seen.values();
+      equal(new Set([...seen.values()].map(String)).size, 4, "each light has a sky of its own");
+      equal([day[2] > day[0], Math.max(...night.slice(0, 3)) < Math.min(day[2], sunrise[2], sunset[0])], [true, true], `blue by day and dark at night: ${[...seen.values()].join("; ")}`);
+      const off = [...document.querySelectorAll<HTMLElement>("#shaping .joined button")].filter((one) => one.textContent === texts.off).at(-1)!;
+      off.click();
+      equal([setting("sky"), map.above[3]], ["off", 0], "no sky");
+      times.push(`   3D: no sky, day: ${map.cost(usualDetail === 3 ? 1 : 10).toFixed(1)} ms`);
+      reset("sky");
+      equal(map.above, day, "the sky again");
+      equal(map.sound, true, "drawn without errors");
+      click("#shaping button", texts.shapeDone);
+      map.showView(before);
+    }, 60);
     await check("parts of a map in 3D, a road and a pin look different from the rest", async () => {
       const map = relief()!;
       // The checks before this one left the finest, and each picture of it can take seconds.

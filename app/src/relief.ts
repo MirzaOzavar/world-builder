@@ -24,11 +24,12 @@ import { fixedLevel } from "./quality";
 import { calm, mayMove } from "./screens";
 import { onSetting, setting } from "./settings";
 import { EDGES } from "./ground-styles";
+import { Heavens } from "./heavens";
 import { PARTS as STYLED, styleOf, stylesOf, type Styles } from "./styles";
 import { measured, withoutCard } from "./drawer";
 import { Shore } from "./cartoon";
 import { Fps } from "./fps";
-import { LAMPS, sky, surfaces } from "./surfaces";
+import { LAMPS, sky as mirrored, surfaces } from "./surfaces";
 import { addGround, AROUND, carve } from "./terrain";
 import { addWater } from "./water";
 import { LEAST_ZOOM, ZoomBar } from "./zoom-bar";
@@ -80,15 +81,20 @@ const DETAIL = [
 type Light = {
   /** The color of the sun or the moon, how strong it is, and how high it stands. */
   sun: [color: number, much: number, high: number];
+  /** Where it stands: to the east and to the south of the map. */
+  from: [x: number, z: number];
   sky: [above: number, below: number, much: number];
   lamps: number;
   /** How much of the sky is seen in water and in things that shine. */
   shine: number;
+  /** The color of the sky in water. */
+  sea: [red: number, green: number, blue: number];
 };
 const LIGHTS: Record<Styles["light"], Light> = {
-  day: { sun: [0xffecd2, 2.7, 8], sky: [0xe9efff, 0x8f806a, 2.3], lamps: LAMPS, shine: 1 },
-  dusk: { sun: [0xffb066, 3.3, 3.2], sky: [0xb7b4d6, 0x8a6a5c, 1.35], lamps: 7, shine: 0.7 },
-  night: { sun: [0x8fb0ff, 1, 8], sky: [0x5a78c8, 0x1a2440, 0.75], lamps: 26, shine: 0.25 },
+  sunrise: { sun: [0xffcf9a, 3, 3], from: [9, -2.6], sky: [0xcfd6f2, 0x8f7a70, 1.7], lamps: 4, shine: 0.8, sea: [0.6, 0.48, 0.46] },
+  day: { sun: [0xffecd2, 2.7, 8], from: [-9, -3], sky: [0xe9efff, 0x8f806a, 2.3], lamps: LAMPS, shine: 1, sea: [0.34, 0.46, 0.58] },
+  dusk: { sun: [0xff9a50, 3.3, 2.8], from: [-9, -3.4], sky: [0xb7a4d0, 0x8a5f54, 1.3], lamps: 8, shine: 0.7, sea: [0.52, 0.38, 0.4] },
+  night: { sun: [0x8fb0ff, 1, 8], from: [-4.2, -8.8], sky: [0x5a78c8, 0x1a2440, 0.75], lamps: 26, shine: 0.25, sea: [0.34, 0.46, 0.58] },
 };
 
 /** Which part of the trees stands there when the user wants fewer. */
@@ -140,6 +146,8 @@ export class ReliefMap implements MapScreen {
   private leaves = "";
   /** How much light comes from the sky, for the water. */
   private readonly day = { value: 1 };
+  private readonly sea = { value: new THREE.Color() };
+  private readonly heavens: Heavens;
   private readonly look = { high: { value: 1 }, bare: { value: 0 } };
   private readonly scenery = new Scenery(
     this.clock,
@@ -248,6 +256,7 @@ export class ReliefMap implements MapScreen {
       ...(["shadows", "trees"] as const).map((name) => onSetting(name, () => this.setQuality(quality))),
       ...STYLED.map((part) => onSetting(part, () => this.wear())),
       onSetting("treeDetail", () => this.wake()),
+      onSetting("sky", () => this.loaded && this.showSky()),
       onSetting("wheel", () => (this.controls.zoomSpeed = WHEEL[setting("wheel")])),
       onSetting("animations", () => (this.controls.enableDamping = !calm())),
       ...(["moves", "animations", "fps"] as const).map((name) => onSetting(name, () => this.wake())),
@@ -270,9 +279,11 @@ export class ReliefMap implements MapScreen {
     scene.add(this.sky, sun, sun.target, ground, this.base, this.sides, circle, this.scenery.group, this.roads.mesh, this.bent.mesh, this.way.mesh, this.way.hidden, this.measured.mesh, this.measured.hidden);
     this.token.append(partyToken());
     addGround(ground.material, this.look, () => this.blend.used);
-    addWater(ground.material, this.clock, this.shore, this.day, this.blend);
+    addWater(ground.material, this.clock, this.shore, this.day, this.sea, this.blend);
     // The shader depends on them, which three.js cannot see.
     ground.material.customProgramCacheKey = () => `ground ${this.blend.key}`;
+    this.heavens = new Heavens(renderer);
+    scene.add(this.heavens.mesh);
     this.overlay = new Overlay(renderer, ground.material, () => this.wake());
     sun.shadow.mapSize.set(2048, 2048);
     this.sides.receiveShadow = true;
@@ -302,8 +313,6 @@ export class ReliefMap implements MapScreen {
     this.ground.material.map = this.texture(this.options.clean?.canvas ?? picture);
     this.options.clean?.drawn.add(this.redrawn);
     this.look.bare.value = Number(!!this.options.clean);
-    this.shine = sky(this.renderer);
-    this.scenery.mirror(this.shine.texture);
     this.dress();
     this.use(relief);
     this.loaded = true;
@@ -760,6 +769,15 @@ export class ReliefMap implements MapScreen {
     return (performance.now() - from) / pictures;
   }
 
+  /** The color in the middle of the upper edge, where the sky is if one looks low. */
+  get above() {
+    const context = this.renderer.getContext();
+    const point = new Uint8Array(4);
+    this.renderer.render(this.scene, this.camera);
+    context.readPixels(context.drawingBufferWidth >> 1, context.drawingBufferHeight - 2, 1, 1, context.RGBA, context.UNSIGNED_BYTE, point);
+    return [...point];
+  }
+
   /** How coarse the picture is now. 0 is the finest. */
   get detail() {
     return quality;
@@ -867,12 +885,25 @@ export class ReliefMap implements MapScreen {
     sky.groundColor.set(light.sky[1]);
     sky.intensity = light.sky[2];
     this.day.value = light.shine;
+    this.sea.value.setRGB(...light.sea);
+    this.shine?.dispose();
+    this.shine = mirrored(this.renderer, light.from);
+    this.scenery.mirror(this.shine.texture);
+    this.showSky();
     this.scenery.light(light.lamps, light.shine);
     this.scenery.wear(styles);
     this.roads.wear(styles.roads);
     this.bent.wear(styles.roads);
     // The next picture aims it again.
     this.shaded = { x: 0, z: 0, around: 0 };
+  }
+
+  private showSky() {
+    const { light } = this.styles;
+    const { mesh } = this.heavens;
+    mesh.visible = setting("sky") === "on";
+    if (mesh.visible) this.heavens.show(light, LIGHTS[light].from, DETAIL[quality].surface);
+    this.wake();
   }
 
   /** All looks of the water but the realistic one have to know where the coast is. */
@@ -959,7 +990,8 @@ export class ReliefMap implements MapScreen {
     const wide = around > 8 ? 11 : around * 1.3;
     this.shaded = wide === 11 ? { x: 0, z: 0, around: 11 } : { x: target.x, z: target.z, around: wide };
     sun.target.position.set(this.shaded.x, 0, this.shaded.z);
-    sun.position.set(-9, LIGHTS[this.styles.light].sun[2], -3).setLength(16).add(sun.target.position);
+    const { from, sun: high } = LIGHTS[this.styles.light];
+    sun.position.set(from[0], high[2], from[1]).setLength(16).add(sun.target.position);
     Object.assign(sun.shadow.camera, { left: -wide, right: wide, top: wide, bottom: -wide, near: 1, far: 32 });
     sun.shadow.camera.updateProjectionMatrix();
     sun.shadow.normalBias = 0.0018 * wide;
@@ -1766,6 +1798,7 @@ export class ReliefMap implements MapScreen {
     this.fps.remove();
     this.scenery.close();
     this.overlay.close();
+    this.heavens.close();
     this.shore.close();
     this.blend.close();
     this.regions?.close();

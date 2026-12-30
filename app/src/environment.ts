@@ -10,7 +10,7 @@ import { button, labelled, make } from "./dom";
 import { colorButtons, politicalChoice } from "./land-choice";
 import { PAINTABLE, type Paint } from "./regions";
 import type { Brush, ReliefMap } from "./relief";
-import { onSetting, valuesOf } from "./settings";
+import { onSetting, setSetting, setting, valuesOf } from "./settings";
 import { signOf } from "./pins";
 import { choice, paintOn } from "./strokes";
 import { PARTS, SETS, setIn, SET_NAMES, setWith, stylesOf, wearEverywhere, type Part, type Styles } from "./styles";
@@ -215,6 +215,18 @@ export function showEnvironment(area: HTMLElement, map: ReliefMap, window: Windo
     joined.replaceChildren(make("h3", texts.together), row, make("small", together || tab === "everything" ? texts.togetherOn : texts.togetherOff));
   };
 
+  /** On this computer, for all maps. */
+  const sky = make("div", "", "joined");
+  const drawSky = () => {
+    sky.hidden = tab !== "light";
+    const { name, help } = texts.settings.sky;
+    const row = choice<"on" | "off">([["on", texts.on], ["off", texts.off]], setting("sky"), (to) => setSetting("sky", to));
+    row.classList.add("two");
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", name);
+    sky.replaceChildren(make("h3", name), row, make("small", help));
+  };
+
   const clear = button(texts.clearLooks, () => window.run(map.clearLooks()));
 
   /** Lets a single road or pin have the chosen look. */
@@ -344,6 +356,7 @@ export function showEnvironment(area: HTMLElement, map: ReliefMap, window: Windo
     drawLands();
     drawLooks(now);
     drawJoined();
+    drawSky();
     drawKept();
     trees.hidden = tab !== "forest";
     undo.hidden = tab === "light";
@@ -354,11 +367,11 @@ export function showEnvironment(area: HTMLElement, map: ReliefMap, window: Windo
 
   const actions = make("div", "", "actions");
   actions.append(undo, button(texts.shapeDone, window.done, "main"));
-  area.replaceChildren(tabs, spots, hint, lands, looks, ofLooks, joined, kept, toClean, clear, trees, forMaps, where, about, actions);
+  area.replaceChildren(tabs, spots, hint, lands, looks, ofLooks, joined, sky, kept, toClean, clear, trees, forMaps, where, about, actions);
   area.classList.add("environment");
   area.hidden = false;
   draw();
-  const forget = PARTS.map((part) => onSetting(part, draw));
+  const forget = [...PARTS, "sky" as const].map((name) => onSetting(name, draw));
 
   return {
     refresh: draw,

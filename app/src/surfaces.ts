@@ -180,18 +180,20 @@ export function solid({ clock = { value: 0 }, lamps = { value: LAMPS }, plain = 
   return material;
 }
 
-/** The sky as things that shine show it. Light from the same side as the sun. */
-export function sky(renderer: THREE.WebGLRenderer) {
+/** The sky as things that shine show it. `from` is the side of the sun, to the east and to the south. */
+export function sky(renderer: THREE.WebGLRenderer, from: [x: number, z: number] = [-9, -3]) {
   const scene = new THREE.Scene();
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide,
+    uniforms: { sun: { value: new THREE.Vector3(from[0], 8, from[1]).normalize() } },
     vertexShader: "varying vec3 way; void main() { way = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
     fragmentShader: `varying vec3 way;
+      uniform vec3 sun;
       void main() {
         vec3 to = normalize(way);
         vec3 color = mix(vec3(0.75, 0.82, 0.92), vec3(0.2, 0.38, 0.72), smoothstep(0.0, 0.7, to.y));
         color = mix(color, vec3(0.2, 0.19, 0.16), smoothstep(0.03, -0.12, to.y));
-        color += vec3(9.0, 7.6, 5.6) * smoothstep(0.93, 0.99, dot(to, normalize(vec3(-9.0, 8.0, -3.0))));
+        color += vec3(9.0, 7.6, 5.6) * smoothstep(0.93, 0.99, dot(to, sun));
         gl_FragColor = vec4(color, 1.0);
       }`,
   });

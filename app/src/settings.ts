@@ -23,7 +23,9 @@ const SETTINGS = {
   water: { values: ["realistic", "cartoon", "frozen", "old"], usual: "realistic" },
   roads: { values: ["realistic", "paved", "cartoon", "snow", "old"], usual: "realistic" },
   buildings: { values: ["realistic", "cartoon", "wooden", "snow", "old"], usual: "realistic" },
-  light: { values: ["day", "dusk", "night"], usual: "day" },
+  // "dusk" is called sunset since there is a sunrise. Worlds and computers keep the old word.
+  light: { values: ["sunrise", "day", "dusk", "night"], usual: "day" },
+  sky: { values: yesNo, usual: "on" },
 
   distances: { values: ["both", "miles", "km"], usual: "both" },
   newMaps: { values: ["2d", "3d"], usual: "2d" },

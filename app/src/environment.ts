@@ -54,8 +54,9 @@ const OF_LAND: Place[] = ["whole", "brush", "area", "color"];
 const PLACES: Partial<Record<Tab, Place[]>> = { roads: ["whole", "road"], buildings: ["whole", "pin"], light: ["whole"] };
 const placesOf = (tab: Tab) => PLACES[tab] ?? OF_LAND;
 let wanted: Place = "whole";
-/** Whether the parts of a painted place get looks that fit together. */
-let together = true;
+/** Whether the parts of a painted place get looks that fit together. The tab "Everything"
+ * is there for that, so in the others only what the tab is about changes at first. */
+let together = false;
 
 /** What is painted when a look of a tab is chosen, or `null` for that of the rest. */
 export function paintOf(tab: Tab, style: string | null, together: boolean): Paint {

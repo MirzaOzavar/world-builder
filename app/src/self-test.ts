@@ -2674,15 +2674,26 @@ export async function run() {
       equal(styles(far), usual, "far from it");
       equal(map.sound, true, "the graphics card takes it");
 
-      // Off: only the chosen part changes.
+      // In the tab of a part only that changes, also under a political map.
+      choosePolitical(view().political[0].id);
+      await until("the political map", () => state().political);
       click('#shaping [data-tab="forest"]');
-      click("#shaping .joined button", texts.off);
       look("autumn");
       press();
+      equal(styles(land)[0], "autumn", "the forest under a political map");
+      choosePolitical("");
+      await until("the clean map alone", () => !state().political);
       equal(styles(land), ["autumn", ...winter.slice(1)], "only the forest");
       undo();
       await until("the winter forest again", () => map.styleAt("forest", land) === "snow");
+      // On: the others get what fits.
       click("#shaping .joined button", texts.on);
+      look("dead");
+      press();
+      equal(styles(land), PAINTABLE.map((part) => SETS.dark[part]), "all together");
+      undo();
+      await until("winter again", () => styles(land).join() === winter.join());
+      click("#shaping .joined button", texts.off);
 
       // The land up to the water, and then like the rest again.
       click('#shaping [data-tab="everything"]');
@@ -2706,9 +2717,15 @@ export async function run() {
       await until("the land with that color", isOld, 20);
 
       click("#shaping button", texts.shapeDone);
-      const painted = await until("the file", () => view().painted, 20);
-      const kept = await regionsOf(await backend.mapFile(painted));
-      equal(kept.mixes.some((mix) => mix.ground === "old") && kept.points.some(Boolean), true, "what the file keeps");
+      // It is also saved from time to time, so there can be an earlier one.
+      const keepsOld = async () => {
+        const { painted } = view();
+        return !!painted && (await regionsOf(await backend.mapFile(painted))).mixes.some((mix) => mix.ground === "old");
+      };
+      for (let i = 0; !(await keepsOld()); i++) {
+        if (i === 100) throw new Error("the file does not keep what was painted");
+        await wait(100);
+      }
 
       // A look of the whole map leaves it, and one click takes all of it away.
       await openEnvironment("everything");

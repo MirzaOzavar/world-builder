@@ -262,6 +262,9 @@ fn what_campaigns_say_comes_along() {
     pc.edit(scope, &gone, &was, &renamed).unwrap();
     let session = pc.create_session(&campaign, "The ruins").unwrap();
     pc.add_stop(&campaign, &session, &gone).unwrap();
+    let card = pc
+        .add_card(&campaign, &session, None, NewCard::Record(gone.clone()))
+        .unwrap();
 
     pc.join(&world, &keep, &gone).unwrap();
     let in_world = texts(&x.page(Scope::World(&world), &keep));
@@ -273,6 +276,8 @@ fn what_campaigns_say_comes_along() {
     ];
     assert_eq!(in_campaign, expected);
     assert_eq!(x.page(scope, &session).stops[0].place.id, keep);
+    assert!(matches!(x.s.pc.get(&card).unwrap().body,
+        Body::Card { record: Some(record), .. } if record == keep));
     // The other computer gets all of it.
     x.s.pc.sync(&x.s.cloud).unwrap();
     x.s.mac.sync(&x.s.cloud).unwrap();

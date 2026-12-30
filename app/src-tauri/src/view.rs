@@ -544,14 +544,26 @@ pub fn trash(store: &Store, place: &str) -> Result<Vec<Deleted>> {
         }
     }
     for item in store.trash()? {
-        let fight;
+        let whole;
         let from = match (&item.body, item.body.home()) {
             (_, Some(Home::Campaign { campaign, .. })) => Some(campaign),
             (Body::Category { campaign, .. } | Body::Note { campaign, .. }, _) => campaign.as_ref(),
             (Body::Combat { campaign, .. }, _) => Some(campaign),
+            (
+                Body::Step { session, .. }
+                | Body::Card { session, .. }
+                | Body::Happening { session, .. },
+                _,
+            ) => {
+                whole = store.get_any(session)?.map(|r| r.body);
+                match whole.as_ref().and_then(Body::home) {
+                    Some(Home::Campaign { campaign, .. }) => Some(campaign),
+                    _ => None,
+                }
+            }
             (Body::Fighter { combat, .. }, _) => {
-                fight = store.get_any(combat)?.map(|c| c.body);
-                match &fight {
+                whole = store.get_any(combat)?.map(|c| c.body);
+                match &whole {
                     Some(Body::Combat { campaign, .. }) => Some(campaign),
                     _ => None,
                 }
@@ -639,6 +651,12 @@ fn name_in_trash(store: &Store, view: &View, body: &Body) -> Result<Option<Strin
                 .filter(|part| !part.is_empty())
                 .collect::<Vec<_>>()
                 .join(", "),
+            None => return Ok(None),
+        },
+        Body::Step { session, .. }
+        | Body::Card { session, .. }
+        | Body::Happening { session, .. } => match view.name(session)? {
+            Some(session) => format!("{session}, {}", name_of(body)),
             None => return Ok(None),
         },
         Body::PoliticalMap { map, name, .. } => match view.item(map)? {
@@ -1249,7 +1267,10 @@ pub fn name_of(body: &Body) -> String {
         | Body::Template { name, .. }
         | Body::Creature { name, .. }
         | Body::Combat { name, .. }
-        | Body::Fighter { name, .. } => name.clone(),
+        | Body::Fighter { name, .. }
+        | Body::Step { name, .. }
+        | Body::Card { name, .. } => name.clone(),
+        Body::Happening { text, .. } => text.chars().take(80).collect(),
         Body::Section { title, .. } | Body::Pin { title, .. } => title.clone(),
         Body::Picture { caption, .. } => caption.clone(),
         _ => String::new(),
@@ -1294,6 +1315,7 @@ impl From<Match> for Found {
                 MatchKind::Category => "category",
                 MatchKind::Campaign => "campaign",
                 MatchKind::Note => "note",
+                MatchKind::Step => "step",
             },
             id: m.id,
             name: m.name,

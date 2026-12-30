@@ -20,9 +20,9 @@ export function building(kind: Building, far = false) {
 
 /** Makes the shapes of a map before it is shown, a little at a time, so that the window
  * never stands still. */
-export async function prepare(kinds: Building[], forest: ForestStyle, stop: () => boolean) {
+export async function prepare(kinds: Building[], forests: ForestStyle[], stop: () => boolean) {
   const steps = [...new Set(kinds)].flatMap((kind) => [() => building(kind), () => building(kind, true)]);
-  for (const step of [...steps, ...Array.from({ length: GROVES }, (_, kind) => () => grove(kind, forest))]) {
+  for (const step of [...steps, ...forests.flatMap((forest) => Array.from({ length: GROVES }, (_, kind) => () => grove(kind, forest)))]) {
     if (stop()) return;
     step();
     await new Promise((next) => setTimeout(next));

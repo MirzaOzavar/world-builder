@@ -103,6 +103,7 @@ pub fn large_world(s: &mut Store, name: &str, records: usize, image: &[u8]) -> R
             size: None,
             pin_size: 100,
             styles: None,
+            painted: None,
             position: 0,
             visibility: Visibility::Private,
             home: Home::World,
@@ -119,6 +120,7 @@ pub fn large_world(s: &mut Store, name: &str, records: usize, image: &[u8]) -> R
                 color: String::new(),
                 from_zoom: 0,
                 size: 100,
+                style: None,
                 visibility: Visibility::Private,
                 home: Home::World,
             })?;

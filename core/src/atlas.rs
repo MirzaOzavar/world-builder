@@ -409,6 +409,7 @@ impl Store {
                     name: String::new(),
                     points: road.points,
                     automatic: true,
+                    style: None,
                     visibility: Visibility::Private,
                     home: Home::World,
                 };
@@ -492,6 +493,34 @@ impl Store {
                 *styles = to.clone();
             }
         })
+    }
+
+    /// Keeps which parts of a map look different, relative to its image, or lets all of
+    /// it look the same again. Gives back the name of the file.
+    pub fn set_painted(
+        &mut self,
+        scope: Scope,
+        map: &str,
+        looks: Option<&[u8]>,
+    ) -> Result<Option<String>> {
+        let file = looks.map(|l| self.save_image(l)).transpose()?;
+        self.change_map(scope, map, |body| {
+            if let Body::Map { painted, .. } = body {
+                *painted = file.clone();
+            }
+        })?;
+        Ok(file)
+    }
+
+    /// Lets a single road or pin look different from the others in 3D, or like them again.
+    pub fn set_style(&mut self, scope: Scope, item: &str, to: Option<String>) -> Result<()> {
+        let seen = self.view(scope, Viewer::Owner)?.need(item)?.body;
+        let mut new = seen.clone();
+        match &mut new {
+            Body::Pin { style, .. } | Body::Road { style, .. } => *style = to,
+            _ => return Err(Error::NotFound(format!("road or pin {item}"))),
+        }
+        self.edit(scope, item, &seen, &new)
     }
 
     /// Keeps the colors of a political map, relative to the image of its map. Gives

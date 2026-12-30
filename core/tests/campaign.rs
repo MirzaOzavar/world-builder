@@ -508,6 +508,7 @@ fn a_separate_copy_has_everything_of_the_world() {
         color: String::new(),
         from_zoom: 0,
         size: 100,
+        style: None,
         visibility: Visibility::Open,
         home: Home::World,
     };

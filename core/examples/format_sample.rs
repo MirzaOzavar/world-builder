@@ -382,6 +382,7 @@ fn fill(s: &mut Store) -> Result<()> {
                 .map(|(part, style)| (part.into(), style.into()))
                 .into(),
         ),
+        painted: Some(s.save_image(b"painted")?),
         position: 1,
         visibility: Visibility::Open,
         home: Home::World,
@@ -416,6 +417,7 @@ fn fill(s: &mut Store) -> Result<()> {
             color: "#2266aa".into(),
             from_zoom: 150,
             size: 65,
+            style: Some("wooden".into()),
             visibility: Visibility::Private,
             home: Home::World,
         })?);
@@ -431,6 +433,7 @@ fn fill(s: &mut Store) -> Result<()> {
             [250_000, 1_000_000],
         ],
         automatic: true,
+        style: Some("paved".into()),
         visibility: Visibility::Private,
         home: Home::World,
     })?;

@@ -522,6 +522,7 @@ fn maps_apart(s: &mut Setup) -> (Id, Id, serde_json::Value) {
         size: Some([5_000, 4_000]),
         pin_size: 100,
         styles: None,
+        painted: None,
         position: 0,
         visibility: Visibility::Private,
         home: Home::World,
@@ -538,6 +539,7 @@ fn maps_apart(s: &mut Setup) -> (Id, Id, serde_json::Value) {
             color: String::new(),
             from_zoom: 0,
             size: 100,
+            style: None,
             visibility: Visibility::Private,
             home: Home::World,
         }));
@@ -549,6 +551,7 @@ fn maps_apart(s: &mut Setup) -> (Id, Id, serde_json::Value) {
         name: String::new(),
         points: vec![[250_000, 500_000], [500_000, 500_000]],
         automatic: false,
+        style: None,
         visibility: Visibility::Private,
         home: Home::World,
     });

@@ -414,6 +414,9 @@ pub enum Body {
         /// of its own. Without one it looks like all maps on the computer that shows it.
         /// The window knows the names, and shows what it does not know as usual.
         styles: Option<BTreeMap<String, String>>,
+        /// Which parts of it look different from the rest, in a file that is kept like an
+        /// image. Nothing before the first stroke.
+        painted: Option<String>,
         position: i64,
         visibility: Visibility,
         home: Home,
@@ -453,6 +456,8 @@ pub enum Body {
         from_zoom: u32,
         /// How large what stands there is, in percent of the usual size.
         size: u32,
+        /// How what stands there looks in 3D, if not like the other buildings of the map.
+        style: Option<String>,
         visibility: Visibility,
         home: Home,
     },
@@ -469,6 +474,8 @@ pub enum Body {
         /// Made together with others by the application, which may replace it with
         /// a better one. False for a road that the user made.
         automatic: bool,
+        /// How it looks in 3D, if not like the other roads of the map.
+        style: Option<String>,
         visibility: Visibility,
         home: Home,
     },
@@ -711,8 +718,8 @@ impl Body {
         }
     }
 
-    /// Files this body needs: images, the relief and coast of a map, and the colors of
-    /// a political map, also inside a campaign's version.
+    /// Files this body needs: images, the relief, coast and painted looks of a map, and
+    /// the colors of a political map, also inside a campaign's version.
     pub fn images(&self) -> Vec<&str> {
         match self {
             Body::Difference {
@@ -730,9 +737,11 @@ impl Body {
                 image,
                 relief,
                 coast,
+                painted,
                 ..
             } => {
-                let made = relief.iter().chain(coast).map(String::as_str);
+                let made = relief.iter().chain(coast).chain(painted);
+                let made = made.map(String::as_str);
                 made.chain([image.as_str()]).collect()
             }
             Body::PoliticalMap { colors, .. } => colors.iter().map(String::as_str).collect(),

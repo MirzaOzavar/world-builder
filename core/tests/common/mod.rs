@@ -220,6 +220,7 @@ impl Quick for Store {
             size: None,
             pin_size: 100,
             styles: None,
+            painted: None,
             position: 0,
             visibility: Visibility::Private,
             home: Home::World,
@@ -310,5 +311,12 @@ pub fn as_now(version: u32, body: &mut serde_json::Value) {
     // Maps can have a look of their own in 3D since version 16.
     if version < 16 && body["kind"] == "map" {
         body["styles"] = serde_json::Value::Null;
+    }
+    // Parts of a map, roads and pins can have one since version 17.
+    if version < 17 && body["kind"] == "map" {
+        body["painted"] = serde_json::Value::Null;
+    }
+    if version < 17 && (body["kind"] == "road" || body["kind"] == "pin") {
+        body["style"] = serde_json::Value::Null;
     }
 }

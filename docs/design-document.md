@@ -366,6 +366,10 @@ Ground and mountains change on the clean map only, and only while no political m
 
 The user decides whether all maps share one look or a map has its own. "All maps" is kept on the computer, and the same choices stand in the options. "Only this map" keeps the look with the map, from data version 16 on (maps of earlier versions have none), so it is synchronized, and a campaign can have its own. A look that another version of the application does not know is shown as usual, and stays saved.
 
+**Several looks on one map.** Above the pictures of the looks the user chooses what gets the look that is clicked. "Whole map" works as described above. "Brush" paints it by hand. "One area" fills the land around a click up to the water, only the forest there if just forests are painted, or a lake or the sea. "Political color" gives it to all land with the chosen colors of a political map. A switch, "Change all together", decides whether forest, ground, mountains and water of a painted place get looks that fit together, or only the part whose tab is open changes, as at first. "Like the rest of the map" takes a painted look away again, "Remove what is painted" takes away all, and "Undo" goes back step by step. One look goes over into the next without a hard edge. A single road or a single building can have a look of its own too. The light is always that of the whole map.
+
+What is painted belongs to the map, whether or not it shares its look with the others: a new look of the whole map leaves it as it is. It is kept in a file with one number for each point of the heights and a list of what the numbers mean, from data version 17 on; roads and pins have a field for their look. Maps of earlier versions have none of these and look as before. A look that this version does not know is shown like the rest, and stays in the file.
+
 Forests and lakes are kept in the file with the corrected heights. Files from version 0.12, which have only heights, still open, and their forests and lakes come from the estimate. Version 0.12 shows a map with a newer file flat.
 
 ## 6.3 Semantic Relationship Graph

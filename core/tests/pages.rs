@@ -497,6 +497,7 @@ fn an_open_pin_shows_a_place_only_on_an_open_map() {
         color: String::new(),
         from_zoom: 0,
         size: 100,
+        style: None,
         visibility: Visibility::Open,
         home: Home::World,
     };

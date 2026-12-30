@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { MapView, Pin, Road } from "./backend";
+import { Blend, type Choice } from "./blend";
 import { FRESH } from "./coast";
 import { FINER, REACH, type Part as Drawn } from "./coast-draw";
 import { make } from "./dom";
@@ -14,6 +15,7 @@ import type { Political } from "./political";
 import { beginning, PARTS, pathOf, type Place } from "./lines";
 import type { MapScreen, Options, Trail, View } from "./map";
 import { buildingOf } from "./buildings";
+import { Regions, type Paint } from "./regions";
 import { prepare, sizeOf, tallOf } from "./models";
 import { dress, partyToken, percentOf, pinInside, signOf } from "./pins";
 import { RoadBands, WayBands, type Path } from "./roads-3d";
@@ -22,7 +24,7 @@ import { fixedLevel } from "./quality";
 import { calm, mayMove } from "./screens";
 import { onSetting, setting } from "./settings";
 import { EDGES } from "./ground-styles";
-import { PARTS as STYLED, stylesOf, type Styles } from "./styles";
+import { PARTS as STYLED, styleOf, stylesOf, type Styles } from "./styles";
 import { measured, withoutCard } from "./drawer";
 import { Shore } from "./cartoon";
 import { Fps } from "./fps";
@@ -41,6 +43,7 @@ const VIEW = 38;
 /** How long the line is from a pin down to the ground, in pixels. */
 const LINE = 8;
 const EDGE = 48;
+const MOST_UNDONE = 30;
 /** The eye never goes farther than this, so that all of the map is still drawn. */
 const FARTHEST = 180;
 /** Slower than this for a while, and the picture gets coarser. */
@@ -55,6 +58,10 @@ type Stroke =
   /** With `coast` the last stroke on the clean map belongs to it. */
   | { x: number; y: number; width: number; heights: Float32Array; lakes: Uint8Array; coast: boolean }
   | { forest: Uint8Array }
+  /** The last one on the painted looks belongs to it. */
+  | { looks: true }
+  /** The look of a single road or pin was changed, and this takes it back. */
+  | { back: () => Promise<unknown> }
   | { all: Relief; own: boolean };
 
 /** What this computer can do. Every map after the first one starts from it. */
@@ -124,8 +131,13 @@ export class ReliefMap implements MapScreen {
   private readonly clock = { value: 0 };
   private readonly overlay: Overlay;
   private readonly shore = new Shore();
-  /** How each part of the map looks now. */
+  /** How each part of the map looks now, where nothing else is painted. */
   private styles = stylesOf(undefined);
+  /** Where it looks different. Without it that cannot be read, and is left alone. */
+  private regions: Regions | undefined;
+  private readonly blend = new Blend();
+  /** The look of the trees in each cell when they were planted. */
+  private leaves = "";
   /** How much light comes from the sky, for the water. */
   private readonly day = { value: 1 };
   private readonly look = { high: { value: 1 }, bare: { value: 0 } };
@@ -218,6 +230,8 @@ export class ReliefMap implements MapScreen {
        * Gives back the name of their file. */
       onError?: (error: unknown) => void;
       saveHeights?: (relief: Relief | undefined) => Promise<string | null>;
+      /** Keeps the file with the painted looks. An empty one means none. */
+      saveLooks?: (file: ArrayBuffer) => Promise<string | null>;
     },
   ) {
     // Throws when the computer has no 3D graphics.
@@ -253,13 +267,10 @@ export class ReliefMap implements MapScreen {
     this.controls.addEventListener("start", () => (this.flight = undefined));
     scene.add(this.sky, sun, sun.target, ground, this.base, this.sides, circle, this.scenery.group, this.roads.mesh, this.way.mesh, this.way.hidden, this.measured.mesh, this.measured.hidden);
     this.token.append(partyToken());
-    addGround(ground.material, this.look, () => this.onGround);
-    addWater(ground.material, this.clock, this.shore, this.day, () => this.styles.water);
+    addGround(ground.material, this.look, () => this.blend.used);
+    addWater(ground.material, this.clock, this.shore, this.day, this.blend);
     // The shader depends on them, which three.js cannot see.
-    ground.material.customProgramCacheKey = () => {
-      const { ground, mountains, water } = this.onGround;
-      return `ground ${ground} ${mountains} ${water}`;
-    };
+    ground.material.customProgramCacheKey = () => `ground ${this.blend.key}`;
     this.overlay = new Overlay(renderer, ground.material, () => this.wake());
     sun.shadow.mapSize.set(2048, 2048);
     this.sides.receiveShadow = true;
@@ -279,7 +290,9 @@ export class ReliefMap implements MapScreen {
   private async start() {
     const [picture] = await Promise.all([load(this.view.image), surfaces()]);
     const relief = await this.heights(picture);
-    await prepare(this.view.pins.flatMap((pin) => buildingOf(signOf(pin)) ?? []), stylesOf(this.view.styles).forest, () => this.closed);
+    this.styles = stylesOf(this.view.styles);
+    await this.openRegions(relief);
+    await prepare(this.view.pins.flatMap((pin) => buildingOf(signOf(pin)) ?? []), this.lookOf("forest").styles, () => this.closed);
     if (this.closed) return;
     const longer = Math.max(picture.naturalWidth, picture.naturalHeight);
     this.wide = (LONG * picture.naturalWidth) / longer;
@@ -289,7 +302,6 @@ export class ReliefMap implements MapScreen {
     this.look.bare.value = Number(!!this.options.clean);
     this.shine = sky(this.renderer);
     this.scenery.mirror(this.shine.texture);
-    this.styles = stylesOf(this.view.styles);
     this.dress();
     this.use(relief);
     this.loaded = true;
@@ -383,6 +395,7 @@ export class ReliefMap implements MapScreen {
     }
     this.fill(0, 0, width, height);
     this.setStrength(relief.strength);
+    this.mix();
     this.plant();
   }
 
@@ -424,6 +437,8 @@ export class ReliefMap implements MapScreen {
     water.clearUpdateRanges();
     water.addUpdateRange(y0 * width, (y1 - y0) * width);
     water.needsUpdate = true;
+    // Where the coast is another one, other places have the look of the land.
+    if (this.loaded && this.hasLooks) this.mix([x0, y0, x1, y1]);
     this.findShore();
     this.settle();
   }
@@ -460,14 +475,16 @@ export class ReliefMap implements MapScreen {
       geometry.setIndex(around.slice(1).flatMap((_, i) => [2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 2, 2 * i + 1, 2 * i + 3]));
     }
     const [at, color] = [geometry.getAttribute("position"), geometry.getAttribute("color")] as THREE.BufferAttribute[];
-    const sea = EDGES.water[this.styles.water] ?? [0x2c6277, 0x14304a];
-    const land = EDGES.ground[this.onGround.ground] ?? [0x7a6244, 0x3a2f28];
+    const { water, ground } = this.choice;
+    const seas = water.styles.map((style) => EDGES.water[style] ?? [0x2c6277, 0x14304a]);
+    const lands = ground.styles.map((style) => EDGES.ground[style] ?? [0x7a6244, 0x3a2f28]);
     around.forEach(([x, y], i) => {
       const h = this.shown[y * width + x] * high;
       const [px, pz] = [(x / (width - 1) - 0.5) * this.wide, (y / (height - 1) - 0.5) * this.deep];
       at.setXYZ(2 * i, px, h, pz);
       at.setXYZ(2 * i + 1, px, Math.min(low, h), pz);
-      const [top, foot] = h < 0 ? sea : land;
+      const point = y * width + x;
+      const [top, foot] = h < 0 ? seas[water.at(point)] : lands[ground.at(point)];
       color.set(new THREE.Color(top).toArray(), 6 * i);
       color.set(new THREE.Color(foot).toArray(), 6 * i + 3);
     });
@@ -480,7 +497,8 @@ export class ReliefMap implements MapScreen {
     const forest = this.draft ?? this.relief.forest;
     const { groves } = DETAIL[quality];
     const limit = setting("trees") === "fewer" ? Math.ceil(FEWER * Math.min(groves, forest.filter(isWood).length)) : groves;
-    this.scenery.plant({ ...this.relief, forest }, limit, new Set([...this.cleared, ...this.flooded()]), !DETAIL[quality].surface);
+    this.scenery.plant({ ...this.relief, forest }, limit, new Set([...this.cleared, ...this.flooded()]), !DETAIL[quality].surface, this.forestAt);
+    this.leaves = this.leavesNow();
     this.renderer.shadowMap.needsUpdate = true;
     this.wake();
   }
@@ -766,7 +784,7 @@ export class ReliefMap implements MapScreen {
   /** Tells the shader of the ground what to draw. */
   private define() {
     const { material } = this.ground;
-    material.defines = { ...(DETAIL[quality].surface && { FINE: "" }), ...(this.styles.water !== "realistic" && { COAST: "" }) };
+    material.defines = { ...(DETAIL[quality].surface && { FINE: "" }), ...(this.isCoast && { COAST: "" }) };
     material.needsUpdate = true;
   }
 
@@ -778,8 +796,47 @@ export class ReliefMap implements MapScreen {
     return !!this.options.clean && !this.political;
   }
 
-  private get onGround(): Pick<Styles, "ground" | "mountains" | "water"> {
-    return this.canPaintGround ? this.styles : { ground: "realistic", mountains: "realistic", water: this.styles.water };
+  /** The looks that a part has on this map, and which of them each point has. */
+  private lookOf<P extends "forest" | "ground" | "mountains" | "water">(part: P) {
+    const rest = this.styles[part];
+    return this.regions?.of(part, rest) ?? { styles: [rest], at: () => 0 };
+  }
+
+  private get choice(): Choice {
+    const usual = { styles: ["realistic" as const], at: () => 0 };
+    const own = this.canPaintGround;
+    return { ground: own ? this.lookOf("ground") : usual, mountains: own ? this.lookOf("mountains") : usual, water: this.lookOf("water") };
+  }
+
+  /** Whether any water here has another look than the realistic one. */
+  private get isCoast() {
+    return this.blend.used.water.some((style) => style !== "realistic");
+  }
+
+  /** Brings the looks of the ground and the water to the graphics card, all or a part. */
+  private mix(area?: Drawn) {
+    const could = this.isCoast;
+    if (this.blend.update(this.choice, this.relief, area)) this.define();
+    if (!could && this.isCoast) this.findShore();
+  }
+
+  /** How the trees look at a place. */
+  private get forestAt() {
+    const { styles, at } = this.lookOf("forest");
+    const { width, height } = this.relief;
+    return ({ u, v }: Spot) => styles[at(Math.min(height - 1, Math.floor(v * height)) * width + Math.min(width - 1, Math.floor(u * width)))];
+  }
+
+  private leavesNow() {
+    const { styles, at } = this.lookOf("forest");
+    const forest = this.draft ?? this.relief.forest;
+    const { width, height } = this.relief;
+    const { across } = cellsOf(this.relief);
+    const half = CELL / 2;
+    const cells = Array.from(forest, (has, cell) =>
+      isWood(has) ? at(Math.min(height - 1, Math.floor(cell / across) * CELL + half) * width + Math.min(width - 1, (cell % across) * CELL + half)) : "",
+    );
+    return `${styles} ${cells.join("")}`;
   }
 
   /** What was chosen may be another look now. */
@@ -790,8 +847,7 @@ export class ReliefMap implements MapScreen {
     this.styles = now;
     this.worked = true;
     this.dress();
-    if (changed("water")) this.findShore();
-    if (changed("water", "ground", "mountains")) this.define();
+    if (changed("water", "ground", "mountains")) this.mix();
     if (changed("water", "ground")) this.edge();
     if (changed("roads")) this.markRoad(this.markedRoad);
     if (changed("forest")) this.plant();
@@ -819,7 +875,7 @@ export class ReliefMap implements MapScreen {
 
   /** All looks of the water but the realistic one have to know where the coast is. */
   private findShore() {
-    if (this.styles.water !== "realistic") this.shore.update(this.relief, this.wide / (this.relief.width - 1));
+    if (this.isCoast) this.shore.update(this.relief, this.wide / (this.relief.width - 1));
   }
 
   private fly(at: THREE.Vector3, target: THREE.Vector3, ms: number) {
@@ -997,7 +1053,7 @@ export class ReliefMap implements MapScreen {
       dress(element, pin, this.marked.includes(pin.id));
       const spot = { u: pin.x / PARTS, v: pin.y / PARTS };
       const kind = buildingOf(signOf(pin));
-      const standing = kind && { spot, kind, percent: percentOf(pin.size), from: pin.from_zoom };
+      const standing = kind && { spot, kind, percent: percentOf(pin.size), from: pin.from_zoom, style: styleOf("buildings", pin.style) };
       const shown: Shown = { pin, element, spot, ground: new THREE.Vector3(), tall: 0, width: 0, standing };
       this.put(shown);
       this.holdPin(shown);
@@ -1040,7 +1096,7 @@ export class ReliefMap implements MapScreen {
   }
 
   pave(roads: Road[]) {
-    this.lines = roads.map((road) => ({ id: road.id, line: pathOf(road, this.view.pins), draft: road.draft }));
+    this.lines = roads.map((road) => ({ id: road.id, line: pathOf(road, this.view.pins), draft: road.draft, style: styleOf("roads", road.style) }));
     // No trees stand on them.
     const { across } = cellsOf(this.relief);
     const { width, height } = this.relief;
@@ -1299,7 +1355,7 @@ export class ReliefMap implements MapScreen {
     this.political = political;
     this.overlay.show(political);
     if (could === this.canPaintGround || !this.loaded) return;
-    this.define();
+    this.mix();
     this.edge();
     this.wake();
   }
@@ -1459,15 +1515,19 @@ export class ReliefMap implements MapScreen {
     return this.strokes.length > 0;
   }
 
-  /** Whether the last stroke planted or cleared trees. */
-  get canUndoForest() {
+  /** Whether the last step changed trees or a look. */
+  get canUndoLook() {
     const last = this.strokes.at(-1);
-    return !!last && "forest" in last;
+    return !!last && ("forest" in last || "looks" in last || "back" in last);
   }
 
-  async undo() {
+  async undo(): Promise<unknown> {
     const last = this.strokes.pop();
     if (!last) return;
+    if ("looks" in last || "back" in last) {
+      this.onChange();
+      return "back" in last ? last.back() : this.regions?.undo();
+    }
     if ("all" in last) {
       this.own = last.own;
       this.use(last.all);
@@ -1487,6 +1547,78 @@ export class ReliefMap implements MapScreen {
     }
     this.changed();
     if ("coast" in last && last.coast) await this.options.clean?.undo();
+    return;
+  }
+
+  // ---- other looks for parts of the map ------------------------------------------------
+
+  private async openRegions({ width, height }: Relief) {
+    const { onError = console.error, saveLooks } = this.options;
+    let regions: Regions | undefined;
+    try {
+      regions = await Regions.open(this.view.painted, { width, height }, { onError, save: saveLooks });
+    } catch (error) {
+      onError(error);
+    }
+    if (this.closed) return;
+    this.regions?.close();
+    this.regions = regions;
+    this.strokes = this.strokes.filter((stroke) => !("looks" in stroke));
+    if (regions) regions.onDrawn = (part) => this.redraw(part);
+  }
+
+  /** Shows what was painted there. */
+  private redraw(part?: Drawn) {
+    if (!this.loaded || this.closed) return;
+    this.worked = true;
+    this.mix(part);
+    if (this.leaves !== this.leavesNow()) this.plant();
+    this.edge();
+    this.wake();
+  }
+
+  /** Whether any part of it looks different. */
+  get hasLooks() {
+    return !!this.regions && !this.regions.isEmpty;
+  }
+
+  /** How a part of the map looks at a place. */
+  styleAt(part: "forest" | "ground" | "mountains" | "water", { u, v }: Spot) {
+    const { styles, at } = this.lookOf(part);
+    const { width, height } = this.relief;
+    return styles[at(Math.min(height - 1, Math.floor(v * height)) * width + Math.min(width - 1, Math.floor(u * width)))];
+  }
+
+  paintLook(from: Spot, to: Spot, paint: Paint) {
+    this.regions?.stroke(from, to, this.brushSize, paint);
+  }
+
+  endLook() {
+    if (this.regions?.endStroke()) this.step({ looks: true });
+  }
+
+  /** The area around a place gets another look. */
+  async fillLook(spot: Spot, paint: Paint) {
+    if (await this.regions?.fill(spot, paint, this.relief)) this.step({ looks: true });
+  }
+
+  /** The land that is `chosen` gets another look. */
+  async coverLook(chosen: (u: number, v: number) => boolean, paint: Paint) {
+    const { width, height, heights } = this.relief;
+    const points = Uint8Array.from(heights, (h, i) => Number(h >= 0 && chosen(((i % width) + 0.5) / width, (Math.floor(i / width) + 0.5) / height)));
+    if (await this.regions?.cover(points, paint, this.relief)) this.step({ looks: true });
+  }
+
+  /** All of the map looks the same again. */
+  async clearLooks() {
+    if (await this.regions?.clear()) this.step({ looks: true });
+  }
+
+  /** Remembers a step on something else than the heights. */
+  step(stroke: Extract<Stroke, { looks: true } | { back: unknown }>) {
+    this.strokes.push(stroke);
+    if (this.strokes.length > MOST_UNDONE) this.strokes.shift();
+    this.onChange();
   }
 
   /** Back to what is estimated from the picture. */
@@ -1514,7 +1646,7 @@ export class ReliefMap implements MapScreen {
   }
 
   private changed() {
-    if (this.strokes.length > 30) this.strokes.shift();
+    if (this.strokes.length > MOST_UNDONE) this.strokes.shift();
     this.changes++;
     this.onChange();
     clearTimeout(this.timer);
@@ -1524,11 +1656,15 @@ export class ReliefMap implements MapScreen {
 
   /** Saves when nobody waits for it. */
   private keep() {
-    this.save().catch((error) => this.options.onError?.(error));
+    this.saveHeights().catch((error) => this.options.onError?.(error));
   }
 
-  /** Keeps the heights, if they were changed. */
-  save(): Promise<void> {
+  /** Keeps what was changed. */
+  async save(): Promise<void> {
+    await Promise.all([this.saveHeights(), this.regions?.save()]);
+  }
+
+  private saveHeights(): Promise<void> {
     clearTimeout(this.timer);
     const { saveHeights } = this.options;
     // One that failed is tried again with the next.
@@ -1545,12 +1681,21 @@ export class ReliefMap implements MapScreen {
   async follow(view: MapView) {
     this.view = view;
     this.wear();
+    if (this.regions?.isOlderThan(view.painted)) {
+      await this.openRegions(this.relief);
+      this.redraw();
+    }
     // What is being changed here now is newer.
     if (view.relief === this.saved || this.kept !== this.changes) return;
     this.saved = view.relief;
     const relief = await this.heights();
     if (this.closed || this.saved !== view.relief) return;
     this.strokes = [];
+    const { width, height } = this.relief;
+    if (relief.width !== width || relief.height !== height) {
+      await this.save();
+      await this.openRegions(relief);
+    }
     this.use(relief);
     this.onChange();
   }
@@ -1568,6 +1713,8 @@ export class ReliefMap implements MapScreen {
     this.scenery.close();
     this.overlay.close();
     this.shore.close();
+    this.blend.close();
+    this.regions?.close();
     this.roads.close();
     this.way.close();
     this.measured.close();

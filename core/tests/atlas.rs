@@ -23,6 +23,7 @@ fn pin(map: &str, record: Option<&Id>, title: &str) -> Body {
         color: String::new(),
         from_zoom: 100,
         size: 100,
+        style: None,
         visibility: Visibility::Private,
         home: Home::World,
     }
@@ -537,6 +538,7 @@ fn road(map: &str, from: &str, to: &str) -> Body {
         name: String::new(),
         points: vec![[250_000, 750_000], [300_000, 700_000], [400_000, 700_000]],
         automatic: false,
+        style: None,
         visibility: Visibility::Private,
         home: Home::World,
     }
@@ -819,4 +821,45 @@ fn a_map_can_have_a_look_of_its_own_and_give_it_back() {
     assert_eq!(of(&x.s.mac, w), None);
     let town = x.town.clone();
     assert!(x.s.pc.set_styles(w, &town, None).is_err());
+}
+
+#[test]
+fn a_part_of_a_map_and_a_single_road_and_pin_can_look_different() {
+    let Roads { mut x, a, road, .. } = with_road();
+    let world = x.world.clone();
+    let w = Scope::World(&world);
+    let of = |s: &Store, scope: Scope| {
+        let page = s.view(scope, Viewer::Owner).unwrap().map(&x.map).unwrap();
+        let Body::Map { painted, .. } = page.map.body else {
+            unreachable!()
+        };
+        let pins = page.pins.into_iter().map(|p| p.pin);
+        let all: Vec<_> = pins.chain(page.roads.into_iter().map(|r| r.road)).collect();
+        let style = |id: &Id| match &all.iter().find(|i| i.id == *id).unwrap().body {
+            Body::Pin { style, .. } | Body::Road { style, .. } => style.clone(),
+            _ => unreachable!(),
+        };
+        (painted, style(&a), style(&road))
+    };
+    assert_eq!(of(&x.s.pc, w), (None, None, None));
+    let file = x.s.pc.set_painted(w, &x.map, Some(b"looks")).unwrap();
+    let (wooden, paved) = (Some("wooden".to_string()), Some("paved".to_string()));
+    x.s.pc.set_style(w, &a, wooden.clone()).unwrap();
+    x.s.pc.set_style(w, &road, paved.clone()).unwrap();
+    let keep = CampaignMode::KeepDifferences;
+    let main = x.s.pc.create_campaign(&world, "Main", keep).unwrap();
+    let c = Scope::Campaign(&main);
+    assert_eq!(of(&x.s.pc, c), (file.clone(), wooden, paved.clone()));
+    x.s.pc.set_painted(c, &x.map, None).unwrap();
+    x.s.pc.set_style(c, &a, None).unwrap();
+    // It is nothing to approve.
+    assert!(x.s.pc.proposals(&main).unwrap().is_empty());
+    done(x.s.pc.sync(&x.s.cloud));
+    done(x.s.mac.sync(&x.s.cloud));
+    assert_eq!(of(&x.s.mac, c), (None, None, paved));
+    // The file came too.
+    assert_eq!(x.s.mac.image(&file.unwrap()).unwrap(), b"looks");
+    let town = x.town.clone();
+    assert!(x.s.pc.set_style(w, &town, None).is_err());
+    assert!(x.s.pc.set_painted(w, &town, None).is_err());
 }

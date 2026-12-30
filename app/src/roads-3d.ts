@@ -6,7 +6,8 @@ import type { Styles } from "./styles";
 import { layerOf, type Surface } from "./surface-names";
 import { earthen } from "./terrain";
 
-export type Path = { id: string; line: Place[]; draft?: Road["draft"] };
+/** Without a `style` it looks like the other roads. */
+export type Path = { id: string; line: Place[]; draft?: Road["draft"]; style?: Styles["roads"] };
 
 /** Half the width of a road, in the units of the scene. */
 const HALF = 0.012;
@@ -43,20 +44,18 @@ const [STRIP, PIECE] = [6, 6 * (ACROSS.length - 1)];
 /** How bands lie over each other where they meet. */
 type Layer = { lift: number; before: number };
 /** `colors` are those of the edges and of the top. */
-type Band = { line: Place[]; half: number; colors: THREE.Color[]; dash?: number };
+type Band = { line: Place[]; half: number; colors: THREE.Color[]; surface?: Surface; dash?: number };
 
 /** Bands that lie on the ground. */
 class Bands {
   protected readonly material: THREE.MeshLambertMaterial;
-  /** The number of the surface that it is made of. */
-  protected readonly surface = { value: layerOf("dirt") };
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>;
   /** Where each point lies on the map. */
   private spots = new Float32Array(0);
   /** How far along its band each piece of it ends, and which band it is. */
   protected pieces: { band: number; to: number }[] = [];
   /** Where each band begins among its points */
-  private begins: number[] = [];
+  protected begins: number[] = [];
   /** Whether each point is on a bridge. */
   protected bridges = new Uint8Array(0);
 
@@ -73,7 +72,7 @@ class Bands {
       polygonOffsetFactor: -2 * layer.before,
       polygonOffsetUnits: -8 * layer.before,
     });
-    earthen(this.material, this.surface);
+    earthen(this.material);
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
     this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
@@ -83,10 +82,10 @@ class Bands {
   /** `wide` and `deep` are the size of the map in the scene. */
   protected lay(bands: Band[], wide: number, deep: number) {
     const spots: number[] = [];
-    const [at, up, color, index]: number[][] = [[], [], [], []];
+    const [at, up, color, layer, index]: number[][] = [[], [], [], [], []];
     this.pieces = [];
     this.begins = [];
-    bands.forEach(({ line, half, colors: [edge, top], dash }, band) => {
+    bands.forEach(({ line, half, colors: [edge, top], surface = "dirt", dash }, band) => {
       const points = close(line.map(([u, v]) => [(u - 0.5) * wide, (v - 0.5) * deep]));
       let long = 0;
       this.begins.push(at.length / 3 / ACROSS.length);
@@ -102,6 +101,7 @@ class Bands {
           spots.push(px / wide + 0.5, pz / deep + 0.5);
           const { r, g, b } = n === 0 || n === ACROSS.length - 1 ? edge : top;
           color.push(r, g, b);
+          layer.push(layerOf(surface));
         });
         if (!i) return;
         // Between two dashes there is nothing.
@@ -121,6 +121,7 @@ class Bands {
     for (const [name, values] of Object.entries({ position: at, normal: up, color })) {
       geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(values), 3));
     }
+    geometry.setAttribute("layer", new THREE.BufferAttribute(new Float32Array(layer), 1));
     geometry.setIndex(index);
     this.mesh.geometry = geometry;
     this.mesh.visible = index.length > 0;
@@ -178,7 +179,7 @@ class Bands {
 
 export class RoadBands extends Bands {
   private paths: Path[] = [];
-  private look = LOOKS.realistic;
+  private style: Styles["roads"] = "realistic";
   /** The colors without bridges. */
   private plain: Float32Array | undefined;
   /** The middle of the roads, over all edges, so that nothing crosses a road where others meet it. */
@@ -187,21 +188,28 @@ export class RoadBands extends Bands {
   constructor(ground: (u: number, v: number) => number, isFresh: (u: number, v: number) => boolean) {
     super(ground, isFresh, { lift: 0.007, before: 1 });
     this.over = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -16 });
-    earthen(this.over, this.surface);
+    earthen(this.over);
     this.mesh.material = [this.material, this.over];
   }
 
   /** It is seen when they are shown again. */
   wear(style: Styles["roads"]) {
-    this.look = LOOKS[style];
-    this.surface.value = layerOf(this.look.surface);
+    this.style = style;
+  }
+
+  private lookOf({ style = this.style }: Path) {
+    return LOOKS[style];
   }
 
   show(paths: Path[], marked: string | undefined, wide: number, deep: number) {
     this.paths = paths;
     this.plain = undefined;
-    const { edge, top, dash } = this.look;
-    this.lay(paths.map(({ id, line, draft }) => ({ line, half: HALF, colors: [edge, id === marked ? MARKED : draft ? DRAFT[draft] : top], dash: draft === "left" ? DASH : dash })), wide, deep);
+    const bands = paths.map((path): Band => {
+      const { id, line, draft } = path;
+      const { edge, top, surface, dash } = this.lookOf(path);
+      return { line, half: HALF, colors: [edge, id === marked ? MARKED : draft ? DRAFT[draft] : top], surface, dash: draft === "left" ? DASH : dash };
+    });
+    this.lay(bands, wide, deep);
     this.sort();
   }
 
@@ -228,10 +236,13 @@ export class RoadBands extends Bands {
     const color = this.mesh.geometry.getAttribute("color") as THREE.BufferAttribute;
     this.plain ??= Float32Array.from(color.array);
     color.array.set(this.plain);
+    let path = 0;
     this.bridges.forEach((is, point) => {
+      while (point >= this.begins[path + 1]) path++;
       if (!is) return;
+      const { parapet, stone } = this.lookOf(this.paths[path]);
       ACROSS.forEach((_, n) => {
-        const { r, g, b } = n === 0 || n === ACROSS.length - 1 ? this.look.parapet : this.look.stone;
+        const { r, g, b } = n === 0 || n === ACROSS.length - 1 ? parapet : stone;
         color.setXYZ(point * ACROSS.length + n, r, g, b);
       });
     });

@@ -14,7 +14,7 @@ type Before = { x: number; y: number; width: number; points: Uint8Array };
 export type Keeping = {
   onError: (error: unknown) => void;
   /** Without it the map is only looked at. Gives back the name of the file. */
-  save?: (file: ArrayBuffer) => Promise<string>;
+  save?: (file: ArrayBuffer) => Promise<string | null>;
 };
 
 export abstract class Painted {
@@ -60,8 +60,9 @@ export abstract class Painted {
     if (part) this.draw(part);
   }
 
-  /** The same without drawing it. Gives back what has to be drawn. */
-  protected put(from: Spot, to: Spot, radius: number, value: number, may?: (point: number) => boolean): Part | undefined {
+  /** The same without drawing it. Gives back what has to be drawn. `value` can depend on
+   * what is there. */
+  protected put(from: Spot, to: Spot, radius: number, value: number | ((before: number) => number), may?: (point: number) => boolean): Part | undefined {
     const { width, height, points } = this;
     const r = Math.max(1, radius * Math.max(width, height));
     const [ax, ay, bx, by] = [from.u * width, from.v * height, to.u * width, to.v * height];
@@ -80,7 +81,7 @@ export abstract class Painted {
         const t = long ? Math.min(1, Math.max(0, (px * (bx - ax) + py * (by - ay)) / long)) : 0;
         if (Math.hypot(px - t * (bx - ax), py - t * (by - ay)) > r) continue;
         const i = y * width + x;
-        if (!may || may(i)) points[i] = value;
+        if (!may || may(i)) points[i] = typeof value === "number" ? value : value(points[i]);
       }
     }
     return [x0, y0, x1, y1];
@@ -95,8 +96,8 @@ export abstract class Painted {
     return before;
   }
 
-  /** Puts other points in place of all, as one step. */
-  protected async replace(now: Points) {
+  /** Puts other points in place of all, as one step. Tells whether any is another one. */
+  protected async replace(now: Points): Promise<boolean> {
     const { width, height, points: before } = this;
     const part: Part = [width, height, 0, 0];
     for (let i = 0; i < now.length; i++) {
@@ -105,10 +106,11 @@ export abstract class Painted {
       [part[0], part[1]] = [Math.min(part[0], x), Math.min(part[1], y)];
       [part[2], part[3]] = [Math.max(part[2], x + 1), Math.max(part[3], y + 1)];
     }
-    if (part[2] <= part[0]) return;
+    if (part[2] <= part[0]) return false;
     this.points = now;
     this.remember(before, part);
     await this.drawLarge(part);
+    return true;
   }
 
   private remember(before: Points, [x0, y0, x1, y1]: Part) {

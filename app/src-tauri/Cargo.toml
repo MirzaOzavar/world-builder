@@ -1,6 +1,6 @@
 [package]
 name = "world-builder"
-version = "0.61.0"
+version = "0.62.0"
 edition = "2024"
 publish = false
 
@@ -12,6 +12,8 @@ base64 = "0.22"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 keyring = "4.2.0"
 open = "5.4.5"
+rten = "0.28"
+rten-tensor = "0.28"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
@@ -23,3 +25,31 @@ world-builder-core = { path = "../../core" }
 
 [dev-dependencies]
 tempfile = "3.27.0"
+
+# Reading the names on a map takes minutes without this.
+[profile.dev.package.rten]
+opt-level = 3
+
+[profile.dev.package.rten-base]
+opt-level = 3
+
+[profile.dev.package.rten-gemm]
+opt-level = 3
+
+[profile.dev.package.rten-onnx]
+opt-level = 3
+
+[profile.dev.package.rten-parallel]
+opt-level = 3
+
+[profile.dev.package.rten-shape-inference]
+opt-level = 3
+
+[profile.dev.package.rten-simd]
+opt-level = 3
+
+[profile.dev.package.rten-tensor]
+opt-level = 3
+
+[profile.dev.package.rten-vecmath]
+opt-level = 3

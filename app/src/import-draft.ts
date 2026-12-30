@@ -41,7 +41,7 @@ export type Found = {
 export const linkKey = ({ from, relation, to }: FoundLink) => `${from} ${relation} ${to}`;
 
 /** ORERON as Oreron, so that it is found in the text. */
-function calm(name: string): string {
+export function calm(name: string): string {
   if (name.length < 4 || !/\p{Lu}{2}/u.test(name) || /\p{Ll}/u.test(name)) return name;
   const language = /[ığşİĞŞ]/.test(name) ? "tr" : "en";
   const small = name.toLocaleLowerCase(language);

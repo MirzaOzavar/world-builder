@@ -15,6 +15,8 @@ import { texts } from "./texts";
 
 const t = texts.importing;
 
+const PICTURES = ".png,.jpg,.jpeg,.webp";
+
 const SIGNS: Record<RecordKind, [Sign, color: string]> = {
   person: ["person", "people"], place: ["city", "place"], nation: ["flag", "place"], organization: ["banner", "organization"],
   deity: ["star", "faith"], event: ["hourglass", "event"], species: ["people", "people"], creature: ["lair", "nature"],
@@ -28,8 +30,9 @@ export type Target = {
   isTaken: (world: string) => boolean;
   /** Saves what is being written, before anything is added. */
   save: () => Promise<void>;
-  /** Shows where the records were added, and offers to undo it. */
-  show: (place: string, said: string, undo: () => Promise<unknown>) => Promise<void>;
+  /** Shows where the records were added, and offers to undo it. The pictures of maps come
+   * next, whose names are read there. */
+  show: (place: string, said: string, undo: () => Promise<unknown>, maps: File[]) => Promise<void>;
 };
 
 type Tab = keyof typeof t.tabs;
@@ -42,7 +45,8 @@ export function openImport(target: Target) {
 class Import {
   private readonly dialog = $<HTMLDialogElement>("import");
   private found!: Found;
-  private suggested = "";
+  /** Pictures of maps, which are added after the records. */
+  private maps: File[] = [];
   private tab: Tab = "records";
   private shown: Shown = "all";
   private filter = "";
@@ -81,7 +85,7 @@ class Import {
     const files = make("input");
     files.type = "file";
     files.multiple = true;
-    files.accept = KINDS_OF_FILES;
+    files.accept = `${KINDS_OF_FILES},${PICTURES}`;
     files.hidden = true;
     const message = make("p", "", "message");
     message.setAttribute("role", "status");
@@ -95,10 +99,14 @@ class Import {
       const tell = (part: number) => (message.textContent = t.reading(Math.round(part * 100)));
       tell(0);
       try {
-        const pieces = await readFiles(chosen, tell);
+        const isMap = (file: File) => /\.(png|jpe?g|webp)$/i.test(file.name);
+        const written = chosen.filter((f) => !isMap(f));
+        const pieces = written.length ? await readFiles(written, tell) : [];
+        this.maps = chosen.filter(isMap);
         this.found = find(pieces, []);
-        this.suggested = chosen.length === 1 ? (this.found.title ?? bareName(chosen[0].name)) : "";
-        this.name = this.suggested;
+        this.name = written.length === 1 ? (this.found.title ?? bareName(written[0].name)) : "";
+        // A map alone is mostly one of the world that is open.
+        if (!written.length && this.target.open) this.lead("open");
         this.busy = false;
         this.draw();
       } catch (error) {
@@ -146,6 +154,7 @@ class Import {
     counts.setAttribute("role", "status");
     const title = make("div");
     title.append(make("h2", t.open), counts);
+    if (this.maps.length) title.append(make("p", t.withMaps(this.maps.map((m) => bareName(m.name))), "counts"));
     const everything = this.all(t.selectAll, on.length + linksOn, this.records.length + links.length, (on) => {
       for (const record of this.records) record.on = on;
       // Links between records that were not selected before are only known now.
@@ -261,7 +270,7 @@ class Import {
     const area = make("div", "", "shown");
     const record = this.records.find((r) => r.id === this.chosen);
     if (!record) {
-      if (this.records.filter((r) => !r.sure).length >= this.records.length * 0.5) area.append(make("p", t.few, "hint"));
+      if (this.found.pieces.length && this.records.filter((r) => !r.sure).length >= this.records.length * 0.5) area.append(make("p", t.few, "hint"));
       area.append(make("p", t.nothingChosen, "none"));
       return area;
     }
@@ -396,6 +405,12 @@ class Import {
     return area;
   }
 
+  private lead(into: typeof this.into) {
+    this.into = into;
+    this.found.known = into === "open" ? this.target.open!.records : [];
+    tidy(this.found);
+  }
+
   // ---- adding it ---------------------------------------------------------------------
 
   private foot(count: number): HTMLElement {
@@ -408,9 +423,7 @@ class Import {
       into.dataset.key = "into";
       into.append(new Option(t.newWorld, "new", false, this.into === "new"), new Option(open.name, "open", false, this.into === "open"));
       into.onchange = () => {
-        this.into = into.value as typeof this.into;
-        this.found.known = this.into === "open" ? open.records : [];
-        tidy(this.found);
+        this.lead(into.value as typeof this.into);
         this.draw();
       };
       foot.append(labelled(t.into, into));
@@ -424,8 +437,8 @@ class Import {
       name.oninput = () => (this.name = name.value);
       foot.append(name);
     }
-    const add = button(t.add(count), () => void this.add(add, message), "main");
-    add.disabled = !count;
+    const add = button(count || !this.maps.length ? t.add(count) : t.addMaps(this.maps.length), () => void this.add(add, message), "main");
+    add.disabled = !count && !this.maps.length;
     const cancel = button(texts.cancel, () => this.leave());
     foot.append(message, cancel, add);
     return foot;
@@ -450,7 +463,8 @@ class Import {
       const undo = () => (isNew ? backend.deletePlace(place) : backend.deleteRecords(draft.records.map((r) => r.id)));
       this.busy = false;
       this.dialog.close();
-      await this.target.show(place, t.added(draft.records.length), undo);
+      const [count, maps] = [draft.records.length, this.maps.length];
+      await this.target.show(place, count || !maps ? t.added(count) : t.mapsAdded(maps), undo, this.maps);
     } catch (error) {
       this.busy = add.disabled = false;
       message.classList.remove("calm");

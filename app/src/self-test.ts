@@ -3636,6 +3636,71 @@ export async function run() {
     equal([dialog("ask").open, dialog("import").open], [false, false], "windows after leaving");
   });
 
+  /** A map with names, as a drawing program would write them. */
+  const mapWithNames = async () => {
+    const canvas = document.createElement("canvas");
+    [canvas.width, canvas.height] = [1200, 800];
+    const c = canvas.getContext("2d")!;
+    c.fillStyle = "#d9cfa8";
+    c.fillRect(0, 0, 1200, 800);
+    c.fillStyle = "#2b2118";
+    c.textAlign = "center";
+    c.font = "34px serif";
+    c.fillText("SALTMOOR", 300, 200);
+    c.fillText("Çığ Köprüsü", 800, 250);
+    c.fillText("Graywater", 350, 600);
+    c.save();
+    c.translate(850, 560);
+    c.rotate(-0.5);
+    c.fillText("Whispering Hills", 0, 0);
+    c.restore();
+    const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/png"));
+    return new File([blob!], "Vale.png", { type: "image/png" });
+  };
+
+  await check("the names on a map become pins, sure ones at once and doubtful ones when they are taken", async () => {
+    const before = world();
+    click("#world");
+    click("#ask button", texts.importing.open);
+    const names = ["Saltmoor", "Çığ Köprüsü", "Greywater", "Lantern Hill"];
+    const notes = ["# Vale", "## Places", ...names.flatMap((name) => [`### ${name}`, "A place."])].join("\n\n");
+    await giveFiles(new File([notes], "Vale.md"), await mapWithNames());
+    await until("what was found", () => counts());
+    const into = document.querySelector<HTMLSelectElement>("#import footer select")!;
+    equal(into.value, "new", "where it goes");
+    click("#import footer .main");
+    await until("the new world", () => world() === "Vale" && state().overview.maps.length === 1);
+    const rows = (kind: string) => [...document.querySelectorAll(`#shaping .${kind}`)].map((e) => e.querySelector("span")!.firstChild!.textContent);
+    await until("the draft", () => rows("check:not(.all)").length > 1, 60);
+    equal(rows("sure").sort(), ["Saltmoor", "Çığ Köprüsü"], "sure pins");
+    equal(rows("doubtful").sort(), ["Greywater", "Whispering Hills"], "doubtful pins");
+    equal([...document.querySelectorAll("#shaping .put")].map((e) => e.textContent), ["Lantern Hill"], "not on the map");
+    equal(state().overview.maps[0].pins.length, 0, "pins before the yes");
+    await until("the drafted pins", () => document.querySelectorAll(".pin").length === 4);
+    const add = () => document.querySelector<HTMLButtonElement>("#shaping .actions .main")!;
+    equal(add().textContent, texts.namePins.add(2), "what is taken at first");
+    // What is not written there is put by hand.
+    click("#shaping .put");
+    const box = document.querySelector(".leaflet-image-layer")!.getBoundingClientRect();
+    const at = { clientX: box.left + box.width * 0.5, clientY: box.top + box.height * 0.5, bubbles: true };
+    document.querySelector(".leaflet-image-layer")!.dispatchEvent(new MouseEvent("click", at));
+    await until("the pin by hand", () => add().textContent === texts.namePins.add(3));
+    click("#shaping .all input");
+    equal(add().textContent, texts.namePins.add(5), "after select all");
+    add().click();
+    await until("the pins", () => pins().length === 5 && document.getElementById("shaping")!.hidden);
+    const { overview } = state();
+    equal(pins().filter((p) => !overview.records.some((r) => r.id === p.record && r.name === p.label)), [], "pins without their records");
+    // It points at what is just above the name.
+    const salt = pinNamed("Saltmoor")!;
+    equal([Math.abs(salt.x / 1e6 - 0.25) < 0.02, salt.y < 235000 && salt.y > 120000], [true, true], "place of a pin");
+    click("#map-foot button", texts.undo);
+    await until("no pins", () => pins().length === 0 && !state().overview.records.some((r) => r.name === "Whispering Hills"));
+    click("#world");
+    click("#ask button", before);
+    await until("the world from before", () => world() === before);
+  }, 90);
+
   // Apart from the others, because it adds to pages.
   await check("a quick note is kept and becomes part of a record", async () => {
     await openWorld(await backend.createWorld("Table"));

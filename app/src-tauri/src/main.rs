@@ -8,6 +8,7 @@ mod combats;
 mod data;
 mod details;
 mod google;
+mod map_names;
 mod sample;
 mod sessions;
 mod small;
@@ -19,6 +20,7 @@ use background::{Background, Connect, Pace, State as SyncState};
 use data::Data;
 use details::Details;
 use google::{Account, Addresses, Google, Link, Vault};
+use map_names::Written;
 use serde::{Deserialize, Serialize};
 use small::SmallImages;
 use std::collections::BTreeMap;
@@ -56,6 +58,8 @@ struct App {
     /// Set if the data was damaged when the application started.
     recovered: Option<Recovered>,
     closing: AtomicBool,
+    /// Whether the names on a map are being read. Only one is read at a time.
+    reading: AtomicBool,
     small: SmallImages,
     /// Set in the self-test: the folder in place of the cloud and computers.
     self_test: Option<PathBuf>,
@@ -130,6 +134,7 @@ impl App {
             background,
             google,
             closing: AtomicBool::new(false),
+            reading: AtomicBool::new(false),
             self_test,
         })
     }
@@ -1577,6 +1582,90 @@ fn map_file(app: State<App>, name: String) -> Answer<tauri::ipc::Response> {
     Ok(tauri::ipc::Response::new(bytes))
 }
 
+/// Reads the names that are written on the picture of a map. It takes some seconds and
+/// tells the window how far it is. Nothing is found if it is stopped.
+#[tauri::command(async)]
+fn read_map_names(handle: AppHandle, app: State<App>, image: String) -> Answer<Vec<Written>> {
+    let picture = read(&app, |s| s.image(&image))?;
+    if app.reading.swap(true, Ordering::SeqCst) {
+        return Err("Another map is being read.".into());
+    }
+    let written = map_names::read(&picture, |part| {
+        let _ = handle.emit("reading-names", part);
+        app.reading.load(Ordering::SeqCst)
+    });
+    app.reading.store(false, Ordering::SeqCst);
+    written
+}
+
+#[tauri::command]
+fn stop_reading_names(app: State<App>) {
+    app.reading.store(false, Ordering::SeqCst);
+}
+
+/// The other names of all records in a place, each with its record.
+#[tauri::command(async)]
+fn other_names(app: State<App>, place: Id) -> Answer<Vec<(Id, String)>> {
+    read(&app, |s| {
+        let view = s.view(s.scope_of(&place)?, Viewer::Owner)?;
+        let mut names = Vec::new();
+        for name in s.all("name")? {
+            if let Some(Body::Name { record, name, .. }) = view.item(&name.id)?.map(|n| n.body) {
+                names.push((record, name));
+            }
+        }
+        Ok(names)
+    })
+}
+
+#[derive(Deserialize)]
+struct PinOf {
+    record: Id,
+    x: u32,
+    y: u32,
+}
+
+/// Puts records on a map, all at once, some of which are new. Gives back the pins.
+#[tauri::command(async)]
+fn add_pins(
+    app: State<App>,
+    place: Id,
+    map: Id,
+    draft: Draft,
+    pins: Vec<PinOf>,
+) -> Answer<Vec<Id>> {
+    write(&app, |s| {
+        s.atomically(|s| {
+            let scope = s.scope_of(&place)?;
+            s.add_draft(scope, &draft)?;
+            let add = |PinOf { record, x, y }: PinOf| {
+                let title = view::name_of(&s.get(&record)?.body);
+                let body = new_pin(map.clone(), Some(record), title, x, y);
+                s.create(scope, body, false)
+            };
+            pins.into_iter().map(add).collect()
+        })
+    })
+}
+
+fn new_pin(map: Id, record: Option<Id>, title: String, x: u32, y: u32) -> Body {
+    Body::Pin {
+        map,
+        record,
+        title,
+        note: String::new(),
+        x,
+        y,
+        icon: String::new(),
+        color: String::new(),
+        from_zoom: 0,
+        size: 100,
+        style: None,
+        visibility: Visibility::Private,
+        home: Home::World,
+    }
+}
+
 fn image_type(bytes: &[u8]) -> Option<&'static str> {
     match bytes {
         [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
@@ -1626,21 +1715,7 @@ struct NewPin {
 fn add_pin(app: State<App>, place: Id, map: Id, title: String, x: u32, y: u32) -> Answer<NewPin> {
     write(&app, |s| {
         s.atomically(|s| {
-            let body = Body::Pin {
-                map,
-                record: None,
-                title: title.trim().into(),
-                note: String::new(),
-                x,
-                y,
-                icon: String::new(),
-                color: String::new(),
-                from_zoom: 0,
-                size: 100,
-                style: None,
-                visibility: Visibility::Private,
-                home: Home::World,
-            };
+            let body = new_pin(map, None, title.trim().into(), x, y);
             let pin = s.create(s.scope_of(&place)?, body, false)?;
             let opens = opens(s, &place, &pin)?;
             Ok(NewPin { pin, opens })
@@ -2146,6 +2221,10 @@ fn main() {
             add_maps_from_file,
             add_draft,
             delete_records,
+            read_map_names,
+            stop_reading_names,
+            add_pins,
+            other_names,
             delete_place,
             goes_with,
             rename_world,

@@ -265,6 +265,9 @@ export type Field = Named & {
   values: (Marks & { id: string; content: Content })[];
   links: LinkRow[];
 };
+/** Something that is written on a map. Its middle is measured like the place of a pin,
+ * its size in millionths of the height of the picture. `sure` is from 0 to 1. */
+export type Written = { text: string; sure: number; x: number; y: number; length: number; height: number };
 export type Page = Named & {
   standing: Standing;
   /** Its places in campaigns. */
@@ -378,6 +381,15 @@ export const backend = {
     invoke<string>("add_maps_from_file", file, { headers: { world } }),
   /** Adds records to a world or campaign, or to a new world, and gives back which. */
   addDraft: (place: string | null, name: string, draft: Draft) => invoke<string>("add_draft", { place, name, draft }),
+  /** Reads what is written on the picture of a map, and tells how much is done. */
+  readMapNames: async (image: string, tell: (part: number) => void) => {
+    const end = await listen<number>("reading-names", (event) => tell(event.payload));
+    return invoke<Written[]>("read_map_names", { image }).finally(end);
+  },
+  otherNames: () => call<[record: string, name: string][]>("other_names"),
+  stopReadingNames: () => invoke<void>("stop_reading_names"),
+  /** Gives back the pins. The records of the draft are new. */
+  addPins: (map: string, draft: Draft, pins: { record: string; x: number; y: number }[]) => call<string[]>("add_pins", { map, draft, pins }),
   deleteRecords: (records: string[]) => invoke<void>("delete_records", { records }),
   /** Deletes a world or campaign. */
   deletePlace: (id: string) => invoke<void>("delete_place", { id }),

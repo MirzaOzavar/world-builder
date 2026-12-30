@@ -73,6 +73,13 @@ export const SURFACE_CODE = /* glsl */ `
 /** Goes in place of the tone mapping of three.js, which changes all colors. */
 export const GENTLE = ["#include <tonemapping_fragment>", "gl_FragColor.rgb = gentle(gl_FragColor.rgb);"] as const;
 
+/** Lets single trees of a group be missing: `gone` has one bit for each of them. What has
+ * neither of these values is all there. */
+export const GONE = {
+  head: "attribute float tree, gone;",
+  code: "if (mod(floor(gone / exp2(tree)), 2.0) > 0.5) transformed = vec3(0.0);",
+};
+
 /** How bright windows and fires are by day. */
 export const LAMPS = 1.6;
 type Solid = { clock?: { value: number }; lamps?: { value: number }; plain?: boolean; dress?: Dress };
@@ -97,6 +104,7 @@ export function solid({ clock = { value: 0 }, lamps = { value: LAMPS }, plain = 
         `#include <common>
         // The color with its share of light, and: layer, metal, glow, how much it bends.
         attribute vec4 tint, kind;
+        ${GONE.head}
         varying vec4 vTint;
         varying vec3 vKind;
         varying vec2 vAt;
@@ -117,6 +125,7 @@ export function solid({ clock = { value: 0 }, lamps = { value: LAMPS }, plain = 
           transformed.z += kind.w * 0.015 * sin(time * 1.3 + place.z * 5.0 + position.z * 19.0);
           transformed.y += kind.w * 0.004 * sin(time * 3.1 + position.x * 60.0 + position.z * 47.0);
         }
+        ${GONE.code}
         #endif`,
       );
     shader.fragmentShader = shader.fragmentShader

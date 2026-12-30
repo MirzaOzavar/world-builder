@@ -23,7 +23,7 @@ import { texts } from "./texts";
 import { daysOf, distanceInWords, measure, milesOf, paceOf, sizeInWords, timeInWords, type Measured } from "./travel";
 import { findWay } from "./way";
 import { crossings } from "./bridges";
-import { curve, jointsOf, lengthOf, nearest } from "./lines";
+import { asPoints, curve, jointsOf, lengthOf, nearest } from "./lines";
 import { Land } from "./way-land";
 import { Along, nearestPoint, pavedBy } from "./way-search";
 
@@ -2966,6 +2966,62 @@ export async function run() {
       await wait(500);
       equal(relief()!.drawings, before, "pictures drawn while nothing moves");
       setSetting("moves", "on");
+    });
+
+    await check("a road takes away only the trees that stand on it", async () => {
+      const map = relief()!;
+      const usual = map.detail;
+      map.setQuality(0);
+      const { relief: ground, grows } = map.soil;
+      const full = plantForests({ relief: ground, grows, share: 1, patches: "medium", seed: 1, places: [], distance: 0 }).forest;
+      map.sketch(full);
+      const { groves } = map;
+      const near = (points: [number, number][], reach: number) => points.reduce((n, [u, v]) => n + map.treesNear(u, v, reach), 0);
+      // A straight road through the thickest forest.
+      const lines = [0.3, 0.4, 0.5, 0.6, 0.7].map((v) => Array.from({ length: 41 }, (_, i): [number, number] => [0.3 + i * 0.01, v]));
+      const line = lines.reduce((best, now) => (near(now, 0.15) > near(best, 0.15) ? now : best));
+      const [on, beside] = [near(line, 0.05), near(line, 0.2)];
+      if (on < 20) throw new Error(`only ${on} trees where the road goes`);
+      const { roads } = state().overview.maps[0];
+      try {
+        // It ends at no pin, so it is only as long as its inner points.
+        map.pave([{ id: "test", label: "", from: "", to: "", points: asPoints([line[0], ...line, line[40]]), automatic: false, open: true }]);
+        const left = near(line, 0.2);
+        equal([map.groves, near(line, 0.05)], [groves, 0], "groups of trees, and trees on the road");
+        if (left < beside * 0.5) throw new Error(`${left} of ${beside} trees are left beside the road`);
+        const { grows: still } = map.soil;
+        equal(full.some((has, cell) => isWood(has) && !still(cell)), false, "new trees can stand beside it");
+        await wait(100);
+        equal(map.sound, true, "drawn without errors");
+        map.pave(roads);
+        equal(near(line, 0.05), on, "the trees are back without the road");
+      } finally {
+        map.pave(roads);
+        map.sketch(undefined);
+        map.setQuality(usual);
+      }
+    });
+
+    await check("trees on a map in 3D are as fine as the user wants", async () => {
+      const map = relief()!;
+      const usual = map.detail;
+      map.setQuality(usual === 3 ? 3 : 0);
+      const { relief: ground, grows } = map.soil;
+      map.sketch(plantForests({ relief: ground, grows, share: 1, patches: "medium", seed: 1, places: [], distance: 0 }).forest);
+      try {
+        const triangles = (["low", "near", "high"] as const).map((name) => {
+          setSetting("treeDetail", name);
+          const cost = map.cost(usual === 3 ? 1 : 10);
+          times.push(`   3D: full of forest, trees “${name}”, detail ${map.detail}: ${cost.toFixed(1)} ms, ${Math.round(map.triangles / 1000)} thousand triangles`);
+          return map.triangles;
+        });
+        equal(map.sound, true, "drawn without errors");
+        if (!(triangles[0] < triangles[1] && triangles[1] <= triangles[2])) throw new Error(`triangles: ${triangles.join(", ")}`);
+      } finally {
+        reset("treeDetail");
+        map.sketch(undefined);
+        map.setQuality(usual);
+      }
     });
 
     await check("the options change a map in 3D while it is open", async () => {

@@ -12,7 +12,7 @@ type Actions = Record<keyof typeof texts.optionActions, () => void>;
 type Section = { sign: Sign; settings?: Setting[]; actions?: (keyof Actions)[] };
 
 const SECTIONS: Record<keyof typeof texts.optionSections, Section> = {
-  graphics: { sign: "picture", settings: ["quality", "shadows", "trees", "moves", "fps"] },
+  graphics: { sign: "picture", settings: ["quality", "shadows", "trees", "treeDetail", "moves", "fps"] },
   looks: { sign: "tree", settings: [...PARTS] },
   maps: { sign: "map", settings: ["distances", "newMaps", "wheel"] },
   appearance: { sign: "eye", settings: ["size", "reading", "toolNames", "animations"] },

@@ -1,6 +1,6 @@
 //! The world's calendar, dates in it, and events in order.
 
-use crate::model::{Body, Content, Date, Id, Item, Month, Period, When, id_for};
+use crate::model::{Body, Content, Date, Id, Item, Month, Period, Week, When, id_for};
 use crate::store::Store;
 use crate::structure::STEP;
 use crate::view::{Scope, Shown, View, Viewer};
@@ -24,7 +24,7 @@ impl Date {
             })
     }
 
-    fn fits(&self, months: &[Month]) -> bool {
+    pub(crate) fn fits(&self, months: &[Month]) -> bool {
         let Some(month) = self.month else {
             return self.day.is_none();
         };
@@ -113,23 +113,32 @@ pub(crate) fn check_dates(body: &Body) -> Result<()> {
 
 impl Store {
     pub fn calendar(&self, world: &str) -> Result<Vec<Month>> {
+        Ok(self.months_and_week(world)?.0)
+    }
+
+    pub fn week(&self, world: &str) -> Result<Week> {
+        Ok(self.months_and_week(world)?.1)
+    }
+
+    fn months_and_week(&self, world: &str) -> Result<(Vec<Month>, Week)> {
         Ok(match self.get_any(&id_for("calendar", world, ""))? {
             Some(Item {
-                body: Body::Calendar { months, .. },
+                body: Body::Calendar { months, week, .. },
                 ..
-            }) => months,
-            _ => vec![],
+            }) => (months, week),
+            _ => Default::default(),
         })
     }
 
-    /// Changes the months of a world. Dates stay as they were written; those
+    /// Changes the months and weekdays of a world. Dates stay as they were written; those
     /// the new calendar does not have are listed by [`View::outside_calendar`].
-    pub fn set_calendar(&mut self, world: &str, months: Vec<Month>) -> Result<()> {
+    pub fn set_calendar(&mut self, world: &str, months: Vec<Month>, week: Week) -> Result<()> {
         self.put(
             &id_for("calendar", world, ""),
             &Body::Calendar {
                 world: world.into(),
                 months,
+                week,
             },
         )
     }

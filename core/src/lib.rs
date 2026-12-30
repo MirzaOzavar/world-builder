@@ -23,6 +23,7 @@ pub mod sync;
 mod term;
 mod things;
 mod timeline;
+mod today;
 pub mod transport;
 pub mod turkish;
 mod upgrade;
@@ -35,8 +36,9 @@ pub use combat::{Combat, FighterChange, Known};
 pub use defaults::{category_id, relation_id, template_id};
 pub use drive::{Connection, DriveTransport, Request, Response};
 pub use model::{
-    Body, CampaignMode, CardKind, Certainty, Change, Condition, Content, Date, FieldKind, Home, Id,
-    Item, Month, Part, Period, Progress, Standing, Truth, Visibility, When, Writing,
+    Body, CampaignMode, CardKind, Certainty, Change, Condition, Content, Date, FieldKind, Home,
+    Hour, Id, Item, Month, Part, Period, Progress, Standing, Truth, Visibility, Week, When,
+    Writing,
 };
 pub use party::PartyPlace;
 pub use plan::{CardChange, NewCard, Plan, StepChange};
@@ -48,6 +50,7 @@ pub use structure::new_section;
 pub use sync::{Choice, Computer, Outcome, Question, Side, SyncStatus};
 pub use things::{Match, MatchKind};
 pub use timeline::EventRow;
+pub use today::{Near, Today};
 pub use transport::{FileKind, FolderTransport, Transport};
 pub use view::{
     Gap, GapKind, Mark, Named, Page, Related, Scope, Secret, Shown, Stop, Tie, View, Viewer,
@@ -55,7 +58,7 @@ pub use view::{
 
 /// Version of the stored and synchronized data. A computer that meets a higher
 /// number stops writing until the application is updated.
-pub const DATA_VERSION: u32 = 20;
+pub const DATA_VERSION: u32 = 21;
 
 pub const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 /// Record history and extra backups are kept this long.

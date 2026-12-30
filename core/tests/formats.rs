@@ -61,7 +61,8 @@ fn every_version_has_a_sample_with_every_kind_of_item() {
         // Political maps came with version 4, roads with 5,
         // stops with 6, secrets with 7, fights and their fighters with 8,
         // creatures with 9, stars with 12, and the steps, cards and happenings
-        // of a session with 19, and the place of the party with 20.
+        // of a session with 19, the place of the party with 20, and the date of
+        // today with 21.
         let expected = match version {
             ..4 => 19,
             4 => 20,
@@ -72,7 +73,8 @@ fn every_version_has_a_sample_with_every_kind_of_item() {
             9..12 => 26,
             12..19 => 27,
             19 => 30,
-            _ => 31,
+            20 => 31,
+            _ => 32,
         };
         assert_eq!(kinds.len(), expected, "version {version}: {kinds:?}");
     }
@@ -285,5 +287,32 @@ fn a_road_can_be_shaped_by_hand_since_the_eighteenth_version() {
             assert_eq!(joints, (version >= 18).then(|| vec![[300_000, 900_000]]));
             assert_eq!(points.len(), 3);
         }
+    }
+}
+
+#[test]
+fn a_calendar_has_weekdays_since_the_twenty_first_version() {
+    for version in 1..=DATA_VERSION {
+        let s = setup();
+        let dir = s.dir.path().join("old");
+        copy_folder(&sample(version).join("backup"), &dir);
+        let store = Store::open(&dir, "PC", s.pc_clock.clone()).unwrap();
+        let world = store.all("world").unwrap().remove(0).id;
+        let calendar = store.all("calendar").unwrap().remove(0);
+        let Body::Calendar { months, week, .. } = calendar.body else {
+            unreachable!()
+        };
+        assert_eq!(months.len(), 3);
+        let days = if version < 21 { 7 } else { 3 };
+        assert_eq!(week.days.len(), days);
+        let campaign = store
+            .children("campaign", &world)
+            .unwrap()
+            .into_iter()
+            .find(|c| matches!(&c.body, Body::Campaign { name, .. } if name == "The Salt Road"))
+            .unwrap();
+        let view = store.view(Scope::Campaign(&campaign.id), Viewer::Owner);
+        let today = view.unwrap().today().unwrap();
+        assert_eq!(today.is_some(), version >= 21);
     }
 }

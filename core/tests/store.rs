@@ -132,6 +132,7 @@ fn data_that_could_not_be_shown_is_refused() {
     refused(Body::Calendar {
         world: world.clone(),
         months: vec![],
+        week: Week::default(),
     });
     refused(Body::Map {
         record: town.clone(),

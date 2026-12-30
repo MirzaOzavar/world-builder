@@ -323,4 +323,17 @@ pub fn as_now(version: u32, body: &mut serde_json::Value) {
     if version < 18 && body["kind"] == "road" {
         body["joints"] = serde_json::Value::Null;
     }
+    // A calendar has weekdays since version 21. The samples have no Turkish months.
+    if version < 21 && body["kind"] == "calendar" {
+        let days = [
+            "Monday",
+            "Tuesday",
+            "Wednesday",
+            "Thursday",
+            "Friday",
+            "Saturday",
+            "Sunday",
+        ];
+        body["week"] = serde_json::json!({ "days": days, "first": 0 });
+    }
 }

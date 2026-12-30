@@ -371,7 +371,7 @@ body[data-placing] :is(.leaflet-container, .relief, .relief .pin, .leaflet-marke
 .measured-end[hidden] { display: none; }
 .relief .measured-end { position: absolute; top: 0; left: 0; box-sizing: border-box; }
 body[data-measuring] :is(.leaflet-container, .relief, .relief .pin, .leaflet-marker-icon.pin, .road-area) { cursor: crosshair; }
-#add-road[aria-pressed="true"], #automize[aria-pressed="true"], #environment[aria-pressed="true"], #measure[aria-pressed="true"], #journey[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+#add-road[aria-pressed="true"], #automize[aria-pressed="true"], #name-pins[aria-pressed="true"], #environment[aria-pressed="true"], #measure[aria-pressed="true"], #journey[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .zoom-bar { position: absolute; z-index: 1000; right: var(--gap); bottom: var(--gap); display: flex; align-items: center; gap: 4px; height: 34px; padding: 0 4px; border-radius: 8px; background: color-mix(in srgb, var(--paper) 92%, transparent); box-shadow: 0 2px 8px rgb(0 0 0 / 35%); color: var(--text); font-size: 13px; cursor: default; }
 .zoom-bar button { flex: none; width: 26px; height: 26px; padding: 0; border: 0; background: none; color: inherit; font-size: 18px; line-height: 1; }
 .zoom-bar button:hover:not(:disabled) { background: var(--field); }
@@ -748,6 +748,13 @@ article:not(:hover, :focus-within) > .aside > button:not(.bin) { opacity: 0; }
 #shaping .kinds-of-pins .icon { width: 15px; height: 15px; }
 #shaping progress { width: 100%; accent-color: var(--accent); }
 #shaping .colors[hidden] { display: none; }
+/* A draft of pins at the names on the map. */
+#shaping.name-pins .check small { display: block; }
+#shaping.name-pins .doubtful span { color: var(--attention); }
+#shaping.name-pins .all { color: var(--text); font-weight: 600; }
+#shaping.name-pins .drafted { max-height: min(230px, 28vh); }
+#shaping.name-pins .put { padding: 2px 8px; border-color: transparent; text-align: left; }
+#shaping.name-pins .put[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 #shaping:not([hidden]) ~ #map-foot { visibility: hidden; }
 #shaping label { display: grid; gap: 4px; color: var(--soft); }
 #shaping .valued div { display: flex; justify-content: space-between; gap: 10px; color: var(--text); font-weight: 600; }

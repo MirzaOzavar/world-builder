@@ -17,6 +17,7 @@ import {
   type Sync,
   type World,
 } from "./backend";
+import { showNamePins, type NamePins } from "./name-pins";
 import { showAutomizer, type Automizer } from "./automizer";
 import { showEnvironment, type Environment } from "./environment";
 import type { ReliefMap } from "./relief";
@@ -122,6 +123,7 @@ let shownRoads: string | undefined;
 let roads: Roads;
 /** While a network of roads is made. */
 let automizer: Automizer | undefined;
+let namePins: NamePins | undefined;
 let forester: Forester | undefined;
 let environment: Environment | undefined;
 let journey: Journey;
@@ -420,13 +422,23 @@ function importWorld() {
     open: inside && { id: inside.id, name: inside.name, campaign: inside.id !== worldHere(), records: overview.records },
     isTaken: (name) => worlds.some((w) => sameName.compare(w.name, name) === 0),
     save: saveAll,
-    show: async (added, said, undo) => {
+    show: async (added, said, undo, maps) => {
       await openWorld(added);
+      const pictures: string[] = [];
+      for (const map of maps) pictures.push(await backend.addMap(map.name.replace(/\.[^.]*$/, ""), await map.arrayBuffer()));
+      if (maps.length) {
+        chosenMap = pictures[0];
+        await refresh();
+        startNamePins();
+      }
+      const pages = overview.maps.filter((m) => pictures.includes(m.id)).map((m) => m.record);
       offerUndo(said, () =>
         run(
           (async () => {
+            closeTools();
             await closeEditors();
             await undo();
+            if (added === before) await backend.deleteRecords(pages);
             if (added !== before) return leaveDeleted(before);
             await openWorld(added);
           })(),
@@ -1266,13 +1278,13 @@ function drawMap(view: MapView, in3d: boolean) {
   try {
     const now = showScreen($("map"), view, in3d, {
       clean: isClean(view.id) ? coast?.now : undefined,
-      openPin: (pin) => void (party.pick(pinOf(pin)) || measure.pick(pin) || environment?.pickPin(pin) || automizer?.pick(pin) || roads.pick(pin) || journey.pick(pin) || run(openPin(pin))),
+      openPin: (pin) => void (namePins?.pick(pin) || party.pick(pinOf(pin)) || measure.pick(pin) || environment?.pickPin(pin) || automizer?.pick(pin) || roads.pick(pin) || journey.pick(pin) || run(openPin(pin))),
       // The map under it is clicked as well.
-      openRoad: (road, at) => party.isBusy || measure.isOpen || environment?.pickRoad(road) || automizer?.toggle(road) || roads.open(road, at),
-      clickMap: (x, y) => party.putAt(x, y) || measure.place(x, y),
+      openRoad: (road, at) => !!namePins || party.isBusy || measure.isOpen || environment?.pickRoad(road) || automizer?.toggle(road) || roads.open(road, at),
+      clickMap: (x, y) => namePins?.putAt(x, y) || party.putAt(x, y) || measure.place(x, y),
       openParty: () => party.open(),
       moveParty: (to) => run(party.move(to)),
-      movePin: (pin, x, y) => run(backend.movePin(pin, x, y).then(refresh).then(() => roads.follow(pin))),
+      movePin: (pin, x, y) => namePins?.move(pin, x, y) || run(backend.movePin(pin, x, y).then(refresh).then(() => roads.follow(pin))),
       // Two quick strokes are no double-click.
       addPin: (x, y) => (!endCorrecting || icons) && !measure.isOpen && !party.isBusy && askPinName(view, x, y),
       changePin,
@@ -1305,8 +1317,9 @@ function putToolsAway() {
   endCorrecting?.();
   endCorrecting = undefined;
   painting = false;
-  icons = automizer = forester = environment = undefined;
+  icons = automizer = forester = environment = namePins = undefined;
   offerAutomizer();
+  offerNamePins();
   offerEnvironment();
 }
 
@@ -1335,6 +1348,7 @@ async function findCoast(view: MapView) {
 function showMapTools(view: MapView | undefined) {
   roads.offer();
   offerAutomizer();
+  offerNamePins();
   offerEnvironment();
   journey.draw();
   party.draw();
@@ -1372,7 +1386,7 @@ function showMapTools(view: MapView | undefined) {
     shape.title = texts.correctHelp;
     shape.onclick = () => {
       measure.stop();
-      const correcting = !!endCorrecting && !painting && !icons && !automizer && !forester && !environment;
+      const correcting = !!endCorrecting && !painting && !icons && !automizer && !namePins && !forester && !environment;
       if (endCorrecting) stopCorrecting();
       if (!correcting && map && coast) endCorrecting = showCorrecting($("shaping"), map, coast.now, shownView, run, stopCorrecting);
     };
@@ -1382,7 +1396,7 @@ function showMapTools(view: MapView | undefined) {
   shape.title = texts.shapeHelp;
   shape.onclick = () => {
     measure.stop();
-    if (painting || icons || automizer || forester || environment) stopCorrecting();
+    if (painting || icons || automizer || namePins || forester || environment) stopCorrecting();
     const end = () => {
       endShaping($("shaping"), relief);
       run(saveMap().then(refresh));
@@ -1468,17 +1482,23 @@ async function showMap() {
   if (relief && view) await relief.follow(view);
   await showPolitical();
   if (view) map?.sizePins(view.pin_size);
-  const pins = drawnFrom(view);
-  if (pins !== shownPins) {
-    shownPins = pins;
-    map?.show(view?.pins ?? []);
-  }
+  showPins();
   pave();
   journey.draw();
   party.draw();
   measure.draw();
   forester?.refresh();
   environment?.refresh();
+}
+
+/** Shows the pins of the map, with those of a draft. */
+function showPins() {
+  const view = shownView();
+  const now = view && { ...view, pins: namePins?.shown(view.pins) ?? view.pins };
+  const pins = drawnFrom(now);
+  if (pins === shownPins) return;
+  shownPins = pins;
+  map?.show(now?.pins ?? []);
 }
 
 /** Shows the roads of the map, with those of a draft. */
@@ -1655,6 +1675,49 @@ function startAutomizer() {
   });
   endCorrecting = automizer.end;
   offerAutomizer();
+}
+
+/** The button of the panel that puts pins at the names on the map. */
+function offerNamePins() {
+  const start = $("name-pins");
+  start.hidden = !shownView() || !map;
+  start.textContent = texts.namePins.open;
+  start.title = texts.namePins.help;
+  start.setAttribute("aria-pressed", String(!!namePins));
+  start.onclick = () => (namePins ? stopCorrecting() : startNamePins());
+}
+
+function startNamePins() {
+  if (!map) return;
+  closeTools();
+  const places = async () => {
+    const others = new Map<string, string[]>();
+    for (const [record, name] of await backend.otherNames()) others.set(record, [...(others.get(record) ?? []), name]);
+    const keys = new Map(overview.templates.map((t) => [t.id, t.key]));
+    const ofMaps = new Set(overview.maps.map((m) => m.record));
+    return overview.records
+      .filter((r) => !ofMaps.has(r.id) && keys.get(r.template ?? "") !== "character")
+      .map((r) => ({ id: r.id, names: [r.name, ...(others.get(r.id) ?? [])], likely: keys.get(r.template ?? "") === "settlement" }));
+  };
+  namePins = showNamePins($("shaping"), {
+    view: shownView,
+    places,
+    titles: () => [overview.name, ...worlds.filter((w) => w.id === worldHere()).map((w) => w.name)],
+    aspect: () => map?.aspect ?? 1,
+    inCampaign: () => !!overview.campaign,
+    draw: showPins,
+    mark: markPins,
+    refresh: () => saveMap().then(() => refresh()),
+    run,
+    done: (made) => {
+      putToolsAway();
+      if (!made) return showMapFoot();
+      const undo = () => run(made.undo().then(() => showMapFoot()));
+      showMapFoot(make("span", made.text), button(texts.undo, undo));
+    },
+  });
+  endCorrecting = namePins.end;
+  offerNamePins();
 }
 
 /** The button of the panel that chooses how the map looks, and that plants forests. */

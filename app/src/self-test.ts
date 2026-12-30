@@ -52,10 +52,10 @@ function equal(actual: unknown, expected: unknown, what: string) {
   if (a !== e) throw new Error(`${what}: expected ${e}, got ${a}`);
 }
 
-async function check(name: string, work: () => Promise<void>) {
+async function check(name: string, work: () => Promise<void>, seconds = 30) {
   try {
     // A step that hangs must be named, not only stop the whole test.
-    const late = wait(30_000).then(() => Promise.reject(new Error("no end after 30 seconds")));
+    const late = wait(1000 * seconds).then(() => Promise.reject(new Error(`no end after ${seconds} seconds`)));
     await Promise.race([work(), late]);
     results.push({ name });
   } catch (error) {
@@ -2665,7 +2665,8 @@ export async function run() {
       map.sketch(undefined);
       map.setQuality(usual);
       await wait(300);
-    });
+      // Without a graphics card each of its finest pictures takes 4 to 6 seconds.
+    }, 60);
 
     const choosePolitical = (id: string) => {
       const select = document.querySelector<HTMLSelectElement>("#political")!;

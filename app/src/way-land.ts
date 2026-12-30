@@ -70,9 +70,10 @@ export class Land {
   toPoints = ([u, v]: Place): Place => [u * (this.width - 1), v * (this.height - 1)];
   toParts = ([x, y]: Place): Place => [x / (this.width - 1), y / (this.height - 1)];
 
-  /** From now on ways can use this road. */
-  lay(road: Place[]) {
+  /** From now on ways can use this road. Without `paved` it is no reason to go there. */
+  lay(road: Place[], paved = true) {
     this.roads.push(road);
+    if (!paved) return;
     for (const i of under(road, this.width)) this.field.paved[i] = 1;
   }
 

@@ -245,7 +245,23 @@ body[data-page][data-wide] :is(#map-bar, #map-foot) { visibility: hidden; }
 .road-top.draft.left { stroke: #aab2c0; stroke-dasharray: 5 6; }
 .road-top.draft.marked { stroke: #ffe9b0; }
 .road-area { stroke-opacity: 0; }
-.correcting .road-area { pointer-events: none !important; }
+.bridge-edge { stroke: #4b463e; stroke-width: 9; stroke-opacity: 1; }
+.bridge-top { stroke: #d9d2c3; stroke-width: 5.6; stroke-opacity: 1; }
+/* What the user takes hold of to bend a road. The area around it can be hit too. */
+.road-joint, .leaflet-marker-icon.road-joint { width: 26px; height: 26px; margin: -13px 0 0 -13px; display: grid; place-content: center; cursor: grab; touch-action: none; }
+.road-joint::before { content: ""; box-sizing: border-box; width: 14px; height: 14px; border-radius: 50%; border: 3px solid #1677ff; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 45%), 0 1px 4px rgb(0 0 0 / 50%); }
+.road-joint.between::before { width: 9px; height: 9px; border-width: 2px; background: #cfe2ff; opacity: 0.85; }
+.road-joint:is(:hover, :focus-visible, .held)::before { width: 17px; height: 17px; opacity: 1; }
+.road-joint.chosen::before { background: #1677ff; border-color: #fff; }
+.road-joint.held { cursor: grabbing; }
+.bending .road-joint.between:not(.held) { visibility: hidden; }
+.relief .road-joint { position: absolute; top: 0; left: 0; margin: 0; z-index: 1000; }
+.road-joint[hidden] { display: none; }
+.road-kind { display: flex; gap: 4px; }
+#map-foot .road-kind [aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.road-use { display: flex; gap: 5px; align-items: center; color: var(--text); }
+.road-use[hidden] { display: none; }
+.correcting :is(.road-area, .road-joint) { pointer-events: none !important; }
 /* The party's way: red dashes on a light edge, those of earlier sessions weaker. */
 .way-edge { stroke: var(--way-edge); stroke-width: 6.5; stroke-opacity: 0.95; stroke-dasharray: 11 9; stroke-linecap: round; }
 .way-line { stroke: var(--way); stroke-width: 3.6; stroke-opacity: 1; stroke-dasharray: 11 9; stroke-linecap: round; }
@@ -681,7 +697,7 @@ article:not(:hover, :focus-within) > .aside > button:not(.bin) { opacity: 0; }
 #shaping .colors [aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
 #shaping .own { display: flex; align-items: center; justify-content: space-between; }
 #shaping .own input { width: 44px; height: 26px; padding: 0; }
-#shaping .warning { color: var(--attention); }
+:is(#shaping, #map-foot) .warning { color: var(--attention); }
 #shaping .actions { display: flex; flex-wrap: wrap; gap: 6px; }
 #shaping .actions .main { margin-left: auto; }
 .correcting { cursor: crosshair; touch-action: none; }

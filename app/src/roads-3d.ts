@@ -1,6 +1,7 @@
 // Roads and the party's way on a map in 3D: bands that lie on the ground.
 import * as THREE from "three";
 import type { Road } from "./backend";
+import { LONGEST_BRIDGE } from "./bridges";
 import { nearest, type Place } from "./lines";
 import type { Styles } from "./styles";
 import { layerOf, type Surface } from "./surface-names";
@@ -15,8 +16,9 @@ const HALF = 0.012;
 const [WAY, DASH] = [0.05, 0.26];
 /** So close together it follows the ground. */
 const STEP = 0.025;
-/** No bridge is longer. A bridge is so much higher in the middle, for each unit of its length. */
-const [BRIDGE, ARCH] = [0.9, 0.09];
+/** The same as in 2D, where the longer side of the map is 16 units. A bridge is so much
+ * higher in the middle, for each unit of its length. */
+const [BRIDGE, ARCH] = [16 * LONGEST_BRIDGE, 0.09];
 /** Across a road: where, and which part of it is the darker edge. */
 const ACROSS = [-1, -0.68, 0.68, 1];
 const MARKED = new THREE.Color(0xffe9b0);
@@ -42,7 +44,7 @@ const [PAST, NOW, MEASURED] = [[0xe9d3b4, 0xa8483c], [0xfff3df, 0xe8322a], [0x0f
 const [STRIP, PIECE] = [6, 6 * (ACROSS.length - 1)];
 
 /** How bands lie over each other where they meet. */
-type Layer = { lift: number; before: number };
+type Layer = { lift: number; before: number; /** It lies on the sea, which is at 0, and not on its ground. */ afloat?: boolean };
 /** `colors` are those of the edges and of the top. */
 type Band = { line: Place[]; half: number; colors: THREE.Color[]; surface?: Surface; dash?: number };
 
@@ -132,7 +134,10 @@ class Bands {
   settle() {
     if (!this.mesh.visible) return;
     const at = this.mesh.geometry.getAttribute("position") as THREE.BufferAttribute;
-    for (let i = 0; i < at.count; i++) at.setY(i, this.ground(this.spots[2 * i], this.spots[2 * i + 1]) + this.layer.lift);
+    for (let i = 0; i < at.count; i++) {
+      const ground = this.ground(this.spots[2 * i], this.spots[2 * i + 1]);
+      at.setY(i, (this.layer.afloat ? Math.max(0, ground) : ground) + this.layer.lift);
+    }
     this.bridge(at);
     at.needsUpdate = true;
   }
@@ -186,7 +191,7 @@ export class RoadBands extends Bands {
   private readonly over: THREE.MeshLambertMaterial;
 
   constructor(ground: (u: number, v: number) => number, isFresh: (u: number, v: number) => boolean) {
-    super(ground, isFresh, { lift: 0.007, before: 1 });
+    super(ground, isFresh, { lift: 0.007, before: 1, afloat: true });
     this.over = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -16 });
     earthen(this.over);
     this.mesh.material = [this.material, this.over];

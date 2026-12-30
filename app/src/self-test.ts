@@ -21,7 +21,8 @@ import { PARTS, SETS, SET_NAMES, wearEverywhere, type Styles } from "./styles";
 import { texts } from "./texts";
 import { daysOf, distanceInWords, measure, milesOf, paceOf, sizeInWords, timeInWords, type Measured } from "./travel";
 import { findWay } from "./way";
-import { lengthOf } from "./lines";
+import { crossings } from "./bridges";
+import { curve, jointsOf, lengthOf, nearest } from "./lines";
 import { Land } from "./way-land";
 import { Along, nearestPoint, pavedBy } from "./way-search";
 
@@ -1595,8 +1596,8 @@ export async function run() {
       };
     };
     const [from, to]: [number, number][] = [[0.1, 0.5], [0.9, 0.5]];
-    const way = async (relief: Relief, roads: [number, number][][] = []) => {
-      const points = await findWay({ relief, from, to, roads });
+    const way = async (relief: Relief, roads: [number, number][][] = [], use = true) => {
+      const points = await findWay({ relief, from, to, roads, use });
       return points?.map(([x, y]) => [(x / 1e6) * (width - 1), (y / 1e6) * (height - 1)]);
     };
     /** Where it passes the middle of the map. */
@@ -1626,6 +1627,32 @@ export async function run() {
     // It joins one that is there, and then both are the same line.
     const there: [number, number][] = [[0.1, 0.62], [0.9, 0.62]];
     if (Math.abs(middle((await way(ground(() => 0.1), [there]))!) - 0.62 * 120) > 0.01) throw new Error("it does not use the other road");
+    // Unless the user wants that, it goes its own way, also over a river beside a bridge.
+    const river = ground(() => 0.1, (x) => Math.abs(x - 100) < 3);
+    const bypass: [number, number][] = [[0.1, 0.5], [0.12, 0.8], [0.88, 0.8], [0.9, 0.5]];
+    const own = (await way(river, [bypass], false))!;
+    const long = own.reduce((sum, [x, y], i) => sum + (i ? Math.hypot(x - own[i - 1][0], y - own[i - 1][1]) : 0), 0);
+    if (long > 1.1 * 160) throw new Error(`it goes out of its way: ${long} in place of 160`);
+  });
+
+  await check("a road that is bent goes smoothly through its joints", async () => {
+    type Spot = [number, number];
+    const [a, b]: Spot[] = [[0.1, 0.5], [0.9, 0.5]];
+    equal(curve([a, b]), [a, b], "without joints it is straight");
+    const joints: Spot[] = [[0.3, 0.2], [0.32, 0.25], [0.7, 0.9]];
+    const line = curve([a, ...joints, b]);
+    for (const at of [a, ...joints, b]) if (nearest(line, at).away > 1e-9) throw new Error(`it misses ${at}`);
+    if (line.some((at) => at.some((n) => !(n > -0.1 && n < 1.1)))) throw new Error("it makes a loop");
+    // A way that was found keeps its shape when it gets joints.
+    const found: Spot[] = [[0.1, 0.1], [0.3, 0.12], [0.35, 0.3], [0.36, 0.5], [0.6, 0.55], [0.9, 0.2]];
+    const now = curve([found[0], ...jointsOf(found), found.at(-1)!]);
+    for (const at of now) if (nearest(found, at).away > 0.012) throw new Error(`${at} is ${nearest(found, at).away} away`);
+    // Bridges over a river, none over a wide lake or the sea.
+    const [width, height] = [200, 100];
+    const kinds = Uint8Array.from({ length: width * height }, (_, i) => (Math.abs((i % width) - 50) < 2 ? 2 : Math.abs((i % width) - 100) < 20 ? 2 : Math.abs((i % width) - 150) < 10 ? 1 : 0));
+    const { bridges, over } = crossings([a, b], { width, height, kinds });
+    equal([bridges.length, [...over]], [1, ["lake", "sea"]], "bridges and water");
+    if (Math.abs(bridges[0][0][0] - 0.24) > 0.02) throw new Error(`the bridge begins at ${bridges[0][0][0]}`);
   });
 
   await check("a road joins two pins that are clicked, and moves, hides and returns with them", async () => {
@@ -1660,7 +1687,7 @@ export async function run() {
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
 
     join("North Gate", "Lone Rock");
-    await until("no way", () => foot() === texts.noWay("North Gate", "Lone Rock"), 20);
+    await until("no way", () => foot() === texts.noWay("North Gate", "Lone Rock") + texts.straightInstead, 20);
     equal(roads().length, 1, "roads");
 
     document.querySelector(".road-area")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -1713,6 +1740,100 @@ export async function run() {
     for (const name of ["North Gate", "South Gate", "Lone Rock"]) await backend.removePin(pinNamed(name)!.id);
     await openWorld(state().worlds.find((w) => w.name === "Sample World")!.id);
     await until("the road has gone with its pins", () => !pinNamed("North Gate") && !roads().length && !lines());
+  });
+
+  await check("a road is made straight and bent by hand, and keeps its shape", async () => {
+    const roads = () => state().overview.maps[0].roads;
+    const foot = () => document.getElementById("map-foot")!;
+    const has = (text: string) => [...foot().querySelectorAll("button")].some((b) => b.textContent === text);
+    const handles = (kind: string) => [...document.querySelectorAll<HTMLElement>(`.road-joint${kind}`)];
+    const [joints, betweens] = [() => handles(":not(.between)"), () => handles(".between")];
+    await addPin(0.3, 0.4, "West Tower");
+    await addPin(0.6, 0.4, "East Tower");
+    click("#add-road");
+    click(".road-kind button", texts.straightRoad);
+    equal(document.querySelector<HTMLElement>(".road-use")!.hidden, true, "a straight road uses no other");
+    marker("West Tower").click();
+    equal(document.querySelector(".road-kind [aria-pressed=true]")!.textContent, texts.straightRoad, "still straight");
+    marker("East Tower").click();
+    await until("the straight road", () => roads().length === 1 && betweens().length === 1, 20);
+    equal([roads()[0].points.length, roads()[0].joints, joints().length], [2, [], 0], "a straight line");
+    equal(has(texts.undo) || has(texts.straighten), false, "nothing to undo yet");
+
+    const drag = async (handle: HTMLElement, dx: number, dy: number, in3d = false) => {
+      const box = handle.getBoundingClientRect();
+      const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+      const point = (kind: string, part: number) => {
+        const where = { bubbles: true, cancelable: true, button: 0, buttons: 1, clientX: x + dx * part, clientY: y + dy * part };
+        handle.dispatchEvent(in3d ? new PointerEvent(kind.replace("mouse", "pointer"), { ...where, pointerId: 1 }) : new MouseEvent(kind, where));
+      };
+      point("mousedown", 0);
+      for (const part of [0.2, 0.6, 1]) {
+        point("mousemove", part);
+        await wait(30);
+      }
+      point("mouseup", 1);
+    };
+    await drag(betweens()[0], 0, 60);
+    await until("the first joint", () => roads()[0].joints?.length === 1 && joints().length === 1 && betweens().length === 2);
+    const [x, y] = roads()[0].joints![0];
+    const at = pinNamed("West Tower")!;
+    if (!(y > at.y + 10_000)) throw new Error("it was not bent downwards");
+    if (!roads()[0].points.some((p) => p[0] === x && p[1] === y) || roads()[0].points.length < 10) throw new Error("no curve through the joint");
+
+    // A click on the open road adds one, and the road keeps its shape.
+    const area = document.querySelector(".road-area")!;
+    const spot = betweens()[0].getBoundingClientRect();
+    area.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: spot.left + 13, clientY: spot.top + 13 }));
+    await until("the second joint", () => roads()[0].joints?.length === 2 && joints().length === 2);
+    joints()[0].dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    await until("one is removed", () => roads()[0].joints?.length === 1 && joints().length === 1);
+    click("#map-foot button", texts.undo);
+    await until("it is back", () => roads()[0].joints?.length === 2);
+    joints()[1].click();
+    click("#map-foot button", texts.removeJoint);
+    await until("the chosen one is removed", () => roads()[0].joints?.length === 1 && joints().length === 1);
+    click("#map-foot button", texts.straighten);
+    await until("it is straight", () => roads()[0].joints?.length === 0 && !joints().length);
+    click("#map-foot button", texts.undo);
+    await until("it is bent again", () => roads()[0].joints?.length === 1 && joints().length === 1);
+
+    // A pin that moves takes only its end along.
+    const kept = roads()[0].joints;
+    await drag(marker("East Tower"), 0, -30);
+    await until("the pin at its new place", () => pinNamed("East Tower")!.y < at.y - 5_000);
+    await wait(300);
+    equal(roads()[0].joints, kept, "the joints");
+
+    if (has3d) {
+      click("#map-3d");
+      await until("the map in 3D", () => document.querySelector(".relief .pin"), 20);
+      if (pageShown()) click("#close-page");
+      await wait(1200);
+      equal(handles("").length, 0, "handles of a road that is not open");
+      const box = document.querySelector(".relief")!;
+      const [a, b] = ["West Tower", "East Tower"].map((name) => relief()!.markers.get(pinNamed(name)!.id)!.element.getBoundingClientRect());
+      const clientX = (a.left + b.left) / 2;
+      const [high, low] = [Math.min(a.top, b.top) - 60, Math.max(a.bottom, b.bottom) + 240];
+      for (let clientY = high; clientY < low && !joints().length; clientY += 5) {
+        box.dispatchEvent(new PointerEvent("pointerdown", { button: 2, clientX, clientY }));
+        box.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX, clientY }));
+      }
+      await until("its joints in 3D", () => joints().length === 1 && betweens().length === 2 && joints()[0].style.transform);
+      const before = roads()[0].joints![0];
+      await drag(joints()[0], 30, -20, true);
+      await until("it is bent in 3D", () => roads()[0].joints![0][0] > before[0] && roads()[0].joints!.length === 1);
+      click("#map-foot button", texts.undo);
+      await until("undone in 3D", () => String(roads()[0].joints![0]) === String(before));
+      click("#map-3d");
+      await until("the flat map", () => document.querySelector(".road-area"));
+    }
+    document.querySelector(".road-area")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    click("#map-foot button", texts.findWayAgain);
+    await until("the way over the land", () => roads()[0].joints === null && has(texts.undo), 20);
+    for (const name of ["West Tower", "East Tower"]) await backend.removePin(pinNamed(name)!.id);
+    await openWorld(state().worlds.find((w) => w.name === "Sample World")!.id);
+    await until("the road has gone with its pins", () => !pinNamed("West Tower") && !roads().length);
   });
 
   await check("a network does not go far around over hills", async () => {

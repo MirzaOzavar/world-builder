@@ -21,7 +21,7 @@ import { showAutomizer, type Automizer } from "./automizer";
 import { showEnvironment, type Environment } from "./environment";
 import type { ReliefMap } from "./relief";
 import { showForester, type Forester } from "./forester";
-import { Coast } from "./coast-map";
+import { Coast, drawBridges } from "./coast-map";
 import { showCorrecting } from "./coast-tools";
 import { combatsPage, Tracker } from "./combats";
 import { newCampaign, proposalsPage, sessionLine, sessionsPage, showCast, showMapBeside, standingLine } from "./campaigns";
@@ -1147,7 +1147,7 @@ function drawMap(view: MapView, in3d: boolean) {
       clean: isClean(view.id) ? coast?.now : undefined,
       openPin: (pin) => void (measure.pick(pin) || environment?.pickPin(pin) || automizer?.pick(pin) || roads.pick(pin) || journey.pick(pin) || run(openPin(pin))),
       // The map under it is clicked as well.
-      openRoad: (road) => measure.isOpen || environment?.pickRoad(road) || automizer?.toggle(road) || roads.open(road),
+      openRoad: (road, at) => measure.isOpen || environment?.pickRoad(road) || automizer?.toggle(road) || roads.open(road, at),
       clickMap: (x, y) => measure.place(x, y),
       movePin: (pin, x, y) => run(backend.movePin(pin, x, y).then(refresh).then(() => roads.follow(pin))),
       // Two quick strokes are no double-click.
@@ -1361,10 +1361,12 @@ function pave() {
   const view = shownView();
   const now = automizer?.shown(view?.roads ?? []) ?? view?.roads ?? [];
   // They begin and end at the pins, wherever these are.
-  const lines = JSON.stringify([now, now.length ? view!.pins.map((p) => [p.id, p.x, p.y]) : 0]);
+  const lines = JSON.stringify([now, now.length ? [view!.coast, view!.pins.map((p) => [p.id, p.x, p.y])] : 0]);
   if (lines === shownRoads || !map) return;
   shownRoads = lines;
   map.pave(now);
+  roads.redraw();
+  if (now.length) run(drawBridges(map, view!));
 }
 
 // ---- political maps -------------------------------------------------------------------
@@ -1654,6 +1656,7 @@ function openMap(map: MapView, open: boolean) {
 /** The line under the map: help, or what can be done with the clicked pin. */
 function showMapFoot(...content: HTMLElement[]) {
   if (!content.length) markPins();
+  roads?.close();
   map?.markRoad(undefined);
   if (!content.length) content = journey.row();
   const { maps, records } = overview;

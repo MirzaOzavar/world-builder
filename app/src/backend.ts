@@ -127,7 +127,7 @@ export type Pin = {
  * the place of a pin. An automatic one was made with a whole network, and the user has
  * not named it. A draft is only on the screen. `style` is its own look in 3D, as that of
  * a pin. */
-export type Road = { id: string; label: string; from: string; to: string; points: [number, number][]; automatic: boolean; open: boolean; style?: string | null; draft?: "taken" | "left" };
+export type Road = { id: string; label: string; from: string; to: string; points: [number, number][]; automatic: boolean; joints?: [number, number][] | null; open: boolean; style?: string | null; draft?: "taken" | "left" };
 type RoadPart<K extends keyof Road> = Pick<Road, K>[];
 export type RoadChanges = { add?: RoadPart<"from" | "to" | "points">; lead?: RoadPart<"id" | "points">; remove?: string[]; bringBack?: string[] };
 export type PinLook = { title: string | null; note: string; icon: string; color: string; from_zoom: number; size: number };
@@ -447,9 +447,10 @@ export const backend = {
   movePin: (pin: string, x: number, y: number) => call<void>("move_pin", { pin, x, y }),
   changePin: (pin: string, look: PinLook) => call<void>("change_pin", { pin, look }),
   removePin: (pin: string) => call<void>("remove_pin", { pin }),
-  addRoad: (map: string, from: string, to: string, points: Road["points"]) =>
-    call<string>("add_road", { map, from, to, points }),
-  moveRoad: (road: string, points: Road["points"]) => call<void>("move_road", { road, points }),
+  /** With `joints` it is one that the user shapes. */
+  addRoad: (map: string, from: string, to: string, points: Road["points"], joints: Road["points"] | null = null) =>
+    call<string>("add_road", { map, from, to, points, joints }),
+  moveRoad: (road: string, points: Road["points"], joints: Road["points"] | null = null) => call<void>("move_road", { road, points, joints }),
   /** All of it in one step. Gives back the new roads. */
   changeRoads: (map: string, { add = [], lead = [], remove = [], bringBack = [] }: RoadChanges) =>
     call<string[]>("change_roads", { map, add, lead, remove, bringBack }),

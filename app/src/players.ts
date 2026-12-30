@@ -8,7 +8,7 @@ import type { MapScreen } from "./map";
 import { readOnlyBanner } from "./pictures";
 import { Reading } from "./reading";
 import { chooseByKeys, resultsPage } from "./results";
-import { Coast } from "./coast-map";
+import { Coast, drawBridges } from "./coast-map";
 import { isClean, isIn3d, load3d, politicalOf, setIn3d, showScreen } from "./screens";
 import { lookAgain, Steps, type Step } from "./steps";
 import { Political } from "./political";
@@ -210,7 +210,10 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
     show(!panel.hidden);
     const now = map;
     await now.ready;
-    if (map === now) now.pave(view.roads);
+    if (map === now) {
+      now.pave(view.roads);
+      if (view.roads.length) run(drawBridges(now, view));
+    }
     // Only one that players may see is among these.
     const chosen = coast && view.political.find((p) => p.id === politicalOf(view.id));
     if (!chosen) return;

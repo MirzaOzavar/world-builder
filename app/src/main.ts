@@ -1145,9 +1145,9 @@ function drawMap(view: MapView, in3d: boolean) {
   try {
     const now = showScreen($("map"), view, in3d, {
       clean: isClean(view.id) ? coast?.now : undefined,
-      openPin: (pin) => void (measure.pick(pin) || automizer?.pick(pin) || roads.pick(pin) || journey.pick(pin) || run(openPin(pin))),
+      openPin: (pin) => void (measure.pick(pin) || environment?.pickPin(pin) || automizer?.pick(pin) || roads.pick(pin) || journey.pick(pin) || run(openPin(pin))),
       // The map under it is clicked as well.
-      openRoad: (road) => measure.isOpen || automizer?.toggle(road) || roads.open(road),
+      openRoad: (road) => measure.isOpen || environment?.pickRoad(road) || automizer?.toggle(road) || roads.open(road),
       clickMap: (x, y) => measure.place(x, y),
       movePin: (pin, x, y) => run(backend.movePin(pin, x, y).then(refresh).then(() => roads.follow(pin))),
       // Two quick strokes are no double-click.
@@ -1155,6 +1155,7 @@ function drawMap(view: MapView, in3d: boolean) {
       changePin,
       failed: flat,
       onError: showError,
+      saveLooks: (file) => backend.savePainted(view.id, file),
       saveHeights: (heights) => (heights ? toFile(heights).then((f) => backend.saveRelief(view.id, f)) : backend.forgetRelief(view.id)),
     });
     map = now;
@@ -1556,6 +1557,8 @@ async function startEnvironment() {
   environment = showEnvironment($("shaping"), relief, {
     view: shownView,
     keep: (styles) => backend.setStyles(view.id, styles).then(refresh),
+    keepOne: (item, style) => backend.setStyle(item, style).then(refresh),
+    political: () => chosenPolitical()?.id,
     plantForests: () => startForester(relief),
     toClean: () => {
       stopCorrecting();
@@ -2021,7 +2024,7 @@ async function start() {
   return now.self_test;
 }
 
-export const state = () => ({ worlds, overview, editors, map, coast, political, sync, page: openPage, network });
+export const state = () => ({ worlds, overview, editors, map, coast, political, sync, page: openPage, network, environment });
 
 // Not awaited at the top level: the self-test imports this module, and would wait
 // for it for ever in Chromium (WebView2 on Windows). WebKit does not mind.

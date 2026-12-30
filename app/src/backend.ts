@@ -121,11 +121,13 @@ export type Pin = {
   color: string;
   from_zoom: number;
   size: number;
+  style: string | null;
 };
 /** A road between two pins. `points` lead from one to the other, and are measured like
  * the place of a pin. An automatic one was made with a whole network, and the user has
- * not named it. A draft is only on the screen. */
-export type Road = { id: string; label: string; from: string; to: string; points: [number, number][]; automatic: boolean; open: boolean; draft?: "taken" | "left" };
+ * not named it. A draft is only on the screen. `style` is its own look in 3D, as that of
+ * a pin. */
+export type Road = { id: string; label: string; from: string; to: string; points: [number, number][]; automatic: boolean; open: boolean; style?: string | null; draft?: "taken" | "left" };
 type RoadPart<K extends keyof Road> = Pick<Road, K>[];
 export type RoadChanges = { add?: RoadPart<"from" | "to" | "points">; lead?: RoadPart<"id" | "points">; remove?: string[]; bringBack?: string[] };
 export type PinLook = { title: string | null; note: string; icon: string; color: string; from_zoom: number; size: number };
@@ -133,11 +135,12 @@ export type PinLook = { title: string | null; note: string; icon: string; color:
 export type PoliticalView = Named & { colors: string | null; open: boolean };
 /** `size` is how wide and high the land on it is, in thousandths of a mile, and
  * `pin_size` how large all of its pins are, in percent of the usual size.
- * `styles` is its own look in 3D, if it has one: see styles.ts.
+ * `styles` is its own look in 3D, if it has one: see styles.ts. `painted` is the file with
+ * the parts of it that look different: see regions.ts.
  * `relief` is the file with its heights, if the user corrected them, and `coast` the
  * one with its land and water, if there is a clean map. `political` are those painted
  * over it. */
-export type MapView = Named & { record: string; image: string; relief: string | null; coast: string | null; size: [number, number] | null; pin_size: number; styles: Record<string, string> | null; political: PoliticalView[]; open: boolean; pins: Pin[]; roads: Road[] };
+export type MapView = Named & { record: string; image: string; relief: string | null; coast: string | null; size: [number, number] | null; pin_size: number; styles: Record<string, string> | null; painted: string | null; political: PoliticalView[]; open: boolean; pins: Pin[]; roads: Road[] };
 /** `own` ones are of the open campaign. `records` are those directly in it. `key`
  * tells which category of a new world it was, whatever it is called now.
  * Categories come in the order of the tree. */
@@ -424,6 +427,10 @@ export const backend = {
   setPinSize: (map: string, percent: number) => call<void>("set_pin_size", { map, percent }),
   /** Nothing gives it the look of all maps again. */
   setStyles: (map: string, styles: Record<string, string> | null) => call<void>("set_styles", { map, styles }),
+  /** Gives back the name of the file. An empty one lets all of the map look the same. */
+  savePainted: (map: string, looks: ArrayBuffer) => invoke<string | null>("save_painted", looks, { headers: { place, map } }),
+  /** The look of a single road or pin. Nothing lets it look like the others. */
+  setStyle: (item: string, style: string | null) => call<void>("set_style", { item, style }),
   setMapSize: (map: string, size: [number, number]) => call<void>("set_map_size", { map, size }),
   forgetRelief: (map: string) => call<null>("forget_relief", { map }),
   saveCoast: (map: string, kinds: ArrayBuffer) => invoke<string>("save_coast", kinds, { headers: { place, map } }),

@@ -6,7 +6,7 @@ import type { ReliefMap } from "./relief";
 import { setting } from "./settings";
 
 /** `clean` is the drawing to be shown instead of the picture. */
-type More = Options & { clean?: Coast } & Pick<ConstructorParameters<typeof ReliefMap>[2], "failed" | "onError" | "saveHeights">;
+type More = Options & { clean?: Coast } & Pick<ConstructorParameters<typeof ReliefMap>[2], "failed" | "onError" | "saveHeights" | "saveLooks">;
 
 /** How maps are shown is remembered on this computer. It is no part of the world, and
  * at first every map is its picture. */

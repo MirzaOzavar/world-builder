@@ -667,6 +667,8 @@ article:not(:hover, :focus-within) > .aside > button:not(.bin) { opacity: 0; }
 #shaping .looks button { display: grid; padding: 0; overflow: hidden; border-radius: 8px; text-align: left; }
 #shaping .looks i { height: 50px; background-repeat: no-repeat; }
 #shaping .looks span { padding: 2px 7px 3px; font-size: 13px; }
+#shaping .looks .eraser { grid-column: 1 / -1; padding: 2px 0 3px; border-radius: 6px; text-align: center; }
+#shaping .joined { display: grid; gap: 9px; }
 #shaping .looks button:hover { border-color: var(--soft); }
 #shaping .looks [aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 #shaping .looks [aria-pressed="true"] span { background: color-mix(in srgb, var(--accent) 24%, transparent); }

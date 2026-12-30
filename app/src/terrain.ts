@@ -1,9 +1,9 @@
 // How the ground of a map in 3D looks from near: water has cut its slopes, and it is
 // made of rock, grass and sand. None of it is saved; all follows from the heights.
 import type * as THREE from "three";
+import { much, muchOf, together, type Used } from "./blend";
 import { hex } from "./cartoon";
 import { GROUNDS, MOUNTAINS } from "./ground-styles";
-import type { Styles } from "./styles";
 import { layerOf } from "./surface-names";
 import { GENTLE, LAYERS, SURFACE_CODE } from "./surfaces";
 
@@ -82,14 +82,16 @@ export type GroundLook = {
  * asked in the shader itself, because some graphics cards would do the work anyway.
  * Comes before `addWater`, which knows how deep the water is. Rock on slopes, grass on level
  * ground, snow on the tops and sand at the water. With the realistic look the color of the
- * map stays below all of it. */
-export function addGround(material: THREE.MeshLambertMaterial, look: GroundLook, styles: () => Pick<Styles, "ground" | "mountains" | "water">) {
+ * map stays below all of it. How much there is of each look is known from `Blend`. */
+export function addGround(material: THREE.MeshLambertMaterial, look: GroundLook, used: () => Used) {
   const before = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
     Object.assign(shader.uniforms, LAYERS, look);
-    const now = styles();
-    const [level, mountains] = [GROUNDS[now.ground], MOUNTAINS[now.mountains]];
+    const now = used();
+    const [grounds, mountains] = [now.ground.map((style) => GROUNDS[style]), now.mountains.map((style) => MOUNTAINS[style])];
+    const styled = muchOf("ground", now.ground, (style) => !!GROUNDS[style].code);
+    const natural = muchOf("water", now.water, (style) => style === "realistic");
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nuniform float high;\nvarying vec3 land, face;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nland = vec3(position.x, position.y * high, position.z);\nface = vec3(normal.x * high, normal.y, normal.z * high);");
@@ -110,7 +112,7 @@ export function addGround(material: THREE.MeshLambertMaterial, look: GroundLook,
         bend = vec3(0.0);
         #ifdef FINE
         float dry = (1.0 - smoothstep(0.02, 0.12, depth));
-        ${level.code && now.water === "realistic" ? BANKS : ""}
+        ${styled !== "0.0" ? BANKS(styled, natural) : ""}
         if (dry > 0.0) {
           const float ROCK = ${layerOf("rock")}.0, GRASS = ${layerOf("grass")}.0, SAND = ${layerOf("sand")}.0, DIRT = ${layerOf("dirt")}.0;
           vec3 up = normalize(face);
@@ -140,19 +142,19 @@ export function addGround(material: THREE.MeshLambertMaterial, look: GroundLook,
           vec3 wall = mix(below, light * vec3(1.02, 0.98, 0.94), 0.4) * mix(vec3(1.0), cliff, 0.95) * 0.78;
           float tall = land.y / max(high, 0.2);
           float snow = mix(0.12, 0.75, bare) * smoothstep(0.7, 0.9, tall + (patches - 1.0) * 0.45) * smoothstep(0.62, 0.36, steep + (1.0 - cliff.g) * 0.25);
-          ${level.code}
-          ${mountains.code}
+          ${together("ground", grounds.map(({ code }) => code), { ground: "vec3", blades: "vec2" })}
+          ${together("mountains", mountains.map(({ code }) => code), { wall: "vec3", rough: "vec3", stone: "float", snow: "float" })}
           vec3 made = mix(ground, wall, stone);
           bend = mix(vec3(blades.x, 0.0, blades.y), rough * 1.05, stone);
 
-          float beach = ${level.beach ? "bare" : "0.0"} * smoothstep(0.034, 0.012, land.y + (patches - 1.0) * 0.02) * (1.0 - stone);
+          float beach = bare * ${muchOf("ground", now.ground, (style) => GROUNDS[style].beach)} * smoothstep(0.034, 0.012, land.y + (patches - 1.0) * 0.02) * (1.0 - stone);
           made = mix(made, mix(below, vec3(0.7, 0.58, 0.38), 0.6) * color(flat_ * 2.2, SAND), beach);
           made = mix(made, vec3(0.86, 0.9, 0.96) * (0.9 + 0.1 * grass.g), snow);
           bend *= 1.0 - 0.75 * snow;
           diffuseColor.rgb = mix(below, made, dry);
           bend *= dry;
         }
-        ${plain(level.plain, mountains.plain, mountains.tops)}
+        ${plain(now)}
         #endif`,
       )
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(normal + (viewMatrix * vec4(bend, 0.0)).xyz);")
@@ -161,29 +163,36 @@ export function addGround(material: THREE.MeshLambertMaterial, look: GroundLook,
 }
 
 /** The clean map draws its banks finer than the depth knows them. Where it has the color of
- * land, a ground of another color has to cover that too. */
-const BANKS = "dry = max(dry, smoothstep(0.0, 0.05, diffuseColor.r - diffuseColor.b));";
+ * land, a ground of another color has to cover that too, and it goes as far as to where
+ * water of another look begins. */
+const BANKS = (styled: string, natural: string) => `#ifdef COAST
+        dry = max(dry, (1.0 - ${natural} - wet) * ${styled});
+        #endif
+        dry = max(dry, smoothstep(0.0, 0.05, diffuseColor.r - diffuseColor.b) * ${styled} * ${natural});`;
 
 /** The same without stone and grass, for the coarser pictures. */
-function plain(ground: number | undefined, wall: number | undefined, tops: boolean) {
-  if (ground === undefined && wall === undefined) return "";
+function plain({ ground, mountains }: Used) {
+  const usual = [muchOf("ground", ground, (style) => GROUNDS[style].plain === undefined), muchOf("mountains", mountains, (style) => MOUNTAINS[style].plain === undefined)];
+  if (usual.every((part) => part === "1.0")) return "";
   const of = (color: number | undefined) => (color === undefined ? "diffuseColor.rgb" : hex(color));
+  const mixed = (part: "ground" | "mountains", colors: (number | undefined)[]) =>
+    colors.length === 1 ? of(colors[0]) : colors.map((color, n) => `${of(color)} * ${much(part, n)}`).join(" + ");
+  const tops = muchOf("mountains", mountains, (style) => MOUNTAINS[style].tops);
   return `#else
         float dry = 1.0 - smoothstep(0.02, 0.12, depth);
-        vec3 made = mix(${of(ground)}, ${of(wall)}, smoothstep(0.1, 0.3, 1.0 - normalize(face).y));
-        ${tops ? "made = mix(made, vec3(0.86, 0.9, 0.96), 0.75 * smoothstep(0.7, 0.8, land.y / max(high, 0.2)));" : ""}
+        vec3 made = mix(${mixed("ground", ground.map((style) => GROUNDS[style].plain))}, ${mixed("mountains", mountains.map((style) => MOUNTAINS[style].plain))}, smoothstep(0.1, 0.3, 1.0 - normalize(face).y));
+        made = mix(made, vec3(0.86, 0.9, 0.96), 0.75 * smoothstep(0.7, 0.8, land.y / max(high, 0.2)) * ${tops} * (1.0 - ${usual.join(" * ")}));
         diffuseColor.rgb = mix(diffuseColor.rgb, made, dry);`;
 }
 
-/** Lets a band or a yard on the ground look like trodden earth, in its own color.
- * `layer` is the surface, or the name of an attribute that tells it at each point. */
-export function earthen(material: THREE.Material, layer: { value: number } | string) {
-  const each = typeof layer === "string";
+/** Lets a band or a yard on the ground look like trodden earth, in its own color. Its
+ * attribute `layer` tells which surface it has at each point. */
+export function earthen(material: THREE.Material) {
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, LAYERS, each ? {} : { layer });
+    Object.assign(shader.uniforms, LAYERS);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", `#include <common>\nvarying vec2 place;\nvarying float made;\n${each ? `attribute float ${layer};` : "uniform float layer;"}`)
-      .replace("#include <begin_vertex>", `#include <begin_vertex>\nplace = position.xz;\nmade = ${each ? layer : "layer"};`);
+      .replace("#include <common>", "#include <common>\nvarying vec2 place;\nvarying float made;\nattribute float layer;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nplace = position.xz;\nmade = layer;");
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\nvarying vec2 place;\nvarying float made;\n${SURFACE_CODE}`)
       .replace("#include <color_fragment>", "#include <color_fragment>\nvec3 square = vec3(place * 6.5, floor(made + 0.5));\nvec3 earth = texture(surfaceColor, square).rgb * 2.0;\ndiffuseColor.rgb *= mix(vec3(1.0), earth, 0.85);")

@@ -12,6 +12,9 @@ import { waysOf } from "./journey";
 import { BARE, CELL, cellsOf, isWood, PLANTED, SPARED, WOODS, follow, fromFile, toFile, type Relief } from "./heights";
 import { openWorld, state } from "./main";
 import type { WorldMap } from "./map";
+import { buildingOf } from "./buildings";
+import { signOf } from "./pins";
+import { fromFile as regionsOf, PAINTABLE, toFile as regionsToFile } from "./regions";
 import type { ReliefMap } from "./relief";
 import { bringOver, isUsual, reset, setSetting, setting, SETTING_NAMES, type Setting, type Value, usualOf, valuesOf } from "./settings";
 import { PARTS, SETS, SET_NAMES, wearEverywhere, type Styles } from "./styles";
@@ -71,6 +74,9 @@ const SECOND_RELIEF = "V0JSMhEACQBVAHicU6jIaPeImG6x/bjGcY7nHM9fzOjPD8jvD8gPANP9A
 
 /** A small political map as the first version with them kept it. Never changed. */
 const FIRST_COLORS = "V0JQMQcABQACtUg6AQL/eJxjYGRkIIAAAbsAGA==";
+
+/** A small map with painted looks as the first version with them kept it. Never changed. */
+const FIRST_LOOKS = "V0JMMQQAAwBYAAAAW3siZm9yZXN0IjoiYXV0dW1uIiwiZ3JvdW5kIjoic25vdyJ9LHsid2F0ZXIiOiJmcm9tIGEgbGF0ZXIgdmVyc2lvbiIsIm1vdW50YWlucyI6InJlZCJ9XXicY2BkZGBiYmBgZGBgAgAARQAK";
 
 const rightClick = (target: Element) =>
   target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }));
@@ -2631,6 +2637,162 @@ export async function run() {
         });
       }
     }
+    await check("parts of a map in 3D, a road and a pin look different from the rest", async () => {
+      const map = relief()!;
+      for (const part of PARTS) reset(part);
+      const view = () => state().overview.maps[0];
+      const styles = ({ u, v }: { u: number; v: number }) => PAINTABLE.map((part) => map.styleAt(part, { u, v }));
+      const usual = PAINTABLE.map((part) => usualOf(part));
+      const place = (name: keyof typeof texts.lookPlaces) => click("#shaping button", texts.lookPlaces[name]);
+      const look = (name: string) => click(`#shaping .looks [data-style="${name}"]`);
+      const undo = () => click("#shaping button", texts.undoStroke);
+      const { relief: ground } = map.soil;
+      const spotOf = (i: number) => ({ u: ((i % ground.width) + 0.5) / ground.width, v: (Math.floor(i / ground.width) + 0.5) / ground.height });
+      const box = document.querySelector<HTMLElement>(".relief")!.getBoundingClientRect();
+      // Somewhere in the middle of the window is land.
+      const seen = Array.from({ length: 400 }, (_, i) => ({ clientX: box.left + box.width * (0.2 + 0.02 * (i % 20)), clientY: box.top + box.height * (0.3 + 0.02 * Math.floor(i / 20)) }));
+      const heightAt = ({ u, v }: { u: number; v: number }) => ground.heights[Math.floor(v * ground.height) * ground.width + Math.floor(u * ground.width)];
+      const at = seen.find((point) => {
+        const spot = map.under(point);
+        return spot && heightAt(spot) > 0.03;
+      })!;
+      const land = map.under(at)!;
+      const point = (type: string) => map.surface.dispatchEvent(new PointerEvent(type, { ...at, button: 0, pointerId: 1, bubbles: true }));
+      const press = () => {
+        point("pointerdown");
+        point("pointerup");
+      };
+      await openEnvironment("everything");
+      place("brush");
+      look("winter");
+      press();
+      const winter = PAINTABLE.map((part) => SETS.winter[part]);
+      equal(styles(land), winter, "under the brush");
+      const far = spotOf(ground.heights.findIndex((_, i) => Math.hypot(spotOf(i).u - land.u, spotOf(i).v - land.v) > 0.3));
+      equal(styles(far), usual, "far from it");
+      equal(map.sound, true, "the graphics card takes it");
+
+      // Off: only the chosen part changes.
+      click('#shaping [data-tab="forest"]');
+      click("#shaping .joined button", texts.off);
+      look("autumn");
+      press();
+      equal(styles(land), ["autumn", ...winter.slice(1)], "only the forest");
+      undo();
+      await until("the winter forest again", () => map.styleAt("forest", land) === "snow");
+      click("#shaping .joined button", texts.on);
+
+      // The land up to the water, and then like the rest again.
+      click('#shaping [data-tab="everything"]');
+      look("desert");
+      place("area");
+      press();
+      await until("the area", () => map.styleAt("ground", land) === "desert");
+      look("");
+      press();
+      await until("like the rest", () => styles(land).join() === usual.join());
+      undo();
+      await until("the desert again", () => map.styleAt("ground", land) === "desert");
+
+      // All land that has one of the colors of the political map.
+      place("color");
+      const swatch = await until("the colors", () => document.querySelector<HTMLElement>("#shaping .colors button"));
+      equal(document.querySelector<HTMLButtonElement>('#shaping .looks [data-style="old"]')!.disabled, true, "no color is chosen yet");
+      swatch.click();
+      look("old");
+      const isOld = () => ground.heights.some((h, i) => h > 0.03 && map.styleAt("ground", spotOf(i)) === "old");
+      await until("the land with that color", isOld, 20);
+
+      click("#shaping button", texts.shapeDone);
+      const painted = await until("the file", () => view().painted, 20);
+      const kept = await regionsOf(await backend.mapFile(painted));
+      equal(kept.mixes.some((mix) => mix.ground === "old") && kept.points.some(Boolean), true, "what the file keeps");
+
+      // A look of the whole map leaves it, and one click takes all of it away.
+      await openEnvironment("everything");
+      place("whole");
+      look("meadow");
+      equal(isOld(), true, "painted land stays");
+      click("#shaping button", texts.clearLooks);
+      await until("nothing painted", () => !map.hasLooks);
+      equal(map.styleAt("ground", land), "meadow", "the look of the whole map");
+      for (const part of PARTS) reset(part);
+      click("#shaping button", texts.shapeDone);
+      await until("no file", () => view().painted === null, 20);
+
+    });
+
+    await check("painted looks are read as the first version kept them, and nothing in them is lost", async () => {
+      const bytes = Uint8Array.from(atob(FIRST_LOOKS), (c) => c.charCodeAt(0));
+      const looks = await regionsOf(bytes.buffer);
+      const points = [0, 1, 1, 0, 2, 2, 0, 0, 1, 0, 0, 2];
+      const mixes = [{ forest: "autumn", ground: "snow" }, { water: "from a later version", mountains: "red" }];
+      equal([looks.width, looks.height, [...looks.points], looks.mixes], [4, 3, points, mixes], "the first format");
+      const again = await regionsOf(await regionsToFile(looks));
+      equal([[...again.points], again.mixes], [points, mixes], "written and read again");
+      const damaged = await regionsOf(bytes.slice(0, 40).buffer).then(() => false, () => true);
+      equal(damaged, true, "a damaged file is refused");
+    });
+
+    await check("a single road and a single pin have a look of their own in 3D", async () => {
+      const map = relief()!;
+      const view = () => state().overview.maps[0];
+      const undo = () => click("#shaping button", texts.undoStroke);
+      const place = (name: keyof typeof texts.lookPlaces) => click("#shaping button", texts.lookPlaces[name]);
+      const look = (name: string) => click(`#shaping .looks [data-style="${name}"]`);
+      const pin = view().pins.find((p) => buildingOf(signOf(p)));
+      if (!pin) throw new Error(`the map needs a building: ${view().pins.map(signOf)}`);
+      const [from, to] = view().pins;
+      const line: [number, number][] = [[from.x, from.y], [to.x, to.y]];
+      const had = view().roads.map(({ id }) => id);
+      await backend.changeRoads(view().id, { add: [{ from: from.id, to: to.id, points: line }] });
+      await openEnvironment("buildings");
+      place("pin");
+      look("wooden");
+      document.querySelectorAll<HTMLElement>(".relief .pin")[view().pins.indexOf(pin)].click();
+      const pinNow = () => view().pins.find(({ id }) => id === pin.id)!.style;
+      await until("the pin", () => pinNow() === "wooden");
+      const road = await until("the road on the map", () => view().roads.find(({ id }) => !had.includes(id)));
+      click('#shaping [data-tab="roads"]');
+      place("road");
+      look("paved");
+      equal(state().environment!.pickRoad(road.id), true, "a click on the road is for the panel");
+      const roadNow = () => view().roads.find(({ id }) => id === road.id)!.style;
+      await until("the road", () => roadNow() === "paved");
+      await wait(300);
+      equal(map.sound, true, "drawn without errors");
+      undo();
+      await until("the road as before", () => !roadNow());
+      await wait(300);
+      undo();
+      await until("the pin as before", () => !pinNow());
+      place("whole");
+      click("#shaping button", texts.shapeDone);
+      await backend.changeRoads(view().id, { remove: [road.id] });
+    });
+
+    await check("a map in 3D with five looks at once is fast enough", async () => {
+      const map = relief()!;
+      const all = ["winter", "desert", "cartoon", "dark", "old"] as const;
+      map.setQuality(usualDetail === 3 ? 3 : 0);
+      const once = map.cost(usualDetail === 3 ? 1 : 10);
+      map.brushSize = 0.08;
+      for (const [n, name] of all.entries()) {
+        const { forest, ground, mountains, water } = SETS[name];
+        const u = 0.1 + 0.2 * n;
+        map.paintLook({ u, v: 0 }, { u, v: 1 }, { forest, ground, mountains, water });
+        map.endLook();
+      }
+      const several = map.cost(usualDetail === 3 ? 1 : 10);
+      equal(map.sound, true, "drawn without errors");
+      times.push(`   3D: five looks on one map, detail ${map.detail}: ${several.toFixed(1)} ms, one look ${once.toFixed(1)} ms`);
+      for (const _ of all) await map.undo();
+      equal(map.hasLooks, false, "all undone");
+      map.brushSize = 0.04;
+      map.setQuality(usualDetail);
+      if (several > 2 * once + 8) throw new Error(`it takes ${several.toFixed(1)} ms, and one look ${once.toFixed(1)}`);
+    });
+
     await check("after all styles a map in 3D is as before", async () => {
       for (const part of PARTS) reset(part);
       relief()!.sketch(undefined);

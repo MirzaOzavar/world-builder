@@ -12,8 +12,8 @@ const LIFT = 0.004;
 /** In which color a style dips them, and how much. */
 const DIPS: Partial<Record<Styles["buildings"], [number, number]>> = { cartoon: [0xf0d398, 0.5], snow: [0xe6edf4, 0.6], old: [0xc7ad78, 0.85] };
 
-/** `radius` is that of the yard on this map. */
-type Place = { yard: Yard; radius: number; spot: { u: number; v: number } };
+/** `radius` is that of the yard on this map. Without a `style` it looks like the others. */
+type Place = { yard: Yard; radius: number; spot: { u: number; v: number }; style?: Styles["buildings"] };
 
 export class Yards {
   private readonly material = new THREE.MeshLambertMaterial({
@@ -26,7 +26,7 @@ export class Yards {
   });
   readonly mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
   private yards: Place[] = [];
-  private dip: [THREE.Color, number] | undefined;
+  private style: Styles["buildings"] = "realistic";
   /** The triangles of all yards, one after the other. */
   private all: number[] = [];
 
@@ -35,7 +35,7 @@ export class Yards {
     private readonly ground: (u: number, v: number) => number,
     private readonly size: () => { wide: number; deep: number },
   ) {
-    earthen(this.material, "layer");
+    earthen(this.material);
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
     // Roads and buildings come over it.
@@ -76,20 +76,20 @@ export class Yards {
 
   /** It is seen after `settle`. */
   wear(style: Styles["buildings"]) {
-    const [color, much] = DIPS[style] ?? [0, 0];
-    this.dip = much ? [new THREE.Color(color), much] : undefined;
+    this.style = style;
   }
 
   /** After the ground changed, or a building moved. */
   settle() {
     if (!this.yards.length) return;
     const { wide, deep } = this.size();
-    const { position, normal, color, layer } = this.mesh.geometry.attributes as Record<string, THREE.BufferAttribute>;
+    const { position, normal, color: dyed, layer } = this.mesh.geometry.attributes as Record<string, THREE.BufferAttribute>;
     const of = new THREE.Color();
     let i = 0;
-    this.yards.forEach(({ yard, radius, spot }, n) => {
+    this.yards.forEach(({ yard, radius, spot, style = this.style }, n) => {
       of.set(yard.color);
-      if (this.dip) of.lerp(...this.dip);
+      const [color, much] = DIPS[style] ?? [0, 0];
+      if (much) of.lerp(new THREE.Color(color), much);
       const at = (x: number, z: number) => this.ground(spot.u + x / wide, spot.v + z / deep);
       const point = (x: number, z: number, seen: number) => {
         const y = at(x, z);
@@ -100,7 +100,7 @@ export class Yards {
         const [a, b] = [(at(x - 0.02, z) - at(x + 0.02, z)) / 0.04, (at(x, z - 0.02) - at(x, z + 0.02)) / 0.04];
         const long = Math.hypot(a, 1, b);
         normal.setXYZ(i, a / long, 1 / long, b / long);
-        color.setXYZW(i, of.r, of.g, of.b, seen * dry);
+        dyed.setXYZW(i, of.r, of.g, of.b, seen * dry);
         layer.setX(i++, layerOf(yard.surface));
       };
       point(0, 0, 0.95);
@@ -114,7 +114,7 @@ export class Yards {
         }
       }
     });
-    for (const attribute of [position, normal, color, layer]) attribute.needsUpdate = true;
+    for (const attribute of [position, normal, dyed, layer]) attribute.needsUpdate = true;
   }
 
   close() {

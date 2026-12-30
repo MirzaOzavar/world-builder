@@ -13,8 +13,9 @@ import { Yards } from "./yards";
 export type Clock = { value: number };
 export type Spot = { u: number; v: number };
 
-/** A building at a pin: how large in percent, and from which zoom it is shown. */
-export type Standing = { spot: Spot; kind: Building; percent: number; from: number };
+/** A building at a pin: how large in percent, from which zoom it is shown, and how it looks
+ * if not like the others. */
+export type Standing = { spot: Spot; kind: Building; percent: number; from: number; style?: Styles["buildings"] };
 /** Whether something that waits for a closer look is shown. `zoom` is in percent. */
 export const isNear = (zoom: number, from: number) => zoom * 1.05 >= from;
 
@@ -38,6 +39,7 @@ type Shapes = { near: THREE.BufferGeometry; far: THREE.BufferGeometry; afar?: TH
 /** All copies of one thing. Those near the eye have more parts, trees very far from it
  * have few, those out of sight are not drawn at all, and a simple one throws the shadow of each. */
 type Kind = {
+  style?: Styles["buildings"];
   copies: Copy[];
   /** Where each copy that is not hidden stands. */
   places: Float32Array;
@@ -118,12 +120,11 @@ export class Scenery {
   }
 
   private dressBuildings() {
-    for (const { near, far } of this.buildings) near.material = far.material = this.materialOfBuildings;
+    for (const { near, far, style } of this.buildings) near.material = far.material = this.materialOfBuildings(style);
   }
 
-  private get materialOfBuildings() {
-    const { buildings } = this.styles;
-    return this.material(buildings === "realistic" ? undefined : buildings);
+  private materialOfBuildings(style = this.styles.buildings) {
+    return this.material(style === "realistic" ? undefined : style);
   }
 
   private material(dress: Dress | undefined): THREE.Material {
@@ -139,8 +140,8 @@ export class Scenery {
   }
 
   /** `limit` is how many groups of trees this computer draws. None stand in the cells
-   * that are `cleared`. */
-  plant(relief: Pick<Relief, "width" | "height" | "forest">, limit: number, cleared: Set<number>, simple = false) {
+   * that are `cleared`. `styleAt` tells how the trees look at a place. */
+  plant(relief: Pick<Relief, "width" | "height" | "forest">, limit: number, cleared: Set<number>, simple = false, styleAt = (_: Spot) => this.styles.forest) {
     this.simple = simple;
     this.dressBuildings();
     let cells: number[] = [];
@@ -149,11 +150,13 @@ export class Scenery {
     if (cells.length > limit) cells = cells.sort((a, b) => chance(a) - chance(b)).slice(0, limit);
     const copies = cells.map((cell) => ({ spot: this.spotOf(relief, cell), turn: chance(cell) * 6, size: 0.85 + chance(cell + 0.5) * 0.35 }));
     this.free(this.groves);
-    const { forest } = this.styles;
-    const material = this.material(DRESS_OF[forest]);
-    this.groves = Array.from({ length: GROVES }, (_, kind) =>
-      this.add(`${forest} ${kind}`, () => grove(kind, forest), copies.filter((_, i) => i % GROVES === kind), material),
-    );
+    const styles = copies.map(({ spot }) => styleAt(spot));
+    this.groves = [...new Set(styles)].flatMap((forest) => {
+      const material = this.material(DRESS_OF[forest]);
+      return Array.from({ length: GROVES }, (_, kind) =>
+        this.add(`${forest} ${kind}`, () => grove(kind, forest), copies.filter((_, i) => i % GROVES === kind && styles[i] === forest), material),
+      );
+    });
     this.settle();
   }
 
@@ -191,12 +194,14 @@ export class Scenery {
   /** The spots are looked at again after each change, so a pin can be dragged. */
   build(spots: Standing[]) {
     this.free(this.buildings);
-    this.buildings = [...new Set(spots.map((s) => s.kind))].map((kind) => {
-      const copies = spots.filter((s) => s.kind === kind).map(({ spot, percent, from }) => ({ spot, turn: 0.4, size: sizeOf(kind, percent), from }));
-      return this.add(kind, () => ({ near: building(kind), far: building(kind, true), shadow: building(kind, true) }), copies, this.materialOfBuildings);
+    const looks = new Map(spots.map(({ kind, style }) => [`${kind} ${style}`, { kind, style }]));
+    this.buildings = [...looks.values()].map(({ kind, style }) => {
+      const copies = spots.filter((s) => s.kind === kind && s.style === style).map(({ spot, percent, from }) => ({ spot, turn: 0.4, size: sizeOf(kind, percent), from }));
+      const shapes = () => ({ near: building(kind), far: building(kind, true), shadow: building(kind, true) });
+      return Object.assign(this.add(kind, shapes, copies, this.materialOfBuildings(style)), { style });
     });
     this.paved = spots.filter(({ kind }) => YARDS[kind]);
-    this.yards.show(this.paved.map(({ spot, kind, percent }) => ({ spot, yard: YARDS[kind]!, radius: YARDS[kind]!.radius * sizeOf(kind, percent) })));
+    this.yards.show(this.paved.map(({ spot, kind, percent, style }) => ({ spot, style, yard: YARDS[kind]!, radius: YARDS[kind]!.radius * sizeOf(kind, percent) })));
     this.pave();
     this.settle();
   }

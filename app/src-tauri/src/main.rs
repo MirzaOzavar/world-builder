@@ -1371,6 +1371,7 @@ fn add_map(app: State<App>, request: Request) -> Answer<Id> {
                 size: None,
                 pin_size: 100,
                 styles: None,
+                painted: None,
                 position: 0,
                 visibility: Visibility::Private,
                 home: Home::World,
@@ -1439,6 +1440,32 @@ fn set_styles(
 ) -> Answer<()> {
     write(&app, |s| {
         s.set_styles(s.scope_of(&place)?, &map, styles.clone())
+    })
+}
+
+/// How a file with the painted looks of a map begins (`app/src/regions.ts`).
+const PAINTED: &[u8] = b"WBL1";
+/// Far more than one needs.
+const LARGEST_PAINTED: usize = 4 << 20;
+
+/// Keeps which parts of a map look different. It is the body of the request, and the
+/// answer is the name of the file. An empty one lets all of the map look the same again.
+#[tauri::command(async)]
+fn save_painted(app: State<App>, request: Request) -> Answer<Option<String>> {
+    let looks = match request.body() {
+        InvokeBody::Raw(l) if l.is_empty() => None,
+        InvokeBody::Raw(l) if l.starts_with(PAINTED) && l.len() <= LARGEST_PAINTED => Some(&l[..]),
+        _ => return Err("the painted looks did not arrive".into()),
+    };
+    let (place, map) = (sent_name(&request, "place")?, sent_name(&request, "map")?);
+    write(&app, |s| s.set_painted(s.scope_of(&place)?, &map, looks))
+}
+
+/// Lets a single road or pin look different from the others in 3D, or like them again.
+#[tauri::command(async)]
+fn set_style(app: State<App>, place: Id, item: Id, style: Option<String>) -> Answer<()> {
+    write(&app, |s| {
+        s.set_style(s.scope_of(&place)?, &item, style.clone())
     })
 }
 
@@ -1572,6 +1599,7 @@ fn add_pin(app: State<App>, place: Id, map: Id, title: String, x: u32, y: u32) -
                 color: String::new(),
                 from_zoom: 0,
                 size: 100,
+                style: None,
                 visibility: Visibility::Private,
                 home: Home::World,
             };
@@ -1639,6 +1667,7 @@ fn add_road(
             name: String::new(),
             points,
             automatic: false,
+            style: None,
             visibility: Visibility::Private,
             home: Home::World,
         };
@@ -2114,6 +2143,8 @@ fn main() {
             set_map_size,
             set_pin_size,
             set_styles,
+            save_painted,
+            set_style,
             add_political_map,
             rename_political_map,
             save_colors,

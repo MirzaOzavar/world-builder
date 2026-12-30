@@ -45,8 +45,10 @@ fn images_are_there(store: &Store, version: u32) {
     let content = store.content().unwrap();
     let images: BTreeSet<_> = content.iter().flat_map(|(_, b, _)| b.images()).collect();
     // Kept like an image: since version 2 the relief of a map, since version 3 its
-    // coast, and since version 4 the colors of a political map.
-    assert_eq!(images.len(), version.min(4) as usize + 1);
+    // coast, since version 4 the colors of a political map, and since version 17 its
+    // painted looks.
+    let painted = usize::from(version >= 17);
+    assert_eq!(images.len(), version.min(4) as usize + 1 + painted);
     for image in images {
         store.image(image).unwrap();
     }
@@ -241,5 +243,27 @@ fn a_map_can_have_a_look_of_its_own_since_the_sixteenth_version() {
         };
         let forest = styles.map(|s| s["forest"].clone());
         assert_eq!(forest.as_deref(), (version >= 16).then_some("autumn"));
+    }
+}
+
+#[test]
+fn parts_of_a_map_can_look_different_since_the_seventeenth_version() {
+    for version in 1..=DATA_VERSION {
+        let s = setup();
+        let dir = s.dir.path().join("old");
+        copy_folder(&sample(version).join("backup"), &dir);
+        let store = Store::open(&dir, "PC", s.pc_clock.clone()).unwrap();
+        let Body::Map { painted, .. } = store.all("map").unwrap().remove(0).body else {
+            unreachable!()
+        };
+        assert_eq!(painted.is_some(), version >= 17);
+        for pin in store.all("pin").unwrap() {
+            let wanted = (version >= 17).then_some("wooden");
+            assert!(matches!(pin.body, Body::Pin { style, .. } if style.as_deref() == wanted));
+        }
+        for road in store.all("road").unwrap() {
+            let wanted = (version >= 17).then_some("paved");
+            assert!(matches!(road.body, Body::Road { style, .. } if style.as_deref() == wanted));
+        }
     }
 }

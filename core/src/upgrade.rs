@@ -76,6 +76,14 @@ const STEPS: &[Step] = &[
             body["styles"] = Value::Null;
         }
     },
+    // 17: parts of a map, and single roads and pins, can have a look of their own.
+    |body| {
+        if body["kind"] == "map" {
+            body["painted"] = Value::Null;
+        } else if body["kind"] == "road" || body["kind"] == "pin" {
+            body["style"] = Value::Null;
+        }
+    },
 ];
 
 const _: () = assert!(STEPS.len() + 1 == DATA_VERSION as usize);

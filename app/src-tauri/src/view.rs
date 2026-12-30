@@ -182,6 +182,8 @@ pub struct MapView {
     pub pin_size: u32,
     /// Its own look in 3D, if it has one.
     pub styles: Option<BTreeMap<String, String>>,
+    /// The file that says which parts of it look different, once something is painted.
+    pub painted: Option<String>,
     /// What is painted over the clean map.
     pub political: Vec<PoliticalView>,
     pub open: bool,
@@ -201,6 +203,8 @@ pub struct RoadView {
     pub points: Vec<[u32; 2]>,
     /// Made with a whole network, and not named by the user since.
     pub automatic: bool,
+    /// Its own look in 3D, if it has one.
+    pub style: Option<String>,
     pub open: bool,
 }
 
@@ -229,6 +233,8 @@ pub struct PinView {
     pub from_zoom: u32,
     /// How large what stands there is, in percent.
     pub size: u32,
+    /// How that looks in 3D, if not like the others.
+    pub style: Option<String>,
     pub x: u32,
     pub y: u32,
 }
@@ -703,6 +709,7 @@ fn road_view(row: RoadRow) -> Option<RoadView> {
         to,
         points,
         automatic,
+        style,
         name,
         ..
     } = row.road.body
@@ -715,6 +722,7 @@ fn road_view(row: RoadRow) -> Option<RoadView> {
         to,
         points,
         automatic: automatic && name.is_empty(),
+        style,
         label: row.label,
         id: row.road.id,
     })
@@ -746,13 +754,14 @@ fn records_and_maps(view: &View, store: &Store) -> Result<(Vec<RecordRow>, Vec<M
     for record in view.records()? {
         for map in maps_of.remove(&record.id).unwrap_or_default() {
             let page = view.map(&map.id)?;
-            let (relief, coast, size, pin_size, styles) = match &map.body {
+            let (relief, coast, size, pin_size, styles, painted) = match &map.body {
                 Body::Map {
                     relief,
                     coast,
                     size,
                     pin_size,
                     styles,
+                    painted,
                     ..
                 } => (
                     relief.clone(),
@@ -760,8 +769,9 @@ fn records_and_maps(view: &View, store: &Store) -> Result<(Vec<RecordRow>, Vec<M
                     *size,
                     *pin_size,
                     styles.clone(),
+                    painted.clone(),
                 ),
-                _ => (None, None, None, 100, None),
+                _ => (None, None, None, 100, None, None),
             };
             maps.push(MapView {
                 open: marks(&map).open,
@@ -772,6 +782,7 @@ fn records_and_maps(view: &View, store: &Store) -> Result<(Vec<RecordRow>, Vec<M
                 size,
                 pin_size,
                 styles,
+                painted,
                 political: page.political.into_iter().map(political_view).collect(),
                 pins: page.pins.into_iter().filter_map(pin_view).collect(),
                 roads: page.roads.into_iter().filter_map(road_view).collect(),
@@ -889,6 +900,7 @@ fn pin_view(row: PinRow) -> Option<PinView> {
         color,
         from_zoom,
         size,
+        style,
         ..
     } = row.pin.body
     else {
@@ -905,6 +917,7 @@ fn pin_view(row: PinRow) -> Option<PinView> {
         color,
         from_zoom,
         size,
+        style,
         x,
         y,
     })

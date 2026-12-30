@@ -10,12 +10,12 @@ import { WATERS } from "./water-styles";
  * ground needs a value `water` at each point: 0 on land, and else the depth. With
  * another look than the realistic one on the map `COAST` is among the `defines`, and that is
  * drawn also without `FINE`.
- * `day` is how much light comes from the sky, and `blend` which looks there are. */
-export function addWater(material: THREE.MeshLambertMaterial, clock: Clock, shore: Shore, day: { value: number }, blend: Blend) {
+ * `day` is how much light comes from the sky, `sea` the color of it in the water, and `blend` which looks there are. */
+export function addWater(material: THREE.MeshLambertMaterial, clock: Clock, shore: Shore, day: { value: number }, sea: { value: THREE.Color }, blend: Blend) {
   const before = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
-    Object.assign(shader.uniforms, { time: clock, day }, shore.uniforms, blend.uniforms);
+    Object.assign(shader.uniforms, { time: clock, day, sea }, shore.uniforms, blend.uniforms);
     const { water } = blend.used;
     // How much of it is the realistic water.
     const natural = muchOf("water", water, (style) => style === "realistic");
@@ -29,6 +29,7 @@ export function addWater(material: THREE.MeshLambertMaterial, clock: Clock, shor
         `#include <common>
         ${blend.head}
         uniform float time, day;
+        uniform vec3 sea;
         varying float depth;
         varying vec2 spot;
         // Where water of another look is, and where the realistic one is.
@@ -89,7 +90,7 @@ export function addWater(material: THREE.MeshLambertMaterial, clock: Clock, shor
           vec3 eye = normalize(vViewPosition);
           // The lower one looks over the water, the more of the sky is in it.
           float sky = 0.02 + 0.5 * pow(1.0 - max(dot(eye, normal), 0.0), 4.0);
-          outgoingLight = mix(outgoingLight, vec3(0.34, 0.46, 0.58) * day, sky * moving);
+          outgoingLight = mix(outgoingLight, sea * day, sky * moving);
           vec3 middle = normalize(directionalLights[0].direction + eye);
           float shine = max(dot(middle, normal), 0.0);
           outgoingLight += vec3(1.0, 0.94, 0.82) * day * moving * (0.22 * pow(shine, 60.0) + 0.7 * pow(shine, 420.0));

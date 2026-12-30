@@ -8,8 +8,8 @@ import { FRESH } from "./coast";
 import { FINER, REACH, type Part as Drawn } from "./coast-draw";
 import { make } from "./dom";
 import { copy, groundOf, load } from "./ground";
-import { takenBack } from "./forests";
-import { CELL, cellsOf, follow, HIGHEST, isWood, LOWEST, SPARED, WOODS, type Relief } from "./heights";
+import { brushForest, takenBack } from "./forests";
+import { CELL, cellsOf, follow, HIGHEST, isWood, LOWEST, type Relief } from "./heights";
 import { Overlay } from "./overlay";
 import type { Political } from "./political";
 import { beginning, PARTS, pathOf, type Place } from "./lines";
@@ -19,6 +19,7 @@ import { Regions, type Paint } from "./regions";
 import { prepare, sizeOf, tallOf } from "./models";
 import { dress, partySign, partyToken, percentOf, pinInside, signOf } from "./pins";
 import { RoadBands, WayBands, type Path } from "./roads-3d";
+import { USUAL_RADIUS } from "./strokes";
 import { isNear, Scenery, type Spot, type Standing } from "./scenery";
 import { fixedLevel } from "./quality";
 import { calm, mayMove } from "./screens";
@@ -58,10 +59,11 @@ export type Brush = "raise" | "lower" | "smooth" | "plant" | "clear";
 type Shown = { pin: Pin; element: HTMLElement; spot: Spot; ground: THREE.Vector3; tall: number; width: number; standing?: Standing };
 /** Left, top, right and bottom, in points of the heights. */
 type Part = [number, number, number, number];
+const both = (a: Part | undefined, b: Part): Part => (a ? [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])] : b);
 type Stroke =
   /** With `coast` the last stroke on the clean map belongs to it. */
   | { x: number; y: number; width: number; heights: Float32Array; lakes: Uint8Array; coast: boolean }
-  | { forest: Uint8Array }
+  | { forest: Uint8Array; trees: Uint8Array }
   /** The last one on the painted looks belongs to it. */
   | { looks: true }
   /** The look of a single road or pin was changed, and this takes it back. */
@@ -118,7 +120,7 @@ export class ReliefMap implements MapScreen {
   drawings = 0;
   brush: Brush | undefined;
   /** As a part of the longer side of the map. */
-  brushSize = 0.04;
+  brushSize = USUAL_RADIUS;
 
   private readonly box = make("div", "", "relief");
   private readonly labels = make("div");
@@ -185,7 +187,7 @@ export class ReliefMap implements MapScreen {
   /** The triangles for each step between the points of the grid. */
   private meshes = new Map<number, THREE.BufferAttribute>();
 
-  private relief: Relief = { width: 2, height: 2, strength: 60, heights: new Float32Array(4), lakes: new Uint8Array(4), forest: new Uint8Array(1) };
+  private relief: Relief = { width: 2, height: 2, strength: 60, heights: new Float32Array(4), lakes: new Uint8Array(4), forest: new Uint8Array(1), trees: new Uint8Array(4) };
   /** The heights as they are drawn: water has cut the slopes. */
   private shown = new Float32Array(4);
   /** Forests that are only looked at. */
@@ -607,21 +609,33 @@ export class ReliefMap implements MapScreen {
     let planted = false;
     let at: { clientX: number; clientY: number } | undefined;
     let since = 0;
+    /** Where the brush was in the picture before. */
+    let last: Spot | undefined;
     const paint = () => {
       if (!painting || !this.brush || this.closed) return;
       const spot = at && this.under(at);
       // As fast on every screen, however often it draws.
-      const now = performance.now();
-      const seconds = Math.min(0.1, (now - since) / 1000);
-      since = now;
+      const time = performance.now();
+      const seconds = Math.min(0.1, (time - since) / 1000);
+      since = time;
       const { brush } = this;
-      let area: Part | undefined;
-      if (spot && (brush === "plant" || brush === "clear")) planted = this.strokeForest(spot, brush === "plant") || planted;
-      else if (spot) area = this.stroke(spot, brush as "raise" | "lower" | "smooth", seconds);
-      if (area) {
-        touched ??= area;
-        touched = [Math.min(touched[0], area[0]), Math.min(touched[1], area[1]), Math.max(touched[2], area[2]), Math.max(touched[3], area[3])];
+      if (spot && (brush === "plant" || brush === "clear")) planted = this.strokeForest(last ?? spot, spot, brush === "plant") || planted;
+      else if (spot) {
+        // A small brush that moves fast would leave gaps.
+        const { u, v } = last ?? spot;
+        const away = Math.hypot((spot.u - u) * this.wide, (spot.v - v) * this.deep) / LONG;
+        let now: Part | undefined;
+        const steps = Math.min(40, Math.max(1, Math.ceil((2 * away) / this.brushSize)));
+        for (let n = 1; n <= steps; n++) {
+          const area = this.stroke({ u: u + ((spot.u - u) * n) / steps, v: v + ((spot.v - v) * n) / steps }, brush as "raise" | "lower" | "smooth", seconds / steps);
+          if (area) now = both(now, area);
+        }
+        if (now) {
+          this.fill(...now);
+          touched = both(touched, now);
+        }
       }
+      last = spot;
       requestAnimationFrame(paint);
     };
     const end = () => {
@@ -629,7 +643,7 @@ export class ReliefMap implements MapScreen {
       painting = false;
       if (before && touched) this.endHeights(before, touched);
       if (before && planted) {
-        this.strokes.push({ forest: before.forest });
+        this.strokes.push({ forest: before.forest, trees: before.trees });
         this.own = true;
         this.changed();
       }
@@ -640,6 +654,7 @@ export class ReliefMap implements MapScreen {
       if (!this.brush || e.button !== 0) return;
       box.setPointerCapture(e.pointerId);
       painting = true;
+      last = undefined;
       before = copy(this.relief);
       at = e;
       since = performance.now() - 16;
@@ -1554,22 +1569,10 @@ export class ReliefMap implements MapScreen {
     this.wake();
   }
 
-  /** Plants or clears forest around a point. Tells whether anything changed. */
-  private strokeForest({ u, v }: { u: number; v: number }, plant: boolean) {
-    const { width, height, heights, lakes, forest } = this.relief;
-    const { across } = cellsOf(this.relief);
-    const radius = Math.max(this.brushSize * (Math.max(width, height) - 1), CELL * 0.6);
-    let changed = false;
-    for (let cell = 0; cell < forest.length; cell++) {
-      const x = Math.min(width - 1, ((cell % across) + 0.5) * CELL);
-      const y = Math.min(height - 1, (Math.floor(cell / across) + 0.5) * CELL);
-      if (Math.hypot(x - u * (width - 1), y - v * (height - 1)) > radius) continue;
-      const wet = heights[y * width + x] < 0 || lakes[y * width + x];
-      const to = plant ? WOODS : SPARED;
-      if (forest[cell] === to || (plant && wet)) continue;
-      forest[cell] = to;
-      changed = true;
-    }
+  /** Plants or clears forest from one place to the next. Tells whether anything changed. */
+  private strokeForest(from: Spot, to: Spot, plant: boolean) {
+    const { width, height } = this.relief;
+    const changed = brushForest(this.relief, from, to, this.brushSize * (Math.max(width, height) - 1), plant);
     if (changed) this.plant();
     return changed;
   }
@@ -1596,7 +1599,7 @@ export class ReliefMap implements MapScreen {
   forest(after: Uint8Array): () => void {
     const before = this.relief.forest.slice();
     const change = (to: Uint8Array) => {
-      this.strokes.push({ forest: this.relief.forest.slice() });
+      this.strokes.push({ forest: this.relief.forest.slice(), trees: this.relief.trees.slice() });
       this.relief.forest = to;
       this.draft = undefined;
       this.own = true;
@@ -1610,7 +1613,8 @@ export class ReliefMap implements MapScreen {
     };
   }
 
-  /** One moment of a stroke, in seconds. Gives back the part that it changed. */
+  /** One moment of a stroke, in seconds. Gives back the part that it changed, which is not
+   * drawn yet. */
   private stroke({ u, v }: { u: number; v: number }, brush: "raise" | "lower" | "smooth", seconds: number): Part | undefined {
     const { width, height, heights, lakes } = this.relief;
     const { clean } = this.options;
@@ -1642,7 +1646,6 @@ export class ReliefMap implements MapScreen {
       // Who raises a lake wants land there.
       if (!clean && brush === "raise" && weight > 0.3) lakes[i] = 0;
     });
-    this.fill(x0, y0, x1, y1);
     return [x0, y0, x1, y1];
   }
 
@@ -1725,6 +1728,7 @@ export class ReliefMap implements MapScreen {
       this.use(last.all);
     } else if ("forest" in last) {
       this.relief.forest = last.forest;
+      this.relief.trees = last.trees;
       this.plant();
     } else {
       const { width, heights, lakes } = this.relief;

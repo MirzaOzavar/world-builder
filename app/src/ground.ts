@@ -13,6 +13,7 @@ export const copy = (relief: Relief): Relief => ({
   heights: relief.heights.slice(),
   lakes: relief.lakes.slice(),
   forest: relief.forest.slice(),
+  trees: relief.trees.slice(),
 });
 
 export const load = (image: string) =>

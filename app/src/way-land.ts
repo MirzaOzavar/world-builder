@@ -2,7 +2,7 @@
 // the ways over it. It looks at some hundred thousand points, so it is only used beside
 // the window.
 import { distances } from "./grids";
-import { CELL, cellsOf, isWood, type Relief } from "./heights";
+import { woodAt, type Relief } from "./heights";
 import { nearest, type Place } from "./lines";
 import { joined, leastEffort, nearestPoint, under, type Field } from "./way-search";
 
@@ -47,19 +47,18 @@ export class Land {
   /** The lines of the roads that are there. */
   private readonly roads: Place[][] = [];
 
-  constructor({ width: w, height: h, heights, lakes, forest }: Relief) {
+  constructor(relief: Relief) {
+    const { width: w, height: h, heights, lakes } = relief;
     [this.width, this.height] = [w, h];
-    const { across, down: rows } = cellsOf(this);
     const isSea = (i: number) => heights[i] < 0 && !lakes[i];
     const inland = distances(isSea, w, h);
     const effort = new Float32Array(w * h);
     for (let y = 0, i = 0; y < h; y++) {
       for (let x = 0; x < w; x++, i++) {
         if (isSea(i)) continue;
-        const wooded = isWood(forest[Math.min(Math.floor(y / CELL), rows - 1) * across + Math.min(Math.floor(x / CELL), across - 1)]);
         let more = WHIM * whim(x, y) + HIGH * Math.max(0, heights[i] - LOWLAND);
         if (lakes[i]) more += WATER;
-        else if (wooded) more += FOREST;
+        else if (woodAt(relief, i)) more += FOREST;
         if (inland[i] < 3) more += SHORE;
         effort[i] = 1 + more;
       }

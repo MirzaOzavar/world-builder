@@ -5,7 +5,7 @@ import type { Coast } from "./coast-map";
 import { labelled, make } from "./dom";
 import { pathOf, PARTS } from "./lines";
 import type { Points } from "./painted";
-import { brushSize, type Tool } from "./strokes";
+import { brushSize, USUAL_RADIUS, type Tool } from "./strokes";
 import { texts } from "./texts";
 
 export type WaterTool = keyof typeof texts.waterTools;
@@ -14,7 +14,7 @@ export const KINDS: Record<WaterTool, Kind> = { land: LAND, sea: SEA, lake: FRES
 
 /** A brush and the middle of a river reach so far, as parts of the longer side of the map. */
 export type Reach = { brush: number; river: number };
-export const usualReach = (): Reach => ({ brush: 0.015, river: 0.0025 });
+export const usualReach = (): Reach => ({ brush: USUAL_RADIUS, river: 0.0025 });
 const reachOf = (tool: WaterTool, reach: Reach) => (tool === "river" ? reach.river : reach.brush);
 
 /** `done` comes after each stroke, with what was there before it. */

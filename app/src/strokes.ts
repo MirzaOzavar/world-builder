@@ -91,11 +91,15 @@ export function choice<T>(options: [T, string][], now: T, choose: (to: T) => voi
   return row;
 }
 
-/** Sets the radius of a brush. Rivers and borders need a much finer one than seas. */
-export function brushSize(radius: number, change: (radius: number) => void) {
+/** The radius that a brush begins with, as a part of the longer side of the map. */
+export const USUAL_RADIUS = 0.015;
+
+/** Sets the radius of a brush. Rivers and borders need a much finer one than seas. `least`
+ * is the smallest one that still changes something. */
+export function brushSize(radius: number, change: (radius: number) => void, least = 0.0004) {
   const size = make("input");
   size.type = "range";
-  [size.min, size.max, size.value] = ["2", "28", String(Math.sqrt(radius) * 100)];
+  [size.min, size.max, size.value] = [String(Math.round(Math.sqrt(least) * 100)), "28", String(Math.sqrt(radius) * 100)];
   size.oninput = () => change((Number(size.value) / 100) ** 2);
   return size;
 }

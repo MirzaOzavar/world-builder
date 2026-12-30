@@ -115,7 +115,7 @@ function estimate({ width, height, finer, data, places }: Points): Relief {
       lakes[y * width + x] = Number(!land[i] && !sea[i]);
     }
   }
-  return { width, height, strength: 60, heights, lakes, forest: forests() };
+  return { width, height, strength: 60, heights, lakes, forest: forests(), trees: new Uint8Array(width * height) };
 
   /** Where dark green fills most of a cell. A map that is green all over has no
    * forests, only a green ground. */
@@ -144,5 +144,5 @@ function estimate({ width, height, finer, data, places }: Points): Relief {
 
 onmessage = ({ data }: MessageEvent<Points>) => {
   const relief = estimate(data);
-  postMessage(relief, { transfer: [relief.heights.buffer, relief.lakes.buffer, relief.forest.buffer] });
+  postMessage(relief, { transfer: [relief.heights.buffer, relief.lakes.buffer, relief.forest.buffer, relief.trees.buffer] });
 };

@@ -1,9 +1,10 @@
 // Plants forests over a chosen part of the land. It looks at some thousand cells only,
 // so the draft can follow a slider while it moves.
 import { blurred, distances } from "./grids";
-import { BARE, CELL, cellsOf, PLANTED, SPARED, WOODS, type Relief } from "./heights";
+import { AS_CELL, BARE, CELL, cellAt, cellsOf, CLEARED, GROWN, isWood, PARTLY, PLANTED, SPARED, woodAt, WOODS, type Relief } from "./heights";
 import type { Place } from "./lines";
 import type { Sign } from "./look";
+import type { Spot } from "./painted";
 
 export type Patches = "large" | "medium" | "small";
 /** How far a forest reaches, in cells. */
@@ -105,7 +106,7 @@ export function plantForests({ relief, share, patches, seed, places, distance, g
     // What was planted before makes room for the new forests.
     if (forest[cell] === PLANTED) forest[cell] = BARE;
     if (forest[cell] === SPARED || wet[cell] || !grows(cell)) continue;
-    if (forest[cell] === WOODS) kept++;
+    if (isWood(forest[cell])) kept++;
     else if (high[cell] < SUMMITS && isFree(cell)) open.push(cell);
   }
 
@@ -119,6 +120,48 @@ export function plantForests({ relief, share, patches, seed, places, distance, g
   for (const cell of open.sort((a, b) => score[b] - score[a]).slice(0, planted)) forest[cell] = PLANTED;
   const part = (cells: number) => (all ? cells / all : 0);
   return { forest, share: part(kept + planted), kept: part(kept), most: part(kept + open.length) };
+}
+
+/** Plants or clears forest from one place to the next, point by point. `radius` is in points. Tells whether
+ * anything changed. */
+export function brushForest(relief: Relief, from: Spot, to: Spot, radius: number, plant: boolean): boolean {
+  const { width, height, heights, lakes, forest, trees } = relief;
+  const [ax, ay, bx, by] = [from.u * (width - 1), from.v * (height - 1), to.u * (width - 1), to.v * (height - 1)];
+  const long = (bx - ax) ** 2 + (by - ay) ** 2;
+  const isDry = (i: number) => heights[i] >= 0 && !lakes[i];
+  const touched = new Set<number>();
+  for (let y = Math.max(0, Math.ceil(Math.min(ay, by) - radius)); y <= Math.min(height - 1, Math.max(ay, by) + radius); y++) {
+    for (let x = Math.max(0, Math.ceil(Math.min(ax, bx) - radius)); x <= Math.min(width - 1, Math.max(ax, bx) + radius); x++) {
+      const i = y * width + x;
+      const t = long ? Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / long)) : 0;
+      if (Math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)) > radius || (plant && !isDry(i))) continue;
+      const cell = cellAt(relief, x, y);
+      // Also a forest that was planted automatically belongs to the user from now on.
+      const kind = !plant ? forest[cell] : forest[cell] === WOODS || forest[cell] === PLANTED ? WOODS : PARTLY;
+      const point = !plant ? CLEARED : kind === WOODS ? AS_CELL : GROWN;
+      if (trees[i] === point && forest[cell] === kind) continue;
+      [trees[i], forest[cell]] = [point, kind];
+      touched.add(cell);
+    }
+  }
+  const { across, down } = cellsOf(relief);
+  for (const cell of touched) {
+    const [column, row] = [cell % across, Math.floor(cell / across)];
+    const points: number[] = [];
+    // The last cells have the points at the edge too.
+    for (let y = row * CELL; y < (row === down - 1 ? height : (row + 1) * CELL); y++) {
+      for (let x = column * CELL; x < (column === across - 1 ? width : (column + 1) * CELL); x++) points.push(y * width + x);
+    }
+    const dry = points.filter(isDry);
+    const land = dry.length ? dry : points;
+    if (land.every((i) => trees[i] === CLEARED)) forest[cell] = SPARED;
+    else if (forest[cell] === PARTLY && !points.some((i) => woodAt(relief, i))) forest[cell] = BARE;
+    else if (forest[cell] === PARTLY && dry.every((i) => trees[i] === GROWN)) {
+      forest[cell] = WOODS;
+      for (const i of points) if (trees[i] === GROWN) trees[i] = AS_CELL;
+    }
+  }
+  return touched.size > 0;
 }
 
 /** Takes back what one planting changed, but nothing that was changed after it. */

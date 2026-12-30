@@ -19,6 +19,8 @@ type Tell = {
   campaigns: () => Named[];
   /** Opens a campaign, or the world again. */
   enter: (place: string) => void;
+  /** Shows the session that is played, in the open campaign or in another one. */
+  play: (campaign?: string) => void;
   newCampaign: () => void;
   /** From a file. */
   addCampaign: () => void;
@@ -56,8 +58,10 @@ export class Navigation {
   private returned = false;
   /** Whether the campaigns are listed, to choose one. */
   private choosing = false;
+  /** Whether the sheet of the session is in front, or will be when one is chosen. */
+  private session = false;
   /** What the sheet in front shows: nothing yet, a world, a campaign, or the choice. */
-  private sheet: { world: string; campaign: string | undefined } | undefined;
+  private sheet: { world: string; campaign: string | undefined; side: number } | undefined;
   /** What the lists show now, and their records. */
   private drawn = "";
   private entries = new Map<string, HTMLElement[]>();
@@ -86,6 +90,8 @@ export class Navigation {
     $("by-category").onclick = show(true);
     withIcon($("world-side"), "globe", texts.worldSide).onclick = () => this.toWorld();
     withIcon($("campaign-side"), "book", texts.campaignSide).onclick = () => this.toCampaign();
+    withIcon($("session-side"), "list", texts.sessionSide).onclick = () => this.toSession();
+    $("session-side").title = texts.sessionSideHelp;
     $("views").setAttribute("aria-label", texts.categories);
     $("campaign-side").title = texts.campaignSideHelp;
     $("campaign-name").title = texts.otherCampaign;
@@ -112,7 +118,20 @@ export class Navigation {
     this.expanded = expanded;
     this.here = here;
     this.place = place;
+    this.choosing = this.session = false;
+  }
+
+  /** Whether the plan of a session stands on the left. */
+  get playing() {
+    return this.session && !this.choosing;
+  }
+
+  /** Lays the sheet of the session on top. */
+  play() {
+    if (this.playing) return;
+    this.session = true;
     this.choosing = false;
+    this.draw();
   }
 
   private get world() {
@@ -120,6 +139,7 @@ export class Navigation {
   }
 
   private toWorld() {
+    this.session = false;
     if (this.overview?.campaign) this.tell.enter(this.world);
     else this.choose(false);
   }
@@ -127,12 +147,27 @@ export class Navigation {
   /** Opens the campaign that was open last. The first time, and if there is none, the
    * user chooses. */
   private toCampaign() {
-    if (this.overview?.campaign || this.choosing) return;
-    const campaigns = this.tell.campaigns();
-    const last = localStorage.getItem(lastCampaign(this.world));
-    const known = campaigns.length === 1 ? campaigns[0] : campaigns.find((c) => c.id === last);
+    const { session } = this;
+    this.session = false;
+    if (this.overview?.campaign || this.choosing) return void (session && this.draw());
+    const known = this.lastCampaign();
     if (known) this.tell.enter(known.id);
     else this.choose(true);
+  }
+
+  /** The same, with the session that is played there. */
+  private toSession() {
+    if (this.playing || this.overview?.campaign) return this.tell.play();
+    const known = this.lastCampaign();
+    if (known) return this.tell.play(known.id);
+    this.session = true;
+    this.choose(true);
+  }
+
+  private lastCampaign(): Named | undefined {
+    const campaigns = this.tell.campaigns();
+    const last = localStorage.getItem(lastCampaign(this.world));
+    return campaigns.length === 1 ? campaigns[0] : campaigns.find((c) => c.id === last);
   }
 
   private choose(choosing: boolean) {
@@ -142,7 +177,7 @@ export class Navigation {
 
   /** The category that new records are put in. */
   get newRecordsGoTo(): string | undefined {
-    return this.byCategory && !this.choosing ? this.category(this.here)?.id : undefined;
+    return this.byCategory && !this.choosing && !this.playing ? this.category(this.here)?.id : undefined;
   }
 
   show(overview: Overview, openPage: string | undefined) {
@@ -151,7 +186,7 @@ export class Navigation {
     this.openPage = openPage;
     if (overview.campaign) localStorage.setItem(lastCampaign(this.world), this.place);
     this.draw();
-    if (openPage && another && this.byCategory && !this.returned) this.reveal(openPage);
+    if (openPage && another && this.byCategory && !this.returned && !this.playing) this.reveal(openPage);
     this.returned = false;
   }
 
@@ -191,7 +226,7 @@ export class Navigation {
 
   /** Whether the categories are shown as boxes now. */
   private get boxes() {
-    return this.byCategory && !this.choosing && showsBoxes(!!this.overview?.campaign);
+    return this.byCategory && !this.choosing && !this.playing && showsBoxes(!!this.overview?.campaign);
   }
 
   /** The category that is open there, if it still is one. */
@@ -333,7 +368,7 @@ export class Navigation {
   /** Opens a category that was found, and those above it. */
   openCategory(id: string) {
     this.byCategory = true;
-    this.choosing = false;
+    this.choosing = this.session = false;
     if (this.boxes) return this.goTo(id);
     this.here = id;
     this.expandTo(id);
@@ -353,7 +388,9 @@ export class Navigation {
     const { records, categories, campaign } = overview;
     const looks = records.map((r) => lookOf(r.id).sign);
     const list = this.choosing
-      ? [this.place, this.tell.campaigns()]
+      ? [this.place, this.session, this.tell.campaigns()]
+      : this.playing
+      ? [this.place, "session"]
       : [this.byCategory, this.boxes, this.here, [...this.expanded], records, looks, categories, overview.starred];
     const toDraw = JSON.stringify([this.choosing, overview.name, campaign?.world, ...list]);
     // Opening a page changes only which one is marked.
@@ -371,20 +408,23 @@ export class Navigation {
   /** Writes the list, on the other sheet if it is that of the other side. */
   private turnSheet(overview: Overview) {
     const before = this.sheet;
-    const now = { world: this.world, campaign: overview.campaign ? this.place : undefined };
-    const onCampaigns = this.choosing || !!now.campaign;
-    const were = $("sheets").classList.contains("campaign");
+    const side = this.session ? 2 : this.choosing || overview.campaign ? 1 : 0;
+    const now = { world: this.world, campaign: overview.campaign ? this.place : undefined, side };
     const another = before?.campaign !== now.campaign;
-    const turn = before?.world === now.world && (were !== onCampaigns || (another && !!before.campaign && !!now.campaign));
-    const change = turn ? changeSheets(onCampaigns) : undefined;
+    const turn = before?.world === now.world && (before.side !== side || (another && !!before.campaign && !!now.campaign));
+    const change = turn ? changeSheets(side >= before.side && side > 0) : undefined;
     this.sheet = now;
-    for (const id of ["sheet", "sheets"]) $(id).classList.toggle("campaign", onCampaigns);
-    $("world-side").setAttribute("aria-pressed", String(!onCampaigns));
-    $("campaign-side").setAttribute("aria-pressed", String(onCampaigns));
+    ["world-side", "campaign-side", "session-side"].forEach((id, i) => $(id).setAttribute("aria-pressed", String(i === side)));
+    for (const id of ["sheet", "sheets"]) {
+      $(id).classList.toggle("campaign", side === 1);
+      $(id).classList.toggle("playing", side === 2);
+    }
     $("campaign-name").hidden = !now.campaign;
     withIcon($("campaign-name"), "book", overview.name);
     $("campaign-name").setAttribute("aria-expanded", String(this.choosing));
-    $("lists").hidden = this.choosing;
+    $("lists").hidden = this.choosing || this.playing;
+    $("plan").hidden = !this.playing;
+    $("records").hidden = $("new-record").hidden = this.playing;
     this.drawAll(overview);
     if (before && (another || before.world !== now.world)) $("records").scrollTop = this.left.get(this.place)?.top ?? 0;
     change?.();
@@ -397,7 +437,7 @@ export class Navigation {
     const all = () => overview.records.map((r) => this.record(r, 0));
     const { boxes } = this;
     const tree = () => (boxes ? this.drawBoxes(overview) : this.tree(overview));
-    const rows = this.choosing ? this.campaigns() : this.byCategory ? tree() : all();
+    const rows = this.playing ? [] : this.choosing ? this.campaigns() : this.byCategory ? tree() : all();
     $("records").classList.toggle("boxes", boxes);
     $("records").replaceChildren(...rows);
     $("views").hidden = !this.byCategory;
@@ -410,7 +450,7 @@ export class Navigation {
   private drawStars({ records, starred }: Overview) {
     this.stars.clear();
     const kept = new Set(starred);
-    const rows = this.choosing ? [] : records.filter((r) => kept.has(r.id));
+    const rows = this.choosing || this.playing ? [] : records.filter((r) => kept.has(r.id));
     const list = $("starred");
     list.hidden = !rows.length;
     list.setAttribute("aria-label", texts.starred);
@@ -432,7 +472,7 @@ export class Navigation {
     const rows = campaigns.map(({ id, name }) => {
       const item = paint(make("li"), { color: "campaign", sign: "book" });
       const here = id === this.place;
-      const entry = button("", () => (here ? this.choose(false) : this.tell.enter(id)), "record");
+      const entry = button("", () => (this.session ? this.tell.play(id) : here ? this.choose(false) : this.tell.enter(id)), "record");
       entry.append(icon("book"), make("span", name));
       entry.setAttribute("aria-current", String(here));
       const edit = button("", () => this.editCampaign({ id, name }), "edit");

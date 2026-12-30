@@ -14,6 +14,7 @@ import { openWorld, state } from "./main";
 import type { WorldMap } from "./map";
 import { buildingOf } from "./buildings";
 import { signOf } from "./pins";
+import { roman, stepsIn } from "./plan-text";
 import { fromFile as regionsOf, PAINTABLE, toFile as regionsToFile } from "./regions";
 import type { ReliefMap } from "./relief";
 import { bringOver, isUsual, reset, setSetting, setting, SETTING_NAMES, type Setting, type Value, usualOf, valuesOf } from "./settings";
@@ -4208,6 +4209,123 @@ export async function run() {
     await openWorld(table);
     equal(document.getElementById("combats")!.hidden, true, "in the world");
   });
+
+  await check("a pasted plan becomes steps, whatever its headings and bullets look like", async () => {
+    const plan = "I — The harbour\r\n• Arrive late\n○ The light is out\nand nobody knows why\n• Talk to the keeper\n\nII — The way up";
+    equal(
+      stepsIn(plan),
+      [["The harbour", 0], ["Arrive late", 1], ["The light is out and nobody knows why", 2], ["Talk to the keeper", 1], ["The way up", 0]],
+      "headings and bullets",
+    );
+    equal(stepsIn("- One\n- Two\n    - Three"), [["One", 0], ["Two", 0], ["Three", 1]], "bullets alone");
+    equal(stepsIn("One\n\tTwo\n\t\tThree\n\t\t\tFour\nI go home"), [["One", 0], ["Two", 1], ["Three", 2], ["Four", 2], ["I go home", 0]], "tabs");
+    equal(stepsIn(" \n "), [], "nothing");
+    equal([1, 4, 9, 14, 40].map(roman), ["I", "IV", "IX", "XIV", "XL"], "numbers");
+  });
+
+  await check("a session is planned in steps and played, and nothing else changes by it", async () => {
+    const { id } = state().worlds.find((w) => w.id === table)!.campaigns.find((c) => c.name === "The Long Road")!;
+    await openWorld(table);
+    const known = state().overview.records.length;
+    const steps = () => [...document.querySelectorAll<HTMLElement>(".steps-of-plan li")];
+    const depths = () => steps().map((s) => s.style.getPropertyValue("--depth") + s.querySelector(".name")!.textContent);
+    const stepOf = (name: string) => steps().find((s) => s.querySelector(".name")!.textContent!.includes(name))!;
+    const openStep = async (name: string) => {
+      stepOf(name).querySelector<HTMLElement>(".name")!.click();
+      await until(`step ${name}`, () => heading() === name && state().editors.length === 1);
+    };
+    const key = (name: string, press: string) =>
+      stepOf(name).querySelector(".handle")!.dispatchEvent(new KeyboardEvent("keydown", { key: press, bubbles: true, cancelable: true }));
+    const card = (name: string) => [...document.querySelectorAll<HTMLElement>(".plan-card")].find((c) => c.querySelector(".name")!.textContent!.startsWith(name));
+    const addCard = async (name: string) => {
+      fill(".add-card input", name);
+      submit(".add-card");
+      await until(`card ${name}`, () => card(name));
+    };
+    const lines = () => [...document.querySelectorAll("#cast .lines li:not(.day)")];
+
+    await openWorld(id);
+    click("#session-side");
+    await until("the plan", () => !document.getElementById("plan")!.hidden && document.querySelector(".plan select"));
+    const select = document.querySelector<HTMLSelectElement>(".plan select")!;
+    select.value = "";
+    select.dispatchEvent(new Event("change"));
+    fill("#ask form input", "The harbour lights");
+    submit("#ask form");
+    await until("the new session", () => heading() === "The harbour lights");
+    const records = state().overview.records.length;
+
+    const pasted = new DataTransfer();
+    pasted.setData("text/plain", "I — Downtime\nII — The dark lighthouse\n• Arrive\n• Talk");
+    const field = document.querySelector(".add-step")!;
+    const paste = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, "clipboardData", { value: pasted });
+    field.dispatchEvent(paste);
+    await until("the steps", () => steps().length === 4);
+    equal(depths(), ["0I. Downtime", "0II. The dark lighthouse", "1Arrive", "1Talk"], "steps");
+    key("Talk", "ArrowUp");
+    await until("another order", () => depths()[2] === "1Talk");
+    key("Arrive", "ArrowRight");
+    await until("one level deeper", () => depths()[3] === "2Arrive");
+    stepOf("Downtime").querySelector<HTMLElement>(".tick")!.click();
+    await until("a played step", () => stepOf("Downtime").classList.contains("played"));
+
+    await openStep("The dark lighthouse");
+    atEnd();
+    await type("The light is out.");
+    await saved();
+    await addCard("Grey Inn");
+    await addCard("At the ford");
+    await addCard("Old Kerem");
+    equal(card("Old Kerem")!.classList.contains("light"), true, "a card of its own");
+    equal(card("Grey Inn")!.classList.contains("light"), false, "a linked one");
+    equal([...document.querySelectorAll(".step-page .groups h2")].map((h) => h.textContent)[0], texts.cardGroups.people, "groups");
+    const note = card("Old Kerem")!.querySelector("textarea")!;
+    note.focus();
+    note.value = "Half blind";
+    note.blur();
+    fill("#cast form input", "They drank with Old Kerem at the Grey Inn");
+    submit("#cast form");
+    await until("the line", () => lines().length === 1);
+    equal(lines()[0].querySelector(".light")?.textContent, "Old Kerem", "a name that is only here");
+    equal(lines()[0].querySelector(".leads")?.textContent, "Grey Inn", "a name with a page");
+    equal(state().overview.records.length, records, "records");
+
+    // Another step and back again: all is there.
+    await openStep("Talk");
+    equal(!!card("Old Kerem"), false, "a card of another step");
+    await openStep("The dark lighthouse");
+    equal(document.querySelector("#page .tiptap")!.textContent, "The light is out.", "the text");
+    equal(card("Old Kerem")!.querySelector("textarea")!.value, "Half blind", "the note");
+    lines()[0].querySelector<HTMLElement>(".leads")!.click();
+    await opened("Grey Inn");
+    equal(document.getElementById("plan")!.hidden, false, "the plan stays beside a page");
+    click("#steps button");
+    await until("the step again", () => heading() === "The dark lighthouse");
+
+    stepOf("The dark lighthouse").querySelector<HTMLElement>(".bin")!.click();
+    await until("one step", () => steps().length === 1 && heading() === "Downtime");
+    equal(lines().length, 1, "what happened stays");
+    click(".undone button", texts.undo);
+    await until("all steps again", () => steps().length === 4 && heading() === "The dark lighthouse" && card("Old Kerem"));
+
+    fill("#search", "Kerem");
+    await until("the step that has the word", () => document.querySelector("#page .results button")?.textContent?.includes("The dark lighthouse"));
+    click("#page .results button");
+    await until("the step that was found", () => heading() === "The dark lighthouse" && card("Old Kerem"));
+
+    click("#campaign-side");
+    equal(document.getElementById("plan")!.hidden, true, "the campaign's own list");
+    click("#world-side");
+    await until("the world", () => !state().overview.campaign);
+    equal(state().overview.records.length, known, "records of the world");
+    // From the world it leads to the campaign that was open last.
+    click("#session-side");
+    await until("the session from the world", () => state().overview.campaign && heading() === "The dark lighthouse");
+    const session = state().overview.campaign!.sessions.find((s) => s.name === "The harbour lights")!;
+    await backend.deleteRecord(session.record);
+    await openWorld(id);
+  }, 60);
 
   await check("enemies come from the ready creatures and from the user's own", async () => {
     await openWorld(state().worlds.find((w) => w.id === table)!.campaigns.find((c) => c.name === "The Long Road")!.id);

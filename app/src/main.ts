@@ -24,7 +24,7 @@ import { showForester, type Forester } from "./forester";
 import { Coast, drawBridges } from "./coast-map";
 import { showCorrecting } from "./coast-tools";
 import { combatsPage, Tracker } from "./combats";
-import { newCampaign, proposalsPage, sessionLine, sessionsPage, showCast, showMapBeside, standingLine } from "./campaigns";
+import { newCampaign, proposalsPage, sessionLine, sessionsPage, showBeside, showCast, showMapBeside, standingLine } from "./campaigns";
 import { $, ask, askName, bin, button, make, menu, nameForm, withIcon } from "./dom";
 import { showDrive } from "./drive";
 import type { SectionEditor } from "./editor";
@@ -55,6 +55,7 @@ import { setUpOptions } from "./options";
 import { covered, setUpPanel, showPanel } from "./panel";
 import { showPlayerView, stepInPlayerView } from "./players";
 import { sections } from "./sections";
+import { chooseSession, noSession, Table } from "./session";
 import { askOther, similarPage } from "./similar";
 import { tabOf, tabs } from "./tabs";
 import { templatesPage } from "./templates";
@@ -103,6 +104,9 @@ let opening = 0;
 let tracker: Tracker | undefined;
 /** The one that was made last, which may still be on its way to the page. */
 let ready: Tracker | undefined;
+
+/** The session whose plan stands on the left. */
+let table: Table | undefined;
 
 let map: MapScreen | undefined;
 let chosenMap: string | undefined;
@@ -227,6 +231,8 @@ async function showReceived() {
   if (!isThere(place)) return leaveDeleted(world);
   await refresh();
   if (tracker) return showCombat(tracker.id);
+  // Its session may be gone. What else changed in it is shown already.
+  if (inSession() && !overview.campaign?.sessions.some((s) => s.record === table?.id)) return showSession();
   if (!openPage || $<HTMLInputElement>("search").value) return;
   const before = saves;
   const page = await backend.page(openPage).catch(() => undefined);
@@ -492,6 +498,7 @@ async function enter(id: string, then?: { map?: string }) {
   navigation.enter(id);
   localStorage.setItem(LAST_PLACE, id);
   openPage = undefined;
+  table = undefined;
   // A campaign is played on the maps of its world.
   if (worldHere() !== before) chosenMap = undefined;
   chosenMap = then?.map ?? chosenMap;
@@ -571,7 +578,7 @@ async function showOverview() {
     ...overview.templates.map((t) => new Option(t.name, t.id, false, t.id === chosen)),
   );
   showStatus();
-  await Promise.all([showMap(), network.refresh()]);
+  await Promise.all([showMap(), network.refresh(), ...(table && (navigation.playing || inSession()) ? [table.receive()] : [])]);
 }
 
 /** The buttons at the top, with those marked that show something now. */
@@ -586,7 +593,7 @@ function afterPlayerView() {
 async function closeEditors() {
   const closing = editors;
   editors = [];
-  await Promise.all([...closing.map((editor) => editor.close()), ...kept, tracker?.save()]);
+  await Promise.all([...closing.map((editor) => editor.close()), ...kept, tracker?.save(), table?.save()]);
 }
 
 /** Grows with everything saved on the open page. Reading does not wait for
@@ -636,6 +643,7 @@ function hidePage() {
   showTracker(undefined);
   openPage = shownPage = undefined;
   shownOwn = "";
+  document.body.removeAttribute("data-session");
   $("page").replaceChildren();
   showPanel(false);
   network.choose(undefined);
@@ -653,6 +661,7 @@ function showTracker(now: Tracker | undefined) {
 function fillPage(...content: HTMLElement[]) {
   showTracker(ready && content.includes(ready.element) ? ready : undefined);
   $("page").replaceChildren(...content);
+  document.body.toggleAttribute("data-session", inSession());
   showPanel(true);
   network.choose(openPage);
   map?.cover(covered());
@@ -732,7 +741,7 @@ export async function open(record: string) {
     journey.show(page.id);
   };
   const top = [
-    ...sessionLine(page, options),
+    ...sessionLine(page, options, () => run(showSession(page.id))),
     ...stopsOf(page.id, options, showWay),
     ...secretsOfSession(page.id, page.links.map((l) => l.record), options),
     about,
@@ -883,7 +892,7 @@ async function showTrash() {
       await backend.bringBack(item.id);
       if (item.kind === "campaign") await readWorlds();
       if (openPage && item.kind !== "pin") await open(openPage);
-      else await refresh();
+      else await (inSession() ? showAgain() : refresh());
       await showTrash();
     };
     row.append(what, button(texts.bringBack, () => run(back())));
@@ -905,8 +914,8 @@ const openNotes = () =>
     }),
   );
 
-/** Shows a page that is not of a record. */
-async function showOwn(what: string, read: () => Promise<HTMLElement[]>) {
+/** Shows a page that is not of a record, and in place of the map what `beside` does. */
+async function showOwn(what: string, read: () => Promise<HTMLElement[]>, beside: () => unknown = () => showCast(undefined, undefined)) {
   await saveAll();
   const turn = ++opening;
   await readOverview();
@@ -917,16 +926,18 @@ async function showOwn(what: string, read: () => Promise<HTMLElement[]>) {
   const area = $("page-area");
   // A change on the page does not lose the place.
   const top = shownOwn === what && openPage === undefined ? area.scrollTop : 0;
-  const back = steps.arrive({ own: what }, place!, toolText(what) ?? ready?.name ?? "");
+  const back = steps.arrive({ own: what }, place!, nameOfOwn(what));
   chosenMap = back?.map ?? chosenMap;
   shownOwn = what;
   openPage = undefined;
   $("page").style.removeProperty("--topic");
   fillPage(...content);
   area.scrollTop = back?.scroll ?? top;
-  await Promise.all([showOverview(), showCast(undefined, undefined)]);
+  await Promise.all([showOverview(), beside()]);
   lookAgain(back, map, drawnMap);
 }
+
+const nameOfOwn = (what: string) => toolText(what) ?? (isSession(what) ? (table?.name ?? texts.sessionSide) : (ready?.name ?? ""));
 
 /** The button at the top whose page is shown. One combat is a page of its own. */
 const openTool = () =>
@@ -976,6 +987,71 @@ async function showCombat(id: string) {
     return [ready.element];
   });
 }
+
+// ---- playing a session ---------------------------------------------------------------
+
+/** The page of a session is called so, with its record and the open step. */
+const SESSION = "session";
+const isSession = (own: string) => own.split(" ")[0] === SESSION;
+const inSession = () => openPage === undefined && isSession(shownOwn);
+
+/** Shows the plan of a session: the one that is wanted, or the one that is played now.
+ * An empty `step` is the whole session. */
+async function showSession(wanted?: string, step?: string): Promise<void> {
+  if (!overview.campaign) return closePage();
+  const id = chooseSession(overview, wanted);
+  if (!id) {
+    table = undefined;
+    navigation.play();
+    return showOwn(SESSION, async () => noSession(newSession));
+  }
+  if (table?.id !== id) {
+    await table?.save();
+    const { plan } = await backend.actInSession(id, { do: "look" });
+    table = new Table(plan, {
+      overview: () => overview,
+      openRecord,
+      openCombat: (combat) => run(showCombat(combat)),
+      show: (session, of) => run(showSession(session, of)),
+      newSession,
+      run,
+      change: (work) => run(work().then(refresh)),
+      onState: (state) => {
+        if (state === "saving") return showStatus(state);
+        saves++;
+        run(refreshStatus("saved"));
+      },
+      onError: showError,
+    });
+  }
+  const now = table;
+  navigation.play();
+  await saveAll();
+  await now.receive();
+  const page = now.choose(step === "" ? null : step);
+  const shown = now.editors;
+  await showOwn(
+    `${SESSION} ${id} ${now.openStep ?? ""}`,
+    async () => page,
+    () => showBeside(id, now.beside),
+  );
+  if ($("page").contains(page[0])) editors = shown;
+}
+
+const newSession = () =>
+  askName(texts.newSessionName, texts.add, "", (name) =>
+    run(backend.addSession(name).then(async (id) => {
+      await refresh();
+      await showSession(id);
+    })),
+  );
+
+/** Opens a campaign with the session that is played in it. */
+async function play(campaign?: string) {
+  if (campaign && campaign !== place) await enter(campaign, {});
+  await showSession();
+}
+
 const showKnowledge = (): Promise<void> =>
   showOwn("knowledge", async () =>
     secretsPage(overview, { overview: () => overview, openRecord, change: (work) => run(work().then(showKnowledge)) }),
@@ -995,6 +1071,7 @@ async function showAgain(): Promise<void> {
     await refresh();
     return showCombat(tracker.id);
   }
+  if (inSession()) return showSession(table?.id, table?.openStep ?? "");
   return (ownPages[shownOwn] ?? refresh)();
 }
 
@@ -1062,6 +1139,7 @@ async function showStep({ what, folder }: Step): Promise<void> {
     return search(what.search);
   }
   if (what.own.startsWith("combat ")) return showCombat(what.own.slice(7)).catch(showCombats);
+  if (isSession(what.own)) return showSession(...what.own.split(" ").slice(1));
   await ownPages[what.own]();
 }
 
@@ -1108,6 +1186,10 @@ async function openFound({ kind, id, name, item, campaign }: Found) {
       return open(id);
     case "combat":
       return showCombat(id);
+    case "step": {
+      const { plan } = await backend.actInSession(id, { do: "look" });
+      return showSession(plan.session, plan.session === id ? "" : id);
+    }
     case "category":
       await (openPage ? open(openPage) : closePage());
       return navigation.openCategory(id);
@@ -1850,6 +1932,7 @@ function setUp() {
     deleteRecord,
     campaigns: () => worlds.find((w) => w.id === worldHere())?.campaigns ?? [],
     enter: (id) => run(enter(id)),
+    play: (campaign) => run(play(campaign)),
     newCampaign: addCampaign,
     addCampaign: askCampaignFile,
     renameCampaign: (id, name) => run(backend.renameCampaign(id, name).then(readWorlds).then(refresh)),
@@ -2004,7 +2087,7 @@ function setUp() {
   document.addEventListener("input", () => (lastInput = Date.now()), true);
 }
 
-const saveAll = async () => void (await Promise.all([...editors.map((editor) => editor.save()), ...kept, tracker?.save(), saveMap()]));
+const saveAll = async () => void (await Promise.all([...editors.map((editor) => editor.save()), ...kept, tracker?.save(), table?.save(), saveMap()]));
 
 async function start() {
   const now = await backend.start();

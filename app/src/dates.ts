@@ -1,5 +1,5 @@
 // Dates in the calendar of a world: in words, and for typing them in.
-import type { Calendar, When } from "./backend";
+import type { Calendar, Week, When } from "./backend";
 import { make } from "./dom";
 import { texts } from "./texts";
 
@@ -57,4 +57,25 @@ export function dateInput(name: string, now: Day | null, calendar: Calendar) {
   read();
   element.append(year, month, day);
   return { element, read };
+}
+
+// ---- counting days ---------------------------------------------------------------------
+
+/** Whether the calendar has this date, with its month and day. */
+export function isWhole({ month, day }: Day, calendar: Calendar): boolean {
+  return !!month && !!day && day <= (calendar[month - 1]?.days ?? 0);
+}
+
+/** Counts from the first day of the year 1, which is 0. The core counts the same way. */
+export function dayNumber({ year, month, day }: Day, calendar: Calendar): number {
+  const length = (months: Calendar) => months.reduce((sum, m) => sum + m.days, 0);
+  return (year - 1) * length(calendar) + length(calendar.slice(0, (month ?? 1) - 1)) + (day ?? 1) - 1;
+}
+
+/** Of a whole number of any sign. */
+export const modulo = (n: number, by: number) => ((n % by) + by) % by;
+
+/** Nothing if there are no weekdays, or no such date. */
+export function weekdayOf(date: Day, calendar: Calendar, { days, first }: Week): string | undefined {
+  return days.length && isWhole(date, calendar) ? days[modulo(dayNumber(date, calendar) + first, days.length)] : undefined;
 }

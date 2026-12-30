@@ -10,6 +10,7 @@ import { button, labelled, make } from "./dom";
 import { colorButtons, politicalChoice } from "./land-choice";
 import { PAINTABLE, type Paint } from "./regions";
 import type { Brush, ReliefMap } from "./relief";
+import { daylight, onDaylight } from "./daylight";
 import { onSetting, setSetting, setting, valuesOf } from "./settings";
 import { signOf } from "./pins";
 import { choice, paintOn } from "./strokes";
@@ -227,6 +228,19 @@ export function showEnvironment(area: HTMLElement, map: ReliefMap, window: Windo
     sky.replaceChildren(make("h3", name), row, make("small", help));
   };
 
+  /** The same for the time of day in the calendar. */
+  const hours = make("div", "", "joined");
+  const drawHours = () => {
+    hours.hidden = tab !== "light";
+    const { name, help } = texts.settings.hourLight;
+    const row = choice<"on" | "off">([["on", texts.on], ["off", texts.off]], setting("hourLight"), (to) => setSetting("hourLight", to));
+    row.classList.add("two");
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", name);
+    const now = daylight();
+    hours.replaceChildren(make("h3", name), row, make("small", now ? texts.hourDecides(texts.settings.light.values[now].toLowerCase()) : help));
+  };
+
   const clear = button(texts.clearLooks, () => window.run(map.clearLooks()));
 
   /** Lets a single road or pin have the chosen look. */
@@ -357,6 +371,7 @@ export function showEnvironment(area: HTMLElement, map: ReliefMap, window: Windo
     drawLooks(now);
     drawJoined();
     drawSky();
+    drawHours();
     drawKept();
     trees.hidden = tab !== "forest";
     undo.hidden = tab === "light";
@@ -367,11 +382,12 @@ export function showEnvironment(area: HTMLElement, map: ReliefMap, window: Windo
 
   const actions = make("div", "", "actions");
   actions.append(undo, button(texts.shapeDone, window.done, "main"));
-  area.replaceChildren(tabs, spots, hint, lands, looks, ofLooks, joined, sky, kept, toClean, clear, trees, forMaps, where, about, actions);
+  area.replaceChildren(tabs, spots, hint, lands, looks, ofLooks, joined, sky, hours, kept, toClean, clear, trees, forMaps, where, about, actions);
   area.classList.add("environment");
   area.hidden = false;
   draw();
   const forget = [...PARTS, "sky" as const].map((name) => onSetting(name, draw));
+  forget.push(onDaylight(draw));
 
   return {
     refresh: draw,

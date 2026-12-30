@@ -26,6 +26,7 @@ const SETTINGS = {
   // "dusk" is called sunset since there is a sunrise. Worlds and computers keep the old word.
   light: { values: ["sunrise", "day", "dusk", "night"], usual: "day" },
   sky: { values: yesNo, usual: "on" },
+  hourLight: { values: yesNo, usual: "on" },
 
   distances: { values: ["both", "miles", "km"], usual: "both" },
   newMaps: { values: ["2d", "3d"], usual: "2d" },

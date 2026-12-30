@@ -21,6 +21,8 @@ type Window = {
   /** Measures from the party, or tells whether a click on it was meant for measuring. */
   measure: () => void;
   picked: () => boolean;
+  /** Which day it is, in words, if that is known. */
+  today: () => string | undefined;
   run: (work: Promise<unknown>) => void;
 };
 
@@ -140,20 +142,23 @@ export class Party {
     return this.placing && !!pin && this.putAt(pin.x, pin.y);
   }
 
-  /** Moves it on the map that is shown, and offers to undo that. */
-  async move(to: Place, text: string = texts.partyMoved) {
+  /** Moves it on the map that is shown, and offers to undo that. The date goes on by the
+   * days that passed. */
+  async move(to: Place, text: string = texts.partyMoved, days = 0) {
     const map = this.window.view()?.id;
     if (!map) return;
     const [x, y] = to.map((n) => Math.round(Math.min(1, Math.max(0, n)) * PARTS));
-    const before = await backend.moveParty(map, x, y);
+    // Moved by hand, it only stands elsewhere. A journey takes its days.
+    const before = days ? await backend.travel(map, x, y, days) : await backend.moveParty(map, x, y);
     await this.window.refresh();
     if (this.isOpen) this.row();
     const undo = async () => {
-      await backend.setParty(map, before);
+      await (Array.isArray(before) ? backend.travelBack(map, before) : backend.setParty(map, before));
       await this.window.refresh();
       if (this.isOpen) this.row();
     };
-    offerUndo(text, () => this.window.run(undo()));
+    const today = days ? this.window.today() : undefined;
+    offerUndo(today ? `${text} ${texts.todayIs(today)}` : text, () => this.window.run(undo()));
   }
 
   // ---- what can be done with it ----------------------------------------------------------------

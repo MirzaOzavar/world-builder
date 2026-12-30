@@ -1,6 +1,6 @@
 // The timeline, the date of a record on its page, and the calendar.
 import { backend, type Calendar, type Overview, type Page, type Progress, type Timeline, type When } from "./backend";
-import { dateInput, NO_DATE, whenText } from "./dates";
+import { dateInput, dayNumber, dayText, isWhole, modulo, NO_DATE, weekdayOf, whenText, type Day } from "./dates";
 import { $, ask, bin, button, labelled, make, withIcon } from "./dom";
 import type { FieldsOptions } from "./fields";
 import { detailsMark, eye } from "./marks";
@@ -57,7 +57,11 @@ export function eventLine(page: Page, options: FieldsOptions): HTMLElement {
   lines.onchange = () => {
     const [when, progress] = [inputs.read(), state.value as Progress];
     const saving = backend.saveEvent(page.id, event.id, when, progress);
-    options.keep(saving.then(() => Object.assign(event, { when, progress })));
+    const saved = saving.then(() => {
+      Object.assign(event, { when, progress });
+      options.dated();
+    });
+    options.keep(saved);
   };
   const aside = make("div", "", "aside");
   aside.append(
@@ -91,7 +95,7 @@ export async function timelinePage(
   const buttons = make("div", "", "buttons");
   buttons.append(button(texts.newEvent, () => newEvent(overview, change), "main"));
   // The calendar belongs to the world.
-  if (!overview.campaign) buttons.append(button(texts.calendar, () => editCalendar(overview.calendar, change)));
+  if (!overview.campaign) buttons.append(button(texts.calendar, () => editCalendar(backend.openPlace()!, overview, overview.today?.date, change)));
   const lost = outside.length ? [make("p", texts.outsideCalendar, "message")] : [];
   lost[0]?.append(...outside.map((r) => leads(r.id, button(r.name, () => open(r.id)))));
   const list = make("ol", "", "timeline");
@@ -164,7 +168,8 @@ function newEvent(overview: Overview, change: Change) {
 
 // ---- the calendar --------------------------------------------------------------------
 
-function editCalendar(calendar: Calendar, change: Change) {
+/** `known` is a day whose weekday the user may know. */
+export function editCalendar(world: string, { calendar, week }: Pick<Overview, "calendar" | "week">, known: Day | undefined, change: Change) {
   const dialog = $<HTMLDialogElement>("ask");
   const form = make("form", "", "calendar");
   const rows = make("ol");
@@ -184,13 +189,52 @@ function editCalendar(calendar: Calendar, change: Change) {
     return item;
   };
   rows.append(...calendar.map((m) => row(m.name, m.days)));
+  // ---- the weekdays
+  const at: Day = known && isWhole(known, calendar) ? known : { year: 1, month: 1, day: 1 };
+  const days = make("ol", "", "weekdays");
+  const falls = make("select");
+  const dayNames = () => [...days.querySelectorAll("input")].map((input) => input.value.trim());
+  /** Whoever renames or adds one still means the same place in the week. */
+  const drawFalls = (now = Math.max(0, falls.selectedIndex)) => {
+    const names = dayNames();
+    falls.replaceChildren(...names.map((name, i) => new Option(name || "…", String(i), false, i === Math.min(now, names.length - 1))));
+    question.hidden = !names.length;
+  };
+  const weekday = (name: string) => {
+    const item = make("li");
+    const input = make("input");
+    input.value = name;
+    input.required = true;
+    input.setAttribute("aria-label", texts.weekdayName);
+    input.oninput = () => drawFalls();
+    const remove = bin(texts.deleteThis(name || texts.weekdayName), () => {
+      item.remove();
+      drawFalls();
+    });
+    item.append(input, remove);
+    return item;
+  };
+  const question = labelled(texts.fallsOn(dayText(at, calendar)), falls);
+  days.append(...week.days.map(weekday));
+  drawFalls(Math.max(0, week.days.indexOf(weekdayOf(at, calendar, week) ?? "")));
+
   form.append(
+    make("h3", texts.months),
     rows,
     button(texts.addMonth, () => {
       const item = row("", 30);
       rows.append(item);
       item.querySelector("input")!.focus();
     }),
+    make("h3", texts.weekdays),
+    days,
+    button(texts.addWeekday, () => {
+      const item = weekday("");
+      days.append(item);
+      drawFalls();
+      item.querySelector("input")!.focus();
+    }),
+    question,
     make("button", texts.saveField, "main"),
     button(texts.cancel, () => dialog.close()),
   );
@@ -201,7 +245,10 @@ function editCalendar(calendar: Calendar, change: Change) {
       return { name: name.value.trim(), days: Number(days.value) };
     });
     dialog.close();
-    change(() => backend.setCalendar(backend.openPlace(), months));
+    const names = dayNames();
+    // In the new months the day may not exist, and then only its place in the year counts.
+    const first = names.length ? modulo(falls.selectedIndex - dayNumber(at, months), names.length) : 0;
+    change(() => backend.setCalendar(world, months, { days: names, first }));
   };
   ask(texts.calendar, texts.calendarText, [form]);
 }

@@ -19,7 +19,7 @@ import { roman, stepsIn } from "./plan-text";
 import { fromFile as regionsOf, PAINTABLE, toFile as regionsToFile } from "./regions";
 import type { ReliefMap } from "./relief";
 import { bringOver, isUsual, reset, setSetting, setting, SETTING_NAMES, type Setting, type Value, usualOf, valuesOf } from "./settings";
-import { PARTS, SETS, SET_NAMES, wearEverywhere, type Styles } from "./styles";
+import { PARTS, SETS, SET_NAMES, stylesOf, wearEverywhere, type Styles } from "./styles";
 import { texts } from "./texts";
 import { daysOf, distanceInWords, measure, milesOf, paceOf, placeAfter, sizeInWords, timeInWords, type Found, type Measured } from "./travel";
 import { findWay } from "./way";
@@ -4338,18 +4338,19 @@ export async function run() {
     if (has3d) {
       const own = state().overview.maps[0].styles;
       click("#map-3d");
-      const shown = await until("the 3D map", () => relief(), 20);
+      // The flat map is there until the other takes its place.
+      const shown = await until("the 3D map", () => document.querySelector(".relief") && relief(), 20);
       await shown.ready;
       equal(shown.light, "dusk", "the light of the map");
       click('.today [data-hour="night"]');
       await until("the night", () => shown.light === "night");
       setSetting("hourLight", "off");
-      equal(shown.light, setting("light"), "the user does not want that");
+      equal(shown.light, stylesOf(own).light, "the user does not want that");
       reset("hourLight");
       equal(shown.light, "night", "wanted again");
       equal(state().overview.maps[0].styles, own, "what is kept with the map");
       click("#map-3d");
-      await until("the flat map", () => flat()?.markers.size);
+      await until("the flat map", () => !document.querySelector(".relief") && flat()?.markers.size);
     }
     click(`.today [aria-pressed="true"]`);
     await until("no time of day", () => now() && !now()!.hour);

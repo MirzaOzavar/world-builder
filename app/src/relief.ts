@@ -334,6 +334,8 @@ export class ReliefMap implements MapScreen {
     }
     this.controls.update();
     this.show(this.view.pins);
+    // Another look or time of day may have been chosen meanwhile.
+    this.wear();
   }
 
   /** The heights of the user, or else an estimate. */

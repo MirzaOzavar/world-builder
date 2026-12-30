@@ -428,7 +428,20 @@ impl Store {
     /// Adds a record or a part of one, from inside a world or campaign. Where
     /// it belongs follows from the campaign's mode, not from `body`.
     /// `only_here` keeps it in the campaign: it is never proposed to the world.
-    pub fn create(&mut self, scope: Scope, mut body: Body, only_here: bool) -> Result<Id> {
+    pub fn create(&mut self, scope: Scope, body: Body, only_here: bool) -> Result<Id> {
+        let id = new_id();
+        self.create_as(&id, scope, body, only_here)?;
+        Ok(id)
+    }
+
+    /// Like [`Store::create`], with an identity that is known before.
+    pub(crate) fn create_as(
+        &mut self,
+        id: &str,
+        scope: Scope,
+        mut body: Body,
+        only_here: bool,
+    ) -> Result<()> {
         self.atomically(|s| {
             let (world, home) = s.home_for_new(scope, &body, only_here)?;
             s.check_calendar(&world, None, &body)?;
@@ -448,7 +461,7 @@ impl Store {
                 let end = s.next_position(&body)?;
                 body.position_mut().into_iter().for_each(|p| *p = end);
             }
-            s.add(body)
+            s.put(id, &body)
         })
     }
 

@@ -8,6 +8,7 @@ pub mod backup;
 pub mod campaign;
 mod combat;
 mod defaults;
+mod draft;
 pub mod drive;
 mod export;
 mod index;
@@ -34,6 +35,7 @@ pub use backup::{Backup, BackupKind};
 pub use campaign::{CampaignLabel, Proposal, Proposed, SessionPage};
 pub use combat::{Combat, FighterChange, Known};
 pub use defaults::{category_id, relation_id, template_id};
+pub use draft::{Draft, DraftLink, DraftRecord};
 pub use drive::{Connection, DriveTransport, Request, Response};
 pub use model::{
     Body, CampaignMode, CardKind, Certainty, Change, Condition, Content, Date, FieldKind, Home,

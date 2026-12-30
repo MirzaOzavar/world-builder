@@ -34,9 +34,9 @@ use tauri::{
 use update::{Check, Updates};
 use view::{Found, Named, Overview, PageView, Sent, TieView};
 use world_builder_core::{
-    Body, CampaignMode, Choice, Content, DriveTransport, Error, FieldKind, FolderTransport, Home,
-    Id, Joined, Month, NewRoad, Outcome, Period, PinOpens, Progress, Recovered, RoadChanges, Scope,
-    Store, SystemClock, Today, Transport, Truth, Viewer, Visibility, Week, When, Writing,
+    Body, CampaignMode, Choice, Content, Draft, DriveTransport, Error, FieldKind, FolderTransport,
+    Home, Id, Joined, Month, NewRoad, Outcome, Period, PinOpens, Progress, Recovered, RoadChanges,
+    Scope, Store, SystemClock, Today, Transport, Truth, Viewer, Visibility, Week, When, Writing,
     new_section,
 };
 
@@ -319,6 +319,30 @@ fn add_maps_from_file(app: State<App>, request: Request) -> Answer<Id> {
         InvokeBody::Raw(file) => write(&app, |s| s.add_maps(&world, file)),
         InvokeBody::Json(_) => Err("the file did not arrive".into()),
     }
+}
+
+/// Adds what was read out of files from elsewhere to a world or campaign, or to a
+/// new world with the given name, and tells where it is.
+#[tauri::command(async)]
+fn add_draft(app: State<App>, place: Option<Id>, name: String, draft: Draft) -> Answer<Id> {
+    write(&app, |s| {
+        s.atomically(|s| {
+            let place = match place {
+                Some(place) => place,
+                None => s.create_world(name.trim())?,
+            };
+            s.add_draft(s.scope_of(&place)?, &draft)?;
+            Ok(place)
+        })
+    })
+}
+
+/// Puts records in the trash, all at once, such as those that were just added.
+#[tauri::command(async)]
+fn delete_records(app: State<App>, records: Vec<Id>) -> Answer<()> {
+    write(&app, |s| {
+        s.atomically(|s| records.iter().try_for_each(|id| s.delete(id)))
+    })
 }
 
 /// Deletes a world or campaign. Everything in it is kept and comes back with it.
@@ -2120,6 +2144,8 @@ fn main() {
             add_world_from_file,
             add_campaign_from_file,
             add_maps_from_file,
+            add_draft,
+            delete_records,
             delete_place,
             goes_with,
             rename_world,

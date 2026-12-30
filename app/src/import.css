@@ -1,0 +1,55 @@
+/* The window that reads a world out of files. Colors are those of theme.css. */
+#import { max-width: none; max-height: none; }
+#import.choosing { width: min(560px, 100vw - 40px); }
+#import .message.calm { color: var(--soft); }
+#import .drop { display: grid; gap: 6px; justify-items: center; margin: 14px 0; padding: 34px 20px; border: 2px dashed var(--line); border-radius: 12px; text-align: center; color: var(--soft); }
+#import .drop.over { border-color: var(--accent); background: var(--field); }
+
+#import:is(.found, .with-ai)[open] { display: grid; width: min(1180px, 100vw - 40px); height: min(820px, 100vh - 40px); padding: 0; }
+#import.found { grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr); }
+#import > header { display: flex; gap: 16px; align-items: start; justify-content: space-between; padding: 18px 22px 10px; }
+#import > header h2 { margin: 0; }
+#import .counts { margin: 2px 0 0; color: var(--soft); }
+#import .ai { display: flex; gap: 7px; align-items: center; white-space: nowrap; }
+#import .bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 0 22px 12px; border-bottom: 1px solid var(--line); }
+#import .choices button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 26%, var(--back)); color: var(--text); font-weight: 600; }
+#import > header .all { font-weight: 600; margin: 7px 0 0 auto; }
+#import .all { display: flex; gap: 8px; align-items: center; color: var(--text); cursor: pointer; }
+#import input[type="checkbox"] { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+#import .bar input[type="search"] { flex: 1 1 140px; min-width: 0; }
+
+#import .two { display: grid; grid-template-columns: minmax(260px, 2fr) minmax(0, 3fr); }
+#import :is(.rows, .shown, .ai-steps) { margin: 0; padding: 10px 22px 20px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#import ul { list-style: none; padding: 0; }
+#import .two .rows { padding: 8px 10px 8px 22px; border-right: 1px solid var(--line); }
+/* A long list stays quick: what is not in sight is not drawn. */
+#import .rows > li { display: flex; gap: 8px; align-items: center; margin: 0; content-visibility: auto; contain-intrinsic-size: auto 36px; }
+#import .rows .name { display: flex; flex: 1; gap: 9px; align-items: center; min-width: 0; padding: 5px 9px; border-color: transparent; background: none; text-align: left; }
+#import .rows .name .icon { flex: none; color: var(--topic); }
+#import .rows .name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#import .rows .name small { flex: none; margin-left: auto; font-size: 12.5px; }
+#import .rows .name:hover { background: var(--field); }
+#import .rows .name[aria-current="true"] { background: color-mix(in srgb, var(--accent) 22%, var(--back)); color: var(--text); }
+#import .rows .doubt .name small { color: var(--attention); }
+#import .none { color: var(--soft); }
+#import .hint { padding: 8px 12px; border-left: 3px solid var(--attention); border-radius: 4px; background: var(--field); }
+
+#import .first { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 12px; }
+#import h3 { margin: 18px 0 4px; font: 600 16px var(--writing); }
+#import .text { font-family: var(--writing); line-height: 1.5; overflow-wrap: anywhere; }
+#import .text p { margin: 5px 0; }
+#import .links { display: block; margin: 0; }
+#import .links li { margin: 0; content-visibility: auto; contain-intrinsic-size: auto 32px; }
+#import .links label { display: flex; gap: 10px; align-items: center; padding: 5px 0; color: var(--text); cursor: pointer; }
+#import .moves { display: grid; gap: 10px; justify-items: start; margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line); }
+#import .moves form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+#import > footer { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; padding: 12px 22px 16px; border-top: 1px solid var(--line); }
+#import > footer label { min-width: 200px; }
+#import > footer > input { width: 240px; }
+#import > footer .message { flex: 1; margin: 0; }
+#import > footer > .message + button, #import.with-ai > footer button { margin-left: auto; }
+
+#import.with-ai { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); }
+#import.with-ai > h2 { margin: 18px 22px 0; }
+#import .ai-steps textarea { display: block; width: 100%; height: 190px; margin: 6px 0 8px; font: 13px/1.45 ui-monospace, Consolas, monospace; resize: vertical; }

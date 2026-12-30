@@ -13,6 +13,21 @@ export type Details = {
   to: When["from"];
   note: string;
 };
+/** Records and links that were read out of files. Templates, categories, fields and
+ * relations are named by the keys of the ready ones. */
+export type Draft = {
+  records: {
+    id: string;
+    name: string;
+    template: string | null;
+    category: string | null;
+    other_names: string[];
+    fields: [string, Content][];
+    /** Title and Markdown. */
+    sections: [string, string][];
+  }[];
+  links: { from: string; relation: string; to: string }[];
+};
 /** How a record stands between a campaign and its world. Nothing is said of what
  * is simply there. */
 export type Standing = "from" | "not_yet" | "own" | "differs" | null;
@@ -361,6 +376,9 @@ export const backend = {
   /** Adds maps with their pins to a world. Gives back the first of them. */
   addMapsFromFile: (world: string, file: ArrayBuffer) =>
     invoke<string>("add_maps_from_file", file, { headers: { world } }),
+  /** Adds records to a world or campaign, or to a new world, and gives back which. */
+  addDraft: (place: string | null, name: string, draft: Draft) => invoke<string>("add_draft", { place, name, draft }),
+  deleteRecords: (records: string[]) => invoke<void>("delete_records", { records }),
   /** Deletes a world or campaign. */
   deletePlace: (id: string) => invoke<void>("delete_place", { id }),
   goesWith: (id: string) => invoke<GoesWith>("goes_with", { id }),

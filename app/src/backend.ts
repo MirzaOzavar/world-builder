@@ -86,6 +86,38 @@ export type CombatStep =
   | { do: "change"; fighter: string; change: FighterChange }
   | { do: "move"; fighter: string; after: string | null }
   | { do: "remove" | "bring_back"; fighter: string };
+/** One of the steps that a session is planned in. `level` is how far it stands under
+ * those before it. */
+export type PlanStep = Named & { text: string; level: number; progress: Progress };
+export type CardKind = "person" | "place" | "item" | "encounter" | "clue" | "other";
+/** Somebody or something the party may meet in a session. Without a record or combat it
+ * is only there. `says` is how the text of its page begins. */
+export type PlanCard = Named & {
+  /** Without one it is for the whole session. */
+  step: string | null;
+  what: CardKind;
+  about: string;
+  record: string | null;
+  says: string;
+  combat: { id: string; players: number; enemies: number; round: number } | null;
+};
+/** A line about what happened, and when it was written. */
+export type Happening = { id: string; step: string | null; text: string; written: number };
+/** `session` is the record of the session. */
+export type Plan = { session: string; steps: PlanStep[]; cards: PlanCard[]; happenings: Happening[] };
+export type PlanAct =
+  | { do: "look" }
+  | { do: "add_steps"; after: string | null; steps: [name: string, level: number][] }
+  | { do: "change_step"; step: string; change: { what: "name" | "text"; to: string } | { what: "progress"; to: Progress } }
+  | { do: "move_step"; step: string; after: string | null }
+  | { do: "set_level"; step: string; level: number }
+  | { do: "delete_step"; step: string }
+  | { do: "add_card"; step: string | null; card: { add: "named"; to: [CardKind, string] } | { add: "record" | "combat"; to: string } }
+  | { do: "change_card"; card: string; change: { what: "name" | "about" | "record"; to: string } | { what: "kind"; to: CardKind } | { what: "step"; to: string | null } }
+  | { do: "add_happening"; step: string | null; text: string }
+  | { do: "change_happening"; happening: string; text: string }
+  | { do: "remove"; id: string }
+  | { do: "bring_back"; ids: string[] };
 /** A record's place on the timeline. */
 export type EventView = Marks & { id: string; when: When; progress: Progress };
 /** In order, those without a date last. `outside` are records with a date that
@@ -176,7 +208,7 @@ export type TemplateField = Named & { expects: FieldKind };
 export type Template = Named & { fields: TemplateField[]; used: number };
 export type Note = { id: string; text: string; at: number };
 export type Gap = { record: string; name: string; undecided: string[]; empty: string[]; only_a_name: boolean };
-export type Deleted = Named & { kind: "campaign" | "record" | "section" | "category" | "pin" | "note" | "template" | "field" | "relation" | "link" | "map" | "political_map" | "road" | "name" | "event" | "picture" | "combat" | "fighter" | "creature"; at: number };
+export type Deleted = Named & { kind: "campaign" | "record" | "section" | "category" | "pin" | "note" | "template" | "field" | "relation" | "link" | "map" | "political_map" | "road" | "name" | "event" | "picture" | "combat" | "fighter" | "creature" | "step" | "card" | "happening"; at: number };
 export type When = {
   from: { year: number; month: number | null; day: number | null } | null;
   to: When["from"];
@@ -236,7 +268,7 @@ export type PlaceTabs = {
 export type Tie = { id: string; from: string; to: string; key: string | null; name: string; inverse: string; details: Details };
 /** Something that the search found. */
 export type Found = {
-  kind: "record" | "combat" | "creature" | "category" | "campaign" | "note";
+  kind: "record" | "combat" | "creature" | "category" | "campaign" | "note" | "step";
   id: string;
   name: string;
   /** The part of a page that fits best, with its title. */
@@ -344,6 +376,9 @@ export const backend = {
   setSecret: (section: string, learnedIn: string | null) => call<void>("set_secret", { section, learnedIn }),
   setStar: (record: string, on: boolean) => call<void>("set_star", { record, on }),
   forgetSecret: (section: string) => call<void>("forget_secret", { section }),
+  /** Does one thing in the plan of a session and gives back what it is like then, with
+   * what was added or deleted. A step leads to the plan it is in. */
+  actInSession: (session: string, act: PlanAct) => call<{ plan: Plan; ids: string[] }>("act_in_session", { session, act }),
   combats: () => call<CombatRow[]>("combats"),
   addCombat: (name: string) => call<string>("add_combat", { name }),
   deleteCombat: (combat: string) => call<void>("delete_combat", { combat }),

@@ -90,6 +90,9 @@ const STEPS: &[Step] = &[
             body["joints"] = Value::Null;
         }
     },
+    // 19: the steps, cards and happenings of a session are new kinds of items. Nothing
+    // that was there changes.
+    |_| {},
 ];
 
 const _: () = assert!(STEPS.len() + 1 == DATA_VERSION as usize);

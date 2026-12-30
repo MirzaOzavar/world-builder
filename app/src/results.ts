@@ -16,6 +16,7 @@ const LOOKS: Record<Exclude<Found["kind"], "record" | "category">, Look> = {
   creature: { color: "life", sign: "leaf" },
   campaign: { color: "campaign", sign: "book" },
   note: { color: "nation", sign: "note" },
+  step: { color: "session", sign: "list" },
 };
 
 function lookOfFound({ kind, id }: Found): Look {
@@ -24,7 +25,7 @@ function lookOfFound({ kind, id }: Found): Look {
 }
 
 /** Finds the words where they stand as whole words. */
-function wordsIn(words: string[]): RegExp | undefined {
+export function wordsIn(words: string[]): RegExp | undefined {
   if (!words.length) return undefined;
   const longest = [...words].sort((a, b) => b.length - a.length);
   const safe = longest.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));

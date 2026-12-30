@@ -103,7 +103,7 @@ const day = (date: string) =>
   new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${date}T00:00Z`));
 
 /** The number, day and state of the session whose page is open. */
-export function sessionLine(page: Page, options: FieldsOptions): HTMLElement[] {
+export function sessionLine(page: Page, options: FieldsOptions, play: () => void): HTMLElement[] {
   const { session } = page;
   if (!session) return [];
   const played = make("input");
@@ -122,12 +122,13 @@ export function sessionLine(page: Page, options: FieldsOptions): HTMLElement[] {
     make("strong", texts.session(session.number)),
     labelled(texts.playedOn, played),
     labelled(texts.sessionState, state),
+    button(texts.planSession, play),
   );
   return [line];
 }
 
 const reading = new Reading();
-/** Which session the panel shows, so that it keeps its place. */
+/** Whose panel is shown, so that it keeps its place. */
 let beside: string | undefined;
 let showsMap = false;
 let turn = (_toMap: boolean) => {};
@@ -147,15 +148,14 @@ export async function showCast(page: Page | undefined, options: FieldsOptions | 
     panel.replaceChildren();
     return;
   }
-  if (beside !== page.id) showsMap = false;
-  const top = beside === page.id ? panel.scrollTop : 0;
+  const same = beside === page.id;
+  const top = same ? panel.scrollTop : 0;
+  if (!same) showsMap = false;
   beside = page.id;
   const linked = [...new Set(page.links.map((l) => l.record))];
   const pages = await Promise.all(linked.map((id) => backend.page(id)));
   if (beside !== page.id) return;
   reading.close();
-  const head = make("div", "", "head");
-  head.append(make("h2", texts.inThisSession), button(texts.showMap, () => turn(true)));
   const picker = recordPicker(
     texts.addToSession,
     [page.id, ...linked],
@@ -171,8 +171,28 @@ export async function showCast(page: Page | undefined, options: FieldsOptions | 
     card.append(name, ...reading.show(others, options.overview(), options.openRecord));
     return card;
   });
-  panel.replaceChildren(head, picker, ...(cards.length ? cards : [make("p", texts.inThisSessionText)]));
-  back.textContent = texts.showCast;
+  fillBeside(texts.inThisSession, texts.showCast, [picker, ...(cards.length ? cards : [make("p", texts.inThisSessionText)])]);
+  panel.scrollTop = top;
+}
+
+/** Shows what belongs to a session beside its plan, unless the user wants the map there.
+ * What is shown already stays as it is. */
+export function showBeside(session: string, content: HTMLElement[]) {
+  const key = `plan of ${session}`;
+  if (beside !== key) showsMap = false;
+  else if (content.every((part) => $("cast").contains(part))) return;
+  beside = key;
+  reading.close();
+  fillBeside(texts.whatHappened, texts.showLines, content);
+}
+
+function fillBeside(title: string, showAgain: string, content: HTMLElement[]) {
+  const panel = $("cast");
+  const back = $("show-cast");
+  const head = make("div", "", "head");
+  head.append(make("h2", title), button(texts.showMap, () => turn(true)));
+  panel.replaceChildren(head, ...content);
+  back.textContent = showAgain;
   turn = (toMap) => {
     showsMap = toMap;
     panel.hidden = toMap;
@@ -180,7 +200,6 @@ export async function showCast(page: Page | undefined, options: FieldsOptions | 
   };
   back.onclick = () => turn(false);
   turn(showsMap);
-  panel.scrollTop = top;
 }
 
 // ---- approval ------------------------------------------------------------------------

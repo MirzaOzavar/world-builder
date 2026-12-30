@@ -246,7 +246,8 @@ impl View<'_> {
         if let Body::Section {
             content: Content::Text(text),
             ..
-        } = &mut shown.body
+        }
+        | Body::Step { text, .. } = &mut shown.body
         {
             *text = index::with_names(text, |id| self.name(id))?;
         }
@@ -347,6 +348,10 @@ impl View<'_> {
             | Body::Map { record, .. }
             | Body::Picture { record, .. } => here(record)?,
             Body::Stop { session, place, .. } => here(session)? && here(place)?,
+            Body::Step { session, .. } | Body::Happening { session, .. } => here(session)?,
+            Body::Card { session, step, .. } => {
+                here(session)? && step.as_ref().map_or(Ok(true), here)?
+            }
             Body::Combat { campaign, .. } => Some(campaign) == own,
             Body::Fighter { combat, .. } => here(combat)?,
             Body::Membership { record, category } => here(record)? && here(category)?,
@@ -429,6 +434,9 @@ impl View<'_> {
             }
             Body::Session { .. }
             | Body::Stop { .. }
+            | Body::Step { .. }
+            | Body::Card { .. }
+            | Body::Happening { .. }
             | Body::Secret { .. }
             | Body::Star { .. }
             | Body::Creature { .. }

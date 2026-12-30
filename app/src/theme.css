@@ -55,13 +55,16 @@
   --error: #ff9a8f;
   --attention: #f0b45c;
   --campaign: #d08a3a;
+  --session: #3fb59b;
   /* A secret that the players know by now. */
   --known: #7ed19a;
-  /* The two sheets that the lists of a world and of its campaigns stand on. */
+  /* The sheets that the lists of a world, of its campaigns and of a session stand on. */
   --world-sheet: #0c1424;
   --world-edge: #2b4a78;
   --campaign-sheet: #17130f;
   --campaign-edge: #6d4a22;
+  --session-sheet: #0c1917;
+  --session-edge: #22685a;
 
   /* What links are, in the network. */
   --ally: #46c97a;

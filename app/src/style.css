@@ -93,14 +93,17 @@ nav form input { width: 100%; min-width: 0; height: 36px; padding: 0 12px; borde
 /* Asked only while a new record gets its name. */
 nav form select { grid-column: 1 / -1; margin: 0 8px 8px; padding: 2px 6px; font-size: 13px; }
 nav form:not(:focus-within) select { display: none; }
-#sides { display: flex; gap: 4px; padding: 0 8px; }
+#sides { container-type: inline-size; display: flex; gap: 3px; padding: 0 6px; }
 #sides button { position: relative; flex: 1 1 auto; display: flex; gap: 6px; align-items: center; justify-content: center; min-width: 0; padding: 5px 5px 6px; border: 1px solid transparent; border-bottom: 0; border-radius: 9px 9px 0 0; font-size: 14px; color: var(--soft); }
 #sides button:hover { color: var(--text); }
 /* The tab of the sheet in front has no line between them. */
 #sides [aria-pressed="true"] { z-index: 2; margin-bottom: -1px; border-color: var(--edge); background: var(--sheet); font-weight: 600; color: var(--text); }
-#sides .icon { color: var(--edge-light); }
+#sides .icon { flex: none; color: var(--edge-light); }
+/* Without room for all, the signs go first. */
+@container (max-width: 292px) { #sides .icon { display: none; } }
 #world-side, .sheet, #sheets.campaign::before { --sheet: var(--world-sheet); --edge: var(--world-edge); --edge-light: var(--accent); }
-#campaign-side, .sheet.campaign, #sheets::before { --sheet: var(--campaign-sheet); --edge: var(--campaign-edge); --edge-light: var(--campaign); }
+#campaign-side, .sheet.campaign, #sheets::before, #sheets.playing::before { --sheet: var(--campaign-sheet); --edge: var(--campaign-edge); --edge-light: var(--campaign); }
+#session-side, .sheet.playing { --sheet: var(--session-sheet); --edge: var(--session-edge); --edge-light: var(--session); }
 /* Two sheets of paper: one with the list, and an edge of the other behind it. */
 #sheets { position: relative; flex: 1; min-height: 210px; margin-bottom: 12px; }
 #sheets::before { content: ""; }

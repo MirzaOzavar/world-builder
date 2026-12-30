@@ -9,6 +9,7 @@ mod data;
 mod details;
 mod google;
 mod sample;
+mod sessions;
 mod small;
 mod timeline;
 mod update;
@@ -2080,6 +2081,7 @@ fn main() {
             set_secret,
             forget_secret,
             set_star,
+            sessions::act_in_session,
             combats::combats,
             combats::add_combat,
             combats::delete_combat,

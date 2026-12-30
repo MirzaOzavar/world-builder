@@ -12,6 +12,7 @@ pub mod drive;
 mod export;
 mod index;
 pub mod model;
+mod plan;
 mod recover;
 pub mod search;
 mod similar;
@@ -33,9 +34,10 @@ pub use combat::{Combat, FighterChange, Known};
 pub use defaults::{category_id, relation_id, template_id};
 pub use drive::{Connection, DriveTransport, Request, Response};
 pub use model::{
-    Body, CampaignMode, Certainty, Change, Condition, Content, Date, FieldKind, Home, Id, Item,
-    Month, Part, Period, Progress, Standing, Truth, Visibility, When, Writing,
+    Body, CampaignMode, CardKind, Certainty, Change, Condition, Content, Date, FieldKind, Home, Id,
+    Item, Month, Part, Period, Progress, Standing, Truth, Visibility, When, Writing,
 };
+pub use plan::{CardChange, NewCard, Plan, StepChange};
 pub use recover::Recovered;
 pub use search::{Hit, Place, Through};
 pub use similar::Joined;
@@ -51,7 +53,7 @@ pub use view::{
 
 /// Version of the stored and synchronized data. A computer that meets a higher
 /// number stops writing until the application is updated.
-pub const DATA_VERSION: u32 = 18;
+pub const DATA_VERSION: u32 = 19;
 
 pub const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 /// Record history and extra backups are kept this long.

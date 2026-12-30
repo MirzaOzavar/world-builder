@@ -604,6 +604,7 @@ impl Writer<'_> {
         for section in &page.sections {
             self.section(&mut out, section);
         }
+        self.plan(&mut out, record)?;
         if !page.links.is_empty() {
             line!(out, "\n## Links\n");
             for link in &page.links {
@@ -885,6 +886,78 @@ impl Writer<'_> {
             }
             for text in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
                 line!(out, "\n{}", plain(text));
+            }
+        }
+        Ok(())
+    }
+
+    /// What was prepared for a session, and what happened in it.
+    fn plan(&self, out: &mut String, session: &str) -> Result<()> {
+        let plan = self.view.plan(session)?;
+        let cards = |out: &mut String, of: Option<&Id>, indent: &str| -> Result<()> {
+            for card in &plan.cards {
+                let Body::Card {
+                    step,
+                    name,
+                    about,
+                    record,
+                    ..
+                } = &card.body
+                else {
+                    continue;
+                };
+                if step.as_ref() != of {
+                    continue;
+                }
+                let now = match record {
+                    Some(record) => self.view.name(record)?.map(|name| self.link(record, &name)),
+                    None => None,
+                };
+                let about = match about.trim() {
+                    "" => String::new(),
+                    about => format!(": {}", plain(about)),
+                };
+                line!(
+                    out,
+                    "{indent}- {}{about}",
+                    now.unwrap_or_else(|| plain(name))
+                );
+            }
+            Ok(())
+        };
+        if !plan.steps.is_empty() || !plan.cards.is_empty() {
+            line!(out, "\n## Plan\n");
+            cards(out, None, "")?;
+        }
+        for step in &plan.steps {
+            let Body::Step {
+                name,
+                text,
+                level,
+                progress,
+                ..
+            } = &step.body
+            else {
+                continue;
+            };
+            let indent = "  ".repeat(usize::from(*level));
+            let more = self.remarks([progress_word(*progress).into()]);
+            line!(out, "{indent}- {}{more}", plain(name));
+            let indent = format!("{indent}  ");
+            for text in index::with_addresses(text, |id| self.files.get(id).map(|f| address(f)))
+                .lines()
+                .filter(|l| !l.trim().is_empty())
+            {
+                line!(out, "{indent}{text}");
+            }
+            cards(out, Some(&step.id), &indent)?;
+        }
+        if !plan.happenings.is_empty() {
+            line!(out, "\n## What happened\n");
+        }
+        for happening in &plan.happenings {
+            if let Body::Happening { text, .. } = &happening.body {
+                line!(out, "- {}", plain(text));
             }
         }
         Ok(())

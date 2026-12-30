@@ -1046,6 +1046,9 @@ impl View<'_> {
                 }
                 | Body::Session { .. }
                 | Body::Stop { .. }
+                | Body::Step { .. }
+                | Body::Card { .. }
+                | Body::Happening { .. }
                 | Body::Secret { .. }
                 | Body::Star { .. }
                 | Body::Combat { .. }
@@ -1113,7 +1116,7 @@ impl View<'_> {
     }
 
     /// A category and those above it, upwards. Empty if one is in the trash.
-    fn path(&self, category: &str) -> Result<Vec<Item>> {
+    pub(crate) fn path(&self, category: &str) -> Result<Vec<Item>> {
         if let Some(known) = self.paths.borrow().get(category) {
             return Ok(known.clone());
         }

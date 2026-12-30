@@ -1,6 +1,7 @@
 //! Search over everything the user can make: pages, and also what has none, such as
 //! fights, notes and categories. From a world its campaigns are searched too.
 
+use crate::index;
 use crate::model::{Body, CampaignMode, Id};
 use crate::search::{Hit, Place, Through};
 use crate::store::Store;
@@ -17,6 +18,8 @@ pub enum MatchKind {
     Category,
     Campaign,
     Note,
+    /// A step of a session with what is written at it, or a session's plan.
+    Step,
 }
 
 /// Something that was found.
@@ -177,6 +180,41 @@ impl View<'_> {
             }
             let fighters: Vec<String> = fighters.into_iter().collect();
             add(MatchKind::Combat, &combat.id, name, fighters.join(", "));
+        }
+        for session in self.store.all("session")? {
+            let Body::Session { record, .. } = &session.body else {
+                continue;
+            };
+            // Only those of this campaign have a name here.
+            let Some(name) = self.name(record)? else {
+                continue;
+            };
+            let plan = self.plan(record)?;
+            // What is for the whole session is found with its name.
+            let mut texts = vec![(record.clone(), name, vec![])];
+            for step in plan.steps {
+                if let Body::Step { name, text, .. } = step.body {
+                    texts.push((step.id, name, vec![text]));
+                }
+            }
+            for item in plan.cards.into_iter().chain(plan.happenings) {
+                let (step, said) = match item.body {
+                    Body::Card {
+                        step, name, about, ..
+                    } => (step, format!("{name}\n{about}")),
+                    Body::Happening { step, text, .. } => (step, text),
+                    _ => continue,
+                };
+                let at = texts.iter().position(|(id, ..)| Some(id) == step.as_ref());
+                texts[at.unwrap_or(0)].2.push(said);
+            }
+            for (id, name, said) in texts {
+                // The page of the session itself is found as a page.
+                if id != *record || !said.is_empty() {
+                    let said = index::without_link_targets(&said.join("\n"));
+                    add(MatchKind::Step, &id, &name, said);
+                }
+            }
         }
         // These belong to the whole world, or are searched where they are.
         for creature in self.creatures()? {

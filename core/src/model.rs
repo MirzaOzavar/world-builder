@@ -146,6 +146,18 @@ pub enum Part {
     Lair,
 }
 
+/// What somebody or something in the plan of a session is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CardKind {
+    Person,
+    Place,
+    Item,
+    Encounter,
+    Clue,
+    Other,
+}
+
 /// A state of a fighter, such as "Prone".
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Condition {
@@ -327,6 +339,43 @@ pub enum Body {
         place: Id,
         position: i64,
     },
+    /// A part of the plan of a session.
+    Step {
+        /// The session's record.
+        session: Id,
+        name: String,
+        /// What the owner prepared for it.
+        text: String,
+        /// How far it stands under the steps before it, 0 to [`DEEPEST_STEP`].
+        level: u8,
+        progress: Progress,
+        position: i64,
+    },
+    /// Somebody or something that the party may meet in a session. It is either
+    /// something that is there already, or only this card, and then no record knows it.
+    Card {
+        /// The session's record.
+        session: Id,
+        /// The step it is prepared for. Without one it is for the whole session.
+        step: Option<Id>,
+        what: CardKind,
+        /// Its own name, or the one its record or fight had when it was added.
+        name: String,
+        about: String,
+        record: Option<Id>,
+        combat: Option<Id>,
+        position: i64,
+    },
+    /// One line about what happened while a session was played.
+    Happening {
+        /// The session's record.
+        session: Id,
+        /// The step that was open then. It may be gone by now.
+        step: Option<Id>,
+        text: String,
+        /// When it was written, in milliseconds since 1970.
+        written: i64,
+    },
     /// A secret or clue: a text that the players of a campaign do not know at first.
     Secret {
         campaign: Id,
@@ -500,6 +549,8 @@ pub enum Body {
     },
 }
 
+/// Three levels, such as a part, a scene in it, and an encounter there.
+pub const DEEPEST_STEP: u8 = 2;
 pub const PIN_RANGE: u32 = 1_000_000;
 /// Far more than a road on the largest map needs.
 pub const LONGEST_ROAD: usize = 4000;
@@ -523,6 +574,9 @@ impl Body {
             Body::Event { .. } => "event",
             Body::Session { .. } => "session",
             Body::Stop { .. } => "stop",
+            Body::Step { .. } => "step",
+            Body::Card { .. } => "card",
+            Body::Happening { .. } => "happening",
             Body::Secret { .. } => "secret",
             Body::Creature { .. } => "creature",
             Body::Combat { .. } => "combat",
@@ -595,6 +649,23 @@ impl Body {
             }
             Body::Stop { session, place, .. } => {
                 refs.extend([(session, "record"), (place, "record")]);
+            }
+            Body::Step { session, .. } => refs.push((session, "record")),
+            Body::Card {
+                session,
+                step,
+                record,
+                combat,
+                ..
+            } => {
+                refs.push((session, "record"));
+                refs.extend(step.iter().map(|s| (s, "step")));
+                refs.extend(record.iter().map(|r| (r, "record")));
+                refs.extend(combat.iter().map(|c| (c, "combat")));
+            }
+            Body::Happening { session, step, .. } => {
+                refs.push((session, "record"));
+                refs.extend(step.iter().map(|s| (s, "step")));
             }
             Body::Secret {
                 campaign,
@@ -711,6 +782,8 @@ impl Body {
             | Body::PoliticalMap { position, .. }
             | Body::Picture { position, .. }
             | Body::Stop { position, .. }
+            | Body::Step { position, .. }
+            | Body::Card { position, .. }
             | Body::Combat { position, .. }
             | Body::Fighter { position, .. } => Some(position),
             _ => None,

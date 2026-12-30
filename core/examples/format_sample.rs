@@ -483,6 +483,14 @@ fn fill(s: &mut Store) -> Result<()> {
         home: Home::World,
     })?;
 
+    let party = PartyPlace {
+        at: [310_000, 905_000],
+        moved: 1_798_804_800_000,
+        hidden: true,
+        visibility: Visibility::Private,
+    };
+    s.set_party(&campaign, &map, Some(party))?;
+
     let mut dead = fate.clone();
     if let Body::Section { content, .. } = &mut dead {
         *content = Content::Text("Dead.".into());

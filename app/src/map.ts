@@ -6,7 +6,7 @@ import type { Kinds } from "./coast";
 import type { Coast } from "./coast-map";
 import { make } from "./dom";
 import { beginning, PARTS, pathOf, type Place } from "./lines";
-import { dress, partyToken, pinInside } from "./pins";
+import { dress, partySign, partyToken, pinInside } from "./pins";
 import type { Political } from "./political";
 import { onSetting, setting } from "./settings";
 import type { Surface } from "./strokes";
@@ -15,6 +15,9 @@ import { LEAST_ZOOM, MOST_ZOOM, ZoomBar } from "./zoom-bar";
 /** The party's way: that of earlier sessions, and that of the one that is looked at.
  * `party` is where it is at the end, unless that is not on this map. */
 export type Trail = { past: Place[][]; now: Place[]; party?: Place };
+
+/** Where the party is now, and what is said about it. */
+export type PartyStand = { at: Place; title: string };
 
 /** What the user takes hold of to shape a road: one of its joints, or a place `between`
  * two of them where a new one can be drawn out. */
@@ -63,6 +66,8 @@ export interface MapScreen extends Surface {
   trace(trail: Trail | undefined): void;
   /** Shows only this part, from 0 to 1, of the way that is looked at. */
   travel(part: number): void;
+  /** Shows where the party is now, whatever the zoom and the choice of pins. */
+  stand(party: PartyStand | undefined): void;
   /** Shows the places that are measured, and the way between them. */
   survey(ends: Place[], line: Place[]): void;
   /** The width of the map as a part of its height, once it is ready. */
@@ -72,6 +77,8 @@ export interface MapScreen extends Surface {
   /** Moves the map so that a pin can be seen. One that can be seen well already
    * stays, unless `always`. */
   reveal(id: string, always: boolean): void;
+  /** The same for any place. */
+  revealPlace(at: Place, always: boolean): void;
   /** What is seen now, and seeing that again. The answer is whether it could be shown,
    * which a view in 2D cannot be in 3D. */
   viewNow(): View | undefined;
@@ -88,6 +95,9 @@ export type Options = {
   /** Without these two the map is only looked at. */
   movePin?: (id: string, x: number, y: number) => void;
   addPin?: (x: number, y: number) => void;
+  /** Without these two the party stands still. */
+  openParty?: () => void;
+  moveParty?: (to: Place) => void;
   /** A click on the map beside its pins. The answer is whether it was meant for something. */
   clickMap?: (x: number, y: number) => boolean;
   /** A right-click on a pin. */
@@ -140,6 +150,7 @@ export class WorldMap implements MapScreen {
   private paving: L.LayerGroup | undefined;
   private trail: { now: Place[]; party?: Place; group: L.LayerGroup; lines: L.Polyline[]; token: L.Marker } | undefined;
   private measured: L.LayerGroup | undefined;
+  private party: L.Marker | undefined;
   private painted: { political: Political; layer: L.Layer } | undefined;
   /** Where the right button was pressed while something is painted. */
   private moving: { x: number; y: number } | undefined;
@@ -451,6 +462,23 @@ export class WorldMap implements MapScreen {
     else group.removeLayer(token);
   }
 
+  stand(party: PartyStand | undefined) {
+    this.party?.remove();
+    this.party = undefined;
+    if (!party) return;
+    const { openParty, moveParty } = this.options;
+    const icon = L.divIcon({ className: "party-now", html: partySign(party.title), iconSize: [0, 0] });
+    const marker = L.marker(this.places([party.at])[0], { icon, draggable: !!moveParty, interactive: !!openParty, keyboard: !!openParty, zIndexOffset: 20_000 });
+    marker.on("click", () => openParty?.());
+    marker.on("dragend", () => {
+      const { x, y } = this.parts(marker.getLatLng());
+      // It cannot leave the map.
+      marker.setLatLng(this.place(x, y));
+      moveParty?.([x / PARTS, y / PARTS]);
+    });
+    this.party = marker.addTo(this.map);
+  }
+
   survey(ends: Place[], line: Place[]) {
     this.measured?.remove();
     const pane = this.map.getPane("measured") ?? this.map.createPane("measured");
@@ -479,12 +507,20 @@ export class WorldMap implements MapScreen {
    * as far as the map reaches. One that can be seen well already stays, unless `always`. */
   reveal(id: string, always: boolean) {
     const pin = this.pins.find((p) => p.id === id);
+    if (pin) this.bring(this.place(pin.x, pin.y), pin.from_zoom, always);
+  }
+
+  revealPlace(at: Place, always: boolean) {
+    if (this.bounds) this.bring(this.places([at])[0], 0, always);
+  }
+
+  /** `from` is the zoom that is needed at least, in percent. */
+  private bring(at: L.LatLng, from: number, always: boolean) {
     const { map, bounds } = this;
-    if (!pin || !bounds) return;
-    const at = this.place(pin.x, pin.y);
+    if (!bounds) return;
     const { x: width, y: height } = map.getSize();
     const left = this.hidden(width);
-    const needed = this.fitted + Math.log2(pin.from_zoom / 100);
+    const needed = this.fitted + Math.log2(from / 100);
     const zoom = Math.max(map.getZoom(), needed);
     const now = map.latLngToContainerPoint(at);
     const seen = now.x > left + EDGE && now.x < width - EDGE && now.y > EDGE && now.y < height - EDGE;

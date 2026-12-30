@@ -3,13 +3,13 @@
 use crate::campaigns::{self, CampaignView, SessionView};
 use crate::details::Details;
 use crate::timeline::{self, EventView};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use world_builder_core::model::id_for;
 use world_builder_core::{
     BackupKind, Body, Change, Content, FieldKind, GapKind, Home, Id, Item, Mark, Match, MatchKind,
-    Month, Page, PinRow, PlacePage, Question, Related, Result, RoadRow, Scope, Shown, Side,
-    Standing, Store, Through, Tie, View, Viewer, Visibility, Writing,
+    Month, Page, PartyPlace, PinRow, PlacePage, Question, Related, Result, RoadRow, Scope, Shown,
+    Side, Standing, Store, Through, Tie, View, Viewer, Visibility, Writing,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -189,6 +189,45 @@ pub struct MapView {
     pub open: bool,
     pub pins: Vec<PinView>,
     pub roads: Vec<RoadView>,
+    /// Where the party of the open campaign is on it.
+    pub party: Option<PartyView>,
+}
+
+/// The window gives it back as it is to undo a step.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct PartyView {
+    pub x: u32,
+    pub y: u32,
+    /// When it was put there, in milliseconds since 1970.
+    pub moved: i64,
+    pub hidden: bool,
+    pub open: bool,
+}
+
+impl From<PartyPlace> for PartyView {
+    fn from(party: PartyPlace) -> PartyView {
+        PartyView {
+            x: party.at[0],
+            y: party.at[1],
+            moved: party.moved,
+            hidden: party.hidden,
+            open: party.visibility == Visibility::Open,
+        }
+    }
+}
+
+impl From<PartyView> for PartyPlace {
+    fn from(party: PartyView) -> PartyPlace {
+        PartyPlace {
+            at: [party.x, party.y],
+            moved: party.moved,
+            hidden: party.hidden,
+            visibility: match party.open {
+                true => Visibility::Open,
+                false => Visibility::Private,
+            },
+        }
+    }
 }
 
 /// A road between two pins of the same map.
@@ -808,6 +847,7 @@ fn records_and_maps(view: &View, store: &Store) -> Result<(Vec<RecordRow>, Vec<M
                 political: page.political.into_iter().map(political_view).collect(),
                 pins: page.pins.into_iter().filter_map(pin_view).collect(),
                 roads: page.roads.into_iter().filter_map(road_view).collect(),
+                party: page.party.map(PartyView::from),
                 record: record.id.clone(),
                 id: map.id,
             });

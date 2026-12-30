@@ -37,6 +37,7 @@ import { Measure } from "./measure";
 import { Political } from "./political";
 import { showPainting } from "./political-tools";
 import { saveAsFiles, showBackups, showHistory, showRecovered } from "./history";
+import { Party } from "./party";
 import { Journey, stopsOf, visitsOf } from "./journey";
 import { eye, marks, markState } from "./marks";
 import { Navigation, starButton } from "./nav";
@@ -121,6 +122,7 @@ let automizer: Automizer | undefined;
 let forester: Forester | undefined;
 let environment: Environment | undefined;
 let journey: Journey;
+let party: Party;
 let measure: Measure;
 let network: Network;
 /** The clean map of the map that is shown, also while its picture is shown. */
@@ -1227,13 +1229,15 @@ function drawMap(view: MapView, in3d: boolean) {
   try {
     const now = showScreen($("map"), view, in3d, {
       clean: isClean(view.id) ? coast?.now : undefined,
-      openPin: (pin) => void (measure.pick(pin) || environment?.pickPin(pin) || automizer?.pick(pin) || roads.pick(pin) || journey.pick(pin) || run(openPin(pin))),
+      openPin: (pin) => void (party.pick(pinOf(pin)) || measure.pick(pin) || environment?.pickPin(pin) || automizer?.pick(pin) || roads.pick(pin) || journey.pick(pin) || run(openPin(pin))),
       // The map under it is clicked as well.
-      openRoad: (road, at) => measure.isOpen || environment?.pickRoad(road) || automizer?.toggle(road) || roads.open(road, at),
-      clickMap: (x, y) => measure.place(x, y),
+      openRoad: (road, at) => party.isBusy || measure.isOpen || environment?.pickRoad(road) || automizer?.toggle(road) || roads.open(road, at),
+      clickMap: (x, y) => party.putAt(x, y) || measure.place(x, y),
+      openParty: () => party.open(),
+      moveParty: (to) => run(party.move(to)),
       movePin: (pin, x, y) => run(backend.movePin(pin, x, y).then(refresh).then(() => roads.follow(pin))),
       // Two quick strokes are no double-click.
-      addPin: (x, y) => (!endCorrecting || icons) && !measure.isOpen && askPinName(view, x, y),
+      addPin: (x, y) => (!endCorrecting || icons) && !measure.isOpen && !party.isBusy && askPinName(view, x, y),
       changePin,
       failed: flat,
       onError: showError,
@@ -1296,6 +1300,7 @@ function showMapTools(view: MapView | undefined) {
   offerAutomizer();
   offerEnvironment();
   journey.draw();
+  party.draw();
   measure.draw();
   const in3d = !!view && isIn3d(view.id);
   const other = $("map-3d");
@@ -1433,6 +1438,7 @@ async function showMap() {
   }
   pave();
   journey.draw();
+  party.draw();
   measure.draw();
   forester?.refresh();
   environment?.refresh();
@@ -1547,6 +1553,7 @@ function askPolitical(view: MapView) {
 function closeTools() {
   roads.stop();
   journey.stop();
+  party.stop();
   measure.stop();
   if (endCorrecting) stopCorrecting();
   const relief = asRelief(map);
@@ -1773,7 +1780,7 @@ function showPinFoot(pin: string) {
     ...(now ? [button(texts.changePin, () => changePin(pin), "main")] : []),
     button(open ? texts.hidePin : texts.showPin, () => run(change())),
     button(texts.roadFromHere, () => roads.choose(pin)),
-    button(texts.measureFromHere, () => measure.begin(pin)),
+    button(texts.measureFromHere, () => measure.begin({ pin })),
     withIcon(button("", () => run(removePin(pin)), "remove"), "trash", texts.removePin),
   );
 }
@@ -1998,6 +2005,18 @@ function setUp() {
     map: () => map,
     refresh: () => saveMap().then(() => refresh()),
     begin: closeTools,
+    moveParty: () => (party.isOffered ? (to, text) => party.move(to, text) : undefined),
+    run,
+  });
+  party = new Party($("party"), {
+    view: shownView,
+    map: () => map,
+    inCampaign: () => !!overview?.campaign,
+    foot: showMapFoot,
+    refresh: () => saveMap().then(() => refresh()),
+    begin: closeTools,
+    measure: () => measure.begin({ party: true }),
+    picked: () => measure.pickParty(),
     run,
   });
   network = new Network({

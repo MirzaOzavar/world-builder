@@ -12,6 +12,7 @@ pub mod drive;
 mod export;
 mod index;
 pub mod model;
+mod party;
 mod plan;
 mod recover;
 pub mod search;
@@ -37,6 +38,7 @@ pub use model::{
     Body, CampaignMode, CardKind, Certainty, Change, Condition, Content, Date, FieldKind, Home, Id,
     Item, Month, Part, Period, Progress, Standing, Truth, Visibility, When, Writing,
 };
+pub use party::PartyPlace;
 pub use plan::{CardChange, NewCard, Plan, StepChange};
 pub use recover::Recovered;
 pub use search::{Hit, Place, Through};
@@ -53,7 +55,7 @@ pub use view::{
 
 /// Version of the stored and synchronized data. A computer that meets a higher
 /// number stops writing until the application is updated.
-pub const DATA_VERSION: u32 = 19;
+pub const DATA_VERSION: u32 = 20;
 
 pub const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 /// Record history and extra backups are kept this long.

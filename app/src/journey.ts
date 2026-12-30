@@ -16,6 +16,8 @@ const DETOUR = 2.5;
 /** How long a session is played: for a whole map from left to right, and the limits. */
 const [ACROSS, SHORTEST, LONGEST] = [4200, 900, 5000];
 const PAUSE = 600;
+/** So near, in widths of the map, two places are the same. */
+const SAME = 0.01;
 /** Without movement each session is shown this long. */
 const STILL = 1500;
 
@@ -191,7 +193,10 @@ export class Journey {
     const now = this.now(ways);
     if (!now) return { past: [], now: [] };
     const past = ways.slice(0, ways.indexOf(now)).map((w) => w.line);
-    return { past: past.filter((line) => line.length > 1), now: now.line, party: now.party };
+    // Where the party is now, its own sign is enough.
+    const party = this.window.view()?.party;
+    const same = party && !party.hidden && now.party && distance(placeOf(party), now.party, this.window.map()?.aspect ?? 1) < SAME;
+    return { past: past.filter((line) => line.length > 1), now: now.line, party: same ? undefined : now.party };
   }
 
   /** What stands under the map while the way is shown. */

@@ -353,6 +353,7 @@ impl View<'_> {
                 here(session)? && step.as_ref().map_or(Ok(true), here)?
             }
             Body::Combat { campaign, .. } => Some(campaign) == own,
+            Body::Party { campaign, map, .. } => Some(campaign) == own && here(map)?,
             Body::Fighter { combat, .. } => here(combat)?,
             Body::Membership { record, category } => here(record)? && here(category)?,
             Body::Star { record, campaign } => campaign.as_ref() == own && here(record)?,
@@ -428,6 +429,7 @@ impl View<'_> {
                 self.has_something_open(from)? && self.has_something_open(to)?
             }
             Body::Pin { map, .. } | Body::PoliticalMap { map, .. } => self.is_open(map)?,
+            Body::Party { map, hidden, .. } => !hidden && self.is_open(map)?,
             // It would tell of a pin that is still a secret.
             Body::Road { map, from, to, .. } => {
                 self.is_open(map)? && self.is_open(from)? && self.is_open(to)?

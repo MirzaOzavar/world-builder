@@ -172,7 +172,10 @@ export type PoliticalView = Named & { colors: string | null; open: boolean };
  * `relief` is the file with its heights, if the user corrected them, and `coast` the
  * one with its land and water, if there is a clean map. `political` are those painted
  * over it. */
-export type MapView = Named & { record: string; image: string; relief: string | null; coast: string | null; size: [number, number] | null; pin_size: number; styles: Record<string, string> | null; painted: string | null; political: PoliticalView[]; open: boolean; pins: Pin[]; roads: Road[] };
+export type MapView = Named & { record: string; image: string; relief: string | null; coast: string | null; size: [number, number] | null; pin_size: number; styles: Record<string, string> | null; painted: string | null; political: PoliticalView[]; open: boolean; pins: Pin[]; roads: Road[]; party: PartyView | null };
+/** Where the party of the open campaign is on a map, measured like the place of a pin, and
+ * when it was put there, in milliseconds since 1970. */
+export type PartyView = { x: number; y: number; moved: number; hidden: boolean; open: boolean };
 /** `own` ones are of the open campaign. `records` are those directly in it. `key`
  * tells which category of a new world it was, whatever it is called now.
  * Categories come in the order of the tree. */
@@ -480,6 +483,9 @@ export const backend = {
   connectPin: (pin: string, record: string) => call<void>("connect_pin", { pin, record }),
   createRecordForPin: (pin: string) => call<string>("create_record_for_pin", { pin }),
   movePin: (pin: string, x: number, y: number) => call<void>("move_pin", { pin, x, y }),
+  /** Gives back where it was, for `setParty` to undo it. */
+  moveParty: (map: string, x: number, y: number) => call<PartyView | null>("move_party", { map, x, y }),
+  setParty: (map: string, to: PartyView | null) => call<void>("set_party", { map, to }),
   changePin: (pin: string, look: PinLook) => call<void>("change_pin", { pin, look }),
   removePin: (pin: string) => call<void>("remove_pin", { pin }),
   /** With `joints` it is one that the user shapes. */

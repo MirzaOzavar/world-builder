@@ -16,7 +16,9 @@ export type Ground = (typeof GROUNDS)[number];
 export type Way = "air" | "roads" | "both" | "land" | "sea";
 
 /** Its line on the map, and the miles over each kind of ground. */
-export type Found = { line: Place[]; miles: Record<Ground, number> };
+export type Found = { line: Place[]; miles: Record<Ground, number>; legs: Leg[] };
+/** A straight part of a way over one kind of ground. It begins where the one before ended. */
+export type Leg = { to: Place; ground: Ground; miles: number };
 export type Measured = Record<Way, Found | undefined>;
 
 /** What the search is told. `size` is that of the map in miles. */
@@ -31,7 +33,7 @@ export function measure(asked: Asked): Promise<Measured> {
   }).finally(() => worker.terminate());
 }
 
-export const milesOf = ({ miles }: Found) => GROUNDS.reduce((sum, ground) => sum + miles[ground], 0);
+export const milesOf = ({ miles }: Pick<Found, "miles">) => GROUNDS.reduce((sum, ground) => sum + miles[ground], 0);
 
 // ---- how long it takes ------------------------------------------------------------------
 
@@ -72,8 +74,20 @@ export const TRAVELLERS: Record<Way, Traveller[]> = {
 export const paceOf = (who: Traveller): Pace => PACES[who];
 
 /** In days of travel, which have fewer hours than a day has. */
-export const daysOf = ({ miles }: Found, who: Traveller) =>
+export const daysOf = ({ miles }: Pick<Found, "miles">, who: Traveller) =>
   GROUNDS.reduce((sum, ground) => sum + miles[ground] / PACES[who].day[ground], 0);
+
+/** Where somebody is on the way after so many days of travel. */
+export function placeAfter({ line, legs }: Found, who: Traveller, days: number): Place {
+  let from = line[0];
+  for (const { to, ground, miles } of legs) {
+    const takes = miles / PACES[who].day[ground];
+    if (takes > days) return [from[0] + ((to[0] - from[0]) * days) / takes, from[1] + ((to[1] - from[1]) * days) / takes];
+    days -= takes;
+    from = to;
+  }
+  return from;
+}
 
 // ---- in words -----------------------------------------------------------------------------
 

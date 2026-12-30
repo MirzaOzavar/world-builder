@@ -1,6 +1,7 @@
 //! Maps, their pins, and the page a pin opens (design document, 6.2).
 
 use crate::model::{Body, Id};
+use crate::party::PartyPlace;
 use crate::store::Store;
 use crate::structure::new_section;
 use crate::timeline::EventRow;
@@ -16,6 +17,8 @@ pub struct MapPage {
     pub political: Vec<Shown>,
     pub pins: Vec<PinRow>,
     pub roads: Vec<RoadRow>,
+    /// Where the party of the campaign is on it.
+    pub party: Option<PartyPlace>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -131,6 +134,7 @@ impl View<'_> {
         }
         Ok(MapPage {
             roads,
+            party: self.party_on(id)?,
             political: self.parts("political_map", id)?,
             map,
             pins,

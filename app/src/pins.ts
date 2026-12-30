@@ -84,6 +84,14 @@ export const partyToken = () => {
   return token;
 };
 
+/** The party itself, on a pole whose foot is at its place, so that a pin there stays free. */
+export function partySign(title: string) {
+  const sign = make("div", "", "party-sign");
+  sign.append(icon("people"));
+  sign.title = title;
+  return sign;
+}
+
 /** Gives a pin its color, or that of its topic. */
 export function dress(element: HTMLElement, pin: Pin, marked: boolean) {
   const color = pinColor(pin.color);

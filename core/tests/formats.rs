@@ -61,7 +61,7 @@ fn every_version_has_a_sample_with_every_kind_of_item() {
         // Political maps came with version 4, roads with 5,
         // stops with 6, secrets with 7, fights and their fighters with 8,
         // creatures with 9, stars with 12, and the steps, cards and happenings
-        // of a session with 19.
+        // of a session with 19, and the place of the party with 20.
         let expected = match version {
             ..4 => 19,
             4 => 20,
@@ -71,7 +71,8 @@ fn every_version_has_a_sample_with_every_kind_of_item() {
             8 => 25,
             9..12 => 26,
             12..19 => 27,
-            _ => 30,
+            19 => 30,
+            _ => 31,
         };
         assert_eq!(kinds.len(), expected, "version {version}: {kinds:?}");
     }

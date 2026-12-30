@@ -358,6 +358,50 @@ fn fill(s: &mut Store) -> Result<()> {
             turn: Some(fighters[1].clone()),
         },
     )?;
+    let part = s.add(Body::Step {
+        session: ship.clone(),
+        name: "The dark lighthouse".into(),
+        text: format!("Ask [Kral Orhun](record:{king}) about the oil."),
+        level: 0,
+        progress: Progress::Happened,
+        position: 1 << 20,
+    })?;
+    let step = s.add(Body::Step {
+        session: ship.clone(),
+        name: "Up the stairs".into(),
+        text: String::new(),
+        level: 1,
+        progress: Progress::Planned,
+        position: 2 << 20,
+    })?;
+    for (what, name, step, record, combat) in [
+        (CardKind::Person, "Old Kerem", Some(&step), None, None),
+        (CardKind::Place, "Akçakale", None, Some(&town), None),
+        (
+            CardKind::Encounter,
+            "At the old lighthouse",
+            Some(&part),
+            None,
+            Some(&combat),
+        ),
+    ] {
+        s.add(Body::Card {
+            session: ship.clone(),
+            step: step.cloned(),
+            what,
+            name: name.into(),
+            about: "Knows the way inside".into(),
+            record: record.cloned(),
+            combat: combat.cloned(),
+            position: 1 << 20,
+        })?;
+    }
+    s.add(Body::Happening {
+        session: ship.clone(),
+        step: Some(part),
+        text: "They drank with Old Kerem".into(),
+        written: 1_798_804_800_000,
+    })?;
     for category in [&characters, &npcs] {
         s.add(Body::Membership {
             record: king.clone(),

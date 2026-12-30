@@ -435,6 +435,7 @@ impl Store {
             | Body::PoliticalMap { name, .. }
             | Body::Creature { name, .. }
             | Body::Combat { name, .. }
+            | Body::Step { name, .. }
                 if name.trim().is_empty() =>
             {
                 no("a name is needed")
@@ -482,6 +483,35 @@ impl Store {
             }
             Body::Stop { session, .. } if self.children("session", session)?.is_empty() => {
                 no("only a session has stops")
+            }
+            Body::Step { session, .. }
+            | Body::Card { session, .. }
+            | Body::Happening { session, .. }
+                if self.children("session", session)?.is_empty() =>
+            {
+                no("only a session has a plan")
+            }
+            Body::Step { level, .. } if *level > model::DEEPEST_STEP => {
+                no("a step cannot stand that deep")
+            }
+            Body::Card {
+                name,
+                record: None,
+                combat: None,
+                ..
+            } if name.trim().is_empty() => no("a name is needed"),
+            Body::Happening { text, .. } if text.trim().is_empty() => no("a text is needed"),
+            Body::Card {
+                session,
+                step: Some(step),
+                ..
+            }
+            | Body::Happening {
+                session,
+                step: Some(step),
+                ..
+            } if !matches!(self.get_any(step)?.map(|s| s.body), Some(Body::Step { session: of, .. }) if of == *session) => {
+                no("the step is of another session")
             }
             Body::Secret {
                 learned_in: Some(session),

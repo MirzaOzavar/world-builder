@@ -162,7 +162,8 @@ pub(crate) fn mentions(body: &Body) -> Vec<Id> {
             content: Content::Text(text),
             ..
         }
-        | Body::Note { text, .. } => text
+        | Body::Note { text, .. }
+        | Body::Step { text, .. } => text
             .split(LINK)
             .skip(1)
             .filter_map(|part| Some(part.split_once(')')?.0.to_string()))

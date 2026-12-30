@@ -60,7 +60,8 @@ fn every_version_has_a_sample_with_every_kind_of_item() {
         let kinds: BTreeSet<_> = expected(version).iter().map(|(_, b, _)| b.kind()).collect();
         // Political maps came with version 4, roads with 5,
         // stops with 6, secrets with 7, fights and their fighters with 8,
-        // creatures with 9, and stars with 12.
+        // creatures with 9, stars with 12, and the steps, cards and happenings
+        // of a session with 19.
         let expected = match version {
             ..4 => 19,
             4 => 20,
@@ -69,7 +70,8 @@ fn every_version_has_a_sample_with_every_kind_of_item() {
             7 => 23,
             8 => 25,
             9..12 => 26,
-            _ => 27,
+            12..19 => 27,
+            _ => 30,
         };
         assert_eq!(kinds.len(), expected, "version {version}: {kinds:?}");
     }

@@ -2639,6 +2639,8 @@ export async function run() {
     }
     await check("parts of a map in 3D, a road and a pin look different from the rest", async () => {
       const map = relief()!;
+      // The checks before this one left the finest, and each picture of it can take seconds.
+      map.setQuality(usualDetail);
       for (const part of PARTS) reset(part);
       const view = () => state().overview.maps[0];
       const styles = ({ u, v }: { u: number; v: number }) => PAINTABLE.map((part) => map.styleAt(part, { u, v }));

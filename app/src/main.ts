@@ -30,6 +30,7 @@ import { showDrive } from "./drive";
 import type { SectionEditor } from "./editor";
 import { categoriesAndTemplate, fields, otherLinks, recordChoices, type FieldsOptions } from "./fields";
 import { toFile } from "./heights";
+import { openImport } from "./import";
 import { lookOf, paint, readLooks, topic, type Sign } from "./look";
 import { setUpAppearance } from "./appearance";
 import type { MapScreen } from "./map";
@@ -362,6 +363,10 @@ function showWorlds() {
     form,
     message,
     ...deletedRows(),
+    button(texts.importing.open, () => {
+      dialog.close();
+      importWorld();
+    }),
     button(texts.addWorld, askWorldFile),
     button(texts.backups, () => run(backups())),
     button(texts.close, () => dialog.close()),
@@ -406,6 +411,30 @@ const askMapsFile = () =>
       await refresh();
     },
   );
+
+/** Reads a world out of files that were not made for it, such as a PDF. */
+function importWorld() {
+  const before = place;
+  const inside = worlds.flatMap((w) => [w, ...w.campaigns]).find((p) => p.id === place);
+  openImport({
+    open: inside && { id: inside.id, name: inside.name, campaign: inside.id !== worldHere(), records: overview.records },
+    isTaken: (name) => worlds.some((w) => sameName.compare(w.name, name) === 0),
+    save: saveAll,
+    show: async (added, said, undo) => {
+      await openWorld(added);
+      offerUndo(said, () =>
+        run(
+          (async () => {
+            await closeEditors();
+            await undo();
+            if (added !== before) return leaveDeleted(before);
+            await openWorld(added);
+          })(),
+        ),
+      );
+    },
+  });
+}
 
 /** Adds something that was prepared elsewhere, such as from notes, and shows it. */
 function askFile(
@@ -531,8 +560,10 @@ function showWelcome() {
   existing.append(make("h2", texts.existingWorld), make("p", texts.existingWorldText));
   if (!account.signed_in || sync.phase === "sign_in") existing.append(button(texts.connect, openDrive, "main"));
   else existing.append(make("p", looking ? texts.looking : statusOfSearch()));
+  const files = make("div", "", "card");
+  files.append(make("h2", texts.importing.open), make("p", texts.importing.help), button(texts.importing.choose, importWorld, "main"));
   const inside = make("div");
-  inside.append(make("h1", texts.welcome), fresh, existing);
+  inside.append(make("h1", texts.welcome), fresh, files, existing);
   if (deletedWorlds.length) {
     const deleted = make("div", "", "card");
     deleted.append(...deletedRows());
@@ -2144,6 +2175,13 @@ async function start() {
 }
 
 export const state = () => ({ worlds, overview, editors, map, coast, political, sync, page: openPage, network, environment });
+
+// A file that is dropped beside the place for it would open instead of the application.
+for (const type of ["dragover", "drop"] as const) {
+  window.addEventListener(type, (event) => {
+    if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+  });
+}
 
 // Not awaited at the top level: the self-test imports this module, and would wait
 // for it for ever in Chromium (WebView2 on Windows). WebKit does not mind.

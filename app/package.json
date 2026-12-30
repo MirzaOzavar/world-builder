@@ -1,7 +1,7 @@
 {
   "name": "world-builder",
   "private": true,
-  "version": "0.60.1",
+  "version": "0.61.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -21,6 +21,7 @@
     "@types/three": "^0.187.0",
     "d3-force": "^3.0.1",
     "leaflet": "^1.9.4",
+    "pdfjs-dist": "^6.5.438",
     "three": "^0.187.0"
   },
   "devDependencies": {

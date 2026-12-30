@@ -18,6 +18,7 @@ import { signOf } from "./pins";
 import { roman, stepsIn } from "./plan-text";
 import { fromFile as regionsOf, PAINTABLE, toFile as regionsToFile } from "./regions";
 import type { ReliefMap } from "./relief";
+import { pdfOf, wordOf } from "./sample-files";
 import { bringOver, isUsual, reset, setSetting, setting, SETTING_NAMES, type Setting, type Value, usualOf, valuesOf } from "./settings";
 import { PARTS, SETS, SET_NAMES, stylesOf, wearEverywhere, type Styles } from "./styles";
 import { texts } from "./texts";
@@ -3525,6 +3526,114 @@ export async function run() {
     click("#world");
     click("#ask button", name);
     await until("the world from before", () => document.getElementById("world")!.textContent === name);
+  });
+
+  const giveFiles = async (...files: File[]) => {
+    const given = new DataTransfer();
+    for (const file of files) given.items.add(file);
+    const input = document.querySelector<HTMLInputElement>("#import input[type=file]")!;
+    input.files = given.files;
+    input.dispatchEvent(new Event("change"));
+  };
+  const counts = () => document.querySelector("#import .counts")?.textContent;
+  /** The box that ticks many at once, by its text. */
+  const tick = (text: string) => click(`#import .all input[data-key="${text}"]`);
+
+  await check("a PDF of a world becomes records and links, but only after a yes", async () => {
+    const before = world();
+    click("#world");
+    click("#ask button", texts.importing.open);
+    equal([dialog("ask").open, dialog("import").open], [false, true], "windows");
+    // What cannot be read is refused with its reason, and the next file can be chosen.
+    const reason = () => document.querySelector("#import .message:not(.calm)")?.textContent;
+    await giveFiles(new File(["nothing"], "Notes.xyz"));
+    await until("the reason", () => reason() === texts.importing.trouble.unknown);
+    await giveFiles(pdfOf([[]]));
+    await until("the reason", () => reason() === texts.importing.trouble.scanned);
+    await giveFiles(
+      pdfOf([
+        [["The Vale of Orrin", 24, true], ["Characters", 18, true], ["Ada Fenn", 14, true], ["Home: Saltmoor", 10],
+          ["Ada keeps the light over the harbour and writes down every ship that goes by, also the", 10], ["ones that nobody else has seen. She was born in Çığ Köprüsü.", 10],
+          ["Secrets", 12, true], ["Afraid of the dark.", 10], ["Berric Stone", 14, true], ["A smith with one eye.", 10]],
+        [["Places", 18, true], ["Saltmoor", 14, true], ["Ruler: Berric Stone", 10], ["A small harbour town.", 10],
+          ["Çığ Köprüsü", 14, true], ["Şehrin ışığı İnce Göl'e vurur.", 10]],
+      ]),
+    );
+    await until("what was found", () => counts(), 20);
+    const names = () => [...document.querySelectorAll("#import .rows .name > span")].map((e) => e.textContent);
+    equal(names(), ["Ada Fenn", "Berric Stone", "Saltmoor", "Çığ Köprüsü"], "records");
+    // One link is only guessed from a sentence.
+    equal(counts(), texts.importing.counts([4, 4], [2, 3], 0), "selected");
+    tick(texts.importing.selectAll);
+    equal(counts(), texts.importing.counts([4, 4], [3, 3], 0), "after select all");
+    tick(texts.importing.selectAll);
+    equal(document.querySelector<HTMLButtonElement>("#import footer .main")!.disabled, true, "nothing to add");
+    tick(texts.importing.selectAll);
+    // A record can be corrected before it is added.
+    click("#import .rows .name", "Berric Stone");
+    const name = document.querySelector<HTMLInputElement>("#import .first input")!;
+    name.value = "Berric Stein";
+    name.dispatchEvent(new Event("change"));
+    equal(names()[1], "Berric Stein", "corrected name");
+    equal(counts(), texts.importing.counts([4, 4], [3, 3], 0), "after correcting a name that a link needs");
+    equal(world(), before, "world before the yes");
+    equal(document.querySelector<HTMLInputElement>("#import footer > input")!.value, "The Vale of Orrin", "name of the world");
+    click("#import footer .main");
+    await until("the new world", () => world() === "The Vale of Orrin" && state().overview.records.length === 4);
+    equal(dialog("import").open, false, "window after adding");
+    const ada = await backend.page(state().overview.records.find((r) => r.name === "Ada Fenn")!.id);
+    equal(ada.sections.map((s) => s.title), ["Description", "Secrets"], "sections");
+    equal((await stored("Ada Fenn"))?.includes("goes by, also the ones that nobody"), true, "lines of a paragraph joined");
+    equal(ada.links.map((l) => l.name), ["Çığ Köprüsü"], "links of a record");
+    equal(ada.fields.flatMap((f) => f.links.map((l) => l.name)), ["Saltmoor"], "links in its fields");
+    // All of it goes with one click.
+    click(".undone button", texts.undo);
+    await until("the world from before", () => world() === before);
+  });
+
+  await check("a Word file is added to the open world, and taken back", async () => {
+    const [before, had] = [world(), state().overview.records.length];
+    click("#world");
+    click("#ask button", texts.importing.open);
+    const old = state().overview.records[0].name;
+    await giveFiles(await wordOf([["Places", "Heading1"], [old, "Heading2"], ["This one is there already."], ["Lantern Hill", "Heading2"], ["A hill with a light."]]));
+    await until("what was found", () => counts());
+    equal(counts(), texts.importing.counts([2, 2], [0, 0], 0), "selected for a new world");
+    const into = document.querySelector<HTMLSelectElement>("#import footer select")!;
+    into.value = "open";
+    into.dispatchEvent(new Event("change"));
+    equal(counts(), texts.importing.counts([1, 2], [0, 0], 1), "selected for this world");
+    click("#import footer .main");
+    const now = () => state().overview.records.length;
+    await until("the record", () => now() === had + 1 && !dialog("import").open);
+    equal([world(), state().overview.records.some((r) => r.name === "Lantern Hill")], [before, true], "world and record");
+    click(".undone button", texts.undo);
+    await until("the records from before", () => now() === had);
+  });
+
+  await check("another AI sorts notes without headings, and the text stays that of the file", async () => {
+    click("#world");
+    click("#ask button", texts.importing.open);
+    await giveFiles(new File(["Mira Holt guards the north gate.\n\nThe north gate stands in Tarn.\n\nBuy bread."], "Notes.txt"));
+    await until("what was found", () => counts());
+    click("#import .ai");
+    const prompt = document.querySelector<HTMLTextAreaElement>("#ai-prompt")!.value;
+    equal(["1| Mira Holt guards the north gate.", "3| Buy bread."].filter((line) => !prompt.includes(line)), [], "lines missing in the prompt");
+    const answer = document.querySelector<HTMLTextAreaElement>("#ai-answer")!;
+    const message = () => document.querySelector("#import .ai-steps .message")!.textContent;
+    answer.value = "I am sorry, I cannot do that.";
+    click("#import button", texts.importing.readAnswer);
+    equal(message(), texts.importing.noAnswer, "answer without a form");
+    answer.value = "```\nRECORD | Mira Holt | person\nTEXT | Mira Holt | Description | 1\nRECORD | Tarn | place\nTEXT | Tarn | Description | 2\nLINK | Mira Holt | lives in | Tarn\n```";
+    click("#import button", texts.importing.readAnswer);
+    equal(message(), texts.importing.answerRead(2, 1), "answer");
+    click("#import button", texts.importing.backToList);
+    equal(counts(), texts.importing.counts([2, 2], [1, 1], 1), "selected");
+    // Leaving asks first.
+    click("#import footer button", texts.cancel);
+    equal([dialog("ask").open, dialog("import").open], [true, true], "windows");
+    click("#ask button", texts.importing.leaveNow);
+    equal([dialog("ask").open, dialog("import").open], [false, false], "windows after leaving");
   });
 
   // Apart from the others, because it adds to pages.

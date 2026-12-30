@@ -2798,8 +2798,7 @@ export async function run() {
       const [sunrise, day, night, sunset] = seen.values();
       equal(new Set([...seen.values()].map(String)).size, 4, "each light has a sky of its own");
       equal([day[2] > day[0], Math.max(...night.slice(0, 3)) < Math.min(day[2], sunrise[2], sunset[0])], [true, true], `blue by day and dark at night: ${[...seen.values()].join("; ")}`);
-      const off = [...document.querySelectorAll<HTMLElement>("#shaping .joined button")].filter((one) => one.textContent === texts.off).at(-1)!;
-      off.click();
+      click(`#shaping [aria-label="${texts.settings.sky.name}"] button`, texts.off);
       equal([setting("sky"), map.above[3]], ["off", 0], "no sky");
       times.push(`   3D: no sky, day: ${map.cost(usualDetail === 3 ? 1 : 10).toFixed(1)} ms`);
       reset("sky");
@@ -4270,7 +4269,8 @@ export async function run() {
     const now = () => state().overview.today;
     const at = () => now() && [now()!.date.year, now()!.date.month, now()!.date.day].join("/");
     const undo = () => click(".undone button", texts.undo);
-    const days = () => [...document.querySelectorAll<HTMLElement>("#ask .days button")];
+    // What was asked before stays in the closed dialog.
+    const days = () => [...document.querySelectorAll<HTMLElement>("#ask[open] .days button")];
     await backend.addEvent("The lantern feast", { from: { year: 256, month: 4, day: 2 }, to: null, certainty: "exact", order: 0, words: "", elsewhere: "" });
     click("#today button", texts.setToday);
     await until("the month", () => days().length);
@@ -4299,7 +4299,7 @@ export async function run() {
 
     // What is marked in the month leads to its page.
     click(".today .day-now");
-    await until("the month again", () => document.querySelector("#ask .days") && days().length);
+    await until("the month again", () => days().length);
     click(`[aria-label="${texts.nextMonth}"]`);
     equal(days().map((d) => d.classList.contains("has-events")).indexOf(true), 1, "the day of the feast");
     days()[1].click();
@@ -4319,7 +4319,7 @@ export async function run() {
     click(".today .day-now");
     await until("the month once more", () => days().length);
     click("#ask .actions button", texts.monthsAndWeekdays);
-    const falls = await until("the weekdays", () => document.querySelector<HTMLSelectElement>("#ask .calendar label select"));
+    const falls = await until("the weekdays", () => document.querySelector<HTMLSelectElement>("#ask[open] .calendar label select"));
     equal(falls.selectedOptions[0].textContent, before, "which weekday it is");
     const other = week.days[(week.days.indexOf(before) + 3) % 7];
     falls.value = String(week.days.indexOf(other));

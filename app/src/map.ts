@@ -1,6 +1,8 @@
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { imageUrl, type MapView, type Pin, type Road } from "./backend";
+import { crossings } from "./bridges";
+import type { Kinds } from "./coast";
 import type { Coast } from "./coast-map";
 import { make } from "./dom";
 import { beginning, PARTS, pathOf, type Place } from "./lines";
@@ -13,6 +15,19 @@ import { LEAST_ZOOM, MOST_ZOOM, ZoomBar } from "./zoom-bar";
 /** The party's way: that of earlier sessions, and that of the one that is looked at.
  * `party` is where it is at the end, unless that is not on this map. */
 export type Trail = { past: Place[][]; now: Place[]; party?: Place };
+
+/** What the user takes hold of to shape a road: one of its joints, or a place `between`
+ * two of them where a new one can be drawn out. */
+export type Handle = {
+  at: Place;
+  between: boolean;
+  chosen: boolean;
+  help: string;
+  drag(to: Place): void;
+  drop(): void;
+  choose(): void;
+  remove(): void;
+};
 
 /** What is seen of a map: its middle and zoom in 2D, or the camera in 3D. */
 export type View = { center: [number, number]; zoom: number } | { at: number[]; target: number[] };
@@ -38,6 +53,12 @@ export interface MapScreen extends Surface {
   /** Shows these roads, and `markRoad` which one the user clicked last. */
   pave(roads: Road[]): void;
   markRoad(road: string | undefined): void;
+  /** Shows these handles on a road, in place of those before. */
+  bend(handles: Handle[]): void;
+  /** Shows a road another way while it is bent. */
+  bendTo(road: string, line: Place[]): void;
+  /** Tells what is land and water, so that bridges can be drawn. Only in 2D. */
+  bridge?(kinds: Kinds): void;
   /** Shows the party's way, or takes it away. */
   trace(trail: Trail | undefined): void;
   /** Shows only this part, from 0 to 1, of the way that is looked at. */
@@ -71,8 +92,8 @@ export type Options = {
   clickMap?: (x: number, y: number) => boolean;
   /** A right-click on a pin. */
   changePin?: (id: string) => void;
-  /** A click on a road. Without it roads are only looked at. */
-  openRoad?: (id: string) => void;
+  /** A click on a road, and where it was. Without it roads are only looked at. */
+  openRoad?: (id: string, at: Place) => void;
   /** The drawing to be shown instead of the picture. */
   clean?: Coast;
 };
@@ -83,6 +104,8 @@ const MOST_CUT_OFF = 0.5;
 const WHEEL = { slow: 120, normal: 60, fast: 30 };
 /** A pin closer to an edge than this is brought to the middle. */
 const EDGE = 48;
+
+export const handleClass = ({ between, chosen }: Handle) => `road-joint${between ? " between" : ""}${chosen ? " chosen" : ""}`;
 
 const noMenu = (e: Event) => e.preventDefault();
 
@@ -111,7 +134,9 @@ export class WorldMap implements MapScreen {
   /** How much of the left side is behind the page. */
   private covered = 0;
   private readonly circle = make("div", "", "brush-circle");
-  private roads: { id: string; top: L.Polyline }[] = [];
+  private roads: { id: string; top: L.Polyline; lines: L.Polyline[]; bridges: L.LayerGroup }[] = [];
+  private handles: L.LayerGroup | undefined;
+  private kinds: Kinds | undefined;
   private paving: L.LayerGroup | undefined;
   private trail: { now: Place[]; party?: Place; group: L.LayerGroup; lines: L.Polyline[]; token: L.Marker } | undefined;
   private measured: L.LayerGroup | undefined;
@@ -283,21 +308,35 @@ export class WorldMap implements MapScreen {
     const pane = this.map.getPane("roads") ?? this.map.createPane("roads");
     pane.style.zIndex = "450";
     const renderer = (this.renderer ??= L.svg({ pane: "roads", padding: 0.5 }));
-    const lines = roads.map((road) => pathOf(road, this.pins).map(([u, v]) => this.place(u * PARTS, v * PARTS)));
+    const paths = roads.map((road) => pathOf(road, this.pins));
+    const lines = paths.map((path) => this.places(path));
     const line = (i: number, className: string, weight: number, interactive = false) =>
       L.polyline(lines[i], { renderer, pane: "roads", className, weight, interactive, smoothFactor: 0.5 });
-    this.paving = L.layerGroup(roads.map((_, i) => line(i, "road-edge", 3.2)));
+    const edges = roads.map((_, i) => line(i, "road-edge", 3.2));
+    this.paving = L.layerGroup(edges);
     roads.forEach(({ id, draft }, i) => {
       const top = line(i, `road-top ${draft ? `draft ${draft}` : ""}`, 1.8);
-      this.roads.push({ id, top });
+      this.roads.push({ id, top, lines: [edges[i], top], bridges: L.layerGroup() });
       this.paving!.addLayer(top);
+    });
+    this.roads.forEach(({ bridges }, i) => {
+      this.paving!.addLayer(bridges);
+      this.span(bridges, paths[i]);
     });
     const { openRoad } = this.options;
     if (openRoad) {
       // Wide enough to be hit.
       roads.forEach(({ id, label }, i) => {
         const area = line(i, "road-area", 16, true).bindTooltip(label, { sticky: true });
-        this.paving!.addLayer(area.on("click", () => openRoad(id)));
+        this.roads[i].lines.push(area);
+        this.paving!.addLayer(
+          area.on("click", (e) => {
+            // The second click of a double-click is not meant for the road.
+            if (e.originalEvent.detail > 1) return;
+            const { x, y } = this.parts(e.latlng);
+            openRoad(id, [x / PARTS, y / PARTS]);
+          }),
+        );
       });
     }
     this.paving.addTo(this.map);
@@ -307,6 +346,71 @@ export class WorldMap implements MapScreen {
   markRoad(road: string | undefined) {
     this.markedRoad = road;
     for (const { id, top } of this.roads) top.getElement()?.classList.toggle("marked", id === road);
+  }
+
+  /** Draws the bridges of one road. */
+  private span(to: L.LayerGroup, path: Place[]) {
+    to.clearLayers();
+    if (!this.kinds || !this.renderer) return;
+    const { renderer } = this;
+    for (const bridge of crossings(path, this.kinds).bridges) {
+      for (const className of ["bridge-edge", "bridge-top"]) {
+        to.addLayer(L.polyline(this.places(bridge), { renderer, pane: "roads", className, interactive: false, lineCap: "butt", smoothFactor: 0 }));
+      }
+    }
+  }
+
+  bridge(kinds: Kinds) {
+    this.kinds = kinds;
+    for (const { top, bridges } of this.roads) this.span(bridges, this.pathOnMap(top));
+  }
+
+  private pathOnMap(line: L.Polyline) {
+    return (line.getLatLngs() as L.LatLng[]).map(({ lat, lng }): Place => [lng / this.size.width, 1 - lat / this.size.height]);
+  }
+
+  bendTo(road: string, line: Place[]) {
+    const found = this.roads.find((r) => r.id === road);
+    if (!found) return;
+    const places = this.places(line);
+    for (const part of found.lines) part.setLatLngs(places);
+    this.span(found.bridges, line);
+  }
+
+  bend(handles: Handle[]) {
+    this.handles?.remove();
+    this.handles = undefined;
+    const { surface } = this;
+    surface.classList.remove("bending");
+    if (!handles.length) return;
+    const pane = this.map.getPane("handles") ?? this.map.createPane("handles");
+    // Over the pins.
+    pane.style.zIndex = "640";
+    const marks = handles.map((handle) => {
+      const icon = L.divIcon({ className: handleClass(handle), iconSize: undefined });
+      const mark = L.marker(this.places([handle.at])[0], { icon, pane: "handles", draggable: true, title: handle.help });
+      const stopped = (does: () => void) => (e: L.LeafletMouseEvent) => {
+        L.DomEvent.stop(e.originalEvent);
+        does();
+      };
+      mark.on("dragstart", () => {
+        surface.classList.add("bending");
+        mark.getElement()!.classList.add("held");
+      });
+      mark.on("drag", () => {
+        const { x, y } = this.parts(mark.getLatLng());
+        handle.drag([x / PARTS, y / PARTS]);
+      });
+      mark.on("dragend", () => handle.drop());
+      mark.on("click", stopped(() => handle.choose()));
+      mark.on("contextmenu", stopped(() => handle.remove()));
+      mark.on("dblclick", stopped(() => {}));
+      mark.on("keydown", (e) => {
+        if (["Delete", "Backspace"].includes((e as L.LeafletKeyboardEvent).originalEvent.key)) handle.remove();
+      });
+      return mark;
+    });
+    this.handles = L.layerGroup(marks).addTo(this.map);
   }
 
   get aspect() {

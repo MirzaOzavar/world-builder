@@ -225,7 +225,7 @@ export function showAutomizer(area: HTMLElement, window: Window): Automizer {
       const relief = await groundOf(now, kinds);
       const places = now.pins.filter((p) => wanted.includes(p.id));
       const isPlace = (id: string) => places.some((p) => p.id === id);
-      const old = redraw ? now.roads.filter((r) => isPlace(r.from) && isPlace(r.to) && (mineToo || r.automatic)) : [];
+      const old = redraw ? now.roads.filter((r) => isPlace(r.from) && isPlace(r.to) && !r.joints && (mineToo || r.automatic)) : [];
       if (given || ended) return;
       const closed = !!painted && !crosses;
       const found = findNet(

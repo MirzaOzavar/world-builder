@@ -433,6 +433,7 @@ fn fill(s: &mut Store) -> Result<()> {
             [250_000, 1_000_000],
         ],
         automatic: true,
+        joints: Some(vec![[300_000, 900_000]]),
         style: Some("paved".into()),
         visibility: Visibility::Private,
         home: Home::World,

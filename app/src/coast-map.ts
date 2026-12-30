@@ -5,6 +5,7 @@ import { draw, drawAll, FINER, type Part } from "./coast-draw";
 import Finding from "./coast-find?worker";
 import { make } from "./dom";
 import type { Place } from "./lines";
+import type { MapScreen } from "./map";
 import { Painted, type Keeping, type Points, type Spot } from "./painted";
 import { riverAlong } from "./river";
 
@@ -60,9 +61,18 @@ class Search {
 
 /** What was found on maps without a clean map, because it takes a second or two. */
 const found = new Map<string, Kinds>();
+/** The clean map that was read last. A file never changes under its name. */
+let read: { coast: string; kinds: Promise<Kinds> } | undefined;
 /** What is land and water on a map, also if it has no clean map yet. */
 export async function kindsOf(view: MapView): Promise<Kinds> {
-  if (view.coast) return fromFile(await backend.mapFile(view.coast));
+  if (view.coast) {
+    if (read?.coast !== view.coast) read = { coast: view.coast, kinds: backend.mapFile(view.coast).then(fromFile) };
+    const mine = read;
+    return mine.kinds.catch((error) => {
+      if (read === mine) read = undefined;
+      throw error;
+    });
+  }
   const known = found.get(view.image);
   if (known) return known;
   const { search, width, height } = await Search.of(view.image);
@@ -233,4 +243,9 @@ export class Coast extends Painted {
     super.close();
     void this.search?.then((search) => search.close(), () => {});
   }
+}
+
+/** Draws the bridges of the roads, where a map shows them by itself. */
+export async function drawBridges(map: Pick<MapScreen, "bridge">, view: MapView) {
+  if (map.bridge) map.bridge(await kindsOf(view));
 }

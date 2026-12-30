@@ -267,3 +267,20 @@ fn parts_of_a_map_can_look_different_since_the_seventeenth_version() {
         }
     }
 }
+
+#[test]
+fn a_road_can_be_shaped_by_hand_since_the_eighteenth_version() {
+    for version in 5..=DATA_VERSION {
+        let s = setup();
+        let dir = s.dir.path().join("old");
+        copy_folder(&sample(version).join("backup"), &dir);
+        let store = Store::open(&dir, "PC", s.pc_clock.clone()).unwrap();
+        for road in store.all("road").unwrap() {
+            let Body::Road { joints, points, .. } = road.body else {
+                unreachable!()
+            };
+            assert_eq!(joints, (version >= 18).then(|| vec![[300_000, 900_000]]));
+            assert_eq!(points.len(), 3);
+        }
+    }
+}

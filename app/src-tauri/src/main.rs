@@ -1658,6 +1658,7 @@ fn add_road(
     from: Id,
     to: Id,
     points: Vec<[u32; 2]>,
+    joints: Option<Vec<[u32; 2]>>,
 ) -> Answer<Id> {
     write(&app, |s| {
         let body = Body::Road {
@@ -1667,6 +1668,7 @@ fn add_road(
             name: String::new(),
             points,
             automatic: false,
+            joints,
             style: None,
             visibility: Visibility::Private,
             home: Home::World,
@@ -1713,13 +1715,24 @@ fn change_roads(
     write(&app, |s| s.change_roads(s.scope_of(&place)?, &map, changes))
 }
 
-/// Gives a road another way.
+/// Gives a road another way: with `joints` one that was shaped by hand.
 #[tauri::command(async)]
-fn move_road(app: State<App>, place: Id, road: Id, points: Vec<[u32; 2]>) -> Answer<()> {
+fn move_road(
+    app: State<App>,
+    place: Id,
+    road: Id,
+    points: Vec<[u32; 2]>,
+    joints: Option<Vec<[u32; 2]>>,
+) -> Answer<()> {
     write(&app, |s| {
         change(s, s.scope_of(&place)?, &road, |body| match body {
-            Body::Road { points: now, .. } => {
+            Body::Road {
+                points: now,
+                joints: bent,
+                ..
+            } => {
                 *now = points;
+                *bent = joints;
                 true
             }
             _ => false,

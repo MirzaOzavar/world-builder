@@ -4,8 +4,7 @@ import Finding from "./automize-find?worker";
 import { NONE, type Colors } from "./colors";
 import { SEA, type Kinds } from "./coast";
 import type { Relief } from "./heights";
-import { type Place } from "./lines";
-import { asPoints } from "./way";
+import { asPoints, type Place } from "./lines";
 import { nearestPoint } from "./way-search";
 
 export type Much = "few" | "normal" | "many";

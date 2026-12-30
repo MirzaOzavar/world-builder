@@ -13,7 +13,7 @@ import { CELL, cellsOf, follow, HIGHEST, isWood, LOWEST, SPARED, WOODS, type Rel
 import { Overlay } from "./overlay";
 import type { Political } from "./political";
 import { beginning, PARTS, pathOf, type Place } from "./lines";
-import type { MapScreen, Options, Trail, View } from "./map";
+import { handleClass, type Handle, type MapScreen, type Options, type Trail, type View } from "./map";
 import { buildingOf } from "./buildings";
 import { Regions, type Paint } from "./regions";
 import { prepare, sizeOf, tallOf } from "./models";
@@ -153,6 +153,10 @@ export class ReliefMap implements MapScreen {
   /** What of the map the shadows were drawn for: its middle, and how far around it. */
   private shaded = { x: 0, z: 0, around: 0 };
   private readonly roads = new RoadBands((u, v) => this.surfaceAt(u, v), (u, v) => this.isFresh(u, v));
+  /** The road that is being bent, so that the others need not be laid again each time. */
+  private readonly bent = new RoadBands((u, v) => this.surfaceAt(u, v), (u, v) => this.isFresh(u, v));
+  private bending: string | undefined;
+  private handles: { element: HTMLElement; spot: Place; ground: THREE.Vector3 }[] = [];
   private readonly way = new WayBands((u, v) => this.surfaceAt(u, v), (u, v) => this.isFresh(u, v));
   private readonly measured = new WayBands((u, v) => this.surfaceAt(u, v), (u, v) => this.isFresh(u, v));
   private ends: { element: HTMLElement; spot: Place; ground: THREE.Vector3 }[] = [];
@@ -265,7 +269,7 @@ export class ReliefMap implements MapScreen {
     Object.assign(this.controls, { enableDamping: !calm(), dampingFactor: 0.14, zoomToCursor: true, maxPolarAngle: 1.45, minDistance: 0.5, zoomSpeed: WHEEL[setting("wheel")] });
     this.controls.addEventListener("change", () => this.wake());
     this.controls.addEventListener("start", () => (this.flight = undefined));
-    scene.add(this.sky, sun, sun.target, ground, this.base, this.sides, circle, this.scenery.group, this.roads.mesh, this.way.mesh, this.way.hidden, this.measured.mesh, this.measured.hidden);
+    scene.add(this.sky, sun, sun.target, ground, this.base, this.sides, circle, this.scenery.group, this.roads.mesh, this.bent.mesh, this.way.mesh, this.way.hidden, this.measured.mesh, this.measured.hidden);
     this.token.append(partyToken());
     addGround(ground.material, this.look, () => this.blend.used);
     addWater(ground.material, this.clock, this.shore, this.day, this.blend);
@@ -450,9 +454,10 @@ export class ReliefMap implements MapScreen {
     this.edge();
     this.scenery.settle();
     this.roads.settle();
+    this.bent.settle();
     this.way.settle();
     this.measured.settle();
-    for (const { spot, ground } of this.ends) this.point(spot[0], spot[1], ground);
+    for (const { spot, ground } of [...this.ends, ...this.handles]) this.point(spot[0], spot[1], ground);
     this.travel(this.walked);
     this.renderer.shadowMap.needsUpdate = true;
     this.wake();
@@ -662,7 +667,9 @@ export class ReliefMap implements MapScreen {
       const spot = options.clickMap && !box.classList.contains("shaping") && this.under(e);
       if (spot && options.clickMap!(Math.round(spot.u * PARTS), Math.round(spot.v * PARTS))) return;
       const road = options.openRoad && roadAt(e);
-      if (road) options.openRoad!(road);
+      // The second click of a double-click is not meant for the road.
+      const at = road && e.detail < 2 && this.under(e);
+      if (at) options.openRoad!(road, [at.u, at.v]);
     });
     box.addEventListener("dblclick", (e) => {
       const spot = !box.classList.contains("shaping") && this.under(e);
@@ -869,6 +876,7 @@ export class ReliefMap implements MapScreen {
     this.scenery.light(light.lamps, light.shine);
     this.scenery.wear(styles);
     this.roads.wear(styles.roads);
+    this.bent.wear(styles.roads);
     // The next picture aims it again.
     this.shaded = { x: 0, z: 0, around: 0 };
   }
@@ -1040,7 +1048,7 @@ export class ReliefMap implements MapScreen {
   // ---- pins ----------------------------------------------------------------------------
 
   show(pins: Pin[]) {
-    this.labels.replaceChildren();
+    this.labels.replaceChildren(...this.handles.map((h) => h.element));
     this.markers.clear();
     if (!this.loaded) return;
     for (const pin of pins) {
@@ -1121,12 +1129,83 @@ export class ReliefMap implements MapScreen {
 
   markRoad(road: string | undefined) {
     this.markedRoad = road;
+    if (this.bending) this.bent.show([], undefined, this.wide, this.deep);
+    this.bending = undefined;
     this.roads.show(this.lines, road, this.wide, this.deep);
     this.wake();
   }
 
   get aspect() {
     return this.wide / this.deep;
+  }
+
+  bendTo(road: string, line: Place[]) {
+    const path = this.lines.find((l) => l.id === road);
+    if (!path) return;
+    if (this.bending !== road) {
+      this.bending = road;
+      this.roads.show(this.lines.filter((l) => l !== path), undefined, this.wide, this.deep);
+    }
+    this.bent.show([{ ...path, line }], road, this.wide, this.deep);
+    this.wake();
+  }
+
+  bend(handles: Handle[]) {
+    for (const { element } of this.handles) element.remove();
+    this.box.classList.remove("bending");
+    this.handles = handles.map((handle) => {
+      const shown = { element: make("div", "", handleClass(handle)), spot: [...handle.at] as Place, ground: this.point(...handle.at) };
+      this.holdHandle(shown, handle);
+      return shown;
+    });
+    this.labels.append(...this.handles.map((h) => h.element));
+    this.wake();
+  }
+
+  private holdHandle(shown: { element: HTMLElement; spot: Place; ground: THREE.Vector3 }, handle: Handle) {
+    const { element } = shown;
+    let from: PointerEvent | undefined;
+    let moved = false;
+    element.title = handle.help;
+    element.tabIndex = 0;
+    element.addEventListener("pointerdown", (e) => {
+      e.stopPropagation();
+      if (e.button !== 0) return;
+      from = e;
+      moved = false;
+      element.setPointerCapture(e.pointerId);
+    });
+    element.addEventListener("pointermove", (e) => {
+      if (!from || (!moved && Math.hypot(e.clientX - from.clientX, e.clientY - from.clientY) < 4)) return;
+      const spot = this.under(e);
+      if (!spot) return;
+      moved = true;
+      element.classList.add("held");
+      this.box.classList.add("bending");
+      shown.spot = [spot.u, spot.v];
+      this.point(spot.u, spot.v, shown.ground);
+      handle.drag(shown.spot);
+    });
+    const end = () => {
+      from = undefined;
+      if (moved) handle.drop();
+    };
+    element.addEventListener("pointerup", end);
+    element.addEventListener("pointercancel", end);
+    element.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!moved) handle.choose();
+    });
+    element.addEventListener("dblclick", (e) => e.stopPropagation());
+    element.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      from = undefined;
+      handle.remove();
+    });
+    element.addEventListener("keydown", (e) => {
+      if (e.key === "Delete" || e.key === "Backspace") handle.remove();
+    });
   }
 
   trace(trail: Trail | undefined) {
@@ -1144,7 +1223,7 @@ export class ReliefMap implements MapScreen {
   }
 
   private layEnds(width: number, height: number) {
-    for (const { element, ground } of this.ends) {
+    for (const { element, ground } of [...this.ends, ...this.handles]) {
       const spot = ground.clone().project(this.camera);
       element.hidden = spot.z >= 1;
       const [x, y] = [((spot.x + 1) / 2) * width, ((1 - spot.y) / 2) * height];
@@ -1716,6 +1795,7 @@ export class ReliefMap implements MapScreen {
     this.blend.close();
     this.regions?.close();
     this.roads.close();
+    this.bent.close();
     this.way.close();
     this.measured.close();
     this.bar.remove();

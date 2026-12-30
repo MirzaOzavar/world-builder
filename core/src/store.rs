@@ -460,9 +460,14 @@ impl Store {
                 no("a pin must be on the map")
             }
             Body::Road { from, to, .. } if from == to => no("a road needs two pins"),
-            Body::Road { points, .. }
+            Body::Road { points, joints, .. }
                 if !(2..=model::LONGEST_ROAD).contains(&points.len())
-                    || points.iter().flatten().any(|n| *n > PIN_RANGE) =>
+                    || joints.iter().flatten().count() > model::MOST_JOINTS
+                    || points
+                        .iter()
+                        .chain(joints.iter().flatten())
+                        .flatten()
+                        .any(|n| *n > PIN_RANGE) =>
             {
                 no("a road must be on the map")
             }

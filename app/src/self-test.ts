@@ -2127,6 +2127,14 @@ export async function run() {
     near("mountains beside it", pass.land!.miles.mountain, straight, 0.02);
     equal(daysOf(pass.land!, "foot") > daysOf(pass.both!, "foot") * 1.25, true, "mountains take longer");
 
+    // A road that slants over the water to a harbour.
+    const shore = ground((x) => (x < 100 ? 0.1 : -0.05));
+    const pier = await measure({ relief: shore, from: [0.3, 0.2], to: [0.7, 0.9], roads: [[[0.3, 0.2], [0.7, 0.9]]], size });
+    near("only on the slanting road", miles(pier).roads, Math.hypot(160, 140));
+    near("on the slanting road and over land", miles(pier).both, Math.hypot(160, 140));
+    // Without it nobody walks there.
+    equal((await measure({ relief: shore, from: [0.3, 0.2], to: [0.7, 0.9], roads: [], size })).both, undefined, "no road over the water");
+
     // An island in the west and one in the east, and a peninsula between them.
     const islands = ground((x, y) => (x < 40 || x > 160 || (Math.abs(x - 100) < 10 && y < 80) ? 0.1 : -0.05));
     const crossing = await measure({ relief: islands, from: [0.18, 0.5], to: [0.82, 0.5], roads: [], size });

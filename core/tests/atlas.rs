@@ -538,6 +538,7 @@ fn road(map: &str, from: &str, to: &str) -> Body {
         name: String::new(),
         points: vec![[250_000, 750_000], [300_000, 700_000], [400_000, 700_000]],
         automatic: false,
+        joints: None,
         style: None,
         visibility: Visibility::Private,
         home: Home::World,
@@ -862,4 +863,34 @@ fn a_part_of_a_map_and_a_single_road_and_pin_can_look_different() {
     let town = x.town.clone();
     assert!(x.s.pc.set_style(w, &town, None).is_err());
     assert!(x.s.pc.set_painted(w, &town, None).is_err());
+}
+
+#[test]
+fn a_road_that_was_shaped_by_hand_keeps_its_way() {
+    let Roads { mut x, road, .. } = with_road();
+    let world = x.world.clone();
+    let w = Scope::World(&world);
+    let seen = x.s.pc.get(&road).unwrap().body;
+    let bent = |to: Vec<[u32; 2]>| {
+        let mut body = seen.clone();
+        if let Body::Road { joints, .. } = &mut body {
+            *joints = Some(to);
+        }
+        body
+    };
+    // It must stay on the map, and there is an end to bending it.
+    for wrong in [vec![[1_000_001, 0]], vec![[1, 1]; 301]] {
+        assert!(x.s.pc.edit(w, &road, &seen, &bent(wrong)).is_err());
+    }
+    let shaped = bent(vec![[300_000, 600_000]]);
+    x.s.pc.edit(w, &road, &seen, &shaped).unwrap();
+    let changes = RoadChanges {
+        lead: vec![(road.clone(), vec![[5, 5], [6, 6]])],
+        ..Default::default()
+    };
+    x.s.pc.change_roads(w, &x.map, changes).unwrap();
+    assert_eq!(x.s.pc.get(&road).unwrap().body, shaped);
+    done(x.s.pc.sync(&x.s.cloud));
+    done(x.s.mac.sync(&x.s.cloud));
+    assert_eq!(x.s.mac.get(&road).unwrap().body, shaped);
 }

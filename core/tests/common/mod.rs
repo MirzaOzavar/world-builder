@@ -319,4 +319,8 @@ pub fn as_now(version: u32, body: &mut serde_json::Value) {
     if version < 17 && (body["kind"] == "road" || body["kind"] == "pin") {
         body["style"] = serde_json::Value::Null;
     }
+    // A road can be shaped by hand since version 18.
+    if version < 18 && body["kind"] == "road" {
+        body["joints"] = serde_json::Value::Null;
+    }
 }

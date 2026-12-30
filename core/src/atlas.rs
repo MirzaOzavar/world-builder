@@ -396,7 +396,11 @@ impl Store {
             for (id, way) in changes.lead {
                 let seen = s.need_road(scope, map, &id)?;
                 let mut new = seen.clone();
-                if let Body::Road { points, .. } = &mut new {
+                if let Body::Road { points, joints, .. } = &mut new {
+                    // Another computer may have bent it by hand in the meantime.
+                    if joints.is_some() {
+                        continue;
+                    }
                     *points = way;
                 }
                 s.edit(scope, &id, &seen, &new)?;
@@ -409,6 +413,7 @@ impl Store {
                     name: String::new(),
                     points: road.points,
                     automatic: true,
+                    joints: None,
                     style: None,
                     visibility: Visibility::Private,
                     home: Home::World,

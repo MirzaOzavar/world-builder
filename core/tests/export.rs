@@ -551,6 +551,7 @@ fn maps_apart(s: &mut Setup) -> (Id, Id, serde_json::Value) {
         name: String::new(),
         points: vec![[250_000, 500_000], [500_000, 500_000]],
         automatic: false,
+        joints: None,
         style: None,
         visibility: Visibility::Private,
         home: Home::World,

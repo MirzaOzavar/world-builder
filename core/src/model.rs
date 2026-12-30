@@ -471,6 +471,10 @@ pub enum Body {
         name: String,
         /// The way it takes, from one pin to the other, measured like the place of a pin.
         points: Vec<[u32; 2]>,
+        /// Where the user bent it, from one pin to the other: it goes smoothly through
+        /// these places, and straight if there are none. Nothing while its way is the
+        /// one that the application found.
+        joints: Option<Vec<[u32; 2]>>,
         /// Made together with others by the application, which may replace it with
         /// a better one. False for a road that the user made.
         automatic: bool,
@@ -499,6 +503,8 @@ pub enum Body {
 pub const PIN_RANGE: u32 = 1_000_000;
 /// Far more than a road on the largest map needs.
 pub const LONGEST_ROAD: usize = 4000;
+/// How often a road can be bent by hand.
+pub const MOST_JOINTS: usize = 300;
 
 impl Body {
     pub fn kind(&self) -> &'static str {

@@ -389,9 +389,12 @@ fn content(view: &View, body: &Body, calendar: &[Month]) -> Result<String> {
             };
             format!("{} ({painted})", name_of(body))
         }
-        Body::Road { points, .. } => {
+        Body::Road { points, joints, .. } => {
             // Another way cannot be told in words either.
-            let way = Sha256::digest(format!("{points:?}"));
+            let way = Sha256::digest(match joints {
+                Some(joints) => format!("{points:?} {joints:?}"),
+                None => format!("{points:?}"),
+            });
             let pin = |id: &Id| Ok(view.item(id)?.map(|p| p.body));
             let name = road_name(view, body, pin)?;
             format!("{name} (way {:02x}{:02x}{:02x})", way[0], way[1], way[2])

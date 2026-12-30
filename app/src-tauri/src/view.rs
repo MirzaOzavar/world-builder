@@ -203,6 +203,8 @@ pub struct RoadView {
     pub points: Vec<[u32; 2]>,
     /// Made with a whole network, and not named by the user since.
     pub automatic: bool,
+    /// Where the user bent it, if it was shaped by hand.
+    pub joints: Option<Vec<[u32; 2]>>,
     /// Its own look in 3D, if it has one.
     pub style: Option<String>,
     pub open: bool,
@@ -709,6 +711,7 @@ fn road_view(row: RoadRow) -> Option<RoadView> {
         to,
         points,
         automatic,
+        joints,
         style,
         name,
         ..
@@ -722,6 +725,7 @@ fn road_view(row: RoadRow) -> Option<RoadView> {
         to,
         points,
         automatic: automatic && name.is_empty(),
+        joints,
         style,
         label: row.label,
         id: row.road.id,

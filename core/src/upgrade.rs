@@ -84,6 +84,12 @@ const STEPS: &[Step] = &[
             body["style"] = Value::Null;
         }
     },
+    // 18: a road can be shaped by hand. Those that are there were found by the application.
+    |body| {
+        if body["kind"] == "road" {
+            body["joints"] = Value::Null;
+        }
+    },
 ];
 
 const _: () = assert!(STEPS.len() + 1 == DATA_VERSION as usize);

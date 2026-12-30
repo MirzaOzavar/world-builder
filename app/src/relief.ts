@@ -146,6 +146,7 @@ export class ReliefMap implements MapScreen {
     (u, v, to) => this.point(u, v, to),
     (u, v) => this.surfaceAt(u, v),
     () => ({ wide: this.wide, deep: this.deep }),
+    (u, v) => this.isWet(u, v),
   );
   /** The sides of the piece of land. */
   private readonly sides = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
@@ -195,10 +196,6 @@ export class ReliefMap implements MapScreen {
   private marked: string[] = [];
   private markedRoad: string | undefined;
   private lines: Path[] = [];
-  /** The cells without forest, because a road goes there. */
-  private cleared = new Set<number>();
-  /** The cells so near a road that new trees would hide it. */
-  private beside = new Set<number>();
   private covered = 0;
   private readonly bar: ZoomBar;
   private readonly fps: Fps;
@@ -250,6 +247,7 @@ export class ReliefMap implements MapScreen {
       onSetting("quality", () => this.setQuality(level() ?? 0)),
       ...(["shadows", "trees"] as const).map((name) => onSetting(name, () => this.setQuality(quality))),
       ...STYLED.map((part) => onSetting(part, () => this.wear())),
+      onSetting("treeDetail", () => this.wake()),
       onSetting("wheel", () => (this.controls.zoomSpeed = WHEEL[setting("wheel")])),
       onSetting("animations", () => (this.controls.enableDamping = !calm())),
       ...(["moves", "animations", "fps"] as const).map((name) => onSetting(name, () => this.wake())),
@@ -502,30 +500,16 @@ export class ReliefMap implements MapScreen {
     const forest = this.draft ?? this.relief.forest;
     const { groves } = DETAIL[quality];
     const limit = setting("trees") === "fewer" ? Math.ceil(FEWER * Math.min(groves, forest.filter(isWood).length)) : groves;
-    this.scenery.plant({ ...this.relief, forest }, limit, new Set([...this.cleared, ...this.flooded()]), !DETAIL[quality].surface, this.forestAt);
+    this.scenery.plant({ ...this.relief, forest }, limit, !DETAIL[quality].surface, this.forestAt);
     this.leaves = this.leavesNow();
     this.renderer.shadowMap.needsUpdate = true;
     this.wake();
   }
 
-  /** The cells of forest through which water flows. They stay forest, so the trees are
-   * there again when the water is not. */
-  private flooded() {
-    const { width, height, heights, lakes } = this.relief;
-    const forest = this.draft ?? this.relief.forest;
-    const { across } = cellsOf(this.relief);
-    const cells = new Set<number>();
-    forest.forEach((has, cell) => {
-      if (!isWood(has)) return;
-      const [x0, y0] = [(cell % across) * CELL, Math.floor(cell / across) * CELL];
-      for (let y = y0 + 1; y < Math.min(height, y0 + CELL); y++) {
-        for (let x = x0 + 1; x < Math.min(width, x0 + CELL); x++) if (lakes[y * width + x]) return cells.add(cell);
-      }
-      const middle = Math.min(height - 1, y0 + CELL / 2) * width + Math.min(width - 1, x0 + CELL / 2);
-      if (heights[middle] < 0) cells.add(cell);
-      return;
-    });
-    return cells;
+  /** Whether a river, a lake or the sea is there. */
+  private isWet(u: number, v: number) {
+    const { width, height, heights } = this.relief;
+    return this.isFresh(u, v) || heights[Math.round(v * (height - 1)) * width + Math.round(u * (width - 1))] < 0;
   }
 
   private get high() {
@@ -738,6 +722,16 @@ export class ReliefMap implements MapScreen {
     return this.scenery.count.seen;
   }
 
+  /** How many trees are seen so near a place, in the units of the scene. */
+  treesNear(u: number, v: number, reach: number) {
+    return this.scenery.treesNear(u, v, reach);
+  }
+
+  /** How many triangles the last picture had. */
+  get triangles() {
+    return this.renderer.info.render.triangles;
+  }
+
   /** Whether the graphics card takes all that was drawn. */
   get sound() {
     const { renderer } = this;
@@ -757,7 +751,7 @@ export class ReliefMap implements MapScreen {
     const wait = () => context.readPixels(0, 0, 1, 1, context.RGBA, context.UNSIGNED_BYTE, new Uint8Array(4));
     const draw = () => this.renderer.render(this.scene, this.camera);
     // As before each picture that is shown. The first one makes the shaders.
-    this.scenery.look(this.camera);
+    this.scenery.look(this.camera, this.renderer.domElement.height);
     draw();
     wait();
     const from = performance.now();
@@ -943,7 +937,7 @@ export class ReliefMap implements MapScreen {
       this.bar.show(this.percent);
       if (this.scenery.near(this.percent)) this.renderer.shadowMap.needsUpdate = true;
       this.layPins();
-      this.scenery.look(camera);
+      this.scenery.look(camera, this.renderer.domElement.height);
       this.aimSun();
     }
     this.renderer.render(this.scene, camera);
@@ -1105,24 +1099,7 @@ export class ReliefMap implements MapScreen {
 
   pave(roads: Road[]) {
     this.lines = roads.map((road) => ({ id: road.id, line: pathOf(road, this.view.pins), draft: road.draft, style: styleOf("roads", road.style) }));
-    // No trees stand on them.
-    const { across } = cellsOf(this.relief);
-    const { width, height } = this.relief;
-    this.cleared = new Set();
-    this.beside = new Set();
-    const cellAt = (u: number, v: number) => Math.floor((v * (height - 1)) / CELL) * across + Math.floor((u * (width - 1)) / CELL);
-    const [du, dv] = [(0.4 * CELL) / (width - 1), (0.4 * CELL) / (height - 1)];
-    for (const { line } of this.lines) {
-      for (let i = 1; i < line.length; i++) {
-        const [[ax, ay], [bx, by]] = [line[i - 1], line[i]];
-        const parts = Math.ceil(Math.hypot((bx - ax) * width, (by - ay) * height) / 2) || 1;
-        for (let n = 0; n <= parts; n++) {
-          const [u, v] = [ax + ((bx - ax) * n) / parts, ay + ((by - ay) * n) / parts];
-          this.cleared.add(cellAt(u, v));
-          for (const [x, y] of [[-du, -dv], [du, -dv], [-du, dv], [du, dv]]) this.beside.add(cellAt(u + x, v + y));
-        }
-      }
-    }
+    this.scenery.clearRoads(this.lines.map(({ line }) => line));
     this.markRoad(this.markedRoad);
     this.plant();
   }
@@ -1461,10 +1438,8 @@ export class ReliefMap implements MapScreen {
 
   /** What automatic forests are planted on, and where trees would be seen. */
   get soil() {
-    const { relief, scenery, cleared, beside } = this;
-    // What was there beside a road stays, but nothing new is planted.
-    const isRoad = (cell: number) => cleared.has(cell) || (beside.has(cell) && relief.forest[cell] !== WOODS);
-    return { relief, grows: (cell: number) => !isRoad(cell) && scenery.grows(relief, cell) };
+    const { relief, scenery } = this;
+    return { relief, grows: (cell: number) => scenery.grows(relief, cell) };
   }
 
   /** How many cells have forest, with those that this computer leaves out. */

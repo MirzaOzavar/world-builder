@@ -17,7 +17,14 @@ const [AUTUMN, AUTUMN_FIR] = [[0xb8541c, 0xc9761f, 0xd39a2a, 0x9c3420, 0xc0861f,
 const [CLEAR_LEAVES, CLEAR_FIRS] = [[0x63b83a, 0x7cc944, 0x4fa53c], [0x2f9152, 0x278048, 0x3a9f58]];
 const [DEAD, INK, PAPER] = [[0x4a4148, 0x5c5050], 0x3b2716, 0xe2cf9f];
 
-/** The same trees stand in each style, so a forest keeps its form when the style changes. */
+const stands = new Map<number, Tree[]>();
+/** The trees of a group, by the numbers that `gone` in surfaces.ts goes by. The same ones
+ * stand in each style, so a forest keeps its form when the style changes. */
+export function treesOf(kind: number): readonly Readonly<Tree>[] {
+  if (!stands.has(kind)) stands.set(kind, standing(kind));
+  return stands.get(kind)!;
+}
+
 function standing(kind: number): Tree[] {
   const next = dice(7 + kind * 100);
   const trees: Tree[] = [];
@@ -150,14 +157,20 @@ export function grove(kind: number, style: ForestStyle): Grove {
 }
 
 function newGrove(kind: number, style: ForestStyle): Grove {
-  const trees = standing(kind).map((tree) => dyed(tree, style));
+  const trees = treesOf(kind).map((tree) => dyed(tree, style));
   const shape = SHAPES[style] ?? usual;
-  const far = finish(coarsely(() => trees.flatMap((tree) => shape(tree, false))));
+  const far = coarsely(() => together(trees.map((tree) => shape(tree, false))));
   return {
-    near: finish(trees.flatMap((tree) => shape(tree, true))),
+    near: together(trees.map((tree) => shape(tree, true))),
     far,
-    afar: finish(trees.flatMap((tree) => simple(tree, style))),
+    afar: together(trees.map((tree) => simple(tree, style))),
     // Light falls between bare branches.
-    shadow: style === "dead" ? far : finish(trees.map(shadowOf)),
+    shadow: style === "dead" ? far : together(trees.map((tree) => [shadowOf(tree)])),
   };
+}
+
+/** One shape in which each corner knows the number of its tree. */
+function together(trees: Part[][]): THREE.BufferGeometry {
+  const numbers = trees.flatMap((parts, tree) => parts.flatMap((p) => new Array<number>(p.getAttribute("position").count).fill(tree)));
+  return finish(trees.flat()).setAttribute("tree", new THREE.BufferAttribute(new Float32Array(numbers), 1));
 }

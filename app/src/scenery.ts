@@ -4,9 +4,10 @@ import { CELL, cellsOf, isWood, type Relief } from "./heights";
 import type { Building } from "./buildings";
 import { building, sizeOf, YARDS } from "./models";
 import type { Styles } from "./styles";
-import { LAMPS, release, solid } from "./surfaces";
+import { setting } from "./settings";
+import { GONE, LAMPS, release, solid } from "./surfaces";
 import type { Dress } from "./thing-styles";
-import { DRESS_OF, grove, GROVES } from "./trees";
+import { DRESS_OF, grove, GROVES, treesOf } from "./trees";
 import { Yards } from "./yards";
 
 /** Seconds, for all that moves. */
@@ -33,8 +34,9 @@ const chance = (n: number) => {
 };
 
 type Copies = THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material>;
-/** `from` is the zoom, in percent, from which it is shown. */
-type Copy = { spot: Spot; turn: number; size: number; from?: number; hidden?: boolean };
+/** `from` is the zoom, in percent, from which it is shown. `gone` has a bit for each tree of
+ * a group that is missing. */
+type Copy = { spot: Spot; turn: number; size: number; from?: number; hidden?: boolean; gone?: number };
 type Shapes = { near: THREE.BufferGeometry; far: THREE.BufferGeometry; afar?: THREE.BufferGeometry; shadow: THREE.BufferGeometry };
 /** All copies of one thing. Those near the eye have more parts, trees very far from it
  * have few, those out of sight are not drawn at all, and a simple one throws the shadow of each. */
@@ -43,8 +45,9 @@ type Kind = {
   copies: Copy[];
   /** Where each copy that is not hidden stands. */
   places: Float32Array;
-  /** How large each of these is. */
+  /** How large each of these is, and which of its trees are missing. */
   sizes: Float32Array;
+  gone: Float32Array;
   count: number;
   /** How far any part of it is from its place. */
   wide: number;
@@ -54,10 +57,29 @@ type Kind = {
   shadow: Copies;
 };
 
-/** From so near all parts of a building or a tree are seen, in the units of the scene. */
-const [NEAR_BUILDING, NEAR_GROVE] = [5, 3.4];
-/** From so far a tree is only a few pixels wide. Slow computers do not look that closely. */
-const [AFAR, AFAR_SIMPLE] = [9, 4];
+/** From so near all parts of a building are seen, in the units of the scene. */
+const NEAR_BUILDING = 5;
+/** Trees that are at least so many pixels high get all their leaves, and those of so many
+ * have leaves at all. That goes by what the user chose for them. */
+const FINE_TREES = { high: [14, 0], near: [36, 9], low: [Infinity, Infinity] };
+/** Slow computers do not draw all leaves. */
+const FINE_SIMPLE = { high: [Infinity, 0], near: [Infinity, 22], low: [Infinity, Infinity] };
+/** About how high a tree is, and how far from a road or in the water one can stand, in the
+ * units of the scene. */
+const [TALL, BESIDE] = [0.1, 0.054];
+/** The side of the squares in which the places of roads are looked up. */
+const SQUARE = 0.08;
+
+const squareOf = (x: number, z: number) => `${Math.floor(x / SQUARE)} ${Math.floor(z / SQUARE)}`;
+
+const goneOf = (mesh: Copies) => mesh.geometry.getAttribute("gone") as THREE.InstancedBufferAttribute;
+/** The same shape, with room for what is missing in each copy. */
+function withGone(shape: THREE.BufferGeometry, count: number) {
+  const now = new THREE.BufferGeometry();
+  for (const [name, attribute] of Object.entries(shape.attributes)) now.setAttribute(name, attribute);
+  now.setIndex(shape.index);
+  return now.setAttribute("gone", new THREE.InstancedBufferAttribute(new Float32Array(count), 1));
+}
 
 export class Scenery {
   readonly group = new THREE.Group();
@@ -69,6 +91,9 @@ export class Scenery {
   private bright = 1;
   private styles: Pick<Styles, "forest" | "buildings"> = { forest: "realistic", buildings: "realistic" };
   private readonly unseen = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+  private readonly shade = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
+  /** Places on the roads, in squares of the scene. */
+  private readonly roads = new Map<string, [number, number][]>();
   /** Each shape is made once and then only copied. */
   private readonly shapes = new Map<string, Shapes>();
   private buildings: Kind[] = [];
@@ -80,6 +105,7 @@ export class Scenery {
   private sites: { at: THREE.Vector3; free: number }[] = [];
   /** How near the map is seen, in percent. */
   private zoom = 100;
+  private readonly size: () => { wide: number; deep: number };
   /** Slow computers get the simple shapes also from near. */
   private simple = false;
 
@@ -88,7 +114,13 @@ export class Scenery {
     private readonly ground: (u: number, v: number, to: THREE.Vector3) => THREE.Vector3,
     surface: (u: number, v: number) => number,
     size: () => { wide: number; deep: number },
+    /** Whether there is water. */
+    private readonly isWet: (u: number, v: number) => boolean,
   ) {
+    this.shade.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>\n${GONE.head}`).replace("#include <begin_vertex>", `#include <begin_vertex>\n${GONE.code}`);
+    };
+    this.size = size;
     this.yards = new Yards(surface, size);
     this.group.add(this.yards.mesh);
   }
@@ -139,17 +171,64 @@ export class Scenery {
     return material;
   }
 
-  /** `limit` is how many groups of trees this computer draws. None stand in the cells
-   * that are `cleared`. `styleAt` tells how the trees look at a place. */
-  plant(relief: Pick<Relief, "width" | "height" | "forest">, limit: number, cleared: Set<number>, simple = false, styleAt = (_: Spot) => this.styles.forest) {
+  /** Keeps the lines free of trees, but not what is beside them. It is seen when the trees
+   * are planted again. */
+  clearRoads(lines: (readonly [number, number])[][]) {
+    const { wide, deep } = this.size();
+    this.roads.clear();
+    for (const line of lines) {
+      for (let i = 1; i < line.length; i++) {
+        const [ax, az, bx, bz] = [(line[i - 1][0] - 0.5) * wide, (line[i - 1][1] - 0.5) * deep, (line[i][0] - 0.5) * wide, (line[i][1] - 0.5) * deep];
+        const parts = Math.ceil(Math.hypot(bx - ax, bz - az) / (BESIDE / 2)) || 1;
+        for (let n = 0; n <= parts; n++) {
+          const [x, z] = [ax + ((bx - ax) * n) / parts, az + ((bz - az) * n) / parts];
+          const square = squareOf(x, z);
+          const there = this.roads.get(square);
+          if (there) there.push([x, z]);
+          else this.roads.set(square, [[x, z]]);
+        }
+      }
+    }
+  }
+
+  private isRoad(x: number, z: number) {
+    for (const a of [-SQUARE, 0, SQUARE]) {
+      for (const b of [-SQUARE, 0, SQUARE]) {
+        if (this.roads.get(squareOf(x + a, z + b))?.some(([px, pz]) => (px - x) ** 2 + (pz - z) ** 2 < BESIDE ** 2)) return true;
+      }
+    }
+    return false;
+  }
+
+  /** The trees of a group that would stand on a road or in water, as bits. */
+  private missing(copy: Copy, kind: number) {
+    const { wide, deep } = this.size();
+    let bits = 0;
+    this.each(copy, kind, (x, z, n) => {
+      const [u, v] = [x / wide + 0.5, z / deep + 0.5];
+      if (u < 0 || u > 1 || v < 0 || v > 1 || this.isWet(u, v) || this.isRoad(x, z)) bits += 2 ** n;
+    });
+    return bits;
+  }
+
+  /** Tells where each tree of a group stands in the scene. */
+  private each({ spot, turn, size }: Copy, kind: number, tell: (x: number, z: number, n: number) => void) {
+    const { wide, deep } = this.size();
+    const [sin, cos] = [Math.sin(turn) * size, Math.cos(turn) * size];
+    treesOf(kind).forEach((tree, n) => tell((spot.u - 0.5) * wide + tree.x * cos + tree.z * sin, (spot.v - 0.5) * deep + tree.z * cos - tree.x * sin, n));
+  }
+
+  /** `limit` is how many groups of trees this computer draws. `styleAt` tells how the trees look at a place. */
+  plant(relief: Pick<Relief, "width" | "height" | "forest">, limit: number, simple = false, styleAt = (_: Spot) => this.styles.forest) {
     this.simple = simple;
     this.dressBuildings();
     let cells: number[] = [];
-    relief.forest.forEach((has, i) => isWood(has) && !cleared.has(i) && cells.push(i));
+    relief.forest.forEach((has, i) => isWood(has) && cells.push(i));
     // Fewer trees are thinned out everywhere, instead of leaving a part empty.
     if (cells.length > limit) cells = cells.sort((a, b) => chance(a) - chance(b)).slice(0, limit);
-    const copies = cells.map((cell) => ({ spot: this.spotOf(relief, cell), turn: chance(cell) * 6, size: 0.85 + chance(cell + 0.5) * 0.35 }));
+    const copies: Copy[] = cells.map((cell) => ({ spot: this.spotOf(relief, cell), turn: chance(cell) * 6, size: 0.85 + chance(cell + 0.5) * 0.35 }));
     this.free(this.groves);
+    copies.forEach((copy, i) => (copy.gone = this.missing(copy, i % GROVES)));
     const styles = copies.map(({ spot }) => styleAt(spot));
     this.groves = [...new Set(styles)].flatMap((forest) => {
       const material = this.material(DRESS_OF[forest]);
@@ -246,12 +325,28 @@ export class Scenery {
     return { groves: sum(this.groves), buildings: sum(this.buildings), seen: this.buildings.reduce((n, { count }) => n + count, 0) };
   }
 
+  /** How many trees are seen so near a place, in the units of the scene. */
+  treesNear(u: number, v: number, reach: number) {
+    const { wide, deep } = this.size();
+    const [x, z] = [(u - 0.5) * wide, (v - 0.5) * deep];
+    let near = 0;
+    this.groves.forEach(({ copies }, i) => {
+      for (const copy of copies.filter(({ hidden }) => !hidden)) {
+        this.each(copy, i % GROVES, (tx, tz, n) => {
+          const isGone = Math.floor(copy.gone! / 2 ** n) % 2;
+          if (!isGone && Math.hypot(tx - x, tz - z) < reach) near++;
+        });
+      }
+    });
+    return near;
+  }
+
   /** With `slope` each tree of a group stands on the ground, still upright. */
   private place(kind: Kind, slope = false) {
     const slant = new THREE.Matrix4();
     const [where, how, large, matrix] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Matrix4()];
     kind.count = 0;
-    for (const { spot, turn, size, from = 0, hidden } of kind.copies) {
+    for (const { spot, turn, size, from = 0, hidden, gone = 0 } of kind.copies) {
       if (hidden || !isNear(this.zoom, from)) continue;
       this.ground(spot.u, spot.v, where);
       matrix.compose(where, how.setFromAxisAngle(UP, turn), large.setScalar(size));
@@ -263,18 +358,23 @@ export class Scenery {
         matrix.premultiply(slant);
       }
       kind.sizes[kind.count] = size;
+      kind.gone[kind.count] = gone;
       matrix.toArray(kind.places, 16 * kind.count++);
     }
     kind.shadow.instanceMatrix.needsUpdate = true;
+    goneOf(kind.shadow).needsUpdate = true;
   }
 
-  /** Chooses what is drawn, and how fine, before each picture from another place. */
-  look(camera: THREE.PerspectiveCamera) {
+  /** Chooses what is drawn, and how fine, before each picture from another place. The
+   * picture is so many pixels high. */
+  look(camera: THREE.PerspectiveCamera, height: number) {
     const seen = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const ball = new THREE.Sphere();
-    const least = this.simple ? AFAR_SIMPLE : AFAR;
-    for (const [kinds, close] of [[this.buildings, NEAR_BUILDING], [this.groves, NEAR_GROVE]] as const) {
-      for (const { near, far, afar, places, sizes, count, wide } of kinds) {
+    // From so far a tree has as many pixels.
+    const [fine, leaves] = (this.simple ? FINE_SIMPLE : FINE_TREES)[setting("treeDetail")].map((pixels) => (TALL * height) / (2 * Math.tan((camera.fov * Math.PI) / 360) * pixels));
+    const ofBuildings = [this.simple ? 0 : NEAR_BUILDING, Infinity];
+    for (const [kinds, [close, least]] of [[this.buildings, ofBuildings], [this.groves, [fine, leaves]]] as const) {
+      for (const { near, far, afar, places, sizes, gone, count, wide } of kinds) {
         const all = afar ? [near, far, afar] : [near, far];
         for (const mesh of all) mesh.count = 0;
         for (let i = 0; i < count; i++) {
@@ -282,10 +382,11 @@ export class Scenery {
           ball.radius = wide * sizes[i] * 1.25;
           if (!seen.intersectsSphere(ball)) continue;
           const away = ball.center.distanceTo(camera.position);
-          const mesh = afar && away > least ? afar : !this.simple && away < close * sizes[i] ? near : far;
+          const mesh = afar && away >= least * sizes[i] ? afar : away < close * sizes[i] ? near : far;
+          goneOf(mesh).array[mesh.count] = gone[i];
           (mesh.instanceMatrix.array as Float32Array).set(places.subarray(i * 16, i * 16 + 16), 16 * mesh.count++);
         }
-        for (const mesh of all) mesh.instanceMatrix.needsUpdate = mesh.count > 0;
+        for (const mesh of all) mesh.instanceMatrix.needsUpdate = goneOf(mesh).needsUpdate = mesh.count > 0;
       }
     }
   }
@@ -295,16 +396,17 @@ export class Scenery {
     const shapes = this.shapes.get(name)!;
     const places = new Float32Array(copies.length * 16);
     const [near, far, shadow, afar] = [shapes.near, shapes.far, shapes.shadow, ...(shapes.afar ? [shapes.afar] : [])].map((shape) => {
-      const mesh: Copies = new THREE.InstancedMesh(shape, material, copies.length);
+      const mesh: Copies = new THREE.InstancedMesh(withGone(shape, copies.length), material, copies.length);
       mesh.receiveShadow = true;
       // `look` has done this.
       mesh.frustumCulled = false;
       this.group.add(mesh);
       return mesh;
     });
-    const kind: Kind = { copies, places, sizes: new Float32Array(copies.length), count: 0, near, far, afar, shadow, wide: 0 };
+    const kind: Kind = { copies, places, sizes: new Float32Array(copies.length), gone: goneOf(shadow).array as Float32Array, count: 0, near, far, afar, shadow, wide: 0 };
     shadow.instanceMatrix.array = places;
     shadow.material = this.unseen;
+    shadow.customDepthMaterial = this.shade;
     shadow.castShadow = true;
     // Only the sun sees it.
     shadow.onBeforeShadow = () => (shadow.count = kind.count);
@@ -319,6 +421,9 @@ export class Scenery {
     for (const mesh of kinds.flatMap(({ near, far, afar, shadow }) => [near, far, shadow, ...(afar ? [afar] : [])])) {
       this.group.remove(mesh);
       mesh.dispose();
+      // The others go on using the shape.
+      for (const name of Object.keys(mesh.geometry.attributes)) if (name !== "gone") mesh.geometry.deleteAttribute(name);
+      mesh.geometry.dispose();
     }
   }
 
@@ -328,6 +433,7 @@ export class Scenery {
     this.yards.close();
     for (const material of this.materials.values()) material.dispose();
     this.unseen.dispose();
+    this.shade.dispose();
     release();
   }
 }

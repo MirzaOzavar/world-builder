@@ -13,7 +13,7 @@ type Section = { sign: Sign; settings?: Setting[]; actions?: (keyof Actions)[] }
 
 const SECTIONS: Record<keyof typeof texts.optionSections, Section> = {
   graphics: { sign: "picture", settings: ["quality", "shadows", "trees", "treeDetail", "moves", "fps"] },
-  looks: { sign: "tree", settings: [...PARTS, "sky"] },
+  looks: { sign: "tree", settings: [...PARTS, "sky", "hourLight"] },
   maps: { sign: "map", settings: ["distances", "newMaps", "wheel"] },
   appearance: { sign: "eye", settings: ["size", "reading", "toolNames", "animations"] },
   pages: { sign: "page", settings: ["previews", "undoStays", "start"] },

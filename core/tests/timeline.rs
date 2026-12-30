@@ -131,7 +131,11 @@ fn a_new_calendar_keeps_old_dates_and_lists_those_it_lacks() {
     };
     let world = x.world.clone();
     x.s.pc
-        .set_calendar(&world, vec![month("Frost", 90), month("Bloom", 91)])
+        .set_calendar(
+            &world,
+            vec![month("Frost", 90), month("Bloom", 91)],
+            Week::default(),
+        )
         .unwrap();
     let scope = Scope::World(&world);
     let view = x.s.pc.view(scope, Viewer::Owner).unwrap();

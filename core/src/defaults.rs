@@ -6,7 +6,7 @@
 //! computer, so a later version can add defaults without making doubles.
 
 use crate::Result;
-use crate::model::{Body, FieldKind, Id, Month, id_for};
+use crate::model::{Body, FieldKind, Id, Month, Week, id_for};
 use crate::store::Store;
 use crate::structure::STEP;
 
@@ -53,6 +53,17 @@ pub(crate) const CAMPAIGN_CATEGORIES: [(&str, Option<&str>, &[&str]); 14] = [
 
 /// Key, name, and the name seen from the other side.
 #[rustfmt::skip]
+/// Names that the user changes for a world of its own.
+const WEEKDAYS: [&str; 7] = [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+];
+
 const RELATIONS: [(&str, &str, &str); 22] = [
     ("located_in", "located in", "contains"),
     ("lives_in", "lives in", "home of"),
@@ -142,6 +153,10 @@ impl Store {
                             days: 30,
                         })
                         .collect(),
+                    week: Week {
+                        days: WEEKDAYS.map(String::from).into(),
+                        first: 0,
+                    },
                 },
             )?;
             for (i, (name, below)) in CATEGORIES.iter().enumerate() {

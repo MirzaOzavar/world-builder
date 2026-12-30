@@ -95,6 +95,33 @@ const STEPS: &[Step] = &[
     |_| {},
     // 20: where the party is on a map is a new kind of item. Nothing that was there changes.
     |_| {},
+    // 21: a calendar has weekdays, which begin with ours, in the language of its months.
+    // The date of today is a new kind of item.
+    |body| {
+        if body["kind"] == "calendar" {
+            let days = match body["months"][0]["name"].as_str() {
+                Some("Ocak") => [
+                    "Pazartesi",
+                    "Salı",
+                    "Çarşamba",
+                    "Perşembe",
+                    "Cuma",
+                    "Cumartesi",
+                    "Pazar",
+                ],
+                _ => [
+                    "Monday",
+                    "Tuesday",
+                    "Wednesday",
+                    "Thursday",
+                    "Friday",
+                    "Saturday",
+                    "Sunday",
+                ],
+            };
+            body["week"] = serde_json::json!({ "days": days, "first": 0 });
+        }
+    },
 ];
 
 const _: () = assert!(STEPS.len() + 1 == DATA_VERSION as usize);
@@ -190,6 +217,17 @@ mod tests {
             json!({"kind": "difference", "world_version": {"kind": "world"}, "change": "removed"});
         run(PRETEND, &mut removed, 1);
         assert_eq!(removed["change"], "removed");
+    }
+
+    #[test]
+    fn weekdays_have_the_language_of_the_months() {
+        let first = |month: &str| {
+            let mut calendar = json!({"kind": "calendar", "months": [{"name": month, "days": 31}]});
+            body(&mut calendar, 20);
+            calendar["week"]["days"][0].clone()
+        };
+        assert_eq!(first("Ocak"), "Pazartesi");
+        assert_eq!(first("Frost"), "Monday");
     }
 
     #[test]

@@ -176,6 +176,8 @@ export type MapView = Named & { record: string; image: string; relief: string | 
 /** Where the party of the open campaign is on a map, measured like the place of a pin, and
  * when it was put there, in milliseconds since 1970. */
 export type PartyView = { x: number; y: number; moved: number; hidden: boolean; open: boolean };
+/** Where the party was, and which day it was. */
+export type Travelled = [PartyView | null, Today | null];
 /** `own` ones are of the open campaign. `records` are those directly in it. `key`
  * tells which category of a new world it was, whatever it is called now.
  * Categories come in the order of the tree. */
@@ -195,13 +197,24 @@ export type Overview = Sent & {
   /** Types of links; `inverse` is the name from the other side. */
   relations: (Named & { inverse: string })[];
   calendar: Calendar;
+  week: Week;
+  /** Which day it is in the open world or campaign, if the user said so. */
+  today: Today | null;
+  /** What is on the timeline today or soon, the nearest first. */
+  near: Near[];
   /** How many quick notes wait to be filed. */
   notes: number;
   /** Records with a star. */
   starred: string[];
 };
 export type Calendar = { name: string; days: number }[];
-export type ForPlayers = { records: RecordRow[]; maps: MapView[]; calendar: Calendar };
+/** Without names there are no weekdays. `first` is the one of the first day of the year 1. */
+export type Week = { days: string[]; first: number };
+export type Hour = "morning" | "day" | "evening" | "night";
+export type Today = { date: { year: number; month: number; day: number }; hour: Hour | null };
+/** `days` is 0 for what is today or going on. */
+export type Near = { record: string; name: string; days: number };
+export type ForPlayers = Pick<Overview, "records" | "maps" | "calendar" | "week" | "today" | "near">;
 export type FieldKind =
   | { type: "text" | "number" | "yes_no" | "date" }
   | { type: "choice"; options: string[] }
@@ -400,7 +413,10 @@ export const backend = {
   removeEvent: (event: string) => call<void>("remove_event", { event }),
   /** Orders events whose dates are the same. */
   moveEvent: (event: string, after: string | null) => call<void>("move_event", { event, after }),
-  setCalendar: (world: string, months: Calendar) => invoke<void>("set_calendar", { world, months }),
+  setCalendar: (world: string, months: Calendar, week: Week) => invoke<void>("set_calendar", { world, months, week }),
+  /** Both give back what it was before, for `setToday` to undo it. */
+  setToday: (to: Today | null) => call<Today | null>("set_today", { to }),
+  passDays: (days: number) => call<Today | null>("pass_days", { days }),
   templates: () => call<Template[]>("templates"),
   addTemplate: (name: string) => call<string>("add_template", { name }),
   renameTemplate: (template: string, name: string) => invoke<void>("rename_template", { template, name }),
@@ -485,6 +501,9 @@ export const backend = {
   movePin: (pin: string, x: number, y: number) => call<void>("move_pin", { pin, x, y }),
   /** Gives back where it was, for `setParty` to undo it. */
   moveParty: (map: string, x: number, y: number) => call<PartyView | null>("move_party", { map, x, y }),
+  /** The same when days pass on the way. `travelBack` undoes it. */
+  travel: (map: string, x: number, y: number, days: number) => call<Travelled>("travel", { map, x, y, days }),
+  travelBack: (map: string, before: Travelled) => call<void>("travel_back", { map, before }),
   setParty: (map: string, to: PartyView | null) => call<void>("set_party", { map, to }),
   changePin: (pin: string, look: PinLook) => call<void>("change_pin", { pin, look }),
   removePin: (pin: string) => call<void>("remove_pin", { pin }),

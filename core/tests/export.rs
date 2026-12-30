@@ -461,7 +461,7 @@ fn a_campaign_file_that_is_refused_changes_nothing() {
         let months = serde_json::json!([{ "name": "Only", "days": 1 }]);
         push(
             f,
-            serde_json::json!({ "kind": "calendar", "world": world, "months": months }),
+            serde_json::json!({ "kind": "calendar", "world": world, "months": months, "week": { "days": [], "first": 0 } }),
         );
     });
     // A record of another world, or none at all.

@@ -70,6 +70,8 @@ import { endShaping, showShaping } from "./shape";
 import { texts } from "./texts";
 import { dropUndo, offerUndo } from "./undo";
 import { eventLine, timelinePage } from "./timeline";
+import { TodayBox } from "./today";
+import { setHour } from "./daylight";
 import { fitTools, setUpTools, showTools, toolsNamed, toolText, type ToolName } from "./tool-bar";
 import { lookForUpdates, updateFirst } from "./updates";
 
@@ -123,6 +125,7 @@ let forester: Forester | undefined;
 let environment: Environment | undefined;
 let journey: Journey;
 let party: Party;
+let today: TodayBox;
 let measure: Measure;
 let network: Network;
 /** The clean map of the map that is shown, also while its picture is shown. */
@@ -580,6 +583,8 @@ async function showOverview() {
     ...overview.templates.map((t) => new Option(t.name, t.id, false, t.id === chosen)),
   );
   showStatus();
+  today.draw();
+  setHour(overview.today?.hour ?? null);
   await Promise.all([showMap(), network.refresh(), ...(table && (navigation.playing || inSession()) ? [table.receive()] : [])]);
 }
 
@@ -722,6 +727,7 @@ export async function open(record: string) {
     onError: showError,
     keep: (saving) => keep(saving, () => options.onState("saved")),
     change: (work) => run(changePage(page.id, work)),
+    dated: () => run(readOverview().then(() => today.draw())),
     follow: (section) => (toFollow = section),
   };
   const ofTemplate = fields(page, options);
@@ -2005,7 +2011,7 @@ function setUp() {
     map: () => map,
     refresh: () => saveMap().then(() => refresh()),
     begin: closeTools,
-    moveParty: () => (party.isOffered ? (to, text) => party.move(to, text) : undefined),
+    moveParty: () => (party.isOffered ? (to, text, days) => party.move(to, text, days) : undefined),
     run,
   });
   party = new Party($("party"), {
@@ -2017,6 +2023,14 @@ function setUp() {
     begin: closeTools,
     measure: () => measure.begin({ party: true }),
     picked: () => measure.pickParty(),
+    today: () => today.text,
+    run,
+  });
+  today = new TodayBox($("today"), $("small-today"), {
+    overview: () => overview,
+    world: () => worldHere()!,
+    open: openRecord,
+    refresh,
     run,
   });
   network = new Network({

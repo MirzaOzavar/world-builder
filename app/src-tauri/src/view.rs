@@ -8,8 +8,8 @@ use std::collections::{BTreeMap, HashMap};
 use world_builder_core::model::id_for;
 use world_builder_core::{
     BackupKind, Body, Change, Content, FieldKind, GapKind, Home, Id, Item, Mark, Match, MatchKind,
-    Month, Page, PartyPlace, PinRow, PlacePage, Question, Related, Result, RoadRow, Scope, Shown,
-    Side, Standing, Store, Through, Tie, View, Viewer, Visibility, Writing,
+    Month, Near, Page, PartyPlace, PinRow, PlacePage, Question, Related, Result, RoadRow, Scope,
+    Shown, Side, Standing, Store, Through, Tie, Today, View, Viewer, Visibility, Week, Writing,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -76,6 +76,11 @@ pub struct Overview {
     pub templates: Vec<TemplateRow>,
     pub relations: Vec<RelationView>,
     pub calendar: Vec<Month>,
+    pub week: Week,
+    /// Which day it is, if the user said so.
+    pub today: Option<Today>,
+    /// What is on the timeline today or soon.
+    pub near: Vec<Near>,
     /// Records with a star.
     pub starred: Vec<Id>,
     /// Quick notes that wait to be filed.
@@ -104,6 +109,11 @@ pub struct ForPlayers {
     pub records: Vec<RecordRow>,
     pub maps: Vec<MapView>,
     pub calendar: Vec<Month>,
+    pub week: Week,
+    /// Which day it is, if the user said so.
+    pub today: Option<Today>,
+    /// What is on the timeline today or soon.
+    pub near: Vec<Near>,
 }
 
 /// A template with its fields, for changing it.
@@ -881,6 +891,9 @@ pub fn for_players(store: &Store, scope: Scope) -> Result<ForPlayers> {
         records,
         maps,
         calendar: store.calendar(view.world())?,
+        week: store.week(view.world())?,
+        today: view.today()?,
+        near: view.near_today()?,
     })
 }
 
@@ -945,6 +958,9 @@ pub fn overview(store: &Store, place: &str, revision: String) -> Result<Overview
             })
             .collect(),
         calendar: store.calendar(world)?,
+        week: store.week(world)?,
+        today: view.today()?,
+        near: view.near_today()?,
         starred: view.starred()?,
         notes: view.quick_notes()?.len(),
         sent: sent(store)?,

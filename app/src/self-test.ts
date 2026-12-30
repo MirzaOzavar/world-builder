@@ -9,6 +9,7 @@ import Finding from "./coast-find?worker";
 import { fromFile as colorsFromFile, toFile as colorsToFile, type Color } from "./colors";
 import { plantForests, middleOf, takenBack, type Wanted } from "./forests";
 import { waysOf } from "./journey";
+import { daylight } from "./daylight";
 import { BARE, CELL, cellsOf, isWood, PLANTED, SPARED, WOODS, follow, fromFile, toFile, type Relief } from "./heights";
 import { openWorld, state } from "./main";
 import type { WorldMap } from "./map";
@@ -18,7 +19,7 @@ import { roman, stepsIn } from "./plan-text";
 import { fromFile as regionsOf, PAINTABLE, toFile as regionsToFile } from "./regions";
 import type { ReliefMap } from "./relief";
 import { bringOver, isUsual, reset, setSetting, setting, SETTING_NAMES, type Setting, type Value, usualOf, valuesOf } from "./settings";
-import { PARTS, SETS, SET_NAMES, wearEverywhere, type Styles } from "./styles";
+import { PARTS, SETS, SET_NAMES, stylesOf, wearEverywhere, type Styles } from "./styles";
 import { texts } from "./texts";
 import { daysOf, distanceInWords, measure, milesOf, paceOf, placeAfter, sizeInWords, timeInWords, type Found, type Measured } from "./travel";
 import { findWay } from "./way";
@@ -2797,8 +2798,7 @@ export async function run() {
       const [sunrise, day, night, sunset] = seen.values();
       equal(new Set([...seen.values()].map(String)).size, 4, "each light has a sky of its own");
       equal([day[2] > day[0], Math.max(...night.slice(0, 3)) < Math.min(day[2], sunrise[2], sunset[0])], [true, true], `blue by day and dark at night: ${[...seen.values()].join("; ")}`);
-      const off = [...document.querySelectorAll<HTMLElement>("#shaping .joined button")].filter((one) => one.textContent === texts.off).at(-1)!;
-      off.click();
+      click(`#shaping [aria-label="${texts.settings.sky.name}"] button`, texts.off);
       equal([setting("sky"), map.above[3]], ["off", 0], "no sky");
       times.push(`   3D: no sky, day: ${map.cost(usualDetail === 3 ? 1 : 10).toFixed(1)} ms`);
       reset("sky");
@@ -4219,14 +4219,17 @@ export async function run() {
       days().dispatchEvent(new Event("input", { bubbles: true }));
       click("#measured .for-party button", texts.travel);
     };
+    const dayNow = () => state().overview.today?.date.day;
+    await backend.setToday({ date: { year: 256, month: 3, day: 10 }, hour: null });
     travel("1");
-    await until("a day later", () => isAt(0.2 + 64 / 400, 0.3));
+    await until("a day later", () => isAt(0.2 + 64 / 400, 0.3) && dayNow() === 11);
     await until("the rest of the way", () => air()?.textContent?.match(/13[5-7]/), 20);
     undo();
-    await until("a day earlier", () => isAt(0.2, 0.3));
+    await until("a day earlier", () => isAt(0.2, 0.3) && dayNow() === 10);
     await until("the whole way", () => air()?.textContent?.match(/(199|20[01])/), 20);
     travel("9");
-    await until("it arrived", () => isAt(0.7, 0.3) && panel().textContent!.includes(texts.measureTo));
+    // The whole way takes 3 days and some hours.
+    await until("it arrived", () => isAt(0.7, 0.3) && dayNow() === 13 && panel().textContent!.includes(texts.measureTo));
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     equal(stopsNow(), "Old Ferry, High Bridge", "the journey is left alone");
 
@@ -4242,6 +4245,7 @@ export async function run() {
       drag("pointermove", -60);
       drag("pointerup", -60);
       await until("it was dragged in 3D", () => now()!.x < 690_000);
+      equal(dayNow(), 13, "no day passes when it is only put elsewhere");
       undo();
       await until("undone in 3D", () => isAt(0.7, 0.3));
       click("#map-3d");
@@ -4252,9 +4256,118 @@ export async function run() {
     await until("it is gone", () => !now() && !sign());
     undo();
     await until("it is there again", () => isAt(0.7, 0.3) && sign());
+    await backend.setToday(null);
     await backend.setOpen(map, false);
     await openWorld(table);
   });
+
+  await check("the date is always seen, goes on by days, and leads to the month", async () => {
+    const campaign = state().worlds.find((w) => w.id === table)!.campaigns.find((c) => c.name === "The Long Road")!.id;
+    await openWorld(campaign);
+    if (pageShown()) click("#close-page");
+    const box = () => document.getElementById("today")!;
+    const now = () => state().overview.today;
+    const at = () => now() && [now()!.date.year, now()!.date.month, now()!.date.day].join("/");
+    const undo = () => click(".undone button", texts.undo);
+    // What was asked before stays in the closed dialog.
+    const days = () => [...document.querySelectorAll<HTMLElement>("#ask[open] .days button")];
+    await backend.addEvent("The lantern feast", { from: { year: 256, month: 4, day: 2 }, to: null, certainty: "exact", order: 0, words: "", elsewhere: "" });
+    click("#today button", texts.setToday);
+    await until("the month", () => days().length);
+    const [month, year] = [document.querySelector<HTMLSelectElement>(".month select")!, document.querySelector<HTMLInputElement>(".month input")!];
+    month.value = "3";
+    month.dispatchEvent(new Event("change"));
+    year.value = "256";
+    year.dispatchEvent(new Event("change"));
+    const last = days().length;
+    days()[last - 1].click();
+    click("#ask .actions .main");
+    await until("the date", () => at() === `256/3/${last}` && box().querySelector(".day-now"));
+    const { calendar, week } = state().overview;
+    equal(box().querySelector(".day-now strong")!.textContent, `${last} ${calendar[2].name} 256`, "in words");
+    equal(week.days.length, 7, "weekdays");
+    const weekday = () => box().querySelector(".day-now span")!.textContent!;
+    const before = weekday();
+    await until("the feast", () => box().textContent!.includes(`${texts.inDays(2)}The lantern feast`));
+
+    // Over the end of the month.
+    click(".today .step:last-child");
+    await until("the next day", () => at() === "256/4/1");
+    equal(weekday(), week.days[(week.days.indexOf(before) + 1) % 7], "the next weekday");
+    undo();
+    await until("the day before", () => at() === `256/3/${last}`);
+
+    // What is marked in the month leads to its page.
+    click(".today .day-now");
+    await until("the month again", () => days().length);
+    click(`[aria-label="${texts.nextMonth}"]`);
+    equal(days().map((d) => d.classList.contains("has-events")).indexOf(true), 1, "the day of the feast");
+    days()[1].click();
+    click("#ask .of-day button", "The lantern feast");
+    await opened("The lantern feast");
+    equal([dialog("ask").open, at()], [false, `256/3/${last}`], "only looked at");
+
+    // On a wide page the small one is seen instead.
+    const small = document.getElementById("small-today")!;
+    equal([small.offsetWidth > 0, getComputedStyle(box()).visibility], [false, "visible"], "beside a page");
+    click("#widen-page");
+    equal([small.offsetWidth > 0, getComputedStyle(box()).visibility], [true, "hidden"], "beside a wide page");
+    click("#widen-page");
+    click("#close-page");
+
+    // The weekday belongs to the world, and is the same everywhere.
+    click(".today .day-now");
+    await until("the month once more", () => days().length);
+    click("#ask .actions button", texts.monthsAndWeekdays);
+    const falls = await until("the weekdays", () => document.querySelector<HTMLSelectElement>("#ask[open] .calendar label select"));
+    equal(falls.selectedOptions[0].textContent, before, "which weekday it is");
+    const other = week.days[(week.days.indexOf(before) + 3) % 7];
+    falls.value = String(week.days.indexOf(other));
+    submit("#ask form");
+    await until("another weekday", () => weekday() === other);
+    equal((await backend.forPlayers()).week, state().overview.week, "for players too");
+
+    // Players see the date, and only what is open to them.
+    const seen = await backend.forPlayers();
+    equal([seen.today, seen.near], [now(), []], "the feast is a secret");
+
+    // The time of day is the light of maps in 3D.
+    click('.today [data-hour="evening"]');
+    await until("the evening", () => now()?.hour === "evening");
+    equal(daylight(), "dusk", "its light");
+    if (has3d) {
+      const own = state().overview.maps[0].styles;
+      click("#map-3d");
+      // The flat map is there until the other takes its place.
+      const shown = await until("the 3D map", () => document.querySelector(".relief") && relief(), 20);
+      await shown.ready;
+      equal(shown.light, "dusk", "the light of the map");
+      click('.today [data-hour="night"]');
+      await until("the night", () => shown.light === "night");
+      setSetting("hourLight", "off");
+      equal(shown.light, stylesOf(own).light, "the user does not want that");
+      reset("hourLight");
+      equal(shown.light, "night", "wanted again");
+      equal(state().overview.maps[0].styles, own, "what is kept with the map");
+      click("#map-3d");
+      await until("the flat map", () => !document.querySelector(".relief") && flat()?.markers.size);
+    }
+    click(`.today [aria-pressed="true"]`);
+    await until("no time of day", () => now() && !now()!.hour);
+    equal(daylight(), undefined, "the light of the map itself");
+
+    // The world has a date of its own.
+    await openWorld(table);
+    equal([now(), box().hidden], [null, false], "none in the world");
+    await openWorld(campaign);
+    click(".today .day-now");
+    await until("the month at last", () => days().length);
+    click("#ask .actions button", texts.noToday);
+    await until("no date", () => !now());
+    await backend.setCalendar(table, calendar, week);
+    await backend.deleteRecord(state().overview.records.find((r) => r.name === "The lantern feast")!.id);
+    await openWorld(table);
+  }, 60);
 
   await check("a campaign keeps what its players know, and since which session", async () => {
     await openWorld(state().worlds.find((w) => w.id === table)!.campaigns.find((c) => c.name === "The Long Road")!.id);
@@ -4748,7 +4861,7 @@ export async function run() {
     await until("the new order", () => names()[1] === "The long winter");
 
     click("#page .buttons button", texts.calendar);
-    const months = [...document.querySelectorAll<HTMLInputElement>("#ask li input:first-child")];
+    const months = [...document.querySelectorAll<HTMLInputElement>("#ask ol:not(.weekdays) li input:first-child")];
     equal(months.length, 12, "months");
     months[2].value = "Rainmoon";
     submit("#ask form");

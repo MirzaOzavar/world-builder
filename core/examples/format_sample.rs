@@ -105,6 +105,10 @@ fn fill(s: &mut Store) -> Result<()> {
     s.add(Body::Calendar {
         world: world.clone(),
         months: vec![month("Frost", 40), month("Bloom", 41), month("Ember", 39)],
+        week: Week {
+            days: vec!["Tideday".into(), "Saltday".into(), "Restday".into()],
+            first: 2,
+        },
     })?;
     let campaign = s.add(Body::Campaign {
         world: world.clone(),
@@ -490,6 +494,11 @@ fn fill(s: &mut Store) -> Result<()> {
         visibility: Visibility::Private,
     };
     s.set_party(&campaign, &map, Some(party))?;
+    let today = Today {
+        date: date(256, Some(2), Some(9)),
+        hour: Some(Hour::Evening),
+    };
+    s.set_today(&campaign, Some(today))?;
 
     let mut dead = fate.clone();
     if let Body::Section { content, .. } = &mut dead {

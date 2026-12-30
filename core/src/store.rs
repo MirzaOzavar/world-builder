@@ -1,7 +1,7 @@
 //! Local storage: one SQLite database per computer, image files beside it.
 
 use crate::combat::MOST;
-use crate::model::{self, Body, Id, Item, Month, PIN_RANGE};
+use crate::model::{self, Body, Id, Item, Month, PIN_RANGE, Week};
 use crate::sync::SHORTEN_AT;
 use crate::timeline::check_dates;
 use crate::{DATA_VERSION, Error, KEEP_MS, Result, index, upgrade};
@@ -453,7 +453,11 @@ impl Store {
             {
                 no("this number is too large or too small")
             }
-            Body::Calendar { months, .. } => check_months(months),
+            Body::Calendar { months, week, .. } => {
+                check_months(months)?;
+                check_week(week)
+            }
+            Body::Today { date, .. } => crate::today::check_today(date),
             Body::Event { .. } | Body::Section { .. } | Body::Name { .. } | Body::Link { .. } => {
                 check_dates(body)
             }
@@ -639,6 +643,17 @@ fn check_months(months: &[Month]) -> Result<()> {
         return Err(Error::NotAllowed(
             "a calendar needs at least one month, and every month a day".into(),
         ));
+    }
+    Ok(())
+}
+
+fn check_week(week: &Week) -> Result<()> {
+    let known = week.days.is_empty() && week.first == 0;
+    if !known && usize::from(week.first) >= week.days.len()
+        || week.days.len() > 100
+        || week.days.iter().any(|d| d.trim().is_empty())
+    {
+        return Err(Error::NotAllowed("every weekday needs a name".into()));
     }
     Ok(())
 }

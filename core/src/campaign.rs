@@ -1051,6 +1051,7 @@ impl View<'_> {
                 | Body::Happening { .. }
                 | Body::Secret { .. }
                 | Body::Party { .. }
+                | Body::Today { .. }
                 | Body::Star { .. }
                 | Body::Combat { .. }
                 | Body::Fighter { .. }

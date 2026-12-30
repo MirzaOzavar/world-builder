@@ -19,8 +19,8 @@ type Window = {
   refresh: () => Promise<void>;
   /** Puts away what else is done with the map. */
   begin: () => void;
-  /** Moves the party on this map. Nothing where there is none, as in a world. */
-  moveParty: () => ((to: Place, text: string) => Promise<void>) | undefined;
+  /** Moves the party on this map, and the date by whole days. Nothing where there is none, as in a world. */
+  moveParty: () => ((to: Place, text: string, days?: number) => Promise<void>) | undefined;
   run: (work: Promise<unknown>) => void;
 };
 
@@ -29,6 +29,9 @@ const GROUPS: [string, Way[]][] = [
   [texts.throughAir, ["air"]],
   [texts.overSea, ["sea"]],
 ];
+
+/** Days that are over. The sum of a way can be a hair less than it should be. */
+const wholeDays = (days: number) => Math.floor(days + 1e-6);
 
 export class Measure {
   /** The map that is measured, and the places that were chosen on it. */
@@ -244,11 +247,11 @@ export class Measure {
     if (!move || !from || !to || "party" in to) return [];
     const area = make("div", "", "for-party");
     const name = this.nameOf(to);
-    const arrive = (text: string) => {
+    const arrive = (text: string, days = 0) => {
       const end = this.placeOf(to)!;
       // From there it can go on.
       this.now!.ends = [{ party: true }];
-      this.window.run(move(end, text));
+      this.window.run(move(end, text, days));
     };
     const there = button(texts.movePartyHere, () => arrive(texts.partyMoved));
     if (!("party" in from)) {
@@ -265,8 +268,8 @@ export class Measure {
     who.append(...travellers.map((t) => new Option(texts.travellers[t], t, false, t === this.who)));
     const go = button(texts.travel, () => {
       const [spent, whole] = [this.days, daysOf(chosen, this.who)];
-      if (spent >= whole) return arrive(texts.partyArrived(name, timeInWords(whole, paceOf(this.who))));
-      this.window.run(move(placeAfter(chosen, this.who, spent), texts.partyTravelled(spent)));
+      if (spent >= whole) return arrive(texts.partyArrived(name, timeInWords(whole, paceOf(this.who))), wholeDays(whole));
+      this.window.run(move(placeAfter(chosen, this.who, spent), texts.partyTravelled(spent), wholeDays(spent)));
     }, "main");
     const says = make("small");
     const tell = () => {

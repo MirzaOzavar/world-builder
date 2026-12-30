@@ -14,6 +14,7 @@ import { isClean, isIn3d, load3d, politicalOf, setIn3d, showScreen } from "./scr
 import { lookAgain, Steps, type Step } from "./steps";
 import { Political } from "./political";
 import { texts } from "./texts";
+import { todayForPlayers } from "./today";
 
 let map: MapScreen | undefined;
 /** One step back or forward on this screen, which has steps of its own. */
@@ -74,7 +75,8 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
   const tools = make("div", "", "tools");
   tools.append(maps, other);
   other.hidden = !all.maps.length;
-  area.append(drawing, tools, panel);
+  const day = todayForPlayers(all, (record) => run(open(record)));
+  area.append(drawing, tools, ...(day ? [day] : []), panel);
   screen.replaceChildren(top, list, area);
   screen.hidden = false;
   behind(true);

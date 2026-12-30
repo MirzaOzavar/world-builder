@@ -126,6 +126,24 @@ pub struct Month {
     pub days: u16,
 }
 
+/// The days of the week, which go on over months and years. Without names there are none.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Week {
+    pub days: Vec<String>,
+    /// Which of them the first day of the year 1 is, counted from 0.
+    pub first: u16,
+}
+
+/// The part of a day, as far as a story needs it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Hour {
+    Morning,
+    Day,
+    Evening,
+    Night,
+}
+
 /// Whether something was only planned or really took place.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -226,6 +244,7 @@ pub enum Body {
     Calendar {
         world: Id,
         months: Vec<Month>,
+        week: Week,
     },
     Category {
         world: Id,
@@ -524,6 +543,14 @@ pub enum Body {
         hidden: bool,
         visibility: Visibility,
     },
+    /// The date up to which the story of a world or of one campaign has come. There is
+    /// at most one for each, and it has a month and a day.
+    Today {
+        world: Id,
+        campaign: Option<Id>,
+        date: Date,
+        hour: Option<Hour>,
+    },
     /// A road between two pins of a map. It follows the land, and is not shown while
     /// one of its pins is gone.
     Road {
@@ -602,6 +629,7 @@ impl Body {
             Body::Picture { .. } => "picture",
             Body::Pin { .. } => "pin",
             Body::Party { .. } => "party",
+            Body::Today { .. } => "today",
             Body::Road { .. } => "road",
             Body::Difference { .. } => "difference",
             Body::Note { .. } => "note",
@@ -710,6 +738,12 @@ impl Body {
             }
             Body::Party { campaign, map, .. } => {
                 refs.extend([(campaign, "campaign"), (map, "map")]);
+            }
+            Body::Today {
+                world, campaign, ..
+            } => {
+                refs.push((world, "world"));
+                refs.extend(campaign.iter().map(|c| (c, "campaign")));
             }
             Body::Road { map, from, to, .. } => {
                 refs.extend([(map, "map"), (from, "pin"), (to, "pin")]);

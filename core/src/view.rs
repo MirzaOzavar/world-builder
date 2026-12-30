@@ -354,6 +354,9 @@ impl View<'_> {
             }
             Body::Combat { campaign, .. } => Some(campaign) == own,
             Body::Party { campaign, map, .. } => Some(campaign) == own && here(map)?,
+            Body::Today {
+                world, campaign, ..
+            } => *world == self.world && campaign.as_ref() == own,
             Body::Fighter { combat, .. } => here(combat)?,
             Body::Membership { record, category } => here(record)? && here(category)?,
             Body::Star { record, campaign } => campaign.as_ref() == own && here(record)?,

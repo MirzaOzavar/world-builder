@@ -36,7 +36,8 @@ use view::{Found, Named, Overview, PageView, Sent, TieView};
 use world_builder_core::{
     Body, CampaignMode, Choice, Content, DriveTransport, Error, FieldKind, FolderTransport, Home,
     Id, Joined, Month, NewRoad, Outcome, Period, PinOpens, Progress, Recovered, RoadChanges, Scope,
-    Store, SystemClock, Transport, Truth, Viewer, Visibility, When, Writing, new_section,
+    Store, SystemClock, Today, Transport, Truth, Viewer, Visibility, Week, When, Writing,
+    new_section,
 };
 
 type Answer<T> = Result<T, String>;
@@ -640,8 +641,20 @@ fn move_event(app: State<App>, place: Id, event: Id, after: Option<Id>) -> Answe
 }
 
 #[tauri::command(async)]
-fn set_calendar(app: State<App>, world: Id, months: Vec<Month>) -> Answer<()> {
-    write(&app, |s| s.set_calendar(&world, months))
+fn set_calendar(app: State<App>, world: Id, months: Vec<Month>, week: Week) -> Answer<()> {
+    write(&app, |s| s.set_calendar(&world, months, week))
+}
+
+/// Says which day it is in a world or campaign, and gives back what it was before.
+#[tauri::command(async)]
+fn set_today(app: State<App>, place: Id, to: Option<Today>) -> Answer<Option<Today>> {
+    write(&app, |s| s.set_today(&place, to))
+}
+
+/// Goes some days on, or back, and gives back what it was before.
+#[tauri::command(async)]
+fn pass_days(app: State<App>, place: Id, days: i64) -> Answer<Option<Today>> {
+    write(&app, |s| s.pass_days(&place, days))
 }
 
 // ---- who may see what ------------------------------------------------------------------
@@ -1665,6 +1678,27 @@ fn move_party(
     })
 }
 
+/// Where the party was, and which day it was.
+type Travelled = (Option<view::PartyView>, Option<Today>);
+
+/// The same after a journey of some days, which pass in the campaign too.
+#[tauri::command(async)]
+fn travel(app: State<App>, place: Id, map: Id, x: u32, y: u32, days: i64) -> Answer<Travelled> {
+    write(&app, |s| {
+        let (party, today) = s.travel(&place, &map, [x, y], days)?;
+        Ok((party.map(view::PartyView::from), today))
+    })
+}
+
+/// Undoes a journey.
+#[tauri::command(async)]
+fn travel_back(app: State<App>, place: Id, map: Id, before: Travelled) -> Answer<()> {
+    write(&app, |s| {
+        let (party, today) = before;
+        s.travel_back(&place, &map, (party.map(Into::into), today))
+    })
+}
+
 /// Hides or shows the party, takes it away, or puts it back as it was.
 #[tauri::command(async)]
 fn set_party(app: State<App>, place: Id, map: Id, to: Option<view::PartyView>) -> Answer<()> {
@@ -2118,6 +2152,8 @@ fn main() {
             remove_event,
             move_event,
             set_calendar,
+            set_today,
+            pass_days,
             overview,
             sent,
             set_open,
@@ -2190,6 +2226,8 @@ fn main() {
             create_record_for_pin,
             move_pin,
             move_party,
+            travel,
+            travel_back,
             set_party,
             change_pin,
             remove_pin,

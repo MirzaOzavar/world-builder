@@ -25,7 +25,8 @@ import { calm, mayMove } from "./screens";
 import { onSetting, setting } from "./settings";
 import { EDGES } from "./ground-styles";
 import { Heavens } from "./heavens";
-import { PARTS as STYLED, styleOf, stylesOf, type Styles } from "./styles";
+import { onDaylight, stylesNow } from "./daylight";
+import { PARTS as STYLED, styleOf, type Styles } from "./styles";
 import { measured, withoutCard } from "./drawer";
 import { Shore } from "./cartoon";
 import { Fps } from "./fps";
@@ -140,7 +141,7 @@ export class ReliefMap implements MapScreen {
   private readonly overlay: Overlay;
   private readonly shore = new Shore();
   /** How each part of the map looks now, where nothing else is painted. */
-  private styles = stylesOf(undefined);
+  private styles = stylesNow(undefined);
   /** Where it looks different. Without it that cannot be read, and is left alone. */
   private regions: Regions | undefined;
   private readonly blend = new Blend();
@@ -259,6 +260,7 @@ export class ReliefMap implements MapScreen {
       onSetting("quality", () => this.setQuality(level() ?? 0)),
       ...(["shadows", "trees"] as const).map((name) => onSetting(name, () => this.setQuality(quality))),
       ...STYLED.map((part) => onSetting(part, () => this.wear())),
+      onDaylight(() => this.wear()),
       onSetting("treeDetail", () => this.wake()),
       onSetting("sky", () => this.loaded && this.showSky()),
       onSetting("wheel", () => (this.controls.zoomSpeed = WHEEL[setting("wheel")])),
@@ -307,7 +309,7 @@ export class ReliefMap implements MapScreen {
   private async start() {
     const [picture] = await Promise.all([load(this.view.image), surfaces()]);
     const relief = await this.heights(picture);
-    this.styles = stylesOf(this.view.styles);
+    this.styles = stylesNow(this.view.styles);
     await this.openRegions(relief);
     await prepare(this.view.pins.flatMap((pin) => buildingOf(signOf(pin)) ?? []), this.lookOf("forest").styles, () => this.closed);
     if (this.closed) return;
@@ -332,6 +334,8 @@ export class ReliefMap implements MapScreen {
     }
     this.controls.update();
     this.show(this.view.pins);
+    // Another look or time of day may have been chosen meanwhile.
+    this.wear();
   }
 
   /** The heights of the user, or else an estimate. */
@@ -782,6 +786,11 @@ export class ReliefMap implements MapScreen {
     return [...point];
   }
 
+  /** The light that is shown. */
+  get light() {
+    return this.styles.light;
+  }
+
   /** How coarse the picture is now. 0 is the finest. */
   get detail() {
     return quality;
@@ -864,7 +873,7 @@ export class ReliefMap implements MapScreen {
 
   /** What was chosen may be another look now. */
   private wear() {
-    const [before, now] = [this.styles, stylesOf(this.view.styles)];
+    const [before, now] = [this.styles, stylesNow(this.view.styles)];
     const changed = (...parts: (keyof Styles)[]) => parts.some((part) => before[part] !== now[part]);
     if (!this.loaded || !changed(...STYLED)) return;
     this.styles = now;

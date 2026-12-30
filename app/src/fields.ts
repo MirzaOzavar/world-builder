@@ -18,6 +18,8 @@ export type FieldsOptions = EditorOptions & {
   keep: (saving: Promise<unknown>) => void;
   /** Runs a change to what the page consists of, then opens it anew. */
   change: (work: () => Promise<unknown>) => void;
+  /** The date of the page was changed, which others show too. */
+  dated: () => void;
   /** The tab with this section opens with the page next time. */
   follow: (section: string) => void;
 };

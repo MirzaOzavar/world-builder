@@ -4248,7 +4248,7 @@ export async function run() {
       await until("the flat map", () => flat()?.markers.size && sign());
     }
     if (!foot().includes("Put here on")) sign()!.click();
-    click(`#map-foot [aria-label="${texts.removeParty}"]`);
+    click("#map-foot button", texts.removeParty);
     await until("it is gone", () => !now() && !sign());
     undo();
     await until("it is there again", () => isAt(0.7, 0.3) && sign());

@@ -139,8 +139,10 @@ function stepping(field: Field) {
     } else if (DX[n] && DY[n]) {
       const p = i + one[n];
       const q = i + other[n];
-      if (!effort[p] || !effort[q] || (within && (within[p] !== within[i] || within[q] !== within[i]))) return Infinity;
-      over = (effort[i] + effort[next] + effort[p] + effort[q]) / 4;
+      if (within && (within[p] !== within[i] || within[q] !== within[i])) return Infinity;
+      if (effort[p] && effort[q]) over = (effort[i] + effort[next] + effort[p] + effort[q]) / 4;
+      // A road leads on slantwise, also where it has water on both sides.
+      else if (long > 1.5 || !paved[i] || !paved[next]) return Infinity;
     }
     const slope = (heights[next] - heights[i]) / (long * unit);
     const along = paved[i] && paved[next] ? road : 1;

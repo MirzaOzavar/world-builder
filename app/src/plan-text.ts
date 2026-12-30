@@ -18,17 +18,18 @@ const TAB = 4;
 export function stepsIn(text: string): NewStep[] {
   const steps: NewStep[] = [];
   const lines = text.replace(/\r/g, "").split("\n").filter((line) => line.trim());
-  const indents = [...new Set(lines.map(indentOf))].sort((a, b) => a - b);
+  const indents = rising(lines.map(indentOf));
+  // The same sign can stand at several depths.
+  const depths = new Map(SIGNS.map((sign) => [sign, rising(lines.filter((line) => signOf(line) === sign).map(indentOf))]));
   let hasSigns = false;
   for (const line of lines) {
     const said = line.trim();
-    const sign = SIGNS.find(([look]) => look.test(said));
+    const sign = signOf(line);
     const deeper = indents.indexOf(indentOf(line));
     if (sign) {
       hasSigns = true;
       const name = said.replace(sign[0], "").trim();
-      // The same sign can stand at several depths.
-      if (name) steps.push([name, Math.max(sign[1], deeper)]);
+      if (name) steps.push([name, sign[1] + depths.get(sign)!.indexOf(indentOf(line))]);
       continue;
     }
     if (NUMBERED.test(said)) {
@@ -49,6 +50,9 @@ export function stepsIn(text: string): NewStep[] {
   });
 }
 
+const signOf = (line: string) => SIGNS.find(([look]) => look.test(line.trim()));
+/** Each once, the smallest first. */
+const rising = (all: number[]) => [...new Set(all)].sort((a, b) => a - b);
 const indentOf = (line: string) => line.replace(/\t/g, " ".repeat(TAB)).search(/\S/);
 
 const ROMAN: [number, string][] = [[50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]];

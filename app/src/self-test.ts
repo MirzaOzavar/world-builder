@@ -303,6 +303,8 @@ async function showsAll(...needs: (typeof TARGETS)[Target][1][]) {
 async function steps() {
   // A test that broke off may have left the categories as boxes.
   localStorage.removeItem("categories of worlds");
+  // And the tour is only for somebody who has not seen it.
+  localStorage.removeItem("tour was shown");
   await check("a new world", async () => {
     await until("welcome", () => !document.getElementById("welcome")!.hidden);
     fill("#welcome input", "Sample World");

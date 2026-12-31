@@ -5926,6 +5926,14 @@ async function steps() {
     const lines = () => [...document.querySelectorAll("#cast .lines li:not(.day)")];
 
     await openWorld(id);
+    const canvas = document.createElement("canvas");
+    [canvas.width, canvas.height] = [900, 1200];
+    canvas.getContext("2d")!.fillRect(0, 0, 900, 1200);
+    const photo = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg"));
+    const picture = await backend.addPicture(recordId("Grey Inn"), "", await photo!.arrayBuffer());
+    // The inn has one already. The card shows the one that stands first.
+    await backend.movePart(picture, null);
+    await openWorld(id);
     click("#session-side");
     await until("the plan", () => !document.getElementById("plan")!.hidden && document.querySelector(".plan select"));
     const select = document.querySelector<HTMLSelectElement>(".plan select")!;
@@ -5961,6 +5969,20 @@ async function steps() {
     equal(card("Old Kerem")!.classList.contains("light"), true, "a card of its own");
     equal(card("Grey Inn")!.classList.contains("light"), false, "a linked one");
     equal([...document.querySelectorAll(".step-page .groups h2")].map((h) => h.textContent)[0], texts.cardGroups.people, "groups");
+    // The picture of a page is a portrait at the left of its card, and opens large.
+    equal(card("Old Kerem")!.querySelector(".portrait"), null, "a portrait without a picture");
+    const portrait = card("Grey Inn")!.querySelector<HTMLElement>(".portrait")!;
+    const face = portrait.querySelector("img")!;
+    face.scrollIntoView({ block: "nearest" });
+    await until("the portrait", () => face.complete && face.naturalWidth);
+    equal([face.naturalWidth, face.naturalHeight], [360, 480], "the size of the portrait");
+    const beside = card("Grey Inn")!.querySelector(".name")!.getBoundingClientRect().left - portrait.getBoundingClientRect().right;
+    if (beside < 4) throw new Error(`the name is ${beside} points from the portrait`);
+    portrait.click();
+    const large = document.querySelector<HTMLDialogElement>("#picture")!;
+    equal(large.open && large.querySelector("p")?.textContent, "Grey Inn", "the large picture");
+    large.close();
+
     const note = card("Old Kerem")!.querySelector("textarea")!;
     note.focus();
     note.value = "Half blind";
@@ -6005,6 +6027,7 @@ async function steps() {
     await until("the session from the world", () => state().overview.campaign && heading() === "The dark lighthouse");
     const session = state().overview.campaign!.sessions.find((s) => s.name === "The harbour lights")!;
     await backend.deleteRecord(session.record);
+    await backend.deletePart(picture);
     await openWorld(id);
   }, 60);
 

@@ -788,6 +788,7 @@ export const texts = {
   cardForSession: "Keep for the whole session",
   cardForStep: "Only for the open step",
   linkCard: (name: string) => `Link to the page ${name}`,
+  enlargePicture: (name: string) => `Show the picture of ${name} large`,
   removeCard: (name: string) => `Take ${name} out of this session`,
   cardRemoved: (name: string) => `“${name}” is out of this session.`,
   forWholeSession: "For the whole session",

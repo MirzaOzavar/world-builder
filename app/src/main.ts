@@ -77,6 +77,7 @@ import { tabOf, tabs } from "./tabs";
 import { templatesPage } from "./templates";
 import { secretsOfSession, secretsPage } from "./secrets";
 import { asRelief, isClean, isIn3d, load3d, politicalOf, setClean, setIn3d, setPolitical, showScreen } from "./screens";
+import { focusNow, leaveFocus, setUpFocus } from "./focus";
 import { onSetting, setSetting, setting, type Value } from "./settings";
 import { stylesOf, wearEverywhere } from "./styles";
 import { setUpShortcuts, showShortcuts } from "./shortcuts";
@@ -730,6 +731,8 @@ function hidePage() {
   document.body.removeAttribute("data-session");
   $("page").replaceChildren();
   showPanel(false);
+  // Without its page there is nothing to focus on.
+  if (focusNow() === "page") leaveFocus();
   network.choose(undefined);
   map?.cover(covered());
 }
@@ -1830,6 +1833,8 @@ function askPolitical(view: MapView) {
 
 /** One set of tools at a time. */
 function closeTools() {
+  // Its panel has to be seen.
+  leaveFocus();
   journey.stop();
   party.stop();
   measure.stop();
@@ -2726,6 +2731,7 @@ function setUp() {
   setUpPreviews(() => overview, showError);
   setUpRecent(input, () => ({ place, records: overview?.records ?? [], openPage }), openRecord);
   setUpShortcuts();
+  setUpFocus(closeTools);
   setUpOptions({
     drive: openDrive,
     backups: () => run(backups()),

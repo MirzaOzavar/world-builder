@@ -126,6 +126,7 @@ function allCommands(window: Window): Command[] {
     elsewhere("new-campaign", "book", words.onLeft, window.newCampaign),
     elsewhere("import", "page", words.onTop, window.importWorld),
     elsewhere("player-view", "eye", words.onTop, () => $("player-view").click()),
+    elsewhere("focus", "focus", words.onTop, () => $("focus").click(), "F9"),
     elsewhere("sync", "sync", words.onTop, () => $("sync").click()),
     elsewhere("guide", "book", `${words.onTop} › ${texts.helping.help}`, () => void openGuide(), "F1"),
     elsewhere("tour", "flag", `${words.onTop} › ${texts.helping.help}`, () => void startTour()),

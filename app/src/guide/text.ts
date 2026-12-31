@@ -60,7 +60,7 @@ Whatever you delete can be brought back with ${b(texts.undo)} or from the trash,
     id: "window",
     title: "What is where",
     sign: "map",
-    words: "right-click context menu screen interface layout overview toolbar menu buttons panel",
+    words: "focus full screen distraction free F9 right-click context menu screen interface layout overview toolbar menu buttons panel",
     text: `
 ! window | The Lantern Coast, an invented world, with the page of a town open
 
@@ -74,6 +74,9 @@ Whatever you delete can be brought back with ${b(texts.undo)} or from the trash,
 
 ## Right-click anything
 A right-click on a record, category, link, pin, road or the map opens a menu with what you can do there. It is the quickest way when you do not know where a button is. In a text the usual menu of your computer stays, for copying and spelling.
+
+## Only the map, or only the text
+Press \`F9\`, or the small frame beside ${b(texts.playerView)}, and everything else goes. With no page open the map and its pins stay, also in the player view. With a page open its name and its texts stay, for writing in peace. \`F9\` or \`Esc\` brings everything back, and so does ${b(texts.leaveFocus)}, which appears while you move the pointer. ${show("top-right")}
 
 ## Make room
 - Drag the edge between the list and the map to make the list wider or narrower. A double-click gives the usual width.

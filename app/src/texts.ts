@@ -137,6 +137,7 @@ export const texts = {
     guide: "User guide, about what is on the screen",
     list: "This list",
     options: "Options",
+    focus: "Only the map, or only the text of the open page",
     inSearch: "In the search",
     choose: "Choose a result",
     openChosen: "Open it, or the first one",
@@ -173,6 +174,8 @@ export const texts = {
     upDown: "Up, down",
     faster: "Faster",
   },
+  focus: "Only the map, or only the text",
+  leaveFocus: "Show everything",
   // Help and the user guide. What the guide says is in `guide/text.ts`.
   helping: {
     help: "Help",
@@ -559,6 +562,7 @@ export const texts = {
       "new-campaign": { name: "New campaign", help: "Begin a campaign in this world", words: "add create" },
       import: { name: "Import a world", help: "Read a world out of PDF, Word or text files", words: "file add" },
       "player-view": { name: "Player view", help: "Show only what players may see", words: "present screen share" },
+      focus: { name: "Focus", help: "Only the map, or only the text of the open page. F9 or Esc brings everything back", words: "full screen distraction free hide zen presentation only" },
       sync: { name: "Synchronize now", help: "Exchange the latest changes with your other computer", words: "google drive cloud save" },
       guide: { name: "User guide", help: "What is where, and how to use it", words: "help manual how learn explain" },
       tour: { name: "Take the tour", help: "A short walk through the window", words: "help introduction beginning learn show" },

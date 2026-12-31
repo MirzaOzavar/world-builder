@@ -24,6 +24,7 @@ const LIST: [string, [Ways, string][]][] = [
       [[[ctrl, shift, "N"]], words.note],
       [[[ctrl, shift, "H"]], words.replace],
       [[[ctrl, ","]], words.options],
+      [[["F9"]], words.focus],
       [isMac ? [[words.rightClick]] : [[words.rightClick], [shift, "F10"]], words.menu],
       [[[words.drag]], words.carry],
       [[[isMac ? "⌥" : ctrl, words.drag]], words.carryBoth],

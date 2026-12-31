@@ -26,7 +26,7 @@ export const TARGETS = {
   "player-view": ["#player-view", "world"],
   options: ["#open-options", "world"],
   help: ["#help", "world"],
-  "top-right": ["#drive, #player-view, #open-options, #help", "world"],
+  "top-right": ["#drive, #player-view, #focus, #open-options, #help", "world"],
   "new-record": ["#new-record", "world"],
   "select-records": ["#select-records", "world"],
   list: ["#sheet", "world"],

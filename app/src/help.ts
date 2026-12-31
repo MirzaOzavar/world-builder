@@ -1,6 +1,7 @@
 // The Help menu at the top right, and the keys for it. The guide itself is loaded when
 // it is opened.
 import { $, button, menu, withIcon } from "./dom";
+import { leaveFocus } from "./focus";
 import { showShortcuts } from "./shortcuts";
 import { texts } from "./texts";
 
@@ -34,12 +35,19 @@ export function topicNow(): string {
   return ABOUT.find(([selector]) => seen(selector))?.[1] ?? "first-steps";
 }
 
-export const openGuide = async (topic?: string) => (await import("./guide/window")).openGuide(topic);
+/** It points at things all over the window, and the tour does too. */
+export async function openGuide(topic?: string) {
+  const { openGuide } = await import("./guide/window");
+  leaveFocus();
+  openGuide(topic);
+}
 
 const TOLD = "tour was shown";
 export async function startTour() {
   localStorage.setItem(TOLD, "yes");
-  (await import("./guide/tour")).startTour();
+  const { startTour } = await import("./guide/tour");
+  leaveFocus();
+  startTour();
 }
 /** For the first world on this computer, once. */
 export const firstTour = async () => void (localStorage.getItem(TOLD) || (await startTour()));

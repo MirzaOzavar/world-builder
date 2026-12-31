@@ -8,7 +8,7 @@ const t = texts.helping;
 
 /** What each step points at. The first selector that finds something counts. What the
  * steps say is in `texts.helping.tour`, in the same order. */
-export const STOPS = [["#world"], ["#new-record, #sheet", "#sheet"], ["#panel", "main"], ["#add-map", "main"], ["#search, #tools"], ["#help"]];
+export const STOPS = [["#world"], ["#new-record, #sheet", "#sheet"], ["#panel", "main"], ["#add-map, #maps", "main"], ["#search, #tools"], ["#help"]];
 
 export function startTour() {
   show(0);

@@ -41,7 +41,7 @@ In Eä everything in your world is a **record**: a person, a town, a god, a batt
 2. Add a record. Type a name into ${b(texts.newRecord)} at the top left, choose a template such as **Character** or **Settlement** in the list that appears below it, and press \`Enter\`. ${show("new-record")}
 3. Write on its page. There is no button to save: Eä saves while you type.
 4. Link it. Type \`@\` in the text, then a name. Choose a record from the list, or create a new one right there. More in [Links](links).
-5. Add a map. Choose ${b(texts.addMap)} and a picture. ${show("add-map")}
+5. Add a map. Choose ${b(texts.addMap)} at the top right, then a picture. ${show("add-map")}
 6. Put a place on it. Double-click the map and type the name of the record. From then on the pin opens its page. More in [Pins](pins).
 
 ## Do you have a world already?
@@ -248,10 +248,10 @@ const MAPS: Topic[] = [
     words: "add picture image upload zoom 3d 2d clean original delete move switch",
     text: `
 ## Add a map
-1. Choose ${b(texts.addMap)} above the map. ${show("add-map")}
+1. Choose ${b(texts.addMap)}. Once the world has a map, it is in the list behind the name of the map. ${show("add-map")}
 2. Choose a picture (PNG, JPEG or WebP) and give the map a name.
 
-A world can have many maps: the whole world, a region, a town, the cellar of an inn. The list with the names of the maps changes between them. ${show("maps")}
+A world can have many maps: the whole world, a region, a town, the cellar of an inn. The name of the map opens a list with all of them. ${show("maps")}
 
 ## Move around
 - Scroll to zoom, or use the bar at the bottom right. Its percentage takes you back to the whole map.
@@ -259,18 +259,21 @@ A world can have many maps: the whole world, a region, a town, the cellar of an 
 
 ## Two ways to look at it
 - ${b(texts.show3d)} makes a landscape of your picture, and ${b(texts.show2d)} brings the flat map back. ${show("map-3d")}
-- ${b(texts.cleanMap)} draws the map anew with only land, sea, lakes and rivers. ${b(texts.picture2d)} shows your picture again. Nothing happens to the picture itself. ${show("map-clean")}
+- Under ${b(texts.layers)}, ${b(texts.cleanMap)} draws the map anew with only land, sea, lakes and rivers. ${b(texts.picture2d)} shows your picture again. Nothing happens to the picture itself. ${show("layers")}
 
 ! map3d | The same coast in 3D, with its towns, roads and forests
 
 ## What you can do on a map
+${b(texts.editMap)} opens a strip with the tools that change the map. ${show("edit-map")}
+
 - Put places on it: [Pins](pins)
 - Draw [roads](roads) and [measure](measure) journeys
 - Correct [land, water and heights](terrain)
 - Paint [political maps](political)
 - Change its [look in 3D](look) and plant forests
 
-Where the ${b(texts.trash)} sign stands above the map, it deletes the map together with its page. Both can be brought back.
+## Hide or delete a map
+The list behind the name of the map has ${b(texts.seenByPlayers)} and ${b(texts.deleteThisMap)}. The page of the map goes to the trash with it, and both can be brought back. ${show("maps")}
 `,
   },
   {
@@ -299,12 +302,12 @@ Once they are connected they stay so. If you rename the record, the pin shows th
 And the other way round: when you open a page, the map moves to its pin.
 
 ## Many pins at once
-${b(namePins.open)} reads the names that are written on your picture and drafts a pin for each. Blue pins are sure, orange names are doubtful. You check them before anything is added. ${show("name-pins")}
+${b(namePins.open)}, under ${b(texts.editMap)}, reads the names that are written on your picture and drafts a pin for each. Blue pins are sure, orange names are doubtful. You check them before anything is added. ${show("name-pins")}
 
 ## Change a pin
 - Drag it to move it.
 - Right-click it, or click it and choose ${b(texts.changePin)} below the map: name, note, sign, color, size, and from which zoom it is shown.
-- ${b(texts.pinIcons)} gives many pins a new sign or size together. ${show("pin-icons")}
+- ${b(texts.pinIcons)}, under ${b(texts.editMap)}, gives many pins a new sign or size together. ${show("pin-icons")}
 - ${b(texts.removePin)} takes it off the map. Its record stays.
 - ${b(texts.showPin)} lets players see it. See [What players see](players).
 
@@ -320,15 +323,15 @@ Is the map too full? The list that says ${b(texts.allPins)} shows only pins of o
 Eä guesses from your picture where land, water and mountains are. You correct what it got wrong.
 
 ## Land and water
-1. Switch to the ${b(texts.cleanMap)}. ${show("map-clean")}
-2. Choose ${b(texts.correct)}, or ${b(texts.shape)} in 3D. ${show("shape")}
+1. Choose ${b(texts.cleanMap)} under ${b(texts.layers)}. ${show("layers")}
+2. Choose ${b(texts.editMap)}, then ${b(texts.correct)}, or ${b(texts.shape)} in 3D. ${show("shape")}
 3. Choose ${b(waterTools.land[0])}, ${b(waterTools.sea[0])}, ${b(waterTools.lake[0])} or ${b(waterTools.river[0])} and paint with the left button. The right button moves the map.
 
 - ${b(texts.wholeArea)} changes everything around a click that has the same color in your picture. It is the quickest way to fix a whole sea.
 - Draw a river in one line from its spring to its mouth.
 
 ## Mountains and valleys
-1. Show the map in 3D and choose ${b(texts.shape)}.
+1. Show the map in 3D and choose ${b(texts.editMap)}, then ${b(texts.shape)}.
 2. Paint with ${b(brushes.raise)}, ${b(brushes.lower)} or ${b(brushes.smooth)}. The ring shows the size of the brush.
 3. ${b(texts.strength)} makes all mountains higher or flatter at once.
 
@@ -343,7 +346,7 @@ ${b(brushes.plant)} and ${b(brushes.clear)} plant and remove trees with the same
     sign: "tree",
     words: "environment style theme snow winter desert cartoon night light sky forest automizer trees performance slow",
     text: `
-${b(texts.environment)} changes how a map looks in 3D: forest, ground, mountains, water, roads, buildings and light. ${show("environment")}
+${b(texts.environment)}, under ${b(texts.editMap)}, changes how a map looks in 3D: forest, ground, mountains, water, roads, buildings and light. ${show("environment")}
 
 1. Choose a look for everything, or for one part of the land.
 2. ${b(texts.lookFor)} decides whether all maps get it or only this one.
@@ -369,7 +372,7 @@ Open ${b(texts.options)}, ${b(texts.optionSections.graphics)}. Lower ${b(texts.s
 A road joins two pins.
 
 ## Make one
-1. Choose ${b(texts.newRoad)}. ${show("add-road")}
+1. Choose ${b(texts.editMap)}, then ${b(texts.newRoad)}. ${show("add-road")}
 2. Choose ${b(texts.roadOverLand)}, and it goes around mountains and lakes and crosses rivers on bridges. Or choose ${b(texts.straightRoad)}.
 3. Click the pin where it begins, then the pin where it ends.
 
@@ -379,7 +382,7 @@ Click the road. The line below the map offers to rename it, find the way again, 
 - Drag a joint to bend the road. Click the road to add a joint, right-click a joint to remove it.
 
 ## Many roads at once
-${b(texts.automizer)} joins all towns, or whatever you choose, in one go. You see a draft first and can click roads to leave them out. ${show("automize")}
+${b(texts.automizer)}, beside ${b(texts.newRoad)}, joins all towns, or whatever you choose, in one go. You see a draft first and can click roads to leave them out. ${show("automize")}
 `,
   },
   {
@@ -388,7 +391,7 @@ ${b(texts.automizer)} joins all towns, or whatever you choose, in one go. You se
     sign: "clock",
     words: "measure scale ruler miles km kilometers how far long journey travel horse ship",
     text: `
-1. Choose ${b(texts.measure)}. ${show("measure")}
+1. Choose ${b(texts.measure)} above the map. ${show("measure")}
 2. Click where the way begins, a pin or any place, then where it ends.
 
 You see how far it is along roads, over open land, through the air and by sea, and how long it takes on foot, on a horse, with a caravan or by ship. Click a way in the list to see it on the map.
@@ -407,14 +410,14 @@ Distances are only right if Eä knows the size of the map. The first line of the
     text: `
 A political map lies over the clean map and colors the land of each realm. You can have several, for example before and after a war.
 
-1. Switch to the ${b(texts.cleanMap)}. ${show("map-clean")}
-2. Choose ${b(texts.paintMap)}. The first time Eä asks for a name. ${show("paint-map")}
+1. Choose ${b(texts.cleanMap)} under ${b(texts.layers)}. ${show("layers")}
+2. Choose ${b(texts.editMap)}, then ${b(texts.paintMap)}. The first time Eä asks for a name. ${show("paint-map")}
 3. Choose a color.
 4. Paint with ${b(paintWays.brush[0])}, fill land up to its borders with ${b(paintWays.area[0])}, or take a realm over from your picture with ${b(paintWays.picture[0])}.
 
 Only land takes color, never the sea. So the quickest way is to draw the border with the brush and then fill the inside.
 
-The list beside it changes between your political maps, or shows none.
+${b(texts.layers)} changes between your political maps, or shows none.
 
 > The colors are useful elsewhere too: roads, forests and looks can be made for the land of one color.
 `,
@@ -693,7 +696,7 @@ No record has the name of the pin. Click the pin and choose ${b(texts.createReco
 It is in ${b(texts.withoutCategory)}, at the end of the categories. Open its page and choose ${b(texts.addToCategory)}.
 
 ## A button from this guide is not there
-Most likely you are in a world, and the button belongs to a campaign, or the other way round. Sessions, combats, the party and what the players know need a campaign. Templates and similar records are in the world. The tools for painting a political map need the clean map.
+Most likely you are in a world, and the button belongs to a campaign, or the other way round. Sessions, combats, the party and what the players know need a campaign. Templates and similar records are in the world. The tools for painting a political map need the clean map, which is under ${b(texts.layers)}.
 
 ## My players see nothing in the player view
 Everything is private at first. Open what they may see with the eye. See [What players see](players).

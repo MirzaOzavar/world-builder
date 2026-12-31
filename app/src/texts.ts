@@ -163,7 +163,7 @@ export const texts = {
       map: "This appears once the world has a map.",
       campaign: "This belongs to a campaign. Open one under “Campaigns”, then choose “Show me” again.",
       inWorld: "This is in the world, not in a campaign. Choose “World” above the list first.",
-      clean: "This appears on the clean map. Choose “Clean map” first.",
+      clean: "This works on the clean map. Choose “Clean map” under “Layers” first.",
       differences: "Only a campaign that keeps its differences from the world has this.",
     },
   },

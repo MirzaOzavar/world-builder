@@ -116,10 +116,13 @@ function point(target: Target) {
   keepPlace();
   dialog.close();
   const [selector, needs] = TARGETS[target];
+  // The tools that change a map may be put away.
+  if (document.querySelector("#map-tools[hidden]")?.querySelector(selector)) document.querySelector<HTMLElement>("#edit-map:not([hidden])")?.click();
   const seen = seenOf(selector);
+  const works = seen.length && !seen.every((e) => e.matches(":disabled"));
   const words = make("div", "", "line");
   const back = button(t.back, () => openGuide(topic), "main");
-  words.append(make("span", seen.length ? t.here : t.needs[needs]), back);
+  words.append(make("span", works ? t.here : t.needs[needs]), back);
   ring(seen, words, (event) => {
     if (event instanceof KeyboardEvent ? event.key === "Escape" : !words.contains(event.target as Node)) endPointing();
   });

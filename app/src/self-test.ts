@@ -555,6 +555,7 @@ async function steps() {
     // On the page of a record, over a map.
     equal([heading(), pageShown()], ["Akçakale", true], "open page");
     await showsAll("world", "inWorld", "map", "page");
+    if (!document.getElementById("map-tools")!.hidden) click("#edit-map");
     press("F1");
     await until("the guide about pages", () => guide.open && content().querySelector("h2")?.textContent === TOPICS.find((t) => t.id === "records")!.title);
     guide.close();
@@ -1337,6 +1338,7 @@ async function steps() {
     equal(document.querySelector(".leaflet-image-layer.clean-map") === document.querySelector("canvas.clean-map"), true, "drawn");
     equal(document.querySelectorAll(".leaflet-marker-icon.pin").length, state().overview.maps[0].pins.length, "pins");
     await showsAll("clean");
+    if (!document.getElementById("map-tools")!.hidden) click("#edit-map");
     const places: [number, number, number, string][] = [
       [0.03, 0.03, SEA, "the sea"],
       [0.47, 0.6, LAND, "the land under a name"],

@@ -1462,7 +1462,7 @@ async function steps() {
     fill("#search", "night");
     (await until("the command", () => document.querySelector<HTMLElement>('[data-command="light night"]'))).click();
     await until("the night in 3D", () => relief()?.light === "night", 25);
-    click(".undone button", texts.undo);
+    await undoChange();
     await until("as before", () => relief()?.light === before);
     fill("#search", "2d");
     (await until("the way back", () => document.querySelector<HTMLElement>('[data-command="turn"]'))).click();

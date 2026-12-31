@@ -6,6 +6,7 @@ import StarterKit from "@tiptap/starter-kit";
 import Suggestion, { type SuggestionProps } from "@tiptap/suggestion";
 import { backend, type Named } from "./backend";
 import { openBeside, wantsBeside } from "./beside";
+import { formatBar } from "./format-bar";
 import { lookOf, topic } from "./look";
 import { chooseRecord, plain } from "./linking";
 import { linkTo, recordOf } from "./record-links";
@@ -26,7 +27,7 @@ export type EditorOptions = {
 type Written = { id: string | null; title: string; text: string };
 
 type Kind = {
-  /** Without buttons, for the short text of a field. */
+  /** Without a title, for the short text of a field. */
   plain?: boolean;
   /** Stores the text, and tells the identity it then has. */
   save?: (text: string) => Promise<string>;
@@ -83,7 +84,7 @@ export class ReadOnlyText {
   }
 }
 
-/** One section of a page: a small toolbar and the text. Saves by itself. */
+/** One section of a page: its title and the text. Saves by itself. */
 export class SectionEditor {
   readonly editor: Editor;
   readonly element: HTMLElement;
@@ -104,11 +105,9 @@ export class SectionEditor {
     this.element = document.createElement("article");
     const title = document.createElement("h2");
     title.textContent = section.title;
-    const toolbar = document.createElement("div");
-    toolbar.className = "toolbar";
     const text = document.createElement("div");
     if (kind.plain) this.element.append(text);
-    else this.element.append(title, toolbar, text);
+    else this.element.append(title, text);
 
     this.editor = new Editor({
       element: text,
@@ -132,29 +131,7 @@ export class SectionEditor {
       },
     });
 
-    const buttons: [string, string, () => void][] = [
-      ["bold", texts.bold, () => this.editor.chain().focus().toggleBold().run()],
-      ["italic", texts.italic, () => this.editor.chain().focus().toggleItalic().run()],
-      ["heading", texts.heading, () => this.editor.chain().focus().toggleHeading({ level: 3 }).run()],
-      ["bulletList", texts.list, () => this.editor.chain().focus().toggleBulletList().run()],
-    ];
-    buttons.push(["link", texts.linkButton, () => chooseRecord(this.editor, options)]);
-    for (const [name, label, run] of buttons) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = label;
-      button.dataset.format = name;
-      if (name === "link") button.title = texts.shortcutWords.linkSelected;
-      // Keeps the selection in the text while the button is pressed.
-      button.addEventListener("mousedown", (e) => e.preventDefault());
-      button.addEventListener("click", run);
-      toolbar.append(button);
-    }
-    this.editor.on("transaction", () => {
-      for (const button of toolbar.querySelectorAll<HTMLElement>("[data-format]")) {
-        button.setAttribute("aria-pressed", String(this.editor.isActive(button.dataset.format!)));
-      }
-    });
+    formatBar(this.editor, !!kind.plain, () => chooseRecord(this.editor, options));
   }
 
   /** Writes waiting changes now. */

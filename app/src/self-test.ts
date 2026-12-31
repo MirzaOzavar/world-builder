@@ -899,6 +899,7 @@ async function steps() {
     await until("no page", () => !pageShown());
     await openRecord("Karanlık Koru");
     const { map } = flat()!;
+    const view: [ReturnType<typeof map.getCenter>, number] = [map.getCenter(), map.getZoom()];
     map.setZoom(map.getZoom() + 3, { animate: false });
     map.panBy([-4000, -4000], { animate: false });
     click("#widen-page");
@@ -912,7 +913,8 @@ async function steps() {
     });
     equal(document.body.hasAttribute("data-wide"), false, "the map is seen");
     equal(marker("Karanlık Koru").classList.contains("marked"), true, "marked");
-    map.fitBounds(map.options.maxBounds ?? map.getBounds(), { animate: false });
+    await wait(500);
+    map.setView(...view, { animate: false, reset: true } as object);
 
     // One that has no record gets any that is there, whatever its name.
     await addPin(0.2, 0.2, "Lost Place");

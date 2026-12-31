@@ -279,7 +279,7 @@ Users can add their own maps, navigate between world, regional and local maps, z
 
 Empty tabs are hidden. People, places and events fill themselves from links. A section can be put under any tab, also one the user names, and every page can have such tabs. A record is a place when it is a settlement, has a pin or a map, or when something is or lives there. Each pin has an icon, a color and a zoom level at which it appears, and pins can be filtered by type.
 
-**Pins and records.** Clicking a pin opens its record. A pin can also exist without a record, with only a title and a short note. When it is added or clicked, it is connected to the record that has its name; upper and lower case and Turkish letters do not matter. If several records have the name, the application asks which one is meant. If there is none, it offers to create it.
+**Pins and records.** Clicking a pin opens its record. A pin can also exist without a record, with only a title and a short note. When it is added or clicked, it is connected to the record that has its name; upper and lower case and Turkish letters do not matter. If several records have the name, the application asks which one is meant. If there is none, it offers to create it. The line under the map names the record that the clicked pin is linked to, or says that there is none, and lets the user choose another one whatever its name; this can be undone. The page of a record says on which maps it has a pin, and leads to each.
 
 **Removing a pin** takes it off the map and leaves its record as it is. It can be undone at once.
 

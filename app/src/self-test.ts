@@ -873,6 +873,68 @@ async function steps() {
     equal(heading(), "Eski Kule", "page");
   });
 
+  await check("a pin shows its record, which can be changed, and the page leads to the pin", async () => {
+    const line = () => document.querySelector("#map-foot .its-record")?.textContent;
+    const choose = async (name: string) => {
+      fill("#ask input", name);
+      submit("#ask form");
+      await opened(name);
+      await until("its line", () => line() === name);
+    };
+    const undo = () => click(".undone button", texts.undo);
+    marker("Karanlık Koru").click();
+    await opened("Karanlık Koru");
+    await until("its record", () => line() === "Karanlık Koru");
+    const { id } = pinNamed("Karanlık Koru")!;
+    const now = () => pins().find((p) => p.id === id)!;
+    click("#map-foot button", texts.changeRecord);
+    await choose("Yelda");
+    equal([now().label, now().record], ["Yelda", recordId("Yelda")], "the pin");
+    undo();
+    await opened("Karanlık Koru");
+    equal(now().label, "Karanlık Koru", "taken back");
+
+    // From the page to the pin, also when the page hides the map.
+    click("#close-page");
+    await until("no page", () => !pageShown());
+    await openRecord("Karanlık Koru");
+    const { map } = flat()!;
+    map.setZoom(map.getZoom() + 3, { animate: false });
+    map.panBy([-4000, -4000], { animate: false });
+    click("#widen-page");
+    equal(document.body.hasAttribute("data-wide"), true, "a wide page");
+    const lead = document.querySelector<HTMLElement>("#page .on-maps button")!;
+    equal(lead.textContent, state().overview.maps[0].name, "the map on the page");
+    lead.click();
+    await until("the pin", () => {
+      const [pin, whole] = [marker("Karanlık Koru"), document.getElementById("map")!].map((e) => e.getBoundingClientRect());
+      return pin.left > document.getElementById("panel")!.getBoundingClientRect().right && pin.right < whole.right && pin.top > whole.top && pin.bottom < whole.bottom;
+    });
+    equal(document.body.hasAttribute("data-wide"), false, "the map is seen");
+    equal(marker("Karanlık Koru").classList.contains("marked"), true, "marked");
+    map.fitBounds(map.options.maxBounds ?? map.getBounds(), { animate: false });
+
+    // One that has no record gets any that is there, whatever its name.
+    await addPin(0.2, 0.2, "Lost Place");
+    marker("Lost Place").click();
+    await until("offer", () => dialog("ask").open);
+    equal(document.getElementById("map-foot")!.textContent!.includes(texts.notLinked), true, "said under the map");
+    click("#ask button", texts.linkRecord);
+    await choose("Yelda");
+    // Also to the record whose page is open already.
+    undo();
+    await until("alone", () => document.getElementById("map-foot")!.textContent!.includes(texts.notLinked));
+    click("#map-foot button", texts.linkRecord);
+    await choose("Yelda");
+    equal(document.querySelector("#page .on-maps")?.textContent?.includes(state().overview.maps[0].name), true, "on its page");
+    undo();
+    await until("alone again", () => pinNamed("Lost Place") && document.getElementById("map-foot")!.textContent!.includes(texts.notLinked));
+    equal(pinNamed("Lost Place")!.record, null, "no record");
+    await until("nothing on the page", () => !document.querySelector("#page .on-maps"));
+    click("#map-foot button", texts.removePin);
+    await until("gone", () => !pinNamed("Lost Place"));
+  });
+
   await check("a pin can be removed and brought back; its record stays", async () => {
     const before = pins().length;
     marker("Akçakale").click();
@@ -4391,6 +4453,14 @@ async function steps() {
     document.querySelector<HTMLButtonElement>("#steps button")!.click();
     await until("the first map again", () => chosen.value === "file-map" && flat()?.markers.size === 2);
     equal(heading(), "Tern Rock", "page");
+    // With a pin on both, its page leads to each.
+    const { pin: another } = await backend.addPin(inland, "Tern Rock", 500_000, 500_000);
+    await openWorld(quay);
+    await openRecord("Tern Rock");
+    const leads = () => [...document.querySelectorAll<HTMLElement>("#page .on-maps button")];
+    equal(leads().map((b) => b.textContent), state().overview.maps.map((m) => m.name), "its maps");
+    leads()[state().overview.maps.findIndex((m) => m.id === inland)].click();
+    await until("its pin on the other map", () => chosen.value === inland && flat()?.markers.get(another)?.getElement()?.classList.contains("marked"));
     await openWorld(table);
   });
 

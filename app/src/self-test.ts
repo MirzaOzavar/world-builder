@@ -74,6 +74,26 @@ const click = (selector: string, text?: string) => {
   target.click();
 };
 
+/** Clicks a tool of the strip that "Edit map" opens. */
+const useTool = (id: string) => {
+  if (document.getElementById("map-tools")!.hidden) click("#edit-map");
+  const it = document.getElementById(id) as HTMLButtonElement;
+  if (it.disabled || !it.checkVisibility()) throw new Error(`${id} cannot be clicked`);
+  it.click();
+};
+/** Chooses a line of the list that a button of the map opens. */
+const fromList = (start: "maps" | "layers", text: string) => {
+  click(`#${start}`);
+  click(`#${start} + div button`, text);
+};
+/** Shows the map in the other way: flat or in 3D. */
+const turnMap = () => click('#map-3d [aria-pressed="false"]');
+/** Shows the clean map in place of the picture, or the picture again. */
+const otherDrawing = () => {
+  click("#layers");
+  click(`#layers + div [aria-pressed="false"]`);
+};
+
 /** The same heights with lakes and forest, as versions 0.13 to 0.49 kept them. Never changed. */
 const SECOND_RELIEF = "V0JSMhEACQBVAHicU6jIaPeImG6x/bjGcY7nHM9fzOjPD8jvD8gPANP9Afkc/TAAEuzPD2hHlg3o7+8/gSwL0iuBLAsC5ciyIL3syLIgtkY/mr3MrALCakyKEtwMXJIKzOwyMoqMBroGjLoGumCaUdeAnREGQIKMBrrCyLK6jIyMDMiyIL2iyLIgwIosC9KrgCwLYiszotnLyMDAwDAoCUYA+wpT9g==";
 
@@ -950,7 +970,7 @@ async function steps() {
     const icons = () => two.map((name) => pinNamed(name)!.icon);
     const before = icons();
     const drawn = () => two.map((name) => marker(name).querySelector("path")?.getAttribute("d"));
-    click("#pin-icons");
+    useTool("pin-icons");
     await until("the list", () => document.querySelectorAll('#shaping [name="pin-icon"]').length > 55);
     // Whatever was marked before is let go of.
     for (const pin of document.querySelectorAll<HTMLElement>(".pin.marked")) pin.click();
@@ -1022,11 +1042,72 @@ async function steps() {
     await until("pin", () => document.querySelectorAll(".pin").length === shown);
   });
 
+  await check("one row of buttons on the map, lists under them, and a strip of tools", async () => {
+    const at = (id: string) => document.getElementById(id)!;
+    const box = (id: string) => at(id).getBoundingClientRect();
+    const seen = (id: string) => at(id).checkVisibility();
+    const inUse = () => [...document.querySelectorAll('#map-tools [aria-pressed="true"]')].map((e) => e.id);
+    const press = (key: string) => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    if (pageShown()) click("#close-page");
+    if (seen("map-tools")) click("#edit-map");
+    equal([seen("add-map"), seen("maps"), seen("map-tools")], [false, true, false], "a map can be added from the list");
+    if (box("map-row").width > 820) equal(box("map-row").height, 36, "height of the row");
+
+    // The lists: by the keys, one at a time, and away with Escape or a click elsewhere.
+    const lines = (start: string) => [...document.querySelectorAll(`#${start} + div button`)].map((e) => e.textContent);
+    click("#maps");
+    equal(lines("maps"), [...state().overview.maps.map((m) => m.name), texts.addMap, texts.seenByPlayers, texts.deleteThisMap], "under the name of the map");
+    press("ArrowDown");
+    press("ArrowUp");
+    equal(document.activeElement!.textContent, texts.deleteThisMap, "from the first line up to the last");
+    press("Escape");
+    equal([lines("maps"), document.activeElement!.id], [[], "maps"], "closed by Escape");
+    click("#maps");
+    click("#layers");
+    equal([lines("maps"), lines("layers")], [[], [texts.picture2d, texts.cleanMap]], "one list at a time");
+    document.body.click();
+    equal(lines("layers"), [], "closed by a click elsewhere");
+
+    // The strip stays, whichever tool is in use.
+    click("#edit-map");
+    equal([seen("map-tools"), inUse()], [true, []], "the strip");
+    equal([...document.querySelectorAll("#map-tools :disabled")].map((e) => e.id), ["shape", "paint-map"], "what needs the clean map or 3D");
+    const free = () => Math.min(box("shaping").top, at("today").hidden ? Infinity : box("today").top) - box("map-tools").bottom;
+    useTool("pin-icons");
+    equal(inUse(), ["pin-icons"], "the first tool");
+    await until("the panel under the strip", () => free() > 0);
+    useTool("automize");
+    equal([inUse(), at("shaping").hidden], [["automize"], false], "another with one click");
+    useTool("add-road");
+    equal([inUse(), at("shaping").hidden], [["add-road"], true], "and one without a panel");
+    useTool("pin-icons");
+    click("#shaping button", texts.shapeDone);
+    equal([seen("map-tools"), inUse()], [true, []], "the strip stays when a tool is done");
+    useTool("name-pins");
+    equal(inUse(), ["name-pins"], "before it is closed");
+    click("#edit-map");
+    equal([seen("map-tools"), inUse(), at("shaping").hidden], [false, [], true], "closing it puts the tool away");
+
+    // Beside a page there is less room, and nothing leaves the window.
+    await openRecord("Akçakale");
+    click("#edit-map");
+    useTool("pin-icons");
+    await until("room for all", () => free() > 0);
+    const area = box("map-area");
+    for (const id of ["map-row", "map-tools", "shaping", "edit-map"]) {
+      const { left, right } = box(id);
+      if (left < document.getElementById("panel")!.getBoundingClientRect().right || right > area.right) throw new Error(`${id} has no room: ${left} to ${right}`);
+    }
+    if (box("shaping").bottom > area.bottom) throw new Error("the panel is higher than the window");
+    click("#edit-map");
+    click("#close-page");
+  });
+
   await check("a map goes to the trash and comes back with its record", async () => {
     const before = pins().length;
     await openRecord("Sample coast");
     // The trash can beside the name of the map asks the same as that of its page.
-    click("#delete-map .bin");
+    fromList("maps", texts.deleteThisMap);
     equal(dialog("ask").querySelector("h2")!.textContent, texts.deleteWithMap("Sample coast"), "question");
     click("#ask button", texts.delete);
     await until("no map", () => !state().overview.maps.length && !document.querySelector(".pin"));
@@ -1087,7 +1168,7 @@ async function steps() {
     };
     const kept = () => state().overview.maps[0].pin_size;
     const before = size()[0];
-    click("#pin-icons");
+    useTool("pin-icons");
     const slide = (percent: number, last = true) => {
       const slider = document.querySelector<HTMLInputElement>("#shaping .all-pins input")!;
       slider.value = String(percent);
@@ -1157,7 +1238,7 @@ async function steps() {
       return all[Math.floor(v * height) * width + Math.floor(u * width)];
     };
     const pause = await longestPause(async () => {
-      click("#map-clean");
+      otherDrawing();
       await until("the clean map", () => document.querySelector(".clean-map"), 20);
     });
     note("longest pause while the clean map is made", pause, 1500);
@@ -1187,7 +1268,7 @@ async function steps() {
       box.dispatchEvent(new PointerEvent(kind, { bubbles: true, button: 0, ...spot(u, v) }));
     const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((k, i) => k === b[i]);
     const before = kinds().kinds.slice();
-    click("#shape");
+    useTool("shape");
     click("#shaping .kinds button", texts.waterTools.sea[0]);
     const started = performance.now();
     pointer("pointerdown", 0.45, 0.5);
@@ -1214,14 +1295,14 @@ async function steps() {
       // The first map in 3D of the run: what draws it is loaded and prepared now, which
       // takes a busy computer longer. The steps after this one need it closed again.
       await timed("opening the first map in 3D", 20_000, async () => {
-        click("#map-3d");
+        turnMap();
         await until("the clean map in 3D", () => document.querySelector(".relief .pin"), 20);
       });
       equal(relief()!.heightAt(0.03, 0.03) < 0 && relief()!.heightAt(0.47, 0.6) > 0, true, "land above the sea");
-      click("#map-3d");
+      turnMap();
       await until("the flat map", () => document.querySelector(".clean-map"));
     }
-    click("#map-clean");
+    otherDrawing();
     await until("the picture", () => document.querySelector("img.leaflet-image-layer"));
   });
 
@@ -1300,9 +1381,9 @@ async function steps() {
     };
     const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((k, i) => k === b[i]);
     const tool = (name: keyof typeof texts.waterTools) => click("#shaping .brushes button", texts.waterTools[name][0]);
-    click("#map-clean");
+    otherDrawing();
     await until("the clean map", () => document.querySelector(".clean-map"));
-    click("#shape");
+    useTool("shape");
     const first = kinds().kinds.slice();
     const draw = (from: [number, number], to: [number, number]) => {
       const pointer = (kind: string, part: number) => {
@@ -1335,13 +1416,13 @@ async function steps() {
       click("#shaping button", texts.undoStroke);
     }
     click("#shaping button", texts.shapeDone);
-    click("#map-clean");
+    otherDrawing();
     await until("the picture", () => document.querySelector("img.leaflet-image-layer"));
     if (!has3d) return;
 
-    click("#map-3d");
+    turnMap();
     await until("the picture in 3D", () => document.querySelector(".relief .pin"), 20);
-    click("#shape");
+    useTool("shape");
     equal([...document.querySelectorAll<HTMLButtonElement>("#shaping .four button")].every((b) => b.disabled), true, "no water on the picture");
     click("#shaping button", texts.toCleanMap);
     await until("the tools on the clean map", () => document.querySelector("#shaping .four button:enabled"), 20);
@@ -1377,26 +1458,26 @@ async function steps() {
     equal(map.sound, true, "drawn without errors");
     click("#shaping button", texts.shapeDone);
     await until("it is kept", () => state().overview.maps[0].relief);
-    click("#map-3d");
+    turnMap();
     await until("the river in 2D", () => document.querySelector(".clean-map"));
     equal(same(kinds().kinds, kept[0]), true, "the same water in 2D");
-    click("#map-3d");
+    turnMap();
     await until("the map in 3D", () => document.querySelector(".relief .pin"), 20);
     const read = river.map(({ u, v }) => relief()!.heightAt(u, v));
     if (read.some((h, i) => Math.abs(h - kept[1][i]) > 0.001)) throw new Error(`kept ${kept[1].join(", ")}, read ${read.join(", ")}`);
     // As it was before, for the steps after this one.
-    click("#shape");
+    useTool("shape");
     click("#shaping button", texts.estimateAgain);
     await wait(1000);
     click("#shaping button", texts.shapeDone);
     await until("no saved heights", () => state().overview.maps[0].relief === null);
-    click("#map-3d");
+    turnMap();
     await until("the flat map", () => document.querySelector(".clean-map"));
-    click("#shape");
+    useTool("shape");
     click("#shaping button", texts.undoStroke);
     await until("the river is gone", () => same(kinds().kinds, before));
     click("#shaping button", texts.shapeDone);
-    click("#map-clean");
+    otherDrawing();
     await until("the picture again", () => document.querySelector("img.leaflet-image-layer"));
   });
 
@@ -1463,9 +1544,9 @@ async function steps() {
   await check("a river that was missed settles on the one in the picture", async () => {
     const kinds = () => state().coast!.now.kinds;
     const at = (u: number, v: number) => kinds().kinds[Math.floor(v * kinds().height) * kinds().width + Math.floor(u * kinds().width)];
-    click("#map-clean");
+    otherDrawing();
     await until("the clean map", () => document.querySelector(".clean-map"));
-    click("#shape");
+    useTool("shape");
     const first = kinds().kinds.slice();
     const same = () => kinds().kinds.every((k, i) => k === first[i]);
     const draw = (from: [number, number], to: [number, number]) => {
@@ -1498,7 +1579,7 @@ async function steps() {
     await until("as it was", same);
     click("#shaping button", texts.shapeDone);
     equal(document.querySelector("img.through"), null, "only the clean map");
-    click("#map-clean");
+    otherDrawing();
     await until("the picture", () => document.querySelector("img.leaflet-image-layer"));
   });
 
@@ -1519,9 +1600,9 @@ async function steps() {
     const way = (of: keyof typeof texts.paintWays) => click("#shaping .ways button", texts.paintWays[of][0]);
     const [red, blue] = [texts.realmColors["#b5483a"], texts.realmColors["#3f63a8"]];
 
-    click("#map-clean");
-    await until("the clean map", () => document.querySelector(".clean-map") && !document.getElementById("paint-map")!.hidden);
-    click("#paint-map");
+    otherDrawing();
+    await until("the clean map", () => document.querySelector(".clean-map") && !document.querySelector("#paint-map:disabled"));
+    useTool("paint-map");
     submit("#ask form");
     await until("the tools", () => document.querySelector("#shaping .colors"));
     equal(map().political.map((p) => [p.name, p.open]), [[texts.newPoliticalName, false]], "the new political map");
@@ -1564,10 +1645,10 @@ async function steps() {
     equal([read.palette, read.points.every((p, i) => p === kept.points[i])], [kept.palette, true], "read from its file");
 
     if (has3d) {
-      click("#map-3d");
+      turnMap();
       await until("the map in 3D", () => document.querySelector(".relief .pin"), 20);
-      await until("the colors in 3D", () => state().political && !document.getElementById("paint-map")!.hidden);
-      click("#paint-map");
+      await until("the colors in 3D", () => state().political && !document.querySelector("#paint-map:disabled"));
+      useTool("paint-map");
       await until("the tools", () => document.querySelector("#shaping .colors"));
       color(red);
       const area = relief()!.surface.getBoundingClientRect();
@@ -1580,19 +1661,21 @@ async function steps() {
       click("#shaping button", texts.undoStroke);
       equal(at(spot.u, spot.v), 2, "undone in 3D");
       click("#shaping button", texts.shapeDone);
-      click("#map-3d");
+      turnMap();
       await until("the flat map", () => document.querySelector(".political-map"));
     }
 
-    click("#paint-map");
+    useTool("paint-map");
     await until("the tools", () => document.querySelector("#shaping .colors"));
     click("#shaping button", texts.delete);
     await until("no political map", () => !map().political.length && !document.querySelector(".political-map"));
     click("#map-foot button", texts.undo);
     await until("it is back", () => document.querySelector(".political-map"));
-    click("#map-clean");
+    otherDrawing();
     await until("the picture", () => document.querySelector("img.leaflet-image-layer"));
-    equal(document.getElementById("political")!.hidden, true, "no political map over the picture");
+    click("#layers");
+    equal(document.querySelector("#layers + div")!.textContent!.includes(texts.political), false, "no political map over the picture");
+    click("#layers");
   });
 
   await check("a political map kept by version 0.16.0 is read unchanged", async () => {
@@ -1685,7 +1768,7 @@ async function steps() {
     await addPin(0.6, 0.66, "South Gate");
     await addPin(0.03, 0.05, "Lone Rock");
     const join = (a: string, b: string) => {
-      click("#add-road");
+      useTool("add-road");
       equal(foot().startsWith(texts.roadFrom), true, "what to click first");
       marker(a).click();
       equal(foot().startsWith(texts.roadTo(a)), true, "what to click next");
@@ -1696,15 +1779,15 @@ async function steps() {
     equal([roads()[0].from, roads()[0].to], [pinNamed("North Gate")!.id, pinNamed("South Gate")!.id], "its pins");
     if (!document.querySelector(".road-top.marked")) throw new Error("it is not marked");
     equal(dialog("ask").open, false, "no question about a record");
-    click("#add-road");
+    useTool("add-road");
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     equal(document.getElementById("add-road")!.getAttribute("aria-pressed"), "false", "given up");
     // One set of tools at a time.
-    click("#add-road");
-    click("#pin-icons");
+    useTool("add-road");
+    useTool("pin-icons");
     equal(document.getElementById("add-road")!.getAttribute("aria-pressed"), "false", "given up for the icons");
     equal(document.getElementById("shaping")!.hidden, false, "the list of icons");
-    click("#add-road");
+    useTool("add-road");
     equal(document.getElementById("shaping")!.hidden, true, "the list put away for the road");
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
 
@@ -1737,7 +1820,7 @@ async function steps() {
     }, 20);
 
     if (has3d) {
-      click("#map-3d");
+      turnMap();
       await until("the map in 3D", () => document.querySelector(".relief .pin"), 20);
       if (pageShown()) click("#close-page");
       await wait(1200);
@@ -1750,7 +1833,7 @@ async function steps() {
         box.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX, clientY }));
       }
       equal(foot().includes("The Salt Road"), true, "a click on the road in 3D");
-      click("#map-3d");
+      turnMap();
       await until("the flat map", () => lines() === 1);
     }
 
@@ -1772,7 +1855,7 @@ async function steps() {
     const [joints, betweens] = [() => handles(":not(.between)"), () => handles(".between")];
     await addPin(0.3, 0.4, "West Tower");
     await addPin(0.6, 0.4, "East Tower");
-    click("#add-road");
+    useTool("add-road");
     click(".road-kind button", texts.straightRoad);
     equal(document.querySelector<HTMLElement>(".road-use")!.hidden, true, "a straight road uses no other");
     marker("West Tower").click();
@@ -1828,7 +1911,7 @@ async function steps() {
     equal(roads()[0].joints, kept, "the joints");
 
     if (has3d) {
-      click("#map-3d");
+      turnMap();
       await until("the map in 3D", () => document.querySelector(".relief .pin"), 20);
       if (pageShown()) click("#close-page");
       await wait(1200);
@@ -1847,7 +1930,7 @@ async function steps() {
       await until("it is bent in 3D", () => roads()[0].joints![0][0] > before[0] && roads()[0].joints!.length === 1);
       click("#map-foot button", texts.undo);
       await until("undone in 3D", () => String(roads()[0].joints![0]) === String(before));
-      click("#map-3d");
+      turnMap();
       await until("the flat map", () => document.querySelector(".road-area"));
     }
     document.querySelector(".road-area")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -1983,7 +2066,7 @@ async function steps() {
     const chosen = () => panel().querySelector("[role=status]")!.textContent!;
     const tick = (text: string) => click("#shaping .check", text);
     const open = async () => {
-      click("#automize");
+      useTool("automize");
       await until("the panel", () => panel().querySelector(".kinds-of-pins"));
     };
     const automize = async () => {
@@ -2086,7 +2169,7 @@ async function steps() {
     if (has3d) {
       // It works in 3D too.
       click("#shaping button", texts.cancel);
-      click("#map-3d");
+      turnMap();
       await until("the map in 3D", () => document.querySelector(".relief .pin"), 20);
       await open();
       equal(chosen(), texts.automizePlaces(5), "still the same kind");
@@ -2095,7 +2178,7 @@ async function steps() {
       await until("the roads", () => map().roads.length === 3);
       undo();
       await until("undone in 3D", () => !map().roads.length);
-      click("#map-3d");
+      turnMap();
       await until("the flat map", () => document.querySelector("img.leaflet-image-layer"));
     } else click("#shaping button", texts.cancel);
 
@@ -2243,14 +2326,14 @@ async function steps() {
     marker("West Mill").click();
     await until("the ways again", () => row("air"), 20);
     if (has3d) {
-      click("#map-3d");
+      turnMap();
       await until("both places in 3D", () => document.querySelectorAll(".relief .measured-end").length === 2 && row("air"), 20);
-      click("#map-3d");
+      turnMap();
       await until("the flat map", () => document.querySelectorAll(".leaflet-marker-icon.measured-end").length === 2 && row("air"), 20);
     }
 
     // One set of tools at a time.
-    click("#pin-icons");
+    useTool("pin-icons");
     equal([panel().hidden, pressed(), line()], [true, "false", ""], "put away for the icons");
     click("#measure");
     equal([document.getElementById("shaping")!.hidden, panel().hidden], [true, false], "the icons put away");
@@ -2260,11 +2343,11 @@ async function steps() {
     await openWorld(state().worlds.find((w) => w.name === "Sample World")!.id);
   });
 
-  const button3d = () => click("#map-3d");
+  const button3d = () => turnMap();
   const isClean = () => !!relief()?.clean;
   /** The panel "Environment", which shows the map in 3D first. */
   const openEnvironment = async (tab: string) => {
-    if (!document.querySelector("#shaping .looks")) click("#environment");
+    if (!document.querySelector("#shaping .looks")) useTool("environment");
     await until("the panel Environment", () => document.querySelector("#shaping .looks"), 20);
     click(`#shaping [data-tab="${tab}"]`);
   };
@@ -2281,7 +2364,7 @@ async function steps() {
       HTMLCanvasElement.prototype.getContext = getContext;
     }
     await until("the flat map", () => document.querySelector(".leaflet-image-layer"));
-    equal(document.getElementById("map-3d")!.textContent, texts.show3d, "what the button offers");
+    equal(document.querySelector('#map-3d [aria-pressed="true"]')!.textContent, texts.show2d, "what is shown");
   });
 
   await check("heights kept by version 0.12.0 are read unchanged, and new ones with lakes and forest", async () => {
@@ -2447,7 +2530,7 @@ async function steps() {
       await choose("lighthouse", before.standing);
       await choose(before.sign, before.standing);
       // The same from the list above the map.
-      click("#pin-icons");
+      useTool("pin-icons");
       if (!pinIn3d("Akçakale").classList.contains("marked")) pinIn3d("Akçakale").click();
       click('#shaping [value="dot"]');
       await until("no building", () => pinNamed("Akçakale")!.icon === "dot" && relief()!.standing === before.standing - 1);
@@ -2605,7 +2688,7 @@ async function steps() {
       // A second click lets go of it, and the pointer turns the map again.
       brush(texts.brushes.clear);
       equal(relief()!.brush, undefined, "no brush");
-      click("#shape");
+      useTool("shape");
       equal(document.querySelector("#shaping .looks"), null, "one set of tools at a time");
       brush(texts.brushes.raise);
       // A smaller brush stays over a place for a shorter time.
@@ -2627,7 +2710,7 @@ async function steps() {
       await until("the map in 3D", () => document.querySelector(".relief .pin"));
       equal(trees(), planted, "trees read from the file");
       if (Math.abs(height() - kept) > 0.001) throw new Error(`kept ${kept}, read ${height()}`);
-      click("#shape");
+      useTool("shape");
       click("#shaping button", texts.estimateAgain);
       await until("the estimate", () => height() === at);
       click("#shaping button", texts.shapeDone);
@@ -2637,11 +2720,11 @@ async function steps() {
     await check("the brushes in 3D go by the same scale as Land and Sea, down to single trees", async () => {
       const slider = () => [...document.querySelectorAll<HTMLInputElement>('#shaping input[type="range"]')].find((e) => e.checkVisibility() && e.closest("label")?.textContent?.includes(texts.brushSize))!;
       const scale = () => [slider().max, slider().value, Number(slider().min) <= 5];
-      if (!document.querySelector("#shaping .brushes")) click("#shape");
+      if (!document.querySelector("#shaping .brushes")) useTool("shape");
       const map = relief()!;
       map.brushSize = USUAL_RADIUS;
       click("#shaping button", texts.shapeDone);
-      click("#shape");
+      useTool("shape");
       const heights = scale();
       equal(heights, ["28", "12", true], "Raise, Lower and Smooth");
       if (map.clean) {
@@ -2703,7 +2786,7 @@ async function steps() {
       }
       times.push(`   3D: trees cleared by the smallest brush ${cleared.join(" ")}, planted ${planted.join(" ")}`);
       map.brushSize = USUAL_RADIUS;
-      click("#shape");
+      useTool("shape");
       click("#shaping button", texts.estimateAgain);
       await until("the estimate", () => !map.wooded);
       click("#shaping button", texts.shapeDone);
@@ -2769,7 +2852,7 @@ async function steps() {
       click("#map-foot button", texts.undo);
       await until("undone", () => kept() !== now && cells() === added, 20);
       equal(trees(), planted, "trees after undoing");
-      click("#shape");
+      useTool("shape");
       click("#shaping button", texts.estimateAgain);
       await until("the estimate", () => trees() !== planted || cells() === before);
       click("#shaping button", texts.shapeDone);
@@ -2826,9 +2909,8 @@ async function steps() {
     }, 60);
 
     const choosePolitical = (id: string) => {
-      const select = document.querySelector<HTMLSelectElement>("#political")!;
-      select.value = id;
-      select.dispatchEvent(new Event("change"));
+      const chosen = state().overview.maps.flatMap((m) => m.political).find((p) => p.id === id);
+      fromList("layers", chosen?.name ?? texts.noPolitical);
     };
     await check("the look of a map in 3D is chosen for all maps, or for this one alone", async () => {
       const own = () => state().overview.maps[0].styles;
@@ -2838,7 +2920,7 @@ async function steps() {
         const panel = document.getElementById("shaping")!;
         if (panel.scrollWidth > panel.clientWidth) throw new Error("the panel is wider than its place");
       };
-      if (isClean()) click("#map-clean");
+      if (isClean()) otherDrawing();
       await until("the picture", () => relief() && !relief()!.clean);
       await openEnvironment("everything");
       equal(pressed(), "realistic", "at first");
@@ -3140,7 +3222,7 @@ async function steps() {
       relief()!.setQuality(usualDetail);
       choosePolitical(state().overview.maps[0].political[0].id);
       await until("the political map again", () => state().political);
-      click("#map-clean");
+      otherDrawing();
       await until("the picture again", () => relief() && !relief()!.clean, 20);
       await wait(300);
     });
@@ -4379,17 +4461,16 @@ async function steps() {
     click("#ask button", texts.cancel);
     equal(state().overview.maps.length, 1, "maps");
     // Another map behind the same page, and back to the first.
-    const inland = await backend.addMap("Inland", await (await drawing()).arrayBuffer());
+    await backend.addMap("Inland", await (await drawing()).arrayBuffer());
     await openWorld(quay);
     await openRecord("Tern Rock");
     await until("both maps", () => state().overview.maps.length === 2);
-    const chosen = document.querySelector<HTMLSelectElement>("#maps")!;
-    equal(chosen.value, "file-map", "the map of its pin");
-    chosen.value = inland;
-    chosen.dispatchEvent(new Event("change"));
+    const chosen = () => document.getElementById("maps")!.dataset.map;
+    equal(chosen(), "file-map", "the map of its pin");
+    fromList("maps", "Inland");
     await until("the other map", () => state().map && !flat()!.markers.size);
     document.querySelector<HTMLButtonElement>("#steps button")!.click();
-    await until("the first map again", () => chosen.value === "file-map" && flat()?.markers.size === 2);
+    await until("the first map again", () => chosen() === "file-map" && flat()?.markers.size === 2);
     equal(heading(), "Tern Rock", "page");
     await openWorld(table);
   });
@@ -4461,9 +4542,9 @@ async function steps() {
     await until("the whole map", () => !pageShown());
 
     if (has3d) {
-      click("#map-3d");
+      turnMap();
       await until("the party in 3D", () => document.querySelector(".relief .party:not([hidden])"), 20);
-      click("#map-3d");
+      turnMap();
       await until("the flat map", () => lines() === 1);
     }
     click("#journey");
@@ -4559,7 +4640,7 @@ async function steps() {
     equal(stopsNow(), "Old Ferry, High Bridge", "the journey is left alone");
 
     if (has3d) {
-      click("#map-3d");
+      turnMap();
       const inside = await until("the party in 3D", () => document.querySelector<HTMLElement>(".relief .party-now:not([hidden])"), 20);
       await until("where it stands", () => inside.style.transform);
       const { left, top } = inside.getBoundingClientRect();
@@ -4573,7 +4654,7 @@ async function steps() {
       equal(dayNow(), 13, "no day passes when it is only put elsewhere");
       undo();
       await until("undone in 3D", () => isAt(0.7, 0.3));
-      click("#map-3d");
+      turnMap();
       await until("the flat map", () => flat()?.markers.size && sign());
     }
     if (!foot().includes("Put here on")) sign()!.click();
@@ -4662,7 +4743,7 @@ async function steps() {
     equal(daylight(), "dusk", "its light");
     if (has3d) {
       const own = state().overview.maps[0].styles;
-      click("#map-3d");
+      turnMap();
       // The flat map is there until the other takes its place.
       const shown = await until("the 3D map", () => document.querySelector(".relief") && relief(), 20);
       await shown.ready;
@@ -4674,7 +4755,7 @@ async function steps() {
       reset("hourLight");
       equal(shown.light, "night", "wanted again");
       equal(state().overview.maps[0].styles, own, "what is kept with the map");
-      click("#map-3d");
+      turnMap();
       await until("the flat map", () => !document.querySelector(".relief") && flat()?.markers.size);
     }
     click(`.today [aria-pressed="true"]`);
@@ -5274,7 +5355,7 @@ async function steps() {
     await openRecord(state().overview.records.find((r) => r.id === shown.record)!.name);
     click('[role="tab"]', texts.tabs.map);
     click('[role="tabpanel"] button', texts.showItsMap(shown.name));
-    await until("the map", () => document.querySelector<HTMLSelectElement>("#maps")!.value === shown.id);
+    await until("the map", () => document.getElementById("maps")!.dataset.map === shown.id);
   });
 
   await check("players see the map first, and a page over it that tells no secret by its color", async () => {

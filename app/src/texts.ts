@@ -524,6 +524,8 @@ export const texts = {
       import: { name: "Import a world", help: "Read a world out of PDF, Word or text files", words: "file add" },
       "player-view": { name: "Player view", help: "Show only what players may see", words: "present screen share" },
       sync: { name: "Synchronize now", help: "Exchange the latest changes with your other computer", words: "google drive cloud save" },
+      guide: { name: "User guide", help: "What is where, and how to use it", words: "help manual how learn explain" },
+      tour: { name: "Take the tour", help: "A short walk through the window", words: "help introduction beginning learn show" },
       options: { name: "Options", help: "How Eä looks and works on this computer", words: "settings preferences configuration" },
     },
     /** Of single settings, by the names in `settings` and `optionActions`. */

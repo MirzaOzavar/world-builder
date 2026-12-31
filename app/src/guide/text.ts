@@ -220,7 +220,7 @@ Below the templates are the ${b(texts.kindsOfLinks)}. Each has a name from both 
     id: "find",
     title: "Find things and go back",
     sign: "search",
-    words: "search replace spelling correct lookup back forward history recent star favorite bookmark shortcut",
+    words: "search command palette replace spelling correct lookup back forward history recent star favorite bookmark shortcut",
     text: `
 ## Search
 1. Press \`Ctrl+K\`, or click the search box. Before you type, it shows what you opened last. ${show("search")}
@@ -228,6 +228,13 @@ Below the templates are the ${b(texts.kindsOfLinks)}. Each has a name from both 
 3. \`Enter\` opens the first result. The arrows choose another one.
 
 The search reads names, other names, all texts, combats, creatures, quick notes and categories. In a world it also finds what its campaigns say.
+
+## Commands
+The search also finds what Eä can do. Type “road” and it offers to make one, type “night” and it changes the light of the map. ${b(texts.commands.title)} stand in a dashed box of their own, above ${b(texts.commands.inWorld)}.
+
+- A command runs only when you click it, or choose it with the arrows and press \`Enter\`. \`Enter\` alone opens a record.
+- A grey one says why you cannot use it now.
+- Type \`>\` to list all of them. The settings in ${b(texts.options)} are found too.
 
 ## Correct a word everywhere
 1. Press \`Ctrl+Shift+H\`, or choose ${b(texts.replace)} at the top. ${show("replace")}
@@ -315,14 +322,16 @@ A pin marks a place on a map and opens the page of its record.
 **By its name.** If a record has the same name as the pin, the two belong together. Capitals do not matter.
 
 - The record is there already: type exactly its name for the pin. That is all.
-- There is no such record yet: click the pin. Eä asks whether to create it. Or make a record with that name later; the next click on the pin connects them.
+- There is no such record yet: click the pin. Eä asks whether to create it. Or choose ${b(texts.linkRecord)} there, if the record has another name.
 - Several records have this name: Eä asks which one you mean.
 
 ! pin | After a click on a pin its page opens, and the line below the map says what you can do with it
 
 Once they are connected they stay so. If you rename the record, the pin shows the new name.
 
-And the other way round: when you open a page, the map moves to its pin.
+**Wrong record?** Click the pin. The line below the map says what it is ${b(texts.pinLinkedTo)}. Choose ${b(texts.changeRecord)} beside it.
+
+And the other way round: when you open a page, the map moves to its pin. ${b(texts.hasPins)} on the page lists all maps with a pin of it; click one to go there.
 
 ## Many pins at once
 ${b(namePins.open)}, under ${b(texts.editMap)}, reads the names that are written on your picture and drafts a pin for each. Blue pins are sure, orange names are doubtful. You check them before anything is added. ${show("name-pins")}

@@ -15,14 +15,24 @@ function halved(from: Grid, w: number, h: number, sigma: number): Grid {
   }
   const soft = blurred(small, w2, h2, sigma / 2);
   const result = new Float32Array(from.length);
+  // Which points of the small grid are beside each column.
+  const [lefts, rights, overs] = [new Int32Array(w), new Int32Array(w), new Float32Array(w)];
+  for (let x = 0; x < w; x++) {
+    const part = Math.max(0, x / 2 - 0.25);
+    lefts[x] = Math.floor(part);
+    rights[x] = Math.min(lefts[x] + 1, w2 - 1);
+    overs[x] = part - lefts[x];
+  }
   for (let y = 0, i = 0; y < h; y++) {
     const at = Math.max(0, y / 2 - 0.25);
-    const [row, down] = [Math.floor(at), at % 1];
-    const [above, below] = [row * w2, Math.min(row + 1, h2 - 1) * w2];
+    const row = Math.floor(at);
+    const down = at - row;
+    const above = row * w2;
+    const below = Math.min(row + 1, h2 - 1) * w2;
     for (let x = 0; x < w; x++, i++) {
-      const part = Math.max(0, x / 2 - 0.25);
-      const [left, over] = [Math.floor(part), part % 1];
-      const right = Math.min(left + 1, w2 - 1);
+      const left = lefts[x];
+      const right = rights[x];
+      const over = overs[x];
       const high = soft[above + left] * (1 - over) + soft[above + right] * over;
       result[i] = high * (1 - down) + (soft[below + left] * (1 - over) + soft[below + right] * over) * down;
     }

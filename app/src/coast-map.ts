@@ -8,6 +8,7 @@ import type { Place } from "./lines";
 import type { MapScreen } from "./map";
 import { Painted, type Keeping, type Points, type Spot } from "./painted";
 import { riverAlong } from "./river";
+import { writingOn } from "./writing-of";
 
 /** Below this part of the map, no water worth the name was found. */
 const HARDLY = 0.002;
@@ -35,8 +36,9 @@ class Search {
     c.imageSmoothingQuality = "high";
     c.drawImage(picture, 0, 0, width, height);
     const { data } = c.getImageData(0, 0, width, height);
+    const writing = await writingOn(image);
     const search = new Search();
-    search.worker.postMessage({ picture: data, width, height } satisfies Asked, [data.buffer]);
+    search.worker.postMessage({ picture: data, width, height, writing } satisfies Asked, [data.buffer]);
     return { search, width, height };
   }
 

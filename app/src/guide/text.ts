@@ -369,7 +369,7 @@ Is the map too full? The list that says ${b(texts.allPins)} shows only pins of o
     sign: "mountain",
     words: "shape correct brush mountain hill raise lower river lake sea ocean coast terrain clean",
     text: `
-Eä guesses from your picture where land, water and mountains are. You correct what it got wrong.
+Eä guesses from your picture where land, water and mountains are. You correct what it got wrong. Names, houses and trees in the picture are left out, but a drawing without a name can still be taken for a mountain.
 
 ## Land and water
 1. Choose ${b(texts.cleanMap)} under ${b(texts.layers)}. ${show("layers")}
@@ -385,6 +385,8 @@ Eä guesses from your picture where land, water and mountains are. You correct w
 3. ${b(texts.strength)} makes all mountains higher or flatter at once.
 
 ${b(brushes.plant)} and ${b(brushes.clear)} plant and remove trees with the same brush.
+
+A map that you have changed by hand stays as it is. ${b(texts.estimateAgain)} and ${b(texts.findWaterAgain)} read the picture anew.
 
 > Every stroke is saved by itself, and ${b(texts.undoStroke)} takes it back. ${b(texts.shapeDone)} puts the tools away.
 `,

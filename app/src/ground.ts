@@ -5,6 +5,7 @@ import type { Kinds } from "./coast";
 import { estimate, follow, fromFile, type Relief } from "./heights";
 import { PARTS } from "./lines";
 import { signOf } from "./pins";
+import { writingOn } from "./writing-of";
 
 /** Estimates of this session, because each takes a second or so. */
 const estimates = new Map<string, Relief>();
@@ -34,7 +35,7 @@ async function estimated(view: MapView, picture?: HTMLImageElement): Promise<Rel
   // A town drawn on the map looks like a small mountain to the estimate.
   const towns = view.pins.filter((p) => !natural.includes(signOf(p)));
   const places = towns.map((p) => ({ x: p.x / PARTS, y: p.y / PARTS }));
-  const made = await estimate(image, { width: image.naturalWidth, height: image.naturalHeight }, places);
+  const made = await estimate(image, { width: image.naturalWidth, height: image.naturalHeight }, places, await writingOn(view.image));
   estimates.set(view.image, copy(made));
   return made;
 }

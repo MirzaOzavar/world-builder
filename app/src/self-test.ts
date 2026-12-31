@@ -10,7 +10,7 @@ import { fromFile as colorsFromFile, toFile as colorsToFile, type Color } from "
 import { brushForest, plantForests, middleOf, takenBack, type Wanted } from "./forests";
 import { waysOf } from "./journey";
 import { daylight } from "./daylight";
-import { AS_CELL, BARE, CELL, cellsOf, CLEARED, FINEST, GROWN, isWood, PARTLY, PLANTED, SPARED, WOODS, woodAt, follow, fromFile, toFile, type Relief } from "./heights";
+import { AS_CELL, BARE, CELL, cellsOf, CLEARED, FINEST, GROWN, isWood, PARTLY, PLANTED, SPARED, WOODS, woodAt, estimate, follow, fromFile, toFile, type Relief } from "./heights";
 import { TARGETS, type Target } from "./guide/targets";
 import { TOPICS } from "./guide/read";
 import { STOPS } from "./guide/tour";
@@ -2379,7 +2379,7 @@ async function steps() {
         worker.onerror = (e) => failed(new Error(e.message));
         worker.postMessage(what);
       });
-    worker.postMessage({ picture: data, width, height } satisfies Asked);
+    worker.postMessage({ picture: data, width, height, writing: [] } satisfies Asked);
     const kinds = await ask({ find: true });
     const at = (x: number, y: number) => kinds[y * width + x];
     equal([at(400, 310), at(600, 435), at(1100, 496)], [FRESH, FRESH, FRESH], "a river that flows into the sea");
@@ -2394,6 +2394,88 @@ async function steps() {
     equal([along[780 * width + 425], along[820 * width + 750], along[(790 + 30) * width + 425]], [1, 1, 0], "the river beside a rough line");
     equal((await ask({ along: [[500, 900], [700, 960]] })).length, 0, "a river on plain land");
     worker.terminate();
+  });
+
+  await check("names, houses and trees on a picture are no mountains, and a name cuts no river", async () => {
+    const canvas = document.createElement("canvas");
+    const [width, height] = [LONGER_SIDE, 1100];
+    Object.assign(canvas, { width, height });
+    const c = canvas.getContext("2d", { willReadFrequently: true })!;
+    const area = (color: string, points: [number, number][]) => {
+      [c.fillStyle, c.strokeStyle, c.lineWidth] = [color, "#40301f", 3];
+      c.beginPath();
+      points.forEach(([x, y]) => c.lineTo(x, y));
+      c.closePath();
+      c.fill();
+      c.stroke();
+    };
+    c.fillStyle = "#7fb2cf";
+    c.fillRect(0, 0, width, height);
+    area("#ddd5a5", [[200, 150], [1300, 150], [1300, 950], [200, 950]]);
+    for (const [x, y] of [[380, 330], [470, 280], [560, 330], [430, 370], [520, 370]]) {
+      area("#b3a68a", [[x - 60, y], [x, y - 90], [x + 14, y]]);
+      area("#8a7c60", [[x, y - 90], [x + 62, y], [x + 14, y]]);
+    }
+    c.strokeStyle = "#5a92b8";
+    c.lineWidth = 10;
+    c.beginPath();
+    c.moveTo(780, 300);
+    c.lineTo(780, 951);
+    c.stroke();
+    const house = (x: number, y: number) => {
+      area("#f1e4c8", [[x - 26, y], [x - 26, y - 22], [x - 13, y - 34], [x, y - 22], [x, y]]);
+      area("#c9543c", [[x, y], [x, y - 32], [x + 13, y - 47], [x + 26, y - 32], [x + 26, y]]);
+    };
+    house(400, 700);
+    house(1160, 700);
+    for (let i = 0; i < 30; i++) {
+      c.fillStyle = "#6f955a";
+      c.strokeStyle = "#3e5d33";
+      c.beginPath();
+      c.ellipse(950 + (i % 6) * 34, 260 + Math.floor(i / 6) * 34, 14, 14, 0, 0, 7);
+      c.fill();
+      c.stroke();
+    }
+    c.font = "bold 40px serif";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    const names: [string, number, number][] = [["Oakford", 400, 745], ["Long River", 780, 560], ["Port Sallow", 1290, 745]];
+    const writing = names.map(([name, x, y]) => {
+      [c.lineWidth, c.strokeStyle, c.fillStyle] = [7, "#f6ecd2", "#2a1f18"];
+      c.strokeText(name, x, y);
+      c.fillText(name, x, y);
+      const along: [number, number] = [1, 0];
+      return { x: x / width, y: y / height, along, length: (c.measureText(name).width + 14) / height, height: 48 / height };
+    });
+    const relief = await estimate(canvas, { width, height }, [], writing);
+    const highest = (x: number, y: number, wide: number, high: number) => {
+      let most = -1;
+      const part = relief.width / width;
+      for (let v = Math.round((y - high / 2) * part); v <= (y + high / 2) * part; v++) {
+        for (let u = Math.round((x - wide / 2) * part); u <= (x + wide / 2) * part; u++) most = Math.max(most, relief.heights[v * relief.width + u]);
+      }
+      return most;
+    };
+    const flat = { "the first name": [400, 745, 170, 40], "the second name": [780, 560, 200, 40], "a house": [400, 680, 50, 45], "the other house": [1160, 680, 50, 45], trees: [1035, 330, 200, 170] };
+    for (const [what, [x, y, wide, high]] of Object.entries(flat)) {
+      const top = highest(x, y, wide, high);
+      equal(top < 0.2, true, `${what} at ${top.toFixed(2)}`);
+    }
+    equal(highest(470, 320, 200, 100) > 0.4, true, "the mountains");
+    const { data } = c.getImageData(0, 0, width, height);
+    const worker = new Finding();
+    const kinds = await new Promise<Uint8Array>((done, failed) => {
+      worker.onmessage = ({ data }) => done(data);
+      worker.onerror = (e) => failed(new Error(e.message));
+      worker.postMessage({ picture: data, width, height, writing } satisfies Asked);
+      worker.postMessage({ find: true } satisfies Asked);
+    });
+    worker.terminate();
+    const at = (x: number, y: number) => kinds[y * width + x];
+    let cut = 0;
+    for (let y = 320; y < 900; y++) cut += Number(![-3, 0, 3].some((x) => at(780 + x, y) !== LAND));
+    equal(cut, 0, "points where the river is cut");
+    equal([at(1290, 745), at(1330, 745), at(1390, 745)], [LAND, SEA, SEA], "the coast behind a name");
   });
 
   await check("a river that was missed settles on the one in the picture", async () => {
@@ -4784,6 +4866,9 @@ async function steps() {
     equal(rows("doubtful").sort(), ["Greywater", "Whispering Hills"], "doubtful pins");
     equal([...document.querySelectorAll("#shaping .put")].map((e) => e.textContent), ["Lantern Hill"], "not on the map");
     equal(state().overview.maps[0].pins.length, 0, "pins before the yes");
+    // The same names are taken out of the picture before it is made to land and mountains.
+    const written = await backend.mapWriting(state().overview.maps[0].image);
+    equal(written.length >= document.querySelectorAll("#shaping .check:not(.all)").length, true, `${written.length} places with writing`);
     await until("the drafted pins", () => document.querySelectorAll(".pin").length === 4);
     const add = () => document.querySelector<HTMLButtonElement>("#shaping .actions .main")!;
     equal(add().textContent, texts.namePins.add(2), "what is taken at first");

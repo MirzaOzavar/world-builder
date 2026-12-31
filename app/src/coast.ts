@@ -1,5 +1,6 @@
 // What is land and water on a map, and the file that keeps it.
 
+import type { Writing } from "./backend";
 import type { Place } from "./lines";
 
 export const LAND = 0;
@@ -17,7 +18,7 @@ export const LONGER_SIDE = 1600;
 
 /** What the worker is told: first a picture, and then where something is to change. */
 export type Asked =
-  | { picture: Uint8ClampedArray; width: number; height: number }
+  | { picture: Uint8ClampedArray; width: number; height: number; writing: Writing[] }
   | { find: true }
   | { along: Place[] }
   | { at: number; to: Kind; kinds: Uint8Array }

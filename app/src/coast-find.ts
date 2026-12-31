@@ -2,8 +2,10 @@
 // or written on it is left out. This takes a while, so it runs beside the window.
 import { FREE, FRESH, LAND, LONGER_SIDE, SEA, WATER, YES, type Asked, type Kind } from "./coast";
 import { areas, blurred, closed, distances, mask, opened, seenColors, wider, type Grid, type Mask } from "./grids";
+import type { Writing } from "./backend";
 import type { Place } from "./lines";
 import { leastEffort, nearestPoint, pavedBy } from "./way-search";
+import { filledIn, writtenOn } from "./writing";
 
 /** Land is so even, in steps of lightness, where nothing is drawn on it. */
 const EVEN = 9;
@@ -36,12 +38,22 @@ export class Finder {
   private readonly light: Grid;
   private readonly red0: Grid;
   private readonly yellow0: Grid;
+  /** Where something is written. The picture is as if nothing were. */
+  private readonly written: Mask;
 
   constructor(
     data: Uint8ClampedArray,
     private readonly w: number,
     private readonly h: number,
+    writing: Writing[] = [],
   ) {
+    this.written = writtenOn(writing, w, h);
+    // Between the letters the water is to be seen, and they never have its color.
+    const [, red, yellow] = seenColors(data);
+    const water = mask(w * h, (i) => isWater(red[i], yellow[i]));
+    // A river goes on behind a name in one line, see `join`, and not all along it.
+    const broad = opened(water, w, h, 8);
+    filledIn(data, this.written, w, h, (i) => !!water[i], (i) => !!water[i] && !broad[i]);
     [this.light, this.red0, this.yellow0] = seenColors(data);
   }
 
@@ -78,9 +90,15 @@ export class Finder {
       if (area.length < 25 || (area.length < 1500 && (cool < 5 || roughness(area) > 30))) for (const i of area) land[i] = 1;
     });
 
+    // A river in the color of the sea was found before. Only a name can cut it.
+    const [broad, beside] = [opened(mask(count, (i) => !land[i]), w, h, 8), wider(this.written, w, h, 3)];
+    const cut = mask(count, (i) => !land[i] && !broad[i] && !!beside[i]);
     const river = this.rivers(land, (i) => Math.sqrt(Math.max(0, square[i] - mean[i] ** 2)));
-    for (let i = 0; i < count; i++) if (river[i]) land[i] = 0;
-    this.join(land, river, (i) => Math.sqrt(Math.max(0, square[i] - mean[i] ** 2)) > 11);
+    for (let i = 0; i < count; i++) {
+      if (river[i]) land[i] = 0;
+      else river[i] = cut[i];
+    }
+    this.join(land, river, (i) => !!this.written[i] || Math.sqrt(Math.max(0, square[i] - mean[i] ** 2)) > 11);
     return this.sorted(land);
   }
 
@@ -380,7 +398,7 @@ if (typeof onmessage !== "undefined") {
   onmessage = ({ data }: MessageEvent<Asked>) => {
     if ("picture" in data) {
       if (Math.max(data.width, data.height) !== LONGER_SIDE) throw new Error("the picture has another size");
-      finder = new Finder(data.picture, data.width, data.height);
+      finder = new Finder(data.picture, data.width, data.height, data.writing);
       return;
     }
     const kinds =

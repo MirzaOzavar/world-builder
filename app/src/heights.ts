@@ -1,6 +1,7 @@
 // The heights of a map: estimated from its picture, and the file that keeps them
 // once the user has corrected them.
 
+import type { Writing } from "./backend";
 import { FRESH, SEA, type Kinds } from "./coast";
 import Estimate from "./estimate?worker";
 import { distances } from "./grids";
@@ -19,6 +20,7 @@ export type Points = {
   finer: number;
   data: Uint8ClampedArray;
   places: { x: number; y: number }[];
+  writing: Writing[];
 };
 
 /** `heights` go from the top left in rows. The sea is at 0, high mountains reach
@@ -185,6 +187,7 @@ export function estimate(
   picture: CanvasImageSource,
   size: { width: number; height: number },
   places: Points["places"],
+  writing: Writing[],
 ): Promise<Relief> {
   const longer = Math.max(size.width, size.height);
   const points = (side: number) => Math.max(2, Math.round((side / longer) * (LONGER_SIDE - 1)) + 1);
@@ -199,6 +202,6 @@ export function estimate(
   return new Promise<Relief>((done, failed) => {
     worker.onmessage = ({ data }) => done(data);
     worker.onerror = (e) => failed(new Error(e.message || "the heights could not be estimated"));
-    worker.postMessage({ width, height, finer: FINER, data, places } satisfies Points, [data.buffer]);
+    worker.postMessage({ width, height, finer: FINER, data, places, writing } satisfies Points, [data.buffer]);
   }).finally(() => worker.terminate());
 }

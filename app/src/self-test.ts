@@ -502,7 +502,7 @@ async function steps() {
 
   await check("the user guide is whole: every page, picture, link and place that it shows", async () => {
     const guide = dialog("guide");
-    const content = () => guide.querySelector("article")!;
+    const content = () => guide.querySelector(".topic")!;
     const headings = new Map<string, (string | null)[]>();
     const links: string[] = [];
     for (const { id, title } of TOPICS) {

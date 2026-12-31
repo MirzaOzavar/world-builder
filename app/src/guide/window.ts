@@ -15,7 +15,7 @@ field.type = "search";
 field.placeholder = t.search;
 field.setAttribute("aria-label", t.search);
 const list = make("div", "", "topics");
-const content = make("article");
+const content = make("div", "", "topic");
 /** How far down each topic was read. */
 const read = new Map<string, number>();
 let open: string | undefined;

@@ -336,8 +336,9 @@ async function showsAll(...needs: (typeof TARGETS)[Target][1][]) {
 }
 
 async function steps() {
-  // A test that broke off may have left the categories as boxes.
+  // A test that broke off may have left the categories as boxes, and what a page is open.
   localStorage.removeItem("categories of worlds");
+  localStorage.removeItem("page details open");
   // And the tour is only for somebody who has not seen it.
   localStorage.removeItem("tour was shown");
   await check("a new world", async () => {
@@ -446,19 +447,38 @@ async function steps() {
     equal(await stored("The Grey Heron"), "IŞIK, ışık, İğde, çöğür ve şimşek.\n\nA ship.", "text");
   });
 
-  await check("bold, heading and list buttons, and undo", async () => {
+  const formatBar = () => document.querySelector<HTMLElement>(".format-bar");
+  await check("the bar over selected text: bold, heading and list, and undo", async () => {
     await openRecord("Işık Limanı");
     const editor = atEnd();
-    const press = (label: string) =>
-      [...document.querySelectorAll<HTMLButtonElement>(".toolbar button")].find((b) => b.textContent === label)!.click();
+    const press = async (format: string) => (await until("the bar", formatBar)).querySelector<HTMLElement>(`[data-format="${format}"]`)!.click();
+    /** A paragraph of one word. */
+    const selectWord = (word: string) => {
+      let from = 0;
+      editor.state.doc.descendants((node, at) => void (node.text === word && (from = at)));
+      editor.commands.setTextSelection({ from, to: from + word.length });
+    };
     await type("A harbour.");
+    equal(!!formatBar(), false, "a bar without a selection");
     editor.commands.setTextSelection({ from: 3, to: 10 });
-    press(texts.bold);
+    const { top, left, right, height } = (await until("the bar", formatBar)).getBoundingClientRect();
+    const word = editor.view.coordsAtPos(3);
+    const beside = top + height <= word.top || top >= word.bottom;
+    if (!beside || !height || left < 0 || right > innerWidth) throw new Error(`the bar is at ${[left, top, right]}, the text at ${word.top}`);
+    await press("bold");
+    equal(formatBar()!.querySelector("[data-format=bold]")!.getAttribute("aria-pressed"), "true", "bold is marked");
+    editor.view.dom.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    equal(!!formatBar(), false, "a bar after Esc");
     atEnd();
     await type("\nFener");
-    press(texts.heading);
+    selectWord("Fener");
+    await press("heading");
+    editor.commands.setTextSelection(editor.state.selection.to);
+    equal(!!formatBar(), false, "a bar after the selection");
     await type("\nbirinci");
-    press(texts.list);
+    selectWord("birinci");
+    await press("bulletList");
+    editor.commands.setTextSelection(editor.state.selection.to);
     await type("\nikinci");
     await saved();
     const text = "A **harbour**.\n\n### Fener\n\n- birinci\n- ikinci";
@@ -4834,6 +4854,51 @@ async function steps() {
     await until("nothing said", () => !document.querySelector("#page article .details"));
   });
 
+  await check("what a page is stands in one line, and opens for changing", async () => {
+    await openRecord("Grey Inn");
+    const line = () => document.getElementById("about-line")!;
+    const shown = () => !!document.getElementById("template")!.getClientRects().length;
+    equal([shown(), line().getAttribute("aria-expanded")], [false, "false"], "open at first");
+    if (!line().textContent!.includes("The Drowned Rat")) throw new Error(`the line says ${line().textContent}`);
+    if (line().getBoundingClientRect().height > 40) throw new Error("more than one line");
+    line().click();
+    equal(shown(), true, "after a click");
+    // It stays so on the next page.
+    await openRecord("The Hooded Guest");
+    equal(shown(), true, "on another page");
+    line().click();
+    equal(shown(), false, "closed again");
+  });
+
+  await check("sections fold, stay folded, and open for what is found", async () => {
+    await openRecord("Grey Inn");
+    click("#add-section");
+    fill("#ask input", "Kilerler");
+    submit("#ask form");
+    await until("the section", () => titled("Kilerler"));
+    atEnd();
+    await type("Zeytinyağı küpleri.");
+    await saved();
+    const seen = (title: string) => !!titled(title)!.getClientRects().length;
+    const arrow = () => titled("Kilerler")!.closest("article")!.querySelector<HTMLElement>(".fold")!;
+    arrow().click();
+    equal([seen("Kilerler"), arrow().getAttribute("aria-expanded")], [false, "false"], "folded");
+    await openRecord("The Hooded Guest");
+    await openRecord("Grey Inn");
+    equal(seen("Kilerler"), false, "still folded");
+    fill("#search", "zeytinyağı");
+    (await until("the result", () => document.querySelector<HTMLElement>(".results button"))).click();
+    await until("the page", () => titled("Kilerler") && seen("Kilerler"));
+    click("#page .menu button", texts.foldAll);
+    const all = document.querySelectorAll("#page article[data-section]").length;
+    const closed = () => document.querySelectorAll("#page article[data-folded]").length;
+    equal(closed(), all, "folded together");
+    click("#page .menu button", texts.unfoldAll);
+    equal([closed(), seen("Kilerler")], [0, true], "unfolded together");
+    click(`#page [aria-label="${texts.deleteThis("Kilerler")}"]`);
+    await until("deleted", () => !titled("Kilerler"));
+  });
+
   await check("a template gets new fields, and what was written in a deleted one stays", async () => {
     const card = () => [...document.querySelectorAll(".template")].find((c) => c.textContent?.includes("Inn sign"));
     const names = () => [...(card()?.querySelectorAll("li > span") ?? [])].map((e) => e.firstChild!.textContent);
@@ -6799,14 +6864,15 @@ async function linking() {
     const shown = () => [...document.querySelectorAll("#page .tiptap a")].map((a) => a.textContent);
     equal(shown(), ["Dorun Halvek", "The king"], "links of the page");
     document.querySelectorAll<HTMLElement>("#page .tiptap a")[1].dispatchEvent(new MouseEvent("pointerover"));
-    // From the button, with the cursor in the link, it is taken out again.
+    // From the bar over the selected link it is taken out again.
     const again = state().editors.at(-1)!;
     let inside = 0;
     again.editor.state.doc.descendants((node, at) => {
-      if (node.isText && node.text === "The king") inside = at + 3;
+      if (node.isText && node.text === "The king") inside = at;
     });
-    again.editor.commands.setTextSelection(inside);
-    click("#page .toolbar button", texts.linkButton);
+    again.editor.commands.setTextSelection({ from: inside, to: inside + "The king".length });
+    again.editor.view.focus();
+    (await until("the bar", () => document.querySelector<HTMLElement>(".format-bar [data-format=link]"))).click();
     await until("the chooser", chooser);
     const out = [...chooser()!.querySelectorAll("li")].find((l) => l.textContent === texts.removeFromText)!;
     out.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));

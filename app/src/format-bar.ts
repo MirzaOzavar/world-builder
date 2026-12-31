@@ -1,0 +1,111 @@
+// The small bar over selected text: bold, italic, heading, list, link.
+import type { Editor } from "@tiptap/core";
+import { $, button, make } from "./dom";
+import { isMac } from "./steps";
+import { texts } from "./texts";
+
+type Tool = { name: string; label: string; title: string; run: (editor: Editor, link: () => void) => unknown };
+
+const key = (letter: string) => (isMac ? `⌘${letter}` : `Ctrl + ${letter}`);
+const TOOLS: Tool[] = [
+  { name: "bold", label: "B", title: `${texts.bold} (${key("B")})`, run: (e) => e.chain().focus().toggleBold().run() },
+  { name: "italic", label: "I", title: `${texts.italic} (${key("I")})`, run: (e) => e.chain().focus().toggleItalic().run() },
+  { name: "heading", label: texts.heading, title: texts.heading, run: (e) => e.chain().focus().toggleHeading({ level: 3 }).run() },
+  { name: "bulletList", label: texts.list, title: texts.list, run: (e) => e.chain().focus().toggleBulletList().run() },
+  { name: "link", label: texts.linkButton, title: `${texts.shortcutWords.linkSelected} (${key("L")})`, run: (_, link) => link() },
+];
+
+/** Between the bar and the text, and between it and the edge of the window. */
+const GAP = 7;
+
+/** Shows the bar while something in this text is selected. `short` is for the text of a
+ * field, which has no headings. `link` asks for a record and links the selection to it. */
+export function formatBar(editor: Editor, short: boolean, link: () => void) {
+  const { dom } = editor.view;
+  const tools = TOOLS.filter((t) => !short || t.name !== "heading");
+  let bar: HTMLElement | undefined;
+  /** While the mouse still selects, the bar would be in its way. */
+  let selecting = false;
+  /** Put away with Esc, until something else is selected. */
+  let unwanted = false;
+
+  const hide = () => {
+    if (!bar) return;
+    bar.remove();
+    bar = undefined;
+    document.removeEventListener("scroll", place, true);
+    window.removeEventListener("resize", place);
+  };
+
+  const build = () => {
+    const element = make("div", "", "format-bar");
+    element.setAttribute("role", "toolbar");
+    element.setAttribute("aria-label", texts.formatBar);
+    // Keeps the selection in the text while a button is pressed.
+    element.addEventListener("mousedown", (event) => event.preventDefault());
+    for (const { name, label, title, run } of tools) {
+      const one = button(label, () => run(editor, link));
+      one.dataset.format = name;
+      one.title = title;
+      one.setAttribute("aria-label", title);
+      element.append(one);
+    }
+    document.body.append(element);
+    document.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    return element;
+  };
+
+  function place() {
+    if (!bar) return;
+    const { from, to } = editor.state.selection;
+    const start = editor.view.coordsAtPos(from, 1);
+    const end = editor.view.coordsAtPos(to, -1);
+    const seen = $("page-area").getBoundingClientRect();
+    const { width, height } = bar.getBoundingClientRect();
+    bar.style.visibility = end.bottom < seen.top || start.top > seen.bottom ? "hidden" : "";
+    const oneLine = Math.abs(start.top - end.top) < 4;
+    const left = oneLine ? (start.left + end.right - width) / 2 : start.left;
+    bar.style.left = `${Math.max(GAP, Math.min(left, innerWidth - width - GAP))}px`;
+    const above = start.top - height - GAP;
+    // At the top edge it goes below a short selection, and stays in sight over a long one.
+    const top = above >= seen.top ? above : end.bottom + height + GAP < seen.bottom ? end.bottom + GAP : seen.top + GAP;
+    bar.style.top = `${top}px`;
+  }
+
+  const look = () => {
+    const { selection, doc } = editor.state;
+    const { from, to, empty } = selection;
+    const wanted = !empty && !selecting && !unwanted && editor.view.hasFocus() && !!doc.textBetween(from, to, " ").trim();
+    if (!wanted) return hide();
+    bar ??= build();
+    for (const one of bar.children as Iterable<Element> & HTMLCollection) {
+      one.setAttribute("aria-pressed", String(editor.isActive((one as HTMLElement).dataset.format!)));
+    }
+    place();
+  };
+
+  const selected = () => {
+    selecting = false;
+    // The browser tells the editor of the last change a moment later.
+    setTimeout(() => editor.isDestroyed || look());
+  };
+  dom.addEventListener("pointerdown", () => {
+    selecting = true;
+    hide();
+    document.addEventListener("pointerup", selected, { once: true });
+    document.addEventListener("pointercancel", selected, { once: true });
+  });
+  dom.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !bar) return;
+    event.preventDefault();
+    event.stopPropagation();
+    unwanted = true;
+    hide();
+  });
+  editor.on("selectionUpdate", () => void (unwanted = false));
+  editor.on("transaction", look);
+  editor.on("focus", look);
+  editor.on("blur", hide);
+  editor.on("destroy", hide);
+}

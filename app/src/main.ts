@@ -18,6 +18,7 @@ import {
   type Sync,
   type World,
 } from "./backend";
+import { aboutLine } from "./about";
 import { showNamePins, type NamePins } from "./name-pins";
 import { showAutomizer, type Automizer } from "./automizer";
 import { showEnvironment, type Environment } from "./environment";
@@ -35,7 +36,8 @@ import { newCampaign, proposalsPage, sessionLine, sessionsPage, showBeside, show
 import { $, ask, askName, bin, button, make, menu, nameForm, withIcon } from "./dom";
 import { showDrive } from "./drive";
 import type { SectionEditor } from "./editor";
-import { askLink, categoriesAndTemplate, fields, otherLinks, recordChoices, recordPicker, type FieldsOptions } from "./fields";
+import { fold, foldAll } from "./fold";
+import { askLink, fields, otherLinks, recordChoices, recordPicker, type FieldsOptions } from "./fields";
 import { toFile } from "./heights";
 import { firstTour, openGuide, setUpHelp } from "./help";
 import { openImport } from "./import";
@@ -53,7 +55,6 @@ import { Journey, stopsOf, visitsOf } from "./journey";
 import { eye, marks, markState } from "./marks";
 import { Navigation, starButton } from "./nav";
 import { Network } from "./network";
-import { namesLine } from "./names";
 import { gapsPage, showNotes } from "./notes";
 import { addPictureButton, gallery } from "./pictures";
 import { showPinIcons, type IconAndSize, type PinIcons } from "./pin-icons";
@@ -702,6 +703,7 @@ function showPart(parts: Map<string, HTMLElement>) {
   const part = parts.get(toShow ?? "");
   toShow = undefined;
   if (!part) return;
+  fold(part, false);
   part.scrollIntoView({ block: "nearest" });
   part.classList.add("found-part");
 }
@@ -850,8 +852,6 @@ export async function open(record: string) {
   const followed = page.sections.find((s) => s.id === toFollow);
   if (followed) chosenTab.tab = tabOf(followed, page.place);
   toFollow = undefined;
-  const about = make("div", "", "meta");
-  about.append(categoriesAndTemplate(page, options), namesLine(page, options));
   const pictures = gallery(page, options);
   const showWay = () => {
     network.close();
@@ -862,7 +862,7 @@ export async function open(record: string) {
     ...sessionLine(page, options, () => run(showSession(page.id))),
     ...stopsOf(page.id, options, showWay),
     ...secretsOfSession(page.id, page.links.map((l) => l.record), options),
-    about,
+    aboutLine(page, options),
     ...mapsLine(page.id),
     ...visitsOf(page.id, options),
     ...pictures.rest,
@@ -894,7 +894,7 @@ export async function open(record: string) {
   chosenMap = back?.map ?? chosenMap;
   fillPage(
     ...pictures.banner,
-    pageHead(page),
+    pageHead(page, free.elements.values()),
     ...standingLine(page, overview, options),
     ...tabs(page, { before: top, after: bottom }, free.elements, chosenTab, { ...options, showMap: showItsMap }),
   );
@@ -957,7 +957,7 @@ async function changePage(id: string, work: () => Promise<unknown>) {
 }
 
 /** The name of the open page, and what can be done with the record. */
-function pageHead(page: Page) {
+function pageHead(page: Page, sections: Iterable<HTMLElement>) {
   const head = make("div", "", "head");
   const rename = async (name: string) => {
     await saveAll();
@@ -980,6 +980,7 @@ function pageHead(page: Page) {
     ...(overview.campaign
       ? []
       : [button(texts.joinOther, () => askOther(page, overview.records, (work) => run(join(work))))]),
+    ...foldAll(sections),
     button(texts.delete, () => deleteRecord(page)),
   ];
   const star = starButton(page, overview.starred.includes(page.id), (work) => run(changePage(page.id, work)));

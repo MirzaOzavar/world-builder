@@ -33,6 +33,7 @@ export const TARGETS = {
   campaigns: ["#campaign-side", "world"],
   session: ["#session-side", "world"],
   page: ["#panel", "page"],
+  "about-line": ["#about-line", "page"],
   "link-names": [".link-names", "page"],
   "read-beside": ["#read-beside", "page"],
   "add-link": ["#add-link", "page"],

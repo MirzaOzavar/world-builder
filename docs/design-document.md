@@ -227,6 +227,12 @@ These features work across the applicable world and campaign workspaces.
 
 - **Cross-Referencing & Backlinks:** Link one record to another and show the records that reference it.
 
+- **The top of a page:** template, categories and other names stand in one line under the name of the record. A click opens them for changing, and they stay open or closed on every page until the next click.
+
+- **Folding:** the arrow beside the title of a section folds its text, and the menu of the page folds or unfolds all. What is folded is remembered on this computer and is no part of the world. A part that the search found opens by itself.
+
+- **The bar over selected text:** selecting words shows a small bar with bold, italic, heading, list and link above them. There are no other buttons for writing. A list or a heading also begins by typing “- ” or “### ”.
+
 - **Linking while typing:** typing @ and choosing a name links to that record. If the record does not exist, it can be created on the spot.
 
 - **Linking what is written already:** Ctrl+L (⌘L on a Mac) or "Link" turns the selected words into a link and leaves them as they are. "Link names" finds the names of records in the texts of a page, also with an ending such as 'ın after an apostrophe, and shows them. The ticked ones become links; less certain ones, such as a first name alone or a name that two records have, are not ticked at first. A link usually shows the present name of its record. From data version 23 on, a link can also keep its own words, and then a new name of the record does not change the text.

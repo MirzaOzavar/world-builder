@@ -88,7 +88,7 @@ const WRITING: Topic[] = [
     id: "records",
     title: "Records and pages",
     sign: "page",
-    words: "create add new character person place item rename delete remove image photo portrait section heading alias tab copy duplicate side by side split two pages compare",
+    words: "create add new character person place item rename delete remove image photo portrait section heading alias tab copy duplicate fold collapse format bold italic list side by side split two pages compare",
     text: `
 ## Make a record
 1. Type its name into ${b(texts.newRecord)} at the top left. ${show("new-record")}
@@ -99,13 +99,20 @@ A category that is open in the list takes the new record in. The field then says
 
 ! page | The page of a town: its fields above, its text below
 
+## The line under the name
+It says in short what a page is: its template, its categories and its other names. Click it to change them, and click it again to put them away. ${show("about-line")}
+
+${b(texts.addName)} is there for titles, nicknames and former names. The search finds them too.
+
 ## Write
-The first text is there from the start. The buttons above it make words ${b(texts.bold)} or ${b(texts.italic)}, a ${b(texts.heading)} or a ${b(texts.list)}. Everything is saved while you type.
+The first text is there from the start. Everything is saved while you type.
+
+Select some words, and a small bar above them makes them bold or italic, a ${b(texts.heading)}, a ${b(texts.list)} or a ${b(texts.linkButton)}. A \`-\` and a space at the start of a line begin a list as well.
 
 - ${b(texts.newSection)} adds a text with a heading of its own, such as “History”.
 - ${b(texts.edit)} beside a section renames or moves it, or puts it under a tab of its own.
 - ${b(texts.addPicture)} adds pictures. The first one stands large above the name.
-- ${b(texts.addName)} is for titles, nicknames and former names. The search finds them too.
+- The arrow beside the title of a section folds it. With several sections, the three dots at the top right of the page have ${b(texts.foldAll)}.
 
 ## The marks beside a text
 Every text, link and date can carry these small marks:
@@ -147,7 +154,7 @@ Links are what turns pages into a world. There are two kinds: a name inside a te
 
 A name that you only type stays plain text. Links can be made of it later:
 
-- **Words that are there:** select them and press \`Ctrl+L\`, or choose ${b(texts.linkButton)} above the text. Then choose the record. Your words stay as they are.
+- **Words that are there:** select them and press \`Ctrl+L\`, or choose ${b(texts.linkButton)} in the bar that appears above them. Then choose the record. Your words stay as they are.
 - **A whole page:** ${b(texts.linkNames)}, beside ${b(texts.newSection)}, finds the names of records in the texts of the page. Tick what you want and make all the links in one go. ${show("link-names")}
 
 - Click a link to open its page. Rest the pointer on it to read how that page begins.
@@ -181,9 +188,9 @@ Categories keep your records in order. A new world starts with sixteen of them, 
 ## Put a record into a category
 - Open the category first, then make the record. It goes there by itself.
 - Or drag the record from the list onto a category. That moves it there. Hold \`${isMac ? "Alt" : "Ctrl"}\` to leave it where it was too.
-- Or open the page and choose ${b(texts.addToCategory)} at the top of it.
+- Or open the page, click the line under its name and choose ${b(texts.addToCategory)}. ${show("about-line")}
 
-A record can be in several categories at once. To take it out of one, choose the small cross beside the name of that category on the page.
+A record can be in several categories at once. To take it out of one, choose the small cross beside its name there.
 
 ## Many records at once
 1. Hold \`Ctrl\` and click the records in the list, or choose the button with the ticks above the list and then click them. A click with \`Shift\` takes all up to that one. ${show("select-records")}
@@ -208,7 +215,7 @@ Deleting a category never deletes its records. They stay in ${b(texts.allRecords
 A template gives a page its fields, such as species and home for a character, or population and ruler for a town. Five are ready: Character, Settlement, Organization, Deity and Encounter. ${show("templates")}
 
 ## Use one
-Choose it below ${b(texts.newRecord)} while you type the name, or on any page later. If you change the template of a page, nothing you wrote is lost: what no longer has a field stays on the page.
+Choose it below ${b(texts.newRecord)} while you type the name. For a page that is there already, click the line under its name. If you change the template of a page, nothing you wrote is lost: what no longer has a field stays on the page.
 
 ## Change one, or make your own
 1. Open ${b(texts.templates)} at the top. It is there in a world, not in a campaign.

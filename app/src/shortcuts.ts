@@ -51,8 +51,11 @@ const LIST: [string, [Ways, string][]][] = [
     [
       [[[ctrl, words.click], [words.middleClick]], words.beside],
       [[["@"]], words.link],
+      [[[words.selectText]], words.formats],
       [[[ctrl, "L"]], words.linkSelected],
       [[[ctrl, "B"], [ctrl, "I"]], words.bold],
+      [[["-", words.space]], words.startList],
+      [[["###", words.space]], words.startHeading],
       [[[ctrl, "Z"], [ctrl, shift, "Z"]], words.undo],
       [[[ctrl, "Enter"]], words.keepNote],
     ],

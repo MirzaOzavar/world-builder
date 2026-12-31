@@ -25,16 +25,20 @@ import { showForester, type Forester } from "./forester";
 import { Coast, drawBridges } from "./coast-map";
 import { showCorrecting } from "./coast-tools";
 import { combatsPage, Tracker } from "./combats";
+import { setUpCarrying, type Place as Letting } from "./carry";
+import { closeMenu, offers, openMenu, setUpMenus, type Entry, type Menu } from "./context-menu";
 import { newCampaign, proposalsPage, sessionLine, sessionsPage, showBeside, showCast, showMapBeside, standingLine } from "./campaigns";
 import { $, ask, askName, bin, button, make, menu, nameForm, withIcon } from "./dom";
 import { showDrive } from "./drive";
 import type { SectionEditor } from "./editor";
-import { categoriesAndTemplate, fields, otherLinks, recordChoices, type FieldsOptions } from "./fields";
+import { askLink, categoriesAndTemplate, fields, otherLinks, recordChoices, type FieldsOptions } from "./fields";
 import { toFile } from "./heights";
 import { openImport } from "./import";
 import { lookOf, paint, readLooks, topic, type Sign } from "./look";
 import { setUpAppearance } from "./appearance";
-import type { MapScreen } from "./map";
+import type { Clicked, MapScreen } from "./map";
+import { recordMenu } from "./menus";
+import { PARTS, type Place } from "./lines";
 import { Measure } from "./measure";
 import { Political } from "./political";
 import { showPainting } from "./political-tools";
@@ -51,7 +55,7 @@ import { showPinIcons, type IconAndSize, type PinIcons } from "./pin-icons";
 import { askPinLook, filterOptions, passes } from "./pins";
 import { askCreature } from "./creatures";
 import { chooseByKeys, resultsPage } from "./results";
-import { leads, setUpPreviews } from "./preview";
+import { leads, linkedRecord, setUpPreviews } from "./preview";
 import { rememberOpened, setUpRecent } from "./recent";
 import { Roads } from "./roads";
 import { setUpOptions } from "./options";
@@ -536,6 +540,7 @@ async function enter(id: string, then?: { map?: string }) {
   const turn = ++opening;
   steps.leave();
   dropUndo();
+  closeMenu();
   const before = worldHere();
   // The map is still that of the place before.
   await Promise.all([closeEditors(), saveMap()]);
@@ -890,7 +895,7 @@ function pageHead(page: Page) {
     button(texts.delete, () => deleteRecord(page)),
   ];
   const star = starButton(page, overview.starred.includes(page.id), (work) => run(changePage(page.id, work)));
-  head.append(make("h1", page.name), star, bin(texts.deleteThis(page.name), () => deleteRecord(page)), menu(rare));
+  head.append(offers(make("h1", page.name), () => menuOf(page)), star, bin(texts.deleteThis(page.name), () => deleteRecord(page)), menu(rare));
   return head;
 }
 
@@ -1287,7 +1292,7 @@ function drawMap(view: MapView, in3d: boolean) {
       movePin: (pin, x, y) => namePins?.move(pin, x, y) || run(backend.movePin(pin, x, y).then(refresh).then(() => roads.follow(pin))),
       // Two quick strokes are no double-click.
       addPin: (x, y) => (!endCorrecting || icons) && !measure.isOpen && !party.isBusy && askPinName(view, x, y),
-      changePin,
+      menu: (on, at) => mapMenu(view, on, at),
       failed: flat,
       onError: showError,
       saveLooks: (file) => backend.savePainted(view.id, file),
@@ -1854,6 +1859,174 @@ function showMapFoot(...content: HTMLElement[]) {
   $("map-foot").replaceChildren(...(content.length ? content : [help]));
 }
 
+/** What a right-click on a record offers, wherever it is seen. */
+const menuOf = (record: Named, from?: string): Menu =>
+  recordMenu(record, from, {
+    overview: () => overview,
+    open: openRecord,
+    showPin: (id) => {
+      const found = pinOfRecord(id);
+      return found && (() => run(goToPin(found.map, found.pin.id)));
+    },
+    link: (record) => askLink(record, { overview: () => overview, records: () => overview.records, change: changeAround }),
+    mayHold: (category, records) => navigation.mayHold(category, records),
+    arrange: (records, from, to) => navigation.arrange(records, from, to),
+    change: changeAround,
+    remove: deleteRecord,
+  });
+
+/** The record with this identity, if it is still there. */
+const recordOf = (id: string | null | undefined) => overview.records.find((r) => r.id === id);
+
+/** Runs a change, then shows everything anew. */
+const changeAround = (work: () => Promise<unknown>) =>
+  run(
+    (async () => {
+      await saveAll();
+      await work();
+      await showAgain();
+    })(),
+  );
+
+async function goToPin(on: string, pin: string) {
+  if (network.isOpen) network.close();
+  if (shownView()?.id !== on) await chooseMap(on);
+  await map?.ready;
+  markPins(pin);
+  map?.reveal(pin, true);
+  showPinFoot(pin);
+}
+
+/** Whether something is done with the map that has its own use for clicks. */
+const mapIsBusy = () => !!endCorrecting || !$("shaping").hidden || party.isBusy;
+
+/** What a right-click on the map offers, or on something on it. */
+function mapMenu(view: MapView, on: Clicked, at: { x: number; y: number }) {
+  if (mapIsBusy()) return;
+  const menu = "pin" in on ? pinMenu(on.pin) : "party" in on ? party.menu() : on.road ? roads.menu(on.road) : groundMenu(view, on.at);
+  if (menu) openMenu(at, menu);
+}
+
+function pinMenu(id: string): Menu | undefined {
+  const pin = pinOf(id);
+  if (!pin) return undefined;
+  const record = recordOf(pin.record);
+  const see = async () => {
+    await backend.setOpen(id, !pin.open);
+    await refresh();
+    markPins(id);
+    showPinFoot(id);
+  };
+  return {
+    title: pin.label,
+    groups: [
+      [{ text: record ? texts.open : texts.createRecord, sign: record ? lookOf(record.id).sign : "plus", run: () => run(openPin(id)) }],
+      [
+        { text: texts.changePin, sign: "picture", run: () => changePin(id) },
+        { text: pin.open ? texts.hidePin : texts.showPin, sign: "eye", run: () => run(see()) },
+      ],
+      [...waysFrom({ pin: id }, [pin.x / PARTS, pin.y / PARTS]), { text: texts.roadFromHere, run: () => roads.choose(id) }],
+      [{ text: texts.removePin, sign: "trash", deletes: true, run: () => run(removePin(id)) }],
+    ],
+  };
+}
+
+function groundMenu(view: MapView, at: Place): Menu {
+  const [x, y] = at.map((n) => Math.round(n * PARTS));
+  const in3d = isIn3d(view.id);
+  return {
+    title: view.name,
+    groups: [
+      [{ text: texts.addPinHere, sign: "plus", run: () => askPinName(view, x, y) }],
+      waysFrom({ at }, at),
+      [{ text: in3d ? texts.show2d : texts.show3d, sign: "map", help: in3d ? texts.show2dHelp : texts.show3dHelp, run: () => $("map-3d").click() }],
+    ],
+  };
+}
+
+const waysFrom = (from: Parameters<Measure["begin"]>[0], at: Place): Entry[] => [
+  { text: texts.measureFromHere, run: () => measure.begin(from) },
+  ...(party.isOffered ? [{ text: texts.movePartyHere, sign: "people", run: () => run(party.move(at)) } as const] : []),
+];
+
+// ---- records that are carried onto the map ---------------------------------------------
+
+function placeOnMap(under: Element, records: Named[]): Letting | undefined {
+  const view = shownView();
+  if (!view || !map || mapIsBusy() || !under.closest("#map")) return undefined;
+  const into = map;
+  return {
+    element: $("map-area"),
+    text: texts.putPin(view.name),
+    drop: ({ clientX, clientY }) => {
+      // Several stand around the place, so that each can be seen.
+      const far = records.length > 1 ? 14 + 5 * records.length : 0;
+      const spots = records.map((_, i) => {
+        const turn = (2 * Math.PI * i) / records.length;
+        const spot = into.under({ clientX: clientX + far * Math.sin(turn), clientY: clientY - far * Math.cos(turn) });
+        return spot ?? into.under({ clientX, clientY });
+      });
+      const isOn = (n: number) => n >= 0 && n <= 1;
+      const middle = into.under({ clientX, clientY });
+      if (!middle || !isOn(middle.u) || !isOn(middle.v)) return;
+      const places = spots.map((spot) => [spot!.u, spot!.v].map((n) => Math.round(Math.min(1, Math.max(0, n)) * PARTS)) as Place);
+      askPins(view, records, places);
+    },
+  };
+}
+
+/** Pins records to a map. One that has a pin there may only be meant to move it. */
+function askPins(view: MapView, records: Named[], places: Place[]) {
+  const pinned = new Map(view.pins.map((p) => [p.record, p]));
+  const [first] = records;
+  const known = pinned.get(first.id);
+  if (records.length === 1 && known) {
+    const dialog = $<HTMLDialogElement>("ask");
+    const does = (work: () => Promise<void>) => () => {
+      dialog.close();
+      run(work());
+    };
+    const move = async () => {
+      const to = async ([x, y]: Place) => {
+        await backend.movePin(known.id, x, y);
+        await refresh();
+        roads.follow(known.id);
+      };
+      await to(places[0]);
+      showNewPins([known.id]);
+      offerUndo(texts.pinMoved(first.name), () => run(to([known.x, known.y])));
+    };
+    ask(texts.hasPin(first.name), "", [
+      button(texts.movePinHere, does(move), "main"),
+      button(texts.anotherPin, does(() => pinAll(view, records, places))),
+      button(texts.cancel, () => dialog.close()),
+    ]);
+    return;
+  }
+  const fresh = records.flatMap((record, i) => (pinned.has(record.id) ? [] : [{ record, place: places[i] }]));
+  if (!fresh.length) return showMapFoot(make("span", texts.allPinned(view.name)));
+  run(pinAll(view, fresh.map((f) => f.record), fresh.map((f) => f.place)));
+}
+
+async function pinAll(view: MapView, records: Named[], places: Place[]) {
+  const wanted = records.map((record, i) => ({ record: record.id, x: places[i][0], y: places[i][1] }));
+  const pins = await backend.addPins(view.id, { records: [], links: [] }, wanted);
+  await refresh();
+  showNewPins(pins);
+  const undo = async () => {
+    for (const pin of pins) await backend.removePin(pin);
+    await refresh();
+    showMapFoot();
+  };
+  const what = records.length > 1 ? texts.records(records.length) : `“${records[0].name}”`;
+  offerUndo(texts.pinPut(what, view.name), () => run(undo()));
+}
+
+function showNewPins(pins: string[]) {
+  if (pins.length === 1) showPinFoot(pins[0]);
+  markPins(...pins);
+}
+
 function changePin(pin: string) {
   const now = pinOf(pin);
   if (!now) return;
@@ -2036,7 +2209,9 @@ function setUp() {
           else await refresh();
         })(),
       ),
+    newRecord: (name, category) => run(backend.addRecord(name, null, category).then(open)),
     deleteRecord,
+    recordMenu: menuOf,
     campaigns: () => worlds.find((w) => w.id === worldHere())?.campaigns ?? [],
     enter: (id) => run(enter(id)),
     play: (campaign) => run(play(campaign)),
@@ -2130,6 +2305,10 @@ function setUp() {
   network = new Network({
     overview: () => overview,
     openRecord: (id) => run(open(id)),
+    menu: (id, at) => {
+      const record = recordOf(id);
+      if (record) openMenu(at, menuOf(record));
+    },
     changed: () => {
       showToolsNow();
       map?.cover(covered());
@@ -2184,6 +2363,21 @@ function setUp() {
     clearTimeout(timer);
     timer = window.setTimeout(() => run(search(input.value)), 150);
   };
+  const linked = (target: Element) => recordOf(place && linkedRecord(target));
+  setUpMenus((target) => {
+    const record = linked(target);
+    return record && menuOf(record);
+  });
+  setUpCarrying({
+    linked: (target) => {
+      // A link in a text is marked and moved with the text.
+      const record = target.closest("[contenteditable]") ? undefined : linked(target);
+      return record && { records: [record] };
+    },
+    placeAt: (under, cargo, both) => navigation.placeAt(under, cargo, both) ?? placeOnMap(under, cargo.records),
+    rest: (on) => navigation.rest(on),
+    lists: () => [$("records")],
+  });
   setUpPreviews(() => overview, showError);
   setUpRecent(input, () => ({ place, records: overview?.records ?? [], openPage }), openRecord);
   setUpShortcuts();

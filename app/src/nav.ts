@@ -3,16 +3,20 @@
 // what is shown; the rest is told to `main`.
 import { backend, type Category, type Named, type Overview, type RecordRow } from "./backend";
 import { addBox, folderBox, moveInto, pathLine, recordBox, showBoxes, showsBoxes, viewButtons } from "./boxes";
+import { carries, type Cargo, type Place } from "./carry";
+import { offers, type Entry, type Menu } from "./context-menu";
 import { $, ask, askName, bin, button, make, withIcon } from "./dom";
 import { icon, lookOf, lookOfCategory, paint, type Sign } from "./look";
 import { changeSheets } from "./sheets";
 import { texts } from "./texts";
-import { deleteWithUndo } from "./undo";
+import { deleteWithUndo, offerUndo } from "./undo";
 
 type Tell = {
   /** Another category is about to be opened in the boxes, with this name. */
   leaves: (folder: string) => void;
   openRecord: (id: string) => void;
+  /** Makes a record in this category and opens it. */
+  newRecord: (name: string, category: string) => void;
   /** Runs a change, then shows everything anew. */
   change: (work: () => Promise<unknown>) => void;
   /** Those of the open world. */
@@ -26,6 +30,8 @@ type Tell = {
   addCampaign: () => void;
   renameCampaign: (id: string, name: string) => void;
   deleteRecord: (record: Named) => void;
+  /** What a right-click on a record offers. `from` is the category it is seen in. */
+  recordMenu: (record: Named, from?: string) => Menu;
   /** Asks first. */
   deleteCampaign: (campaign: Named) => void;
 };
@@ -72,12 +78,16 @@ export class Navigation {
    * One on each would make a long list twice as heavy. */
   private readonly bin = bin("", () => this.deletes.get(this.bin.parentElement!)?.());
   private readonly deletes = new WeakMap<HTMLElement, () => void>();
+  /** The categories that rows, boxes and the way above them stand for. A record stands for
+   * the one it is seen in. */
+  private readonly standsFor = new WeakMap<Element, string>();
 
   constructor(private readonly tell: Tell) {
     const list = $("records");
     list.onpointerover = (event) => this.offerBin(event.target as Element);
     list.addEventListener("focusin", (event) => this.offerBin(event.target as Element));
     list.onpointerleave = () => this.offerBin();
+    offers($("sheet"), () => this.listMenu());
     const show = (byCategory: boolean) => () => {
       this.byCategory = byCategory;
       this.draw();
@@ -303,11 +313,15 @@ export class Navigation {
       const now = { id, name, count: countIn(overview, category), look: parent ? { ...look, sign: "folder" as const } : look };
       const element = folderBox(now, () => this.walk(id, true));
       if (this.mayArrange(category)) this.deletes.set(element, () => this.deleteCategory(category));
-      return element;
+      return this.asCategory(element, category);
     };
-    const special = (id: string, count: number, sign: Sign) =>
-      count ? [folderBox({ id, name: this.nameOf(id), count, look: { color: "plain", sign } }, () => this.walk(id, true))] : [];
-    const records = (of: RecordRow[]) => of.map((r) => this.recordBox(r));
+    const special = (id: string, count: number, sign: Sign) => {
+      if (!count) return [];
+      const element = folderBox({ id, name: this.nameOf(id), count, look: { color: "plain", sign } }, () => this.walk(id, true));
+      this.standsFor.set(element, id);
+      return [element];
+    };
+    const records = (of: RecordRow[]) => of.map((r) => this.recordBox(r, open));
 
     if (!open) {
       const own = campaign ? missing.filter(isOwn) : missing;
@@ -333,11 +347,11 @@ export class Navigation {
     ];
   }
 
-  private recordBox(record: RecordRow): HTMLElement {
+  private recordBox(record: RecordRow, within: string | undefined): HTMLElement {
     const { item, entry } = recordBox(record, () => this.tell.openRecord(record.id));
     this.entries.set(record.id, [entry]);
     this.deletes.set(item, () => this.tell.deleteRecord(record));
-    return item;
+    return this.asRecord(item, record, within);
   }
 
   /** The line above the boxes, and nothing at the top. */
@@ -346,14 +360,17 @@ export class Navigation {
     const path = $("path");
     path.hidden = !this.boxes || !open;
     if (path.hidden || !open) return path.replaceChildren();
-    const places: { name: string; open: () => void }[] = [];
+    const places: { name: string; open: () => void; id?: string }[] = [];
     for (let at: string | undefined = open; at; at = this.above(at)) {
       const id = at;
-      places.unshift({ name: this.nameOf(id), open: () => this.walk(id) });
+      places.unshift({ id, name: this.nameOf(id), open: () => this.walk(id) });
     }
     places.unshift({ name: this.top, open: () => this.walk(undefined) });
     const category = this.category(open);
     path.replaceChildren(...pathLine(places, category && this.mayArrange(category) ? [this.editButton(category)] : []));
+    const stand = (element: Element | null, { id }: { id?: string }) => element && id && this.standsFor.set(element, id);
+    path.querySelectorAll(".places button").forEach((element, i) => stand(element, places[i]));
+    stand(path.querySelector(".up"), places.at(-2)!);
   }
 
   private editButton(category: Category) {
@@ -462,7 +479,7 @@ export class Navigation {
         entry.append(icon(look.sign), make("span", name));
         this.stars.set(id, entry);
         item.append(entry, starButton({ id, name }, true, this.tell.change));
-        return item;
+        return this.asRecord(item, { id, name }, undefined);
       }),
     );
   }
@@ -479,7 +496,14 @@ export class Navigation {
       edit.append(icon("more"));
       edit.setAttribute("aria-label", `${texts.edit}: ${name}`);
       item.append(entry, edit, bin(texts.deleteThis(name), () => this.tell.deleteCampaign({ id, name })));
-      return item;
+      return offers(item, () => ({
+        title: name,
+        groups: [
+          [{ text: texts.open, sign: "book", run: () => entry.click() }],
+          [{ text: texts.rename, sign: "text", run: () => this.renameCampaign({ id, name }) }],
+          [{ text: texts.delete, sign: "trash", deletes: true, run: () => this.tell.deleteCampaign({ id, name }) }],
+        ],
+      }));
     });
     const add = [
       button(texts.newCampaign, this.tell.newCampaign),
@@ -492,20 +516,22 @@ export class Navigation {
     return [...(rows.length ? rows : [make("li", texts.noCampaigns, "none")]), ...add];
   }
 
+  private renameCampaign({ id, name }: Named) {
+    askName(texts.newNameFor(name), texts.rename, name, (now) => this.tell.renameCampaign(id, now));
+  }
+
   private editCampaign(campaign: Named) {
-    const { id, name } = campaign;
+    const { name } = campaign;
     const buttons = make("div", "", "buttons");
     buttons.append(
-      button(texts.rename, () =>
-        askName(texts.newNameFor(name), texts.rename, name, (now) => this.tell.renameCampaign(id, now)),
-      ),
+      button(texts.rename, () => this.renameCampaign(campaign)),
       button(texts.deleteCampaign, () => this.tell.deleteCampaign(campaign)),
       button(texts.cancel, () => $<HTMLDialogElement>("ask").close()),
     );
     ask(name, "", [buttons]);
   }
 
-  private record(record: RecordRow, depth: number): HTMLElement {
+  private record(record: RecordRow, depth: number, within?: string): HTMLElement {
     const look = lookOf(record.id);
     const item = paint(make("li"), look);
     item.style.setProperty("--depth", String(depth));
@@ -520,7 +546,7 @@ export class Navigation {
     else this.entries.set(record.id, [entry]);
     item.append(entry);
     this.deletes.set(item, () => this.tell.deleteRecord(record));
-    return item;
+    return this.asRecord(item, record, within);
   }
 
   private tree(overview: Overview): HTMLElement[] {
@@ -533,13 +559,14 @@ export class Navigation {
       const sign = category.parent ? "folder" : lookOfCategory(id).sign;
       const row = this.row(id, name, countIn(overview, category), depth, sign);
       paint(row, lookOfCategory(id));
+      this.asCategory(row, category);
       if (this.mayArrange(category)) this.deletes.set(row, () => this.deleteCategory(category));
       if (!this.expanded.has(id)) return [row];
       if (this.mayArrange(category)) row.append(this.editButton(category));
       const inside = category.records
         .flatMap((r) => byId.get(r) ?? [])
         .sort((a, b) => order.get(a.id)! - order.get(b.id)!)
-        .map((r) => this.record(r, depth + 1));
+        .map((r) => this.record(r, depth + 1, id));
       const below = overview.categories.filter((c) => c.parent === id).flatMap(branch);
       return [row, ...below, ...inside];
     };
@@ -548,7 +575,7 @@ export class Navigation {
     const rest = (id: string, records: RecordRow[], depth: number) => {
       if (!records.length) return [];
       const row = this.row(id, texts.withoutCategory, records.length, depth, "page");
-      return this.expanded.has(id) ? [row, ...records.map((r) => this.record(r, depth + 1))] : [row];
+      return this.expanded.has(id) ? [row, ...records.map((r) => this.record(r, depth + 1, id))] : [row];
     };
     const add = make("li", "", "add");
     add.append(button(texts.newCategory, () => this.add(null)));
@@ -572,6 +599,7 @@ export class Navigation {
     entry.append(icon(sign), make("span", name));
     if (count) entry.append(make("small", String(count)));
     item.append(entry);
+    this.standsFor.set(item, id);
     return item;
   }
 
@@ -595,45 +623,154 @@ export class Navigation {
     deleteWithUndo(id, texts.categoryDeleted(name), remove, this.tell.change);
   }
 
-  private edit(category: Category) {
-    const { tell } = this;
+  /** What can be done with a category besides opening and deleting it. */
+  private changes(category: Category): Extract<Entry, { inside?: undefined }>[] {
+    const { change } = this.tell;
+    const { id, name } = category;
     const beside = this.overview!.categories.filter((c) => c.parent === category.parent && c.own === category.own);
-    const place = beside.findIndex((c) => c.id === category.id);
+    const place = beside.findIndex((c) => c.id === id);
+    const move = (after: string | null) => () => change(() => backend.moveCategory(id, after));
+    const rename = () =>
+      askName(texts.newNameFor(name), texts.rename, name, (now) => change(() => backend.renameCategory(id, now)));
+    return [
+      { text: texts.newSubcategory, sign: "folder", run: () => this.add(id) },
+      { text: texts.rename, sign: "text", run: rename },
+      { text: texts.moveUp, sign: "up", off: place === 0, run: move(beside[place - 2]?.id ?? null) },
+      { text: texts.moveDown, sign: "down", off: place === beside.length - 1, run: move(beside[place + 1]?.id ?? null) },
+    ];
+  }
+
+  private edit(category: Category) {
     const dialog = $<HTMLDialogElement>("ask");
-    const then = (work: () => Promise<unknown>) => () => {
-      dialog.close();
-      tell.change(work);
-    };
-    const up = button(
-      texts.moveUp,
-      then(() => backend.moveCategory(category.id, beside[place - 2]?.id ?? null)),
-    );
-    up.disabled = place === 0;
-    const down = button(
-      texts.moveDown,
-      then(() => backend.moveCategory(category.id, beside[place + 1].id)),
-    );
-    down.disabled = place === beside.length - 1;
     const buttons = make("div", "", "buttons");
-    buttons.append(
-      button(texts.newSubcategory, () => this.add(category.id)),
-      button(texts.rename, () =>
-        askName(texts.newNameFor(category.name), texts.rename, category.name, (name) =>
-          tell.change(() => backend.renameCategory(category.id, name)),
-        ),
-      ),
-      up,
-      down,
-      button(
-        texts.delete,
-        () => {
-          dialog.close();
-          this.deleteCategory(category);
-        },
-      ),
-      button(texts.cancel, () => dialog.close()),
-    );
+    const all = [...this.changes(category), { text: texts.delete, off: undefined, run: () => this.deleteCategory(category) }];
+    for (const { text, off, run } of all) {
+      const element = button(text, () => {
+        // What it asks next is asked in the same dialog.
+        dialog.close();
+        run();
+      });
+      element.disabled = !!off;
+      buttons.append(element);
+    }
+    buttons.append(button(texts.cancel, () => dialog.close()));
     ask(category.name, texts.editCategoryText, [buttons]);
+  }
+
+  // ---- the right button, and carrying records ------------------------------------------
+
+  private asCategory(element: HTMLElement, category: Category): HTMLElement {
+    this.standsFor.set(element, category.id);
+    return offers(element, () => this.categoryMenu(category));
+  }
+
+  /** `within` is the category, or the list of those without one, in which it is seen. */
+  private asRecord(element: HTMLElement, { id, name }: Named, within: string | undefined): HTMLElement {
+    const from = this.category(within)?.id;
+    if (within) this.standsFor.set(element, within);
+    carries(element, () => ({ records: [{ id, name }], from }));
+    return offers(element, () => this.tell.recordMenu({ id, name }, from));
+  }
+
+  private categoryMenu(category: Category): Menu {
+    const { id, name } = category;
+    const shown = this.boxes ? this.open === id : this.expanded.has(id);
+    const openIt = () => (this.boxes ? this.walk(id, true) : this.toggle(id));
+    const may = this.mayArrange(category);
+    return {
+      title: name,
+      groups: [
+        shown && this.boxes ? [] : [{ text: shown ? texts.foldCategory : texts.open, sign: "folder", run: openIt }],
+        [{ text: texts.newRecordHere, sign: "plus", run: () => this.newRecordIn(id) }],
+        may ? this.changes(category) : [],
+        may ? [{ text: texts.delete, sign: "trash", deletes: true, run: () => this.deleteCategory(category) }] : [],
+      ],
+    };
+  }
+
+  private newRecordIn(category: string) {
+    askName(texts.newRecordName, texts.add, "", (name) => this.tell.newRecord(name, category));
+  }
+
+  /** Beside the rows. In the boxes that is the open category. */
+  private listMenu(): Menu | undefined {
+    if (this.choosing || this.playing) return undefined;
+    const open = this.boxes ? this.category(this.open) : undefined;
+    if (open) return this.categoryMenu(open);
+    const show = (boxes: boolean): Entry => ({
+      text: boxes ? texts.asBoxes : texts.asList,
+      sign: boxes ? "boxes" : "list",
+      run: () => this.showAs(boxes),
+    });
+    return {
+      title: this.top,
+      groups: [
+        [
+          { text: texts.newRecord, sign: "plus", run: () => $("new-name").focus() },
+          { text: texts.newCategory, sign: "folder", run: () => this.add(null) },
+        ],
+        this.byCategory ? [show(!this.boxes)] : [],
+      ],
+    };
+  }
+
+  /** Whether all of these records can be put in a category. A campaign puts what belongs
+   * to its world in its own categories only, unless it changes that world. */
+  mayHold(category: Category, records: Named[]): boolean {
+    const { campaign, records: all } = this.overview!;
+    if (!campaign || category.own || campaign.mode === "change_world") return true;
+    const own = new Set(all.filter(isOwn).map((r) => r.id));
+    return records.every((r) => own.has(r.id));
+  }
+
+  /** What happens to records that are let go over something in this list. */
+  placeAt(at: Element, { records, from }: Cargo, both: boolean): Place | undefined {
+    let element = at.closest("#records li, #path button");
+    let to = element ? this.standsFor.get(element) : undefined;
+    // Beside the boxes it is the open category.
+    if (!element && at.closest("#records") && this.boxes) [element, to] = [$("records"), this.open];
+    if (!element || !to) return undefined;
+    if (to === NONE || to === NONE_OF_WORLD) {
+      const category = this.category(from);
+      if (!category || !this.mayHold(category, records)) return undefined;
+      return { element, text: texts.takeOut(category.name), drop: () => this.arrange(records, from, undefined) };
+    }
+    const category = this.category(to);
+    if (!category || !this.mayHold(category, records) || to === from) return undefined;
+    // From a category of the world that is not the campaign's to change it is only added.
+    const source = this.category(from);
+    const leaves = !both && source && this.mayHold(source, records) ? from : undefined;
+    if (!leaves && records.every((r) => category.records.includes(r.id))) return undefined;
+    const text = leaves ? texts.moveTo(category.name) : texts.addTo(category.name);
+    return { element, text, drop: () => this.arrange(records, leaves, to) };
+  }
+
+  /** While something is carried, what the pointer rests on opens. */
+  rest(at: Element) {
+    const id = this.standsFor.get(at);
+    if (!id || at.querySelector(":scope > .record")) return;
+    if (at.closest("#path")) this.walk(id);
+    else if (this.boxes) this.walk(id, true);
+    else if (!this.expanded.has(id)) this.toggle(id);
+  }
+
+  /** Puts records in one category and takes them out of another, and offers to undo it. */
+  arrange(records: Named[], from: string | undefined, to: string | undefined) {
+    const holds = (id: string | undefined) => new Set(this.category(id)?.records);
+    const [before, after] = [holds(from), holds(to)];
+    const added = to ? records.filter((r) => !after.has(r.id)) : [];
+    const taken = from && from !== to ? records.filter((r) => before.has(r.id)) : [];
+    if (!added.length && !taken.length) return;
+    const put = async (added: Named[], to: string | undefined, taken: Named[], from: string | undefined) => {
+      for (const { id } of added) await backend.setCategory(id, to!, true);
+      for (const { id } of taken) await backend.setCategory(id, from!, false);
+    };
+    const what = records.length > 1 ? texts.records(records.length) : `“${records[0].name}”`;
+    const said = to ? texts.nowIn(what, this.category(to)!.name, !!taken.length) : texts.tookOut(what, this.category(from)!.name);
+    this.tell.change(async () => {
+      await put(added, to, taken, from);
+      offerUndo(said, () => this.tell.change(() => put(taken, from, added, to)));
+    });
   }
 }
 

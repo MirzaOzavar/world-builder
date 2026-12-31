@@ -23,6 +23,12 @@ export function leads<T extends HTMLElement>(record: string, element: T): T {
 const LINKS = '[data-leads], a[href^="record:"]';
 const recordOf = (link: HTMLElement) => link.dataset.leads ?? link.getAttribute("href")!.slice("record:".length);
 
+/** The record that a link in the window leads to. Players only read. */
+export function linkedRecord(target: Element): string | undefined {
+  const link = target.closest<HTMLElement>(`${LINKS}, [data-record]`);
+  return link && !link.closest("#players") ? (link.dataset.record ?? recordOf(link)) : undefined;
+}
+
 let card: HTMLElement | undefined;
 let over: HTMLElement | undefined;
 let timer: number | undefined;

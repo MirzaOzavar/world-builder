@@ -20,6 +20,9 @@ const LIST: [string, [Ways, string][]][] = [
       [isMac ? [["⌘", "]"], [words.sideButton]] : [["Alt", "→"], [words.sideButton]], words.forward],
       [[[ctrl, shift, "N"]], words.note],
       [[[ctrl, ","]], words.options],
+      [isMac ? [[words.rightClick]] : [[words.rightClick], [shift, "F10"]], words.menu],
+      [[[words.drag]], words.carry],
+      [[[isMac ? "⌥" : ctrl, words.drag]], words.carryBoth],
       [[["F1"], ["?"]], words.list],
     ],
   ],
@@ -43,7 +46,6 @@ const LIST: [string, [Ways, string][]][] = [
     words.onMap,
     [
       [[[words.doubleClick]], words.addPin],
-      [[[words.rightClick]], words.changePin],
       [[["Esc"]], words.stop],
     ],
   ],

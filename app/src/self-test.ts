@@ -25,8 +25,9 @@ import { USUAL_RADIUS } from "./strokes";
 import { texts } from "./texts";
 import { daysOf, distanceInWords, measure, milesOf, paceOf, placeAfter, sizeInWords, timeInWords, type Found, type Measured } from "./travel";
 import { findWay } from "./way";
+import { isMac } from "./steps";
 import { crossings } from "./bridges";
-import { asPoints, curve, jointsOf, lengthOf, nearest } from "./lines";
+import { PARTS as WHOLE, asPoints, curve, jointsOf, lengthOf, nearest } from "./lines";
 import { Land } from "./way-land";
 import { Along, nearestPoint, pavedBy } from "./way-search";
 
@@ -88,6 +89,37 @@ const FIRST_LOOKS = "V0JMMQQAAwBYAAAAW3siZm9yZXN0IjoiYXV0dW1uIiwiZ3JvdW5kIjoic25
 
 const rightClick = (target: Element) =>
   target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }));
+
+const menuLines = () => [...document.querySelectorAll<HTMLButtonElement>(".context-menu button")].map((b) => b.textContent!.trim());
+/** Opens the menu of something and chooses a line of it. */
+const fromMenu = (target: Element, line: string) => {
+  rightClick(target);
+  const found = [...document.querySelectorAll<HTMLElement>(".context-menu button")].find((b) => b.textContent!.trim() === line);
+  if (!found) throw new Error(`no “${line}” in the menu: ${menuLines()}`);
+  found.click();
+};
+type Spot = { clientX: number; clientY: number };
+const middle = (element: Element): Spot => {
+  const { left, top, width, height } = element.getBoundingClientRect();
+  return { clientX: left + width / 2, clientY: top + height / 2 };
+};
+/** Carries something to a place in the window. `both` holds the key that leaves it where it was too. */
+async function carry(from: Element, to: Spot, { both = false, drop = true, on = async () => {} } = {}) {
+  const start = middle(from);
+  const send = (target: Element, type: string, at: Spot, buttons: number) =>
+    target.dispatchEvent(
+      new PointerEvent(type, { ...at, buttons, button: type === "pointermove" ? -1 : 0, pointerType: "mouse", pointerId: 77, bubbles: true, cancelable: true, [isMac ? "altKey" : "ctrlKey"]: both }),
+    );
+  send(from, "pointerdown", start, 1);
+  send(document.body, "pointermove", { clientX: start.clientX + 9, clientY: start.clientY + 2 }, 1);
+  send(document.body, "pointermove", to, 1);
+  await on();
+  if (drop) send(document.body, "pointerup", to, 0);
+  else document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  // Where it is let go, no click may arrive.
+  await wait(20);
+}
+const undoLine = () => document.querySelector(".undone span")?.textContent;
 
 /** A small clean map as the first version with them kept it. Never changed. */
 const FIRST_COAST = "V0JDMQcABQB4nGNgZGRgYmRgZGIAMrCzAQIhAB4=";
@@ -774,6 +806,173 @@ async function steps() {
     click("#all-records");
   });
 
+  await check("a right-click opens a menu for records, categories and links, and leaves texts to the system", async () => {
+    click("#all-records");
+    const row = (name: string) =>
+      [...document.querySelectorAll<HTMLElement>("#records .record")].find((r) => r.querySelector("span")!.textContent === name)!;
+    const menu = () => document.querySelector<HTMLElement>(".context-menu");
+    const press = (key: string) => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    // Where nothing is offered, the web view does not offer to load the window anew either.
+    equal([rightClick(document.querySelector("header")!), !!menu()], [false, false], "the bar at the top");
+    await openRecord("The Grey Heron");
+    equal(rightClick(document.querySelector("#page .tiptap")!), true, "the menu of the system in a text");
+    equal(!!menu(), false, "no menu over it");
+
+    rightClick(row("Akçakale"));
+    const box = menu()!.getBoundingClientRect();
+    equal([box.left >= 0, box.top >= 0, box.right <= innerWidth, box.bottom <= innerHeight], [true, true, true, true], "the menu is in the window");
+    equal(menuLines().slice(0, 2), [texts.open, texts.showOnMap], "the first lines");
+    equal(menuLines().at(-1), texts.delete, "the last line");
+    // With the keys only: down to the second line, and away.
+    press("ArrowDown");
+    press("ArrowDown");
+    equal(document.activeElement!.textContent, texts.showOnMap, "the chosen line");
+    press("Escape");
+    equal([!!menu(), heading()], [false, "The Grey Heron"], "closed, and nothing happened");
+    rightClick(row("Akçakale"));
+    document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    equal(!!menu(), false, "a click beside it closes it");
+
+    fromMenu(row("Akçakale"), texts.starOn);
+    await until("the star", () => state().overview.starred.includes(recordId("Akçakale")));
+    fromMenu(document.querySelector("#starred li")!, texts.starOff);
+    await until("no star", () => !state().overview.starred.length);
+    fromMenu(row("Akçakale"), texts.rename);
+    fill("#ask input", "Akçahisar");
+    submit("#ask form");
+    await until("the other name", () => row("Akçahisar"));
+    fromMenu(row("Akçahisar"), texts.rename);
+    fill("#ask input", "Akçakale");
+    submit("#ask form");
+    await until("the name again", () => row("Akçakale"));
+
+    // A link in a text, and what stands on the page of the other one.
+    const link = await until("the link", () => document.querySelector('#page a[href^="record:"]'));
+    fromMenu(link, texts.open);
+    await opened("Akçakale");
+    fromMenu(await until("its link", () => document.querySelector(".backlinks button")), texts.open);
+    await opened("The Grey Heron");
+    // It can be linked without opening either page.
+    fromMenu(row("İnci Koyu"), texts.linkTo);
+    fill("#ask .link-form input", "Işık Limanı");
+    submit("#ask .link-form");
+    const linked = async () => (await backend.page(recordId("İnci Koyu"))).links.map((l) => l.name);
+    for (let i = 0; i < 40 && !(await linked()).length; i++) await wait(50);
+    equal(await linked(), ["Işık Limanı"], "its links");
+    await backend.removeLink((await backend.page(recordId("İnci Koyu"))).links[0].id);
+
+    click("#by-category");
+    const { name } = state().overview.categories[0];
+    fromMenu(category(name), texts.newRecordHere);
+    fill("#ask input", "Passing guest");
+    submit("#ask form");
+    await opened("Passing guest");
+    equal(state().overview.categories[0].records.includes(recordId("Passing guest")), true, "in the category");
+    fromMenu(document.querySelector("#page h1")!, texts.delete);
+    await until("it is gone", () => !state().overview.records.some((r) => r.name === "Passing guest"));
+    click("#all-records");
+  });
+
+  await check("a record is carried to another category, or into both, and back", async () => {
+    await openRecord("The Grey Heron");
+    click("#by-category");
+    const [first, second] = state().overview.categories.filter((c) => !c.parent);
+    const id = recordId("İnci Koyu");
+    const isIn = () => [first, second].map((c) => state().overview.categories.find((n) => n.id === c.id)!.records.includes(id));
+    const before = isIn();
+    await backend.setCategory(id, first.id, true);
+    await backend.setCategory(id, second.id, false);
+    await openRecord("The Grey Heron");
+    click("#by-category");
+    await until("the start", () => String(isIn()) === "true,false");
+    if (category(first.name).querySelector("button")!.getAttribute("aria-expanded") === "false") toggle(first.name);
+    const row = () => [...document.querySelectorAll<HTMLElement>("#records .record")].find((r) => r.querySelector("span")!.textContent === "İnci Koyu")!;
+    const to = () => {
+      category(second.name).scrollIntoView({ block: "nearest" });
+      return middle(category(second.name));
+    };
+    await carry(row(), to(), {
+      on: async () => {
+        equal(document.querySelector(".carried small")?.textContent, texts.moveTo(second.name), "what is said beside the pointer");
+        equal(category(second.name).classList.contains("takes"), true, "the marked category");
+      },
+      drop: false,
+    });
+    equal([String(isIn()), !!document.querySelector(".carried")], ["true,false", false], "Esc lets it stay");
+    await carry(row(), to());
+    await until("the other category", () => String(isIn()) === "false,true");
+    equal(heading(), "The Grey Heron", "the page that was open");
+    click(".undone button");
+    await until("undone", () => String(isIn()) === "true,false");
+    await carry(row(), to(), { both: true });
+    await until("both categories", () => String(isIn()) === "true,true");
+    equal(undoLine(), texts.nowIn("“İnci Koyu”", second.name, false), "what is said");
+    // The same with the menu, without carrying.
+    fromMenu(row(), texts.takeOut(first.name));
+    await until("taken out", () => String(isIn()) === "false,true");
+    // As boxes a category is a place too.
+    const boxes = (as: string) => click(`#views [aria-label="${as}"]`);
+    boxes(texts.asBoxes);
+    try {
+      const folder = (name: string) => [...document.querySelectorAll<HTMLElement>("#records .folder")].find((f) => f.querySelector("span")!.textContent === name)!;
+      document.querySelector<HTMLElement>("#path .places button")?.click();
+      await until("all boxes", () => folder(second.name) && folder(first.name));
+      folder(second.name).querySelector("button")!.click();
+      const box = await until("its box", () => row());
+      equal(menuLines().length, 0, "no menu is open");
+      fromMenu(box, texts.takeOut(second.name));
+      await until("in none", () => String(isIn()) === "false,false");
+    } finally {
+      boxes(texts.asList);
+    }
+    await backend.setCategory(id, first.id, before[0]);
+    await backend.setCategory(id, second.id, before[1]);
+    click("#all-records");
+    await openRecord("The Grey Heron");
+  });
+
+  await check("a record that is carried onto the map gets a pin there, and the map has a menu", async () => {
+    const all = pins().length;
+    const map = document.getElementById("map")!;
+    const name = "İnci Koyu";
+    equal(pinNamed(name), undefined, "a pin before");
+    click("#close-page");
+    await until("the whole map", () => !pageShown());
+    click("#all-records");
+    const row = () => [...document.querySelectorAll<HTMLElement>("#records .record")].find((r) => r.querySelector("span")!.textContent === name)!;
+    row().scrollIntoView({ block: "nearest" });
+    const place = middle(map);
+    await carry(row(), place, { on: async () => equal(document.querySelector(".carried small")?.textContent, texts.putPin("Sample coast"), "what is said") });
+    await until("the pin", () => pinNamed(name));
+    const { u, v } = flat()!.under(place);
+    const pin = pinNamed(name)!;
+    equal([Math.abs(pin.x / WHOLE - u) < 0.001, Math.abs(pin.y / WHOLE - v) < 0.001, pin.record], [true, true, recordId(name)], "where it stands, and its record");
+    equal(pageShown(), false, "no page opened");
+    // The second time it may be meant to move.
+    await carry(row(), { clientX: place.clientX + 40, clientY: place.clientY });
+    click("#ask button", texts.movePinHere);
+    await until("the pin elsewhere", () => pinNamed(name)!.x > pin.x);
+    equal(pins().length, all + 1, "pins");
+    click(".undone button");
+    await until("the pin back", () => pinNamed(name)!.x === pin.x);
+
+    fromMenu(marker(name), texts.showPin);
+    await until("shown to players", () => pinNamed(name)!.open);
+    fromMenu(marker(name), texts.removePin);
+    await until("no pin", () => pins().length === all);
+    // The ground.
+    map.dispatchEvent(new MouseEvent("contextmenu", { ...place, bubbles: true, cancelable: true, button: 2 }));
+    equal(menuLines().slice(0, 2), [texts.addPinHere, texts.measureFromHere], "what the ground offers");
+    [...document.querySelectorAll<HTMLElement>(".context-menu button")][0].click();
+    fill("#ask input", name);
+    submit("#ask form");
+    await until("a pin", () => pinNamed(name));
+    await opened(name);
+    fromMenu(marker(name), texts.removePin);
+    await until("no pin again", () => pins().length === all);
+    await openRecord("The Grey Heron");
+  });
+
   await check("a list tells all shortcuts", async () => {
     const press = (key: string, at: Element = document.body) =>
       at.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
@@ -932,11 +1131,11 @@ async function steps() {
     await until("all", () => shown() === all);
     equal(marker("Akçakale").querySelector("svg"), null, "sign of a dot");
 
-    // A right-click asks for the look too, and opens no page.
+    // The menu of a right-click leads to the look too, and opens no page.
     click("#close-page");
     await until("no page", () => !pageShown());
     const ask = document.querySelector<HTMLDialogElement>("#ask")!;
-    rightClick(marker("Akçakale"));
+    fromMenu(marker("Akçakale"), texts.changePin);
     equal([ask.open, pageShown()], [true, false], "the look is asked for, without the page");
     equal(document.querySelector<HTMLInputElement>("#pin-sign input:checked")!.value, "dot", "chosen now");
     if (has3d) await until("the buildings as pictures", () => ask.querySelectorAll("#pin-sign img").length > 15);
@@ -2437,15 +2636,15 @@ async function steps() {
       equal(pins()[0] && state().overview.maps[0].relief, null, "nothing is kept that was not changed");
       const box = document.getElementById("map")!.getBoundingClientRect();
       const before = { sign: pinNamed("Akçakale")!.icon, standing: relief()!.standing };
-      const choose = async (sign: string, standing: number) => {
-        rightClick(pinIn3d("Akçakale"));
+      const wear = async (sign: string, standing: number) => {
+        fromMenu(pinIn3d("Akçakale"), texts.changePin);
         click(`#pin-sign input[value="${sign}"]`);
         submit("#ask form");
         await until(`the sign “${sign}” in 3D`, () => pinNamed("Akçakale")!.icon === sign && relief()!.standing === standing);
       };
-      await choose("dot", before.standing - 1);
-      await choose("lighthouse", before.standing);
-      await choose(before.sign, before.standing);
+      await wear("dot", before.standing - 1);
+      await wear("lighthouse", before.standing);
+      await wear(before.sign, before.standing);
       // The same from the list above the map.
       click("#pin-icons");
       if (!pinIn3d("Akçakale").classList.contains("marked")) pinIn3d("Akçakale").click();
@@ -2496,7 +2695,7 @@ async function steps() {
       click("#shaping button", texts.shapeDone);
       // The same slider in the look of one pin.
       const look = async (size: number, zoom: number) => {
-        rightClick(pinIn3d("Akçakale"));
+        fromMenu(pinIn3d("Akçakale"), texts.changePin);
         document.querySelector<HTMLInputElement>("#ask .pin-size input")!.value = String(size);
         document.querySelector<HTMLSelectElement>("#pin-zoom")!.value = String(zoom);
         submit("#ask form");
@@ -2539,6 +2738,30 @@ async function steps() {
       equal(pinIn3d("Akçakale").classList.contains("marked"), true, "marked pin");
     });
 
+    await check("in 3D the menu of the right button opens too, unless the map was moved, and a record is carried there", async () => {
+      const at = middle(document.getElementById("map")!);
+      const target = document.elementFromPoint(at.clientX, at.clientY)!;
+      const send = (type: string, x: number, buttons: number) =>
+        target.dispatchEvent(new PointerEvent(type, { clientX: at.clientX + x, clientY: at.clientY, button: 2, buttons, pointerId: 78, pointerType: "mouse", bubbles: true, cancelable: true }));
+      const seen = JSON.stringify(relief()!.viewNow());
+      send("pointerdown", 0, 2);
+      send("pointermove", 30, 2);
+      send("pointerup", 30, 0);
+      equal(menuLines().length, 0, "no menu after moving the map");
+      send("pointerdown", 0, 2);
+      send("pointerup", 0, 0);
+      equal(menuLines().includes(texts.addPinHere), true, `a menu after a click: ${menuLines()}`);
+      document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      relief()!.showView(JSON.parse(seen));
+      const all = pins().length;
+      click("#all-records");
+      const row = [...document.querySelectorAll<HTMLElement>("#records .record")].find((r) => r.querySelector("span")!.textContent === "Yelda")!;
+      row.scrollIntoView({ block: "nearest" });
+      await carry(row, at);
+      await until("the pin in 3D", () => pinNamed("Yelda") && pinIn3d("Yelda"));
+      click(".undone button");
+      await until("no pin", () => pins().length === all);
+    });
     await check("in 3D a pin can be dragged and added", async () => {
       click("#close-page");
       await wait(1000);

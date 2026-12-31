@@ -26,6 +26,8 @@ type Tell = {
   /** Runs a change of something else, then shows everything anew. */
   change: (work: () => Promise<unknown>) => void;
   onState: (state: "saving" | "saved") => void;
+  /** Finds names of records in texts that could be links. */
+  linkNames: (editors: SectionEditor[]) => void;
   onError: (error: unknown) => void;
 };
 
@@ -259,6 +261,7 @@ export class Table {
           openRecord: tell.openRecord,
           recordAdded: () => tell.change(async () => {}),
           onState: tell.onState,
+          linkNames: tell.linkNames,
           onError: tell.onError,
         },
         {

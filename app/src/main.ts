@@ -32,7 +32,7 @@ import type { SectionEditor } from "./editor";
 import { categoriesAndTemplate, fields, otherLinks, recordChoices, type FieldsOptions } from "./fields";
 import { toFile } from "./heights";
 import { openImport } from "./import";
-import { lookOf, paint, readLooks, topic, type Sign } from "./look";
+import { icon, lookOf, paint, readLooks, topic, type Sign } from "./look";
 import { setUpAppearance } from "./appearance";
 import type { MapScreen } from "./map";
 import { Measure } from "./measure";
@@ -56,6 +56,8 @@ import { rememberOpened, setUpRecent } from "./recent";
 import { Roads } from "./roads";
 import { setUpOptions } from "./options";
 import { covered, setUpPanel, showPanel } from "./panel";
+import { linkNames } from "./linking";
+import { prepare, replacePage } from "./replace";
 import { showPlayerView, stepInPlayerView } from "./players";
 import { sections } from "./sections";
 import { chooseSession, noSession, Table } from "./session";
@@ -762,6 +764,8 @@ export async function open(record: string) {
     records: () => overview.records,
     openRecord: (id) => run(open(id)),
     recordAdded: () => run(refresh()),
+    own: page.id,
+    linkNames: (some) => findNames(some, page.id),
     onState: (state) => {
       if (state === "saving") return showStatus(state);
       saves++;
@@ -839,6 +843,21 @@ export async function open(record: string) {
   lookAgain(back, map, drawnMap);
 }
 
+/** Shows the names of records in some texts that could be links. */
+const findNames = (some: SectionEditor[], own?: string) =>
+  run(
+    linkNames(some.map((e) => e.editor), {
+      own,
+      records: () => overview.records,
+      people: () => {
+        const ofPeople = overview.templates.filter((t) => t.key === "character" || t.key === "deity").map((t) => t.id);
+        return new Set(overview.records.filter((r) => r.template && ofPeople.includes(r.template)).map((r) => r.id));
+      },
+      recordAdded: () => run(refresh()),
+      onError: showError,
+    }),
+  );
+
 /** A campaign's first own words make a text differ from the world, and private.
  * The marks beside it follow without taking the cursor away. */
 async function saved(id: string, options: FieldsOptions) {
@@ -878,6 +897,7 @@ function pageHead(page: Page) {
     await saveAll();
     await backend.renameRecord(page.id, name);
     await open(page.id);
+    await offerToReplace(page.name, name);
   };
   const rare = [
     button(texts.rename, () => askName(texts.newNameFor(page.name), texts.rename, page.name, (name) => run(rename(name)))),
@@ -890,8 +910,26 @@ function pageHead(page: Page) {
     button(texts.delete, () => deleteRecord(page)),
   ];
   const star = starButton(page, overview.starred.includes(page.id), (work) => run(changePage(page.id, work)));
-  head.append(make("h1", page.name), star, bin(texts.deleteThis(page.name), () => deleteRecord(page)), menu(rare));
+  const names = button("", () => findNames(editors, page.id), "bin link-names");
+  names.append(icon("link"));
+  names.title = `${texts.linkNames}: ${texts.linkNamesHelp}`;
+  names.setAttribute("aria-label", texts.linkNames);
+  head.append(make("h1", page.name), star, names, bin(texts.deleteThis(page.name), () => deleteRecord(page)), menu(rare));
   return head;
+}
+
+/** Links show a new name by themselves. Where the former one was only written, it can be
+ * replaced. */
+async function offerToReplace(before: string, now: string) {
+  // "Ada" in "Ada the Old" is still right.
+  if (now.includes(before)) return;
+  const { passages } = await backend.findWords({ words: before, whole: true, any_case: false });
+  if (!passages.length) return;
+  const show = () => {
+    prepare(before, now);
+    run(showReplace());
+  };
+  offerUndo(texts.replacing.still(before, passages.length), show, texts.replacing.showThem);
 }
 
 /** Without a question, since it can be undone, unless a map disappears too. */
@@ -1001,6 +1039,17 @@ const showTemplates = (): Promise<void> =>
   );
 const showSimilar = (): Promise<void> =>
   showOwn("similar", () => similarPage({ overview: () => overview, openRecord, change: (work) => run(join(work)) }));
+const showReplace = (): Promise<void> =>
+  showOwn("replace", () =>
+    replacePage({ overview: () => overview, openRecord, change: (work) => run(saveAll().then(work).finally(showReplace)) }),
+  );
+/** With the selected words as those that are looked for. */
+async function openReplace() {
+  const selected = String(getSelection() ?? "").trim();
+  if (selected && selected.length < 100 && !selected.includes("\n")) prepare(selected, "");
+  await showReplace();
+  $<HTMLInputElement>(selected ? "new-words" : "words").focus();
+}
 const join = async (work: () => Promise<unknown>) => {
   await saveAll();
   await work();
@@ -1072,6 +1121,7 @@ async function showSession(wanted?: string, step?: string): Promise<void> {
         saves++;
         run(refreshStatus("saved"));
       },
+      linkNames: (some) => findNames(some),
       onError: showError,
     });
   }
@@ -1129,6 +1179,7 @@ async function showAgain(): Promise<void> {
 const ownPages: Record<string, () => Promise<void>> = {
   templates: showTemplates,
   similar: showSimilar,
+  replace: showReplace,
   gaps: showGaps,
   timeline: showTimeline,
   sessions: showSessions,
@@ -2148,6 +2199,7 @@ function setUp() {
     combats: () => run(showCombats()),
     "for-the-world": () => run(showProposals()),
     similar: () => run(showSimilar()),
+    replace: () => run(openReplace()),
     gaps: () => run(showGaps()),
     trash: () => run(showTrash()),
   });
@@ -2157,6 +2209,11 @@ function setUp() {
     dropUndo();
     run(saveAll().then(() => showPlayerView(overview.name, showError, afterPlayerView)));
   };
+  document.addEventListener("keydown", (event) => {
+    if (!event.shiftKey || !(event.ctrlKey || event.metaKey) || event.code !== "KeyH") return;
+    event.preventDefault();
+    if (!document.querySelector("dialog[open]") && $("players").hidden && place) run(openReplace());
+  });
   document.addEventListener("keydown", (event) => {
     if (!event.shiftKey || !(event.ctrlKey || event.metaKey) || event.code !== "KeyN") return;
     event.preventDefault();

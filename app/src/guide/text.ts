@@ -11,7 +11,7 @@
 //
 // Whoever changes a screen changes its topic here too.
 import type { Sign } from "../look";
-import { isMac } from "../steps";
+import { isMac } from "../keys";
 import { texts } from "../texts";
 import type { Target } from "./targets";
 
@@ -66,7 +66,7 @@ Whatever you delete can be brought back with ${b(texts.undo)} or from the trash,
 
 1. **Your world.** The name at the top left opens the list of worlds and campaigns. Beside it are back and forward. ${show("world")}
 2. **Search.** Finds pages, words in texts, combats, notes and more. ${show("search")}
-3. **Tools.** Quick note, timeline, network, templates, find and replace, gaps, trash. In a campaign also sessions, combats and what the players know. In a small window you see only their signs; rest the pointer on one to read its name. ${show("tools")}
+3. **Tools.** Quick note, timeline, network, templates, find and replace, gaps, trash. In a campaign also sessions, combats and what the players know. In a small window you see only their signs; rest the pointer on one for a second to read its name and its shortcut. ${show("tools")}
 4. **The rest at the top right.** Synchronization, the player view, ${b(texts.options)} and ${b(texts.helping.help)}. ${show("top-right")}
 5. **The list.** All records, or your categories. The tabs above it change between the world, its campaigns and the session you play. ${show("list")}
 6. **The page.** Opens over the map when you choose a record. The arrows at its corner make it wider, the cross closes it. ${show("page")}
@@ -264,7 +264,7 @@ The two arrows beside the name of the world go back to what was open before, as 
 ## Keep things at hand
 Choose the star beside the name on a page. The record then stands above the list on the left. A world and each campaign have stars of their own.
 
-> All keys are listed in ${b(texts.helping.help)}, ${b(texts.shortcuts)}. The key \`?\` opens that list too.
+> Rest the pointer on a button for a second to read what it is and which keys do the same. All keys are listed in ${b(texts.helping.help)}, ${b(texts.shortcuts)}. The key \`?\` opens that list too.
 `,
   },
   {

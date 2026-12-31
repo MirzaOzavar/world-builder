@@ -3,6 +3,7 @@
 // never reaches this screen.
 import { backend, type Page } from "./backend";
 import { $, button, make } from "./dom";
+import { KEYS } from "./keys";
 import { icon, lookOf, paint, readLooks } from "./look";
 import { placeOf } from "./lines";
 import type { MapScreen } from "./map";
@@ -14,6 +15,7 @@ import { isClean, isIn3d, load3d, politicalOf, setIn3d, showScreen } from "./scr
 import { lookAgain, Steps, type Step } from "./steps";
 import { Political } from "./political";
 import { texts } from "./texts";
+import { tells } from "./tip";
 import { todayForPlayers } from "./today";
 
 let map: MapScreen | undefined;
@@ -39,7 +41,7 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
   const search = make("input");
   search.type = "search";
   search.placeholder = texts.search;
-  search.setAttribute("aria-label", texts.search);
+  tells(search, texts.search, KEYS.search);
   const steps = new Steps(
     () => ({ scroll: scroll.scrollTop, map: drawnMap, view: map?.viewNow() }),
     () => true,

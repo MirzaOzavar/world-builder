@@ -5,6 +5,7 @@ import { backend, type Category, type Named, type Overview, type RecordRow } fro
 import { addBox, folderBox, moveInto, pathLine, recordBox, showBoxes, showsBoxes, viewButtons } from "./boxes";
 import { $, ask, askName, bin, button, make, withIcon } from "./dom";
 import { icon, lookOf, lookOfCategory, paint, type Sign } from "./look";
+import { Selection } from "./select";
 import { changeSheets } from "./sheets";
 import { texts } from "./texts";
 import { deleteWithUndo } from "./undo";
@@ -26,6 +27,8 @@ type Tell = {
   addCampaign: () => void;
   renameCampaign: (id: string, name: string) => void;
   deleteRecord: (record: Named) => void;
+  /** Several. Asks first. */
+  deleteRecords: (records: Named[], done: () => void) => void;
   /** Asks first. */
   deleteCampaign: (campaign: Named) => void;
 };
@@ -73,7 +76,15 @@ export class Navigation {
   private readonly bin = bin("", () => this.deletes.get(this.bin.parentElement!)?.());
   private readonly deletes = new WeakMap<HTMLElement, () => void>();
 
+  private readonly selection: Selection;
+
   constructor(private readonly tell: Tell) {
+    this.selection = new Selection({
+      overview: () => this.overview!,
+      shown: () => [...$("records").querySelectorAll<HTMLElement>(".record[data-record]")],
+      change: tell.change,
+      remove: tell.deleteRecords,
+    });
     const list = $("records");
     list.onpointerover = (event) => this.offerBin(event.target as Element);
     list.addEventListener("focusin", (event) => this.offerBin(event.target as Element));
@@ -84,7 +95,8 @@ export class Navigation {
       // The boxes are still where they were left.
       if (byCategory && this.openPage && !this.boxes) this.reveal(this.openPage);
     };
-    $("all-records").textContent = texts.allRecords;
+    $("all-records").textContent = texts.allRecordsShort;
+    $("all-records").title = texts.allRecords;
     $("all-records").onclick = show(false);
     $("by-category").textContent = texts.categories;
     $("by-category").onclick = show(true);
@@ -119,6 +131,7 @@ export class Navigation {
     this.here = here;
     this.place = place;
     this.choosing = this.session = false;
+    this.selection.stop();
   }
 
   /** Whether the plan of a session stands on the left. */
@@ -307,7 +320,7 @@ export class Navigation {
     };
     const special = (id: string, count: number, sign: Sign) =>
       count ? [folderBox({ id, name: this.nameOf(id), count, look: { color: "plain", sign } }, () => this.walk(id, true))] : [];
-    const records = (of: RecordRow[]) => of.map((r) => this.recordBox(r));
+    const records = (of: RecordRow[]) => of.map((r) => this.recordBox(r, this.category(open)?.id ?? null));
 
     if (!open) {
       const own = campaign ? missing.filter(isOwn) : missing;
@@ -333,8 +346,9 @@ export class Navigation {
     ];
   }
 
-  private recordBox(record: RecordRow): HTMLElement {
-    const { item, entry } = recordBox(record, () => this.tell.openRecord(record.id));
+  private recordBox(record: RecordRow, from: string | null): HTMLElement {
+    const { item, entry } = recordBox(record, (event) => this.click(event, entry, from));
+    this.say(entry, record.id, from);
     this.entries.set(record.id, [entry]);
     this.deletes.set(item, () => this.tell.deleteRecord(record));
     return item;
@@ -394,7 +408,12 @@ export class Navigation {
       : [this.byCategory, this.boxes, this.here, [...this.expanded], records, looks, categories, overview.starred];
     const toDraw = JSON.stringify([this.choosing, overview.name, campaign?.world, ...list]);
     // Opening a page changes only which one is marked.
-    if (toDraw !== this.drawn) this.turnSheet(overview);
+    if (toDraw !== this.drawn) {
+      this.turnSheet(overview);
+      // There are no records to choose.
+      if (this.choosing || this.playing) this.selection.stop();
+      else this.selection.draw();
+    }
     this.drawn = toDraw;
     for (const entry of $("sheet").querySelectorAll('.record[aria-current="true"]')) {
       entry.setAttribute("aria-current", "false");
@@ -459,6 +478,7 @@ export class Navigation {
         const look = lookOf(id);
         const item = paint(make("li"), look);
         const entry = button("", () => this.tell.openRecord(id), "record");
+        entry.dataset.record = id;
         entry.append(icon(look.sign), make("span", name));
         this.stars.set(id, entry);
         item.append(entry, starButton({ id, name }, true, this.tell.change));
@@ -505,11 +525,25 @@ export class Navigation {
     ask(name, "", [buttons]);
   }
 
-  private record(record: RecordRow, depth: number): HTMLElement {
+  /** Opens a record of the list, or chooses it with others. */
+  private click(event: MouseEvent, entry: HTMLElement, from: string | null | undefined) {
+    if (!this.selection.click(event, entry, from)) this.tell.openRecord(entry.dataset.record!);
+  }
+
+  /** `from` is the category it is listed in, null if it is in none, and undefined among
+   * all records. */
+  private say(entry: HTMLElement, record: string, from: string | null | undefined) {
+    entry.dataset.record = record;
+    if (from !== undefined) entry.dataset.from = from ?? "";
+  }
+
+  private record(record: RecordRow, depth: number, from?: string | null): HTMLElement {
     const look = lookOf(record.id);
     const item = paint(make("li"), look);
     item.style.setProperty("--depth", String(depth));
-    const entry = button("", () => this.tell.openRecord(record.id), "record");
+    const entry = button("", () => {}, "record");
+    entry.onclick = (event) => this.click(event, entry, from);
+    this.say(entry, record.id, from);
     entry.append(icon(look.sign), make("span", record.name));
     if (record.standing) {
       entry.append(make("small", texts.standingShort[record.standing]));
@@ -539,7 +573,7 @@ export class Navigation {
       const inside = category.records
         .flatMap((r) => byId.get(r) ?? [])
         .sort((a, b) => order.get(a.id)! - order.get(b.id)!)
-        .map((r) => this.record(r, depth + 1));
+        .map((r) => this.record(r, depth + 1, id));
       const below = overview.categories.filter((c) => c.parent === id).flatMap(branch);
       return [row, ...below, ...inside];
     };
@@ -548,7 +582,7 @@ export class Navigation {
     const rest = (id: string, records: RecordRow[], depth: number) => {
       if (!records.length) return [];
       const row = this.row(id, texts.withoutCategory, records.length, depth, "page");
-      return this.expanded.has(id) ? [row, ...records.map((r) => this.record(r, depth + 1))] : [row];
+      return this.expanded.has(id) ? [row, ...records.map((r) => this.record(r, depth + 1, null))] : [row];
     };
     const add = make("li", "", "add");
     add.append(button(texts.newCategory, () => this.add(null)));

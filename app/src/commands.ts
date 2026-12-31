@@ -36,6 +36,8 @@ type Window = {
   overview: () => Overview;
   /** The map that is shown, and how. */
   map: () => { in3d: boolean; clean: boolean } | undefined;
+  /** Whether the page of a record is open, or was before the search. */
+  page: () => boolean;
   campaigns: { id: string; name: string }[];
   enter: (campaign: string, then: () => void) => void;
   drawClean: (to: boolean) => void;
@@ -114,6 +116,9 @@ function allCommands(window: Window): Command[] {
     ...lights,
     ...toolCommands(window.campaigns, window.enter),
     elsewhere("new-record", "plus", words.onLeft, () => $("new-name").focus()),
+    // The session on the left has no list of records.
+    ...($("select-records").checkVisibility() ? [elsewhere("select", "tick", words.onLeft, () => use("select-records"))] : []),
+    { ...elsewhere("beside", "columns", words.onPage, () => use("read-beside")), off: window.page() ? undefined : words.noPage },
     elsewhere("worlds", "globe", words.onTop, window.worlds),
     elsewhere("new-campaign", "book", words.onLeft, window.newCampaign),
     elsewhere("import", "page", words.onTop, window.importWorld),

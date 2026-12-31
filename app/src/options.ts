@@ -3,9 +3,10 @@
 import { $, button, make, withIcon } from "./dom";
 import type { Sign } from "./look";
 import { isSwitch, isUsual, onSetting, reset, setSetting, setting, SETTING_NAMES, valuesOf, type Setting, type Value } from "./settings";
-import { isMac } from "./steps";
+import { KEYS } from "./keys";
 import { PARTS } from "./styles";
 import { texts } from "./texts";
+import { tells } from "./tip";
 
 /** What is not set but opened, such as the backups. */
 type Actions = Record<keyof typeof texts.optionActions, () => void>;
@@ -142,8 +143,7 @@ function showOption(section: SectionName, name: string) {
 export function setUpOptions(what: Actions) {
   actions = what;
   const opens = withIcon($("open-options"), "options", texts.options);
-  opens.title = `${texts.options} (${isMac ? "⌘" : "Ctrl"} + ,)`;
-  opens.setAttribute("aria-label", opens.title);
+  tells(opens, texts.options, KEYS.options);
   opens.onclick = () => show(shown);
   for (const name of SETTING_NAMES) onSetting(name, () => $<HTMLDialogElement>("options").open && draw());
   document.addEventListener("keydown", (event) => {

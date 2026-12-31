@@ -1,7 +1,7 @@
 // Draws the texts of the guide, and searches them. The signs that they are written
 // with are explained in `text.ts`.
 import { button, make } from "../dom";
-import { isMac } from "../steps";
+import { isMac } from "../keys";
 import { texts } from "../texts";
 import type { Target } from "./targets";
 import { GUIDE, type Topic } from "./text";

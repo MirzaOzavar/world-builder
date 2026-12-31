@@ -3,16 +3,17 @@
 import type { Named, Overview } from "./backend";
 import type { Command } from "./commands";
 import { $, withIcon } from "./dom";
+import { KEYS, type Keys } from "./keys";
 import { paint, type Look } from "./look";
 import { onSetting, setting } from "./settings";
-import { replaceKeys } from "./shortcuts";
 import { texts } from "./texts";
+import { tells } from "./tip";
 
-type Tool = Look & { text: string; help?: string };
+type Tool = Look & { text: string; help?: string; keys?: Keys };
 
 /** No two that stand side by side have colors that look alike. */
 const TOOLS = {
-  notes: { color: "nation", sign: "note", text: texts.quickNote, help: texts.quickNoteKeys },
+  notes: { color: "nation", sign: "note", text: texts.quickNote, keys: KEYS.note },
   timeline: { color: "system", sign: "hourglass", text: texts.timeline },
   network: { color: "organization", sign: "network", text: texts.network, help: texts.networkHelp },
   templates: { color: "nature", sign: "template", text: texts.templates },
@@ -21,7 +22,7 @@ const TOOLS = {
   combats: { color: "war", sign: "swords", text: texts.combats },
   "for-the-world": { color: "place", sign: "globe", text: texts.forTheWorld },
   similar: { color: "cosmos", sign: "same", text: texts.similar },
-  replace: { color: "nature", sign: "replace", text: texts.replace, help: replaceKeys },
+  replace: { color: "nature", sign: "replace", text: texts.replace, keys: KEYS.replace },
   gaps: { color: "faith", sign: "gap", text: texts.gaps },
   trash: { color: "archive", sign: "trash", text: texts.trash },
 } satisfies Record<string, Tool>;
@@ -36,10 +37,11 @@ const IN_WINDOWS: ToolName[] = ["notes", "network", "trash"];
 const all = Object.entries(TOOLS) as [ToolName, Tool][];
 
 function name(id: ToolName, text: string) {
-  const { help } = TOOLS[id] as Tool;
+  const { help, keys } = TOOLS[id] as Tool;
   // Without room for its name a button still tells it.
   $(id).title = help ? `${text} (${help})` : text;
   $(id).setAttribute("aria-label", text);
+  if (keys) tells($(id), text, keys);
   withIcon($(id), TOOLS[id].sign, text);
 }
 
@@ -76,7 +78,7 @@ export function toolCommands(campaigns: Named[], enter: (campaign: string, open:
     const open = () => {
       if (id !== "network" || $(id).getAttribute("aria-current") !== "true") $(id).click();
     };
-    if (!$(id).hidden) return [{ ...command, keys: (TOOLS[id] as Tool).help && id !== "network" ? (TOOLS[id] as Tool).help : undefined, run: open }];
+    if (!$(id).hidden) return [{ ...command, keys: (TOOLS[id] as Tool).keys, run: open }];
     if (!inCampaigns.includes(id)) return [];
     return campaigns.map((c) => ({ ...command, id: `${id} ${c.id}`, name: `${text} › ${c.name}`, opens: true, run: () => enter(c.id, open) }));
   });

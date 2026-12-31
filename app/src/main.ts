@@ -52,6 +52,7 @@ import { showPainting } from "./political-tools";
 import { saveAsFiles, showBackups, showHistory, showRecovered } from "./history";
 import { Party } from "./party";
 import { Journey, stopsOf, visitsOf } from "./journey";
+import { KEYS } from "./keys";
 import { eye, marks, markState } from "./marks";
 import { Navigation, starButton } from "./nav";
 import { Network } from "./network";
@@ -88,6 +89,7 @@ import { texts } from "./texts";
 import { dropDown, nameTool, pressTool, setUpMapBar, showEditing, type Entry as BarEntry } from "./map-bar";
 import { dropUndo, offerUndo } from "./undo";
 import { eventLine, timelinePage } from "./timeline";
+import { setUpTips, withKeys } from "./tip";
 import { TodayBox } from "./today";
 import { daylight, setHour } from "./daylight";
 import { fitTools, setUpTools, showTools, toolText, type ToolName } from "./tool-bar";
@@ -2703,7 +2705,8 @@ function setUp() {
   $("pin-filter").setAttribute("aria-label", texts.whichPins);
   $("pin-filter").onchange = () => run(showMap());
   let timer: number | undefined;
-  input.title = texts.searchKeys;
+  input.title = texts.searchHelp;
+  withKeys(input, KEYS.search);
   chooseByKeys(input, () => $("page"), () => searched === input.value, () => {
     clearTimeout(timer);
     if (searched === input.value && $("page").querySelector(":is(.results, .commands)")) return Promise.resolve();
@@ -2728,6 +2731,7 @@ function setUp() {
     rest: (on) => navigation.rest(on),
     lists: () => [$("records")],
   });
+  setUpTips();
   setUpPreviews(() => overview, showError);
   setUpRecent(input, () => ({ place, records: overview?.records ?? [], openPage }), openRecord);
   setUpShortcuts();

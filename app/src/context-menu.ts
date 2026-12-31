@@ -2,7 +2,7 @@
 // it is said by whoever drew the thing that was clicked.
 import { button, make } from "./dom";
 import { icon, type Sign } from "./look";
-import { isMac } from "./steps";
+import { isMac } from "./keys";
 import { texts } from "./texts";
 
 /** One line of a menu. With `inside` it opens other lines in place of these. */

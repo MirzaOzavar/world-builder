@@ -1,10 +1,12 @@
 // Focus: only the map, or only the text of the open page, and nothing else of the
 // window. The same key or Escape brings everything back.
 import { $, make } from "./dom";
+import { KEYS } from "./keys";
 import { icon } from "./look";
 import { texts } from "./texts";
+import { tells } from "./tip";
 
-const KEY = "F9";
+const [KEY] = KEYS.focus;
 /** How long the way out stays in sight after the pointer moved. */
 const SHOWN = 2500;
 
@@ -67,8 +69,7 @@ export function setUpFocus(starts: () => void) {
   begin = starts;
   const opens = $("focus");
   opens.append(icon("focus"));
-  opens.title = `${texts.focus} (${KEY})`;
-  opens.setAttribute("aria-label", opens.title);
+  tells(opens, texts.focus, KEYS.focus);
   opens.onclick = toggle;
   const out = wayOut();
   out.append(make("span", texts.leaveFocus), make("kbd", "Esc"));

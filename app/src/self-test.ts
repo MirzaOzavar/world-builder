@@ -462,9 +462,8 @@ async function steps() {
     press("ArrowDown");
     const second = names()[1]!;
     equal(document.querySelector(".results .chosen strong")?.textContent, second, "chosen");
-    press("ArrowUp");
     press("Enter");
-    await opened("The Grey Heron");
+    await opened(second);
     fill("#search", "heron");
     await until("results", () => names().length);
     fill("#search", "");
@@ -1633,66 +1632,102 @@ async function steps() {
     click("#close-page");
   });
 
-  await check("one row of buttons on the map, lists under them, and a strip of tools", async () => {
-    const at = (id: string) => document.getElementById(id)!;
-    const box = (id: string) => at(id).getBoundingClientRect();
-    const seen = (id: string) => at(id).checkVisibility();
-    const inUse = () => [...document.querySelectorAll('#map-tools [aria-pressed="true"]')].map((e) => e.id);
-    const press = (key: string) => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  await check("the search finds commands, apart from the world, and runs none that was not chosen", async () => {
+    const field = document.querySelector<HTMLInputElement>("#search")!;
+    const press = (key: string, repeat = false) => field.dispatchEvent(new KeyboardEvent("keydown", { key, repeat, bubbles: true, cancelable: true }));
+    const all = () => [...document.querySelectorAll<HTMLButtonElement>(".commands [data-command]")];
+    const names = () => all().map((e) => e.querySelector("strong")!.textContent);
+    const command = (id: string) => all().find((e) => e.dataset.command === id);
+    const chosen = () => document.querySelector<HTMLElement>("#page .chosen");
+    const find = async (words: string, id: string) => {
+      fill("#search", words);
+      return until(`the command ${id}`, () => heading() === (words[0] === ">" ? texts.commands.title : texts.results(words)) && command(id));
+    };
+    const roadInUse = () => document.getElementById("add-road")!.getAttribute("aria-pressed") === "true";
+    const { tools } = texts.commands;
     if (pageShown()) click("#close-page");
-    if (seen("map-tools")) click("#edit-map");
-    equal([seen("add-map"), seen("maps"), seen("map-tools")], [false, true, false], "a map can be added from the list");
-    if (box("map-row").width > 820) equal(box("map-row").height, 36, "height of the row");
+    await until("no page", () => !pageShown());
 
-    // The lists: by the keys, one at a time, and away with Escape or a click elsewhere.
-    const lines = (start: string) => [...document.querySelectorAll(`#${start} + div button`)].map((e) => e.textContent);
-    click("#maps");
-    equal(lines("maps"), [...state().overview.maps.map((m) => m.name), texts.addMap, texts.seenByPlayers, texts.deleteThisMap], "under the name of the map");
-    press("ArrowDown");
+    // Apart from the world, with what it is, where it is, and only a few at first.
+    await find("road", "add-road");
+    equal(names().slice(0, 2), [tools["add-road"].name, tools.automize.name], "the commands about roads");
+    equal(document.querySelector(".commands h2")!.textContent, texts.commands.title, "their heading");
+    equal([document.querySelector(".results .commands"), document.querySelector(".commands .results")], [null, null], "in a box of their own");
+
+    // Without a record, Enter only chooses, also when it is held down. The next one runs it.
+    await find("automizer", "automize");
+    equal(document.querySelectorAll(".results button").length, 0, "no record");
+    press("Enter");
+    await until("chosen", () => chosen()?.dataset.command === "automize");
+    press("Enter", true);
+    await wait(200);
+    equal([pageShown(), document.getElementById("shaping")!.hidden], [true, true], "nothing runs yet");
+    press("Enter");
+    await until("the panel", () => document.getElementById("automize")!.getAttribute("aria-pressed") === "true");
+    equal([field.value, pageShown(), document.getElementById("map-tools")!.hidden], ["", false, false], "on the whole map, with its strip open");
+
+    // One in use stays in use. What is grey says why, and the keys pass over it.
+    (await find("automizer", "automize")).click();
+    await until("the map again", () => !pageShown());
+    await wait(200);
+    equal(document.getElementById("automize")!.getAttribute("aria-pressed"), "true", "still in use");
+    const paint = await find("paint", "paint-map");
+    equal([paint.disabled, paint.textContent!.includes(texts.onlyClean)], [true, true], "it needs the clean map");
+    click("#edit-map");
+
+    // Where the world has something of this name, Enter opens that, and the arrows lead up to the commands.
+    fill("#search", "");
+    await until("nothing", () => !pageShown());
+    await addRecord("New road to the harbour");
+    await find("new road", "add-road");
+    press("Enter");
+    await opened("New road to the harbour");
+    equal(roadInUse(), false, "no command");
+    await find("new road", "add-road");
     press("ArrowUp");
-    equal(document.activeElement!.textContent, texts.deleteThisMap, "from the first line up to the last");
-    press("Escape");
-    equal([lines("maps"), document.activeElement!.id], [[], "maps"], "closed by Escape");
-    click("#maps");
-    click("#layers");
-    equal([lines("maps"), lines("layers")], [[], [texts.picture2d, texts.cleanMap]], "one list at a time");
-    document.body.click();
-    equal(lines("layers"), [], "closed by a click elsewhere");
+    equal(chosen()?.dataset.command, all().at(-1)!.dataset.command, "the nearest command");
+    while (chosen()!.dataset.command !== "add-road") press("ArrowUp");
+    press("Enter");
+    await until("the tool", roadInUse);
+    equal(heading(), "New road to the harbour", "beside the page that was open before");
+    click("#edit-map");
 
-    // The strip stays, whichever tool is in use.
-    click("#edit-map");
-    equal([seen("map-tools"), inUse()], [true, []], "the strip");
-    equal([...document.querySelectorAll("#map-tools :disabled")].map((e) => e.id), ["shape", "paint-map"], "what needs the clean map or 3D");
-    const free = () => Math.min(box("shaping").top, seen("today") ? box("today").top : Infinity) - box("map-tools").bottom;
-    useTool("pin-icons");
-    equal(inUse(), ["pin-icons"], "the first tool");
-    await until("the panel under the strip", () => free() > 0);
-    useTool("automize");
-    equal([inUse(), at("shaping").hidden], [["automize"], false], "another with one click");
-    useTool("add-road");
-    equal([inUse(), at("shaping").hidden], [["add-road"], true], "and one without a panel");
-    useTool("pin-icons");
-    click("#shaping button", texts.shapeDone);
-    equal([seen("map-tools"), inUse()], [true, []], "the strip stays when a tool is done");
-    useTool("name-pins");
-    equal(inUse(), ["name-pins"], "before it is closed");
-    click("#edit-map");
-    equal([seen("map-tools"), inUse(), at("shaping").hidden], [false, [], true], "closing it puts the tool away");
+    // A name of several words brings no command only because of one of them.
+    fill("#search", "road harbour");
+    await until("the record", () => document.querySelector(".results button") && heading() === texts.results("road harbour"));
+    equal(names(), [], "no command");
 
-    // Beside a page there is less room, and nothing leaves the window.
-    await openRecord("Akçakale");
-    click("#edit-map");
-    useTool("pin-icons");
-    await until("room for all", () => free() > 0);
-    const area = box("map-area");
-    for (const id of ["map-row", "map-tools", "shaping", "edit-map"]) {
-      const { left, right } = box(id);
-      if (left < document.getElementById("panel")!.getBoundingClientRect().right || right > area.right) throw new Error(`${id} has no room: ${left} to ${right}`);
-    }
-    if (box("shaping").bottom > area.bottom) throw new Error("the panel is higher than the window");
-    click("#edit-map");
+    // All of them: each has words of its own, and every setting is there.
+    await find(">", "add-road");
+    equal(new Set(all().map((e) => e.dataset.command)).size, all().length, "each once");
+    equal(all().filter((e) => e.querySelector("div > span")!.textContent!.length < 5).length, 0, "each says what it does");
+    equal(SETTING_NAMES.filter((name) => !command(`option ${name}`)), [], "settings");
+    equal(chosen()?.dataset.command, all().find((e) => !e.disabled)!.dataset.command, "the first is chosen");
+    (await find("> fps", "option fps")).click();
+    const options = document.querySelector<HTMLDialogElement>("#options")!;
+    await until("the options", () => options.open && options.contains(document.activeElement));
+    equal(document.activeElement!.closest<HTMLElement>("[data-setting]")?.dataset.setting, "fps", "at the setting");
+    options.close();
+
     click("#close-page");
+    await until("no page", () => !pageShown());
+    await backend.deleteRecord(recordId("New road to the harbour"));
   });
+
+  await check("the light of a map is changed from the search, and changed back", async () => {
+    if (!has3d) return;
+    if (pageShown()) click("#close-page");
+    await until("no page", () => !pageShown());
+    const before = setting("light");
+    fill("#search", "night");
+    (await until("the command", () => document.querySelector<HTMLElement>('[data-command="light night"]'))).click();
+    await until("the night in 3D", () => relief()?.light === "night", 25);
+    await undoChange();
+    await until("as before", () => relief()?.light === before);
+    fill("#search", "2d");
+    (await until("the way back", () => document.querySelector<HTMLElement>('[data-command="turn"]'))).click();
+    await until("the flat map", () => state().map && !relief()?.light && document.querySelectorAll(".pin").length);
+  }, 60);
 
   await check("a map goes to the trash and comes back with its record", async () => {
     const before = pins().length;
@@ -5804,7 +5839,7 @@ async function steps() {
       return until(`“${words}”`, () => row(name));
     };
     const tags = (entry: HTMLElement) => [...entry.querySelectorAll("small")].map((e) => e.textContent);
-    const screens = () => [...document.querySelectorAll(".screens button")].map((e) => e.textContent);
+    const screens = () => [...document.querySelectorAll(".commands [data-command] strong")].map((e) => e.textContent);
     const { campaigns } = state().worlds.find((w) => w.id === table)!;
     const road = campaigns.find((c) => c.name === "The Long Road")!;
 
@@ -5823,7 +5858,7 @@ async function steps() {
     fill("#search", "Combat");
     await until("the screen", () => screens().length);
     equal(screens(), [texts.combats], "screens");
-    click(".screens button");
+    click(".commands [data-command]");
     await until("the combats", () => heading() === texts.combats);
     // A category opens in the list.
     (await find("world atlas", "World Atlas")).click();
@@ -5832,7 +5867,7 @@ async function steps() {
     await openWorld(table);
     fill("#search", "Combat");
     await until("the screens of the campaigns", () => screens().includes(`${texts.combats} › ${road.name}`));
-    click(".screens button", road.name);
+    click(".commands [data-command]", road.name);
     await until("the combats", () => state().overview.name === road.name && heading() === texts.combats);
     await openWorld(table);
   });

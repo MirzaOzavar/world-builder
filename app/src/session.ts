@@ -2,13 +2,14 @@
 // and what happened on the right. All of it belongs to the session alone. A name that
 // exists is linked, and any other is a card that no record knows.
 import { linkNamesButton } from "./linking";
-import { backend, type CardKind, type CombatRow, type Happening, type Overview, type Plan, type PlanAct, type PlanCard, type PlanStep, type Progress } from "./backend";
+import { backend, smallImageUrl, type CardKind, type CombatRow, type Happening, type Overview, type Plan, type PlanAct, type PlanCard, type PlanStep, type Progress } from "./backend";
 import "./session.css";
 import { $, ask, askName, bin, button, make, menu } from "./dom";
 import { SectionEditor } from "./editor";
 import { recordChoices, type FieldsOptions } from "./fields";
 import { plainText } from "./history";
 import { icon, lookOf, paint, type Look } from "./look";
+import { enlarge } from "./pictures";
 import { roman, stepsIn } from "./plan-text";
 import { leads } from "./preview";
 import { wordsIn } from "./results";
@@ -666,6 +667,11 @@ export class Table {
     this.act({ do: "remove", id: card.id }, (ids) => offerUndo(texts.cardRemoved(card.name), () => this.act({ do: "bring_back", ids })));
   }
 
+  /** The first picture on the page of a linked record. */
+  pictureOf(card: PlanCard): string | null {
+    return this.tell.overview().records.find((r) => r.id === card.record)?.picture ?? null;
+  }
+
   /** Whether a linked record is of the campaign alone. */
   chipOf(card: PlanCard): string {
     if (card.combat) return card.combat.round > 1 ? texts.combatRuns(card.combat.round) : texts.combatReady;
@@ -785,6 +791,29 @@ class Card {
     this.element.append(this.head, this.says, about);
   }
 
+  /** Stands at the left like a portrait, and opens large to be shown to the players. */
+  private showPicture(picture: string | null, name: string) {
+    const { element } = this;
+    element.querySelector(".portrait")?.remove();
+    element.classList.toggle("pictured", !!picture);
+    if (!picture) return;
+    const open = button("", () => enlarge({ image: picture, caption: name }), "portrait");
+    open.title = texts.enlargePicture(name);
+    open.setAttribute("aria-label", open.title);
+    const image = make("img");
+    image.src = smallImageUrl(picture);
+    image.alt = "";
+    image.loading = "lazy";
+    image.decoding = "async";
+    // One that has not arrived on this computer yet leaves the card as it was.
+    image.onerror = () => {
+      open.remove();
+      element.classList.remove("pictured");
+    };
+    open.append(image);
+    element.prepend(open);
+  }
+
   /** As high as what is written in it. */
   private fit() {
     const { about } = this;
@@ -811,13 +840,15 @@ class Card {
     }
     this.stored = card.about;
     const chip = table.chipOf(card);
-    const drawn = JSON.stringify([{ ...card, about: "" }, chip, table.openStep, table.menuOf(card).length]);
+    const picture = table.pictureOf(card);
+    const drawn = JSON.stringify([{ ...card, about: "" }, chip, picture, table.openStep, table.menuOf(card).length]);
     if (drawn === this.drawn) return;
     this.drawn = drawn;
     const light = !card.record && !card.combat;
     const look = card.record ? lookOf(card.record) : LOOKS[card.what];
     paint(element, look);
     element.classList.toggle("light", light);
+    this.showPicture(picture, card.name);
     const { combat } = card;
     const name = make("div", "", "name");
     name.append(table.nameOf(card), make("small", chip, "chip"));

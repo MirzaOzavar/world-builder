@@ -133,15 +133,16 @@ const wordsOf = (text: string) => {
   return found;
 };
 
-/** How well a command fits, the least being the best. Every typed word has to begin
+/** How well a command fits, the least being the best. Those that fit alike stay in
+ * their order, which begins with what is used most. Every typed word has to begin
  * one of its own, so that a name such as "Night Watch" brings no command. */
 function fit({ id, name, words: more = "" }: Command, typed: string[]): number | undefined {
   const [own, all] = [wordsOf(name), wordsOf(`${name} ${more}`)];
   const begins = (among: string[]) => typed.every((word) => among.some((w) => w.startsWith(word)));
   if (!begins(all)) return undefined;
-  const rank = !begins(own) ? 2 : own[0].startsWith(typed[0]) ? 0 : 1;
+  const rank = begins(own) ? 0 : 1;
   // There are many settings, and what does something goes before them.
-  return rank + (id.startsWith("option ") ? 3 : 0);
+  return rank + (id.startsWith("option ") ? 2 : 0);
 }
 
 export const wantsCommands = (query: string) => query.trimStart().startsWith(ALL);

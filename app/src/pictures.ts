@@ -20,7 +20,7 @@ function small(picture: Picture): HTMLElement {
 }
 
 /** Covers everything, also in the player view. A click or Escape closes it. */
-function enlarge(picture: Picture) {
+export function enlarge(picture: Pick<Picture, "image" | "caption">) {
   const dialog = $<HTMLDialogElement>("picture");
   const image = make("img");
   image.src = imageUrl(picture.image);

@@ -123,6 +123,22 @@ function show(section: SectionName) {
   if (!dialog.open) dialog.showModal();
 }
 
+/** Everything that can be set or opened here, for the search. */
+export function optionPlaces() {
+  return (Object.entries(SECTIONS) as [SectionName, Section][]).flatMap(([section, { sign, settings = [], actions: opens = [] }]) =>
+    [...settings, ...opens].map((name) => ({ name, sign, section: texts.optionSections[section], open: () => showOption(section, name) })),
+  );
+}
+
+/** Opens the window at one of them, and points at it. */
+function showOption(section: SectionName, name: string) {
+  show(section);
+  const row = $("options").querySelector<HTMLElement>(`[data-setting="${name}"]`);
+  row?.scrollIntoView({ block: "nearest" });
+  row?.classList.add("found-part");
+  row?.querySelector<HTMLElement>("input, select, [aria-pressed=true], button")?.focus();
+}
+
 export function setUpOptions(what: Actions) {
   actions = what;
   const opens = withIcon($("open-options"), "options", texts.options);

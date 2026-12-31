@@ -791,6 +791,55 @@ async function steps() {
     dialog("ask").close();
   });
 
+  await check("focus leaves only the map, or only the texts, and gives everything back", async () => {
+    const press = (key: string, more: KeyboardEventInit = {}) =>
+      (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...more }));
+    const seen = (selector: string) => {
+      const box = document.querySelector(selector)?.getBoundingClientRect();
+      return !!box?.width && !!box.height;
+    };
+    const left = () => ["nav", "#search", "#map-bar", "#map-foot", ".zoom-bar"].filter(seen);
+    const size = () => document.getElementById("map")!.getBoundingClientRect();
+    if (pageShown()) click("#close-page");
+    await until("no page", () => !pageShown());
+    await until("the map", () => flat() && seen("#map-bar"));
+    const [before, view, pins, there] = [size().width, flat()!.percent, document.querySelectorAll("#map .pin").length, left()];
+
+    press("F9");
+    equal(left(), [], "beside the map");
+    equal([size().width, size().height], [innerWidth, innerHeight], "size of the map");
+    await until("a larger map", () => flat()!.map.getSize().x === innerWidth);
+    await until("the same view", () => Math.abs(flat()!.percent - view) < 0.5);
+    equal(document.querySelectorAll("#map .pin").length, pins, "pins");
+    press("Escape");
+    equal(left(), there, "after Escape");
+    equal(size().width, before, "size after it");
+    await until("the same view again", () => Math.abs(flat()!.percent - view) < 0.5);
+    equal(document.querySelectorAll("#map .pin").length, pins, "pins after it");
+
+    await openRecord("Akçakale");
+    const written = document.querySelector<HTMLElement>("#page > article .tiptap, #page > [role=tabpanel] > article .tiptap")!;
+    written.focus();
+    click("#focus");
+    equal(left(), [], "beside the page");
+    equal([".meta", ".tabs", ".backlinks", "#page-controls", "#page .star"].filter(seen), [], "beside the texts");
+    equal([seen("#page h1"), document.activeElement === written], [true, true], "the name, and the cursor in the text");
+    // What must be known is still told.
+    const status = document.getElementById("status")!;
+    const was = status.classList.contains("error");
+    status.classList.add("error");
+    equal(seen("#status"), true, "an error");
+    status.classList.toggle("error", was);
+    press("k", { code: "KeyK", ctrlKey: true });
+    equal([seen("nav"), document.activeElement?.id], [true, "search"], "searching ends it");
+    (document.activeElement as HTMLElement).blur();
+    press("F9");
+    equal(seen("nav"), false, "again");
+    click("#close-page");
+    await until("everything, without a page", () => seen("nav"));
+    await openRecord("Akçakale");
+  });
+
   await check("the options hold every setting, apply it at once and can be reset", async () => {
     document.body.dispatchEvent(new KeyboardEvent("keydown", { key: ",", ctrlKey: true, bubbles: true, cancelable: true }));
     await until("the options", () => dialog("options").open);

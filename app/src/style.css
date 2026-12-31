@@ -79,6 +79,8 @@ button.step:disabled { opacity: 0.3; }
 [data-names="none"] #search { flex-shrink: 4; min-width: 90px; }
 [data-names="none"] #status { flex: 1 1 60px; }
 [data-names="none"] #player-view span { display: none; }
+/* It has a key too. */
+[data-names="none"] #focus { display: none; }
 /* Their words are cut before anything leaves the window. */
 [data-names="none"] :is(#drive, #attention) { flex: 0 1 auto; min-width: 36px; overflow: hidden; }
 
@@ -1015,10 +1017,16 @@ body[data-focus] header > #attention:not([hidden]) ~ #status.error, body[data-fo
 body[data-focus="page"] #panel { inset: 0; width: 100%; border-radius: 0; background: var(--back); box-shadow: none; }
 body[data-focus="page"] :is(#page-controls, #web) { display: none; }
 body[data-focus="page"] #page { padding-block: 9vh 40vh; }
-/* Of a record only its name and its texts. A tab without texts is shown whole. */
-body[data-focus="page"] #page:has([role="tabpanel"]:not([hidden]) > article) > :not(.head, [role="tabpanel"]),
-body[data-focus="page"] #page [role="tabpanel"]:has(> article) > :not(article),
-body[data-focus="page"] #page:has([role="tabpanel"]:not([hidden]) > article) > .head > :not(h1),
+/* The network takes the place of the map. */
+body[data-focus="map"][data-web]:not([data-page]) { --web: 100%; }
+body[data-focus="map"]:not([data-page]) #web { width: calc(100% - 2 * var(--gap)); }
+body[data-focus="map"] #close-web { display: none; }
+/* Beside the way back. */
+body[data-focus="map"] #web-head { right: 196px; }
+/* Of a record only its name and its texts. Without texts, as in some tabs, all of it. */
+body[data-focus="page"] #page:has(> .head > .star):is(:has(> article), :has(> [role="tabpanel"]:not([hidden]) > article)) > :not(.head, article, [role="tabpanel"]),
+body[data-focus="page"] #page:has(> .head > .star):is(:has(> article), :has(> [role="tabpanel"]:not([hidden]) > article)) > .head > :not(h1),
+body[data-focus="page"] #page > [role="tabpanel"]:has(> article) > :not(article),
 body[data-focus="page"] #page article > .aside { display: none; }
 body[data-focus="page"] #page > .head { margin-bottom: 26px; }
 /* The way back, only while the pointer moves. */

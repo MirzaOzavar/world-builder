@@ -30,7 +30,7 @@ function keepingPlace(change: () => void) {
   const area = $("page-area");
   const top = area.getBoundingClientRect().top;
   const written = document.activeElement?.closest<HTMLElement>("#page article");
-  const read = [...area.querySelectorAll<HTMLElement>("#page [role=tabpanel] > article")].find(
+  const read = [...area.querySelectorAll<HTMLElement>("#page > article, #page > [role=tabpanel] > article")].find(
     (part) => part.getBoundingClientRect().bottom > top + 40,
   );
   const part = written ?? read;

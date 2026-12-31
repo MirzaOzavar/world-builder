@@ -56,6 +56,12 @@ body[data-session] #cast:has(> .lines) { display: flex; }
 .step-page .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 10px; }
 article.plan-card { display: flex; flex-direction: column; gap: 3px; min-width: 0; margin: 0; padding: 8px 6px 8px 13px; border-left: 4px solid var(--topic); border-radius: 5px 10px 10px 5px; background: var(--field); }
 article.plan-card.light { border-left-style: dashed; border-left-color: var(--attention); }
+/* The picture of its record stands at the left, however long the note beside it is.
+ * Faces are mostly in the upper part. */
+article.plan-card.pictured { position: relative; min-height: 128px; padding-left: 101px; }
+.plan-card .portrait { position: absolute; left: 8px; top: 8px; width: 84px; height: 112px; padding: 0; overflow: hidden; border: 0; border-radius: 6px; background: var(--back); cursor: zoom-in; }
+.portrait img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
+.pictured .of-card > .icon { display: none; }
 .of-card { display: flex; gap: 6px; align-items: start; }
 .of-card .name { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 1px 8px; align-items: center; padding-top: 1px; }
 .of-card > .icon { flex: none; margin-top: 5px; color: var(--topic); }

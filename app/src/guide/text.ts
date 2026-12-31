@@ -568,6 +568,8 @@ The tab ${b(texts.sessionSide)} is made for the evening at the table. It belongs
 3. Open a step and write what you prepared.
 4. Type names of people, places, items or combats into the field below it. One that exists is linked, a new one becomes a card of this session.
 
+When the page of a linked record has a picture, its first one stands at the left of the card. A click on it shows it large.
+
 Drag a step to move it, and to the right to put it under another one.
 
 ## At the table

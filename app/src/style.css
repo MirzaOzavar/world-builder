@@ -42,7 +42,7 @@ header {
 }
 header button { display: flex; gap: 7px; align-items: center; height: 34px; white-space: nowrap; border-color: transparent; }
 /* Rarely needed, so a sign is enough. */
-#sync, #drive.quiet, #open-options { padding: 0 9px; background: none; color: var(--soft); }
+#sync, #drive.quiet, #focus, #open-options { padding: 0 9px; background: none; color: var(--soft); }
 #sync span, #drive.quiet span, #open-options span { display: none; }
 [hidden] { display: none !important; }
 .attention { background: var(--attention); border-color: transparent; color: var(--on-accent); font-weight: 600; }
@@ -999,3 +999,31 @@ dialog p { margin: 8px 0; }
 #options > .main { position: absolute; right: 22px; bottom: 18px; }
 /* Pictures a second, over the corner of what is drawn in 3D. */
 .fps { position: absolute; z-index: 1000; right: var(--gap); bottom: calc(var(--gap) + 42px); padding: 3px 10px; border-radius: 7px; background: color-mix(in srgb, var(--back) 82%, transparent); font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--text); pointer-events: none; }
+
+/* ---- focus: only the map, or only the text of the open page ---- */
+body[data-focus] { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+body[data-focus] :is(nav, #list-edge, #beside, #cast, .zoom-bar), body[data-focus] :is(#map-bar, #map-foot, #shaping, #measured),
+body[data-focus] #players > :is(.top, ul), body[data-focus] #players .area > :is(.tools, .today) { display: none !important; }
+body[data-focus] :is(main, #players .area) { border-radius: 0; }
+body[data-focus] #players { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+/* Of the bar at the top only what the user has to know. */
+body[data-focus] header { display: contents; }
+body[data-focus] header > :not(#attention, #status.error) { display: none; }
+body[data-focus] header > :is(#attention, #status.error) { position: fixed; z-index: 1300; top: 14px; left: 50%; max-width: 50vw; translate: -50% 0; }
+body[data-focus] header > #status.error { padding: 6px 14px; border-radius: 9px; background: var(--field); box-shadow: 0 0 0 1px var(--line), 0 8px 24px rgb(0 0 0 / 45%); }
+body[data-focus] header > #attention:not([hidden]) ~ #status.error, body[data-focus] header > #status.error:has(~ #attention:not([hidden])) { top: 58px; }
+body[data-focus="page"] #panel { inset: 0; width: 100%; border-radius: 0; background: var(--back); box-shadow: none; }
+body[data-focus="page"] :is(#page-controls, #web) { display: none; }
+body[data-focus="page"] #page { padding-block: 9vh 40vh; }
+/* Of a record only its name and its texts. A tab without texts is shown whole. */
+body[data-focus="page"] #page:has([role="tabpanel"]:not([hidden]) > article) > :not(.head, [role="tabpanel"]),
+body[data-focus="page"] #page [role="tabpanel"]:has(> article) > :not(article),
+body[data-focus="page"] #page:has([role="tabpanel"]:not([hidden]) > article) > .head > :not(h1),
+body[data-focus="page"] #page article > .aside { display: none; }
+body[data-focus="page"] #page > .head { margin-bottom: 26px; }
+/* The way back, only while the pointer moves. */
+#leave-focus { position: fixed; z-index: 1300; top: 14px; right: 16px; display: flex; gap: 10px; align-items: center; height: 36px; padding: 0 8px 0 14px; border-color: transparent; border-radius: 9px; background: color-mix(in srgb, var(--field) 94%, transparent); box-shadow: 0 0 0 1px var(--line), 0 4px 16px rgb(0 0 0 / 45%); font-size: 14px; opacity: 0; transition: opacity 0.3s; }
+#leave-focus kbd { padding: 1px 7px; border-radius: 5px; background: var(--back); color: var(--soft); font: 12px var(--interface); }
+body:not([data-focus]) #leave-focus { display: none; }
+body[data-moved] #leave-focus, #leave-focus:is(:hover, :focus-visible) { opacity: 1; }
+[data-calm] #leave-focus { transition: none; }

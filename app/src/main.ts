@@ -65,6 +65,7 @@ import { templatesPage } from "./templates";
 import { secretsOfSession, secretsPage } from "./secrets";
 import { asRelief, isClean, isIn3d, load3d, politicalOf, setClean, setIn3d, setPolitical, showScreen } from "./screens";
 import { onSetting, setting } from "./settings";
+import { focusNow, leaveFocus, setUpFocus } from "./focus";
 import { setUpShortcuts, showShortcuts } from "./shortcuts";
 import { setUpListEdge } from "./list-edge";
 import { listenForSteps, lookAgain, onlyFolderDiffers, Steps, type Step } from "./steps";
@@ -696,6 +697,8 @@ function hidePage() {
   document.body.removeAttribute("data-session");
   $("page").replaceChildren();
   showPanel(false);
+  // Without its page there is nothing to focus on.
+  if (focusNow() === "page") leaveFocus();
   network.choose(undefined);
   map?.cover(covered());
 }
@@ -2187,6 +2190,7 @@ function setUp() {
   setUpPreviews(() => overview, showError);
   setUpRecent(input, () => ({ place, records: overview?.records ?? [], openPage }), openRecord);
   setUpShortcuts();
+  setUpFocus(closeTools);
   setUpOptions({
     drive: openDrive,
     backups: () => run(backups()),

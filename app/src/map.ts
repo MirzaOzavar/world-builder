@@ -194,9 +194,12 @@ export class WorldMap implements MapScreen {
         const filling = Math.min(this.map.getBoundsZoom(bounds, true), this.fitted + MOST_CUT_OFF);
         this.map.setView(bounds.getCenter(), filling, { animate: false });
         this.limit();
-        // A larger window fits the map at another zoom.
+        // In a larger window the map is larger too, as in 3D. Else it would count as seen
+        // from further away, and pins that wait for a closer look would go.
         this.map.on("resize", () => {
+          const { percent } = this;
           this.fit();
+          this.map.setView(this.map.getCenter(), this.fitted + Math.log2(percent / 100), { animate: false });
           this.choose();
           this.bar.show(this.percent);
         });

@@ -20,6 +20,7 @@ const LIST: [string, [Ways, string][]][] = [
       [isMac ? [["⌘", "]"], [words.sideButton]] : [["Alt", "→"], [words.sideButton]], words.forward],
       [[[ctrl, shift, "N"]], words.note],
       [[[ctrl, ","]], words.options],
+      [[["F9"]], words.focus],
       [[["F1"], ["?"]], words.list],
     ],
   ],

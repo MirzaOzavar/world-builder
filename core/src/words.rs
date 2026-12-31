@@ -405,7 +405,7 @@ impl View<'_> {
 
 impl Store {
     /// Every place in a world and its campaigns where the words stand, whichever of them
-    /// is open. Says also whether there are more than the most that are looked through.
+    /// is open. Says also whether there are more than the most that are gathered.
     pub fn find_words(&self, place: &str, wanted: &Wanted) -> Result<(Vec<Passage>, bool)> {
         let mut found = vec![];
         if wanted.words.trim().is_empty() {
@@ -421,7 +421,14 @@ impl Store {
                 views.push((view, Some(Named { id, name })));
             }
         }
-        for mut item in self.items_with(wanted)? {
+        for id in self.items_with(wanted)? {
+            // Enough to say that the words are too common.
+            if found.len() > MOST_PASSAGES {
+                break;
+            }
+            let Some(mut item) = self.get_any(&id)? else {
+                continue;
+            };
             let seen = seal(&item.body)?;
             let mut here = self.passages(&mut item, wanted, &seen)?;
             if here.is_empty() {
@@ -461,7 +468,7 @@ impl Store {
     }
 
     /// Items that may have the words. Most are left out before they are taken apart.
-    fn items_with(&self, wanted: &Wanted) -> Result<Vec<Item>> {
+    fn items_with(&self, wanted: &Wanted) -> Result<Vec<Id>> {
         let written = serde_json::to_string(wanted.words.trim())?;
         let anywhere = Wanted {
             words: written[1..written.len() - 1].into(),
@@ -480,7 +487,7 @@ impl Store {
                 false => body.contains(&anywhere.words),
             };
             if may_have {
-                found.extend(self.get_any(&id)?);
+                found.push(id);
             }
         }
         Ok(found)

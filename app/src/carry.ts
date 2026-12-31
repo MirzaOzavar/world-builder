@@ -5,7 +5,7 @@
 import type { Named } from "./backend";
 import { make } from "./dom";
 import { icon, lookOf, paint } from "./look";
-import { isMac } from "./steps";
+import { isMac } from "./keys";
 import { texts } from "./texts";
 
 /** `from` is the category it was seen in, and leaves when it is moved. */

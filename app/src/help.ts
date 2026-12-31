@@ -2,8 +2,10 @@
 // it is opened.
 import { $, button, menu, withIcon } from "./dom";
 import { leaveFocus } from "./focus";
+import { KEYS } from "./keys";
 import { showShortcuts } from "./shortcuts";
 import { texts } from "./texts";
+import { tells, withKeys } from "./tip";
 
 const t = texts.helping;
 
@@ -53,17 +55,18 @@ export async function startTour() {
 export const firstTour = async () => void (localStorage.getItem(TOLD) || (await startTour()));
 
 export function setUpHelp({ updates, about, run }: { updates: () => void; about: () => void; run: (work: Promise<unknown>) => void }) {
-  const guide = withIcon(button("", () => run(openGuide())), "book", t.guide);
+  const guide = withKeys(withIcon(button("", () => run(openGuide())), "book", t.guide), KEYS.guide);
   const area = menu(
     [
       guide,
       withIcon(button("", () => run(startTour())), "flag", t.takeTour),
-      withIcon(button("", showShortcuts), "keyboard", texts.shortcuts),
+      withKeys(withIcon(button("", showShortcuts), "keyboard", texts.shortcuts), KEYS.list),
       withIcon(button("", updates), "sync", t.updates),
       withIcon(button("", about), "globe", t.about),
     ],
-    { sign: "gap", name: `${t.help} (F1)` },
+    { sign: "gap", name: t.help },
   );
+  tells(area.querySelector("button")!, t.help, KEYS.guide);
   $("help").replaceChildren(area);
   document.addEventListener("keydown", (event) => {
     if (event.key !== "F1" || event.ctrlKey || event.metaKey) return;

@@ -1125,6 +1125,11 @@ dialog p { margin: 8px 0; }
 .preview .hint { color: var(--soft); }
 @keyframes appear { from { opacity: 0; } }
 [data-calm] .preview { animation: none; }
+/* What a button is and its keys, after the pointer rested on it. */
+.tip { position: fixed; z-index: 2200; box-sizing: border-box; display: flex; gap: 10px; align-items: center; width: max-content; max-width: 320px; padding: 6px 10px; border-radius: 7px; background: var(--field); box-shadow: 0 0 0 1px var(--line), 0 6px 20px rgb(2 6 16 / 60%); color: var(--text); font: 13.5px/1.4 var(--interface); text-align: left; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; animation: appear 0.12s ease-out; }
+.tip .keys { flex: none; display: inline-flex; gap: 3px; }
+.tip kbd { padding: 0 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: var(--back); font: 12.5px/1.5 var(--interface); }
+[data-calm] .tip { animation: none; }
 #recent { position: fixed; z-index: 1250; box-sizing: border-box; padding: 6px; border: 1px solid var(--line); border-radius: 11px; background: var(--paper); box-shadow: 0 10px 30px rgb(2 6 16 / 60%); }
 #recent h2 { margin: 4px 10px 6px; font: 600 12.5px var(--interface); color: var(--soft); }
 #recent button { display: flex; gap: 11px; align-items: center; width: 100%; padding: 6px 10px; border-color: transparent; background: none; text-align: left; }

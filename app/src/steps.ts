@@ -1,9 +1,11 @@
 // The way the user went through what was open, to go back on it and forward again,
 // as in a browser. It is remembered only while the window is open.
 import { button } from "./dom";
+import { isMac, KEYS } from "./keys";
 import { icon } from "./look";
 import type { MapScreen, View } from "./map";
 import { texts } from "./texts";
+import { tells } from "./tip";
 
 /** What the panel over the map shows: the page of a record, a screen of the bar at
  * the top, what a search found, or nothing. */
@@ -133,13 +135,12 @@ export class Steps {
   /** Something may have been deleted, or have come back. */
   show() {
     for (const [element, by, text, keys] of [
-      [this.back, -1, texts.stepBack, texts.stepBackKeys],
-      [this.forward, 1, texts.stepForward, texts.stepForwardKeys],
+      [this.back, -1, texts.stepBack, KEYS.back],
+      [this.forward, 1, texts.stepForward, KEYS.forward],
     ] as const) {
       const to = this.beside(by);
       element.disabled = to === undefined;
-      element.title = `${text(to === undefined ? undefined : this.all[to].name)} (${keys})`;
-      element.setAttribute("aria-label", element.title);
+      tells(element, text(to === undefined ? undefined : this.all[to].name), keys);
     }
   }
 }
@@ -152,8 +153,6 @@ export const onlyFolderDiffers = (a: Step, b: Step) =>
 /** Shows the map as it was, if it is the same one. */
 export const lookAgain = (step: Step | undefined, map: MapScreen | undefined, shown: string | undefined): boolean =>
   !!step?.view && !!map && step.map === shown && map.showView(step.view);
-
-export const isMac = navigator.userAgent.includes("Mac");
 
 /** The keys of browsers, and the buttons at the side of a mouse. */
 export function listenForSteps(go: (by: 1 | -1) => void) {

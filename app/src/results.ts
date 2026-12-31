@@ -1,6 +1,7 @@
 // What the search found, as a list from which one is chosen with the mouse or the
-// keyboard. It only shows the list; opening something is done by the window.
+// keyboard, and the commands that fit. It only shows them; the window does the rest.
 import { type Found } from "./backend";
+import type { Command } from "./commands";
 import { button, make } from "./dom";
 import { plainText } from "./history";
 import { icon, lookOf, lookOfCategory, paint, type Look } from "./look";
@@ -80,6 +81,10 @@ function entry(found: Found, open: (found: Found) => void): HTMLElement {
   const tags = [kind === "record" || !name ? "" : texts.foundKinds[kind], campaign ? texts.inCampaign(campaign.name) : ""];
   head.append(...tags.filter(Boolean).map((tag) => make("small", tag)));
   element.append(head);
+  if (kind === "record") {
+    element.dataset.record = found.id;
+    element.dataset.found = found.id;
+  }
   const shown = excerpt(text, words);
   if (shown || title) {
     const line = marked(shown, words, "span");
@@ -91,13 +96,51 @@ function entry(found: Found, open: (found: Found) => void): HTMLElement {
   return element;
 }
 
-/** The page of results. `screens` are parts of the application that are called so. */
-export function resultsPage(
-  query: string,
-  found: Found[],
-  open: (found: Found) => void,
-  screens: HTMLElement[] = [],
-): HTMLElement[] {
+/** How many commands are shown before more are asked for. */
+const COMMANDS_AT_FIRST = 3;
+
+function commandEntry(command: Command, run: (command: Command) => void): HTMLElement {
+  const { id, name, where, help, sign, keys, off } = command;
+  const element = button("", () => run(command));
+  element.dataset.command = id;
+  element.disabled = !!off;
+  const head = make("div", "", "found-name");
+  head.append(make("strong", name), make("small", where));
+  if (keys) head.append(make("kbd", keys));
+  const about = make("div");
+  about.append(head, make("span", off ?? help));
+  element.append(icon(sign), about);
+  if (!off) element.append(make("span", texts.commands.run, "run"));
+  return element;
+}
+
+/** Commands stand in a box of their own that says what they are, because a click on one
+ * does something, and does not open a page as everything else here. */
+function commandBox(commands: Command[], run: (command: Command) => void, atFirst: number): HTMLElement {
+  const box = make("section", "", "commands");
+  const head = make("header");
+  head.append(icon("bolt"), make("h2", texts.commands.title), make("small", texts.commands.about));
+  const add = (some: Command[]) => box.append(...some.map((one) => commandEntry(one, run)));
+  box.append(head);
+  add(commands.slice(0, atFirst));
+  const rest = commands.slice(atFirst);
+  if (rest.length) {
+    const more = button(texts.commands.more(rest.length), () => {
+      more.remove();
+      add(rest);
+    }, "more-commands");
+    box.append(more);
+  }
+  return box;
+}
+
+type Commands = { found: Command[]; run: (command: Command) => void; /** Whether nothing else was asked for. */ only: boolean };
+
+/** Players have none. */
+const NONE: Commands = { found: [], run: () => {}, only: false };
+
+/** The page of results. */
+export function resultsPage(query: string, found: Found[], open: (found: Found) => void, commands: Commands = NONE): HTMLElement[] {
   const list = make("ul", "", "results");
   const add = (some: Found[]) => {
     for (const one of some) {
@@ -107,15 +150,18 @@ export function resultsPage(
     }
   };
   add(found.slice(0, AT_FIRST));
-  const page: HTMLElement[] = [make("h1", texts.results(query))];
-  if (screens.length) {
-    const row = make("div", "", "screens");
-    row.append(...screens);
-    page.push(row);
+  const { only } = commands;
+  const page: HTMLElement[] = [make("h1", only ? texts.commands.title : texts.results(query))];
+  if (commands.found.length) {
+    const box = commandBox(commands.found, commands.run, only ? Infinity : COMMANDS_AT_FIRST);
+    if (only) box.querySelector("button:enabled")?.classList.add("chosen");
+    page.push(box);
   }
+  if (only) return commands.found.length ? page : [...page, make("p", texts.commands.none)];
+  if (commands.found.length) page.push(make("h2", texts.commands.inWorld, "in-world"));
   if (found[0]?.missing.length) page.push(make("p", texts.notAllWords, "hint"));
   if (found.length) page.push(list);
-  else if (!screens.length) page.push(make("p", texts.nothingFound), make("p", texts.nothingFoundHelp, "hint"));
+  else page.push(make("p", texts.nothingFound), make("p", texts.nothingFoundHelp, "hint"));
   const rest = found.slice(AT_FIRST);
   if (rest.length) {
     const more = button(texts.moreResults(rest.length), () => {
@@ -127,30 +173,44 @@ export function resultsPage(
   return page;
 }
 
-/** Arrows choose a result while the user stays in the search field, and Enter opens
- * the chosen one, or the first. `ready` waits until the results are those of what
- * is typed now. */
-export function chooseByKeys(input: HTMLInputElement, page: () => HTMLElement, ready: () => Promise<unknown>) {
-  const entries = () => [...page().querySelectorAll<HTMLElement>(".screens button, .results button")];
+/** Arrows choose a result while the user stays in the search field. Enter opens the
+ * chosen one, or else the first thing of the world. It never runs a command that nobody
+ * chose: where there is nothing else, the first Enter only chooses it. `isReady` tells
+ * whether the results are those of what is typed now, and `ready` waits for them. */
+export function chooseByKeys(input: HTMLInputElement, page: () => HTMLElement, isReady: () => boolean, ready: () => Promise<unknown>) {
+  const commands = () => [...page().querySelectorAll<HTMLElement>(".commands [data-command]:enabled")];
+  const results = () => [...page().querySelectorAll<HTMLElement>(".results button")];
+  const chosen = () => page().querySelector<HTMLElement>(":is(.commands, .results) .chosen");
+  const choose = (one: HTMLElement | undefined) => {
+    if (!one) return;
+    chosen()?.classList.remove("chosen");
+    one.classList.add("chosen");
+    one.scrollIntoView({ block: "nearest" });
+  };
   input.addEventListener("keydown", (event) => {
     if (event.isComposing || !input.value.trim()) return;
-    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (event.key === "Enter") {
       event.preventDefault();
+      // A key that is held down is one press.
+      if (event.repeat) return;
+      const now = isReady() ? chosen() : undefined;
+      if (now) return now.click();
       void ready().then(() => {
-        const all = entries();
-        const first = page().querySelector<HTMLElement>(".results button") ?? all[0];
-        (all.find((e) => e.classList.contains("chosen")) ?? first)?.click();
+        const [first] = results();
+        if (first) first.click();
+        else choose(commands()[0]);
       });
-    } else if (step) {
-      const all = entries();
-      if (!all.length) return;
-      event.preventDefault();
-      const now = all.findIndex((e) => e.classList.contains("chosen"));
-      const next = Math.max(0, Math.min(all.length - 1, now + step));
-      all[now]?.classList.remove("chosen");
-      all[next].classList.add("chosen");
-      all[next].scrollIntoView({ block: "nearest" });
+      return;
     }
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (!step) return;
+    // Commands stand above, and the way begins below them.
+    const [above, below] = [commands(), results()];
+    const all = [...above, ...below];
+    if (!all.length) return;
+    event.preventDefault();
+    const now = all.indexOf(chosen()!);
+    const start = step > 0 ? (below[0] ?? above[0]) : (above.at(-1) ?? below[0]);
+    choose(now < 0 ? start : all[Math.max(0, Math.min(all.length - 1, now + step))]);
   });
 }

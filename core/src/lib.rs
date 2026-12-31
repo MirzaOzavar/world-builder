@@ -7,6 +7,7 @@ mod atlas;
 pub mod backup;
 pub mod campaign;
 mod combat;
+mod copy;
 mod defaults;
 mod draft;
 pub mod drive;
@@ -35,6 +36,7 @@ pub use atlas::{MapPage, NewRoad, PinOpens, PinRow, PlacePage, RoadChanges, Road
 pub use backup::{Backup, BackupKind};
 pub use campaign::{CampaignLabel, Proposal, Proposed, SessionPage};
 pub use combat::{Combat, FighterChange, Known};
+pub use copy::Filed;
 pub use defaults::{category_id, relation_id, template_id};
 pub use draft::{Draft, DraftLink, DraftRecord};
 pub use drive::{Connection, DriveTransport, Request, Response};

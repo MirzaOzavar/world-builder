@@ -25,8 +25,9 @@ import { USUAL_RADIUS } from "./strokes";
 import { texts } from "./texts";
 import { daysOf, distanceInWords, measure, milesOf, paceOf, placeAfter, sizeInWords, timeInWords, type Found, type Measured } from "./travel";
 import { findWay } from "./way";
+import { isMac } from "./steps";
 import { crossings } from "./bridges";
-import { asPoints, curve, jointsOf, lengthOf, nearest } from "./lines";
+import { PARTS as WHOLE, asPoints, curve, jointsOf, lengthOf, nearest } from "./lines";
 import { Land } from "./way-land";
 import { Along, nearestPoint, pavedBy } from "./way-search";
 
@@ -109,6 +110,37 @@ const FIRST_LOOKS = "V0JMMQQAAwBYAAAAW3siZm9yZXN0IjoiYXV0dW1uIiwiZ3JvdW5kIjoic25
 const rightClick = (target: Element) =>
   target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }));
 
+const menuLines = () => [...document.querySelectorAll<HTMLButtonElement>(".context-menu button")].map((b) => b.textContent!.trim());
+/** Opens the menu of something and chooses a line of it. */
+const fromMenu = (target: Element, line: string) => {
+  rightClick(target);
+  const found = [...document.querySelectorAll<HTMLElement>(".context-menu button")].find((b) => b.textContent!.trim() === line);
+  if (!found) throw new Error(`no “${line}” in the menu: ${menuLines()}`);
+  found.click();
+};
+type Spot = { clientX: number; clientY: number };
+const middle = (element: Element): Spot => {
+  const { left, top, width, height } = element.getBoundingClientRect();
+  return { clientX: left + width / 2, clientY: top + height / 2 };
+};
+/** Carries something to a place in the window. `both` holds the key that leaves it where it was too. */
+async function carry(from: Element, to: Spot, { both = false, drop = true, on = async () => {} } = {}) {
+  const start = middle(from);
+  const send = (target: Element, type: string, at: Spot, buttons: number) =>
+    target.dispatchEvent(
+      new PointerEvent(type, { ...at, buttons, button: type === "pointermove" ? -1 : 0, pointerType: "mouse", pointerId: 77, bubbles: true, cancelable: true, [isMac ? "altKey" : "ctrlKey"]: both }),
+    );
+  send(from, "pointerdown", start, 1);
+  send(document.body, "pointermove", { clientX: start.clientX + 9, clientY: start.clientY + 2 }, 1);
+  send(document.body, "pointermove", to, 1);
+  await on();
+  if (drop) send(document.body, "pointerup", to, 0);
+  else document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  // Where it is let go, no click may arrive.
+  await wait(20);
+}
+const undoLine = () => document.querySelector(".undone span")?.textContent;
+
 /** A small clean map as the first version with them kept it. Never changed. */
 const FIRST_COAST = "V0JDMQcABQB4nGNgZGRgYmRgZGIAMrCzAQIhAB4=";
 
@@ -146,6 +178,7 @@ const openRecord = async (name: string) => {
   await until(`page ${name}`, () => state().editors !== before);
   await opened(name);
 };
+const second = () => state().second;
 const pageShown = () => !document.getElementById("panel")!.hidden;
 /** The names in the list on the left, without their signs and counts. */
 const listed = (rows: string) =>
@@ -210,6 +243,8 @@ async function withSetting<S extends Setting>(name: S, to: Value<S>, work: () =>
   await work().finally(() => reset(name));
 }
 const world = () => document.getElementById("world")!.textContent!;
+/** The line that offers it comes after what was changed is seen. */
+const undoChange = async () => (await until("the offer to undo", () => document.querySelector<HTMLElement>(".undone button"))).click();
 const dialog = (id: string) => document.getElementById(id) as HTMLDialogElement;
 
 /** A drawing of the size of a real map, made on the spot. */
@@ -447,9 +482,8 @@ async function steps() {
     press("ArrowDown");
     const second = names()[1]!;
     equal(document.querySelector(".results .chosen strong")?.textContent, second, "chosen");
-    press("ArrowUp");
     press("Enter");
-    await opened("The Grey Heron");
+    await opened(second);
     fill("#search", "heron");
     await until("results", () => names().length);
     fill("#search", "");
@@ -814,6 +848,234 @@ async function steps() {
     click("#all-records");
   });
 
+  /** Closes what was opened in the list, as the later checks expect it. */
+  const foldAll = () => {
+    click("#by-category");
+    for (;;) {
+      const open = [...document.querySelectorAll<HTMLElement>('#records .category button[aria-expanded="true"]')].pop();
+      if (!open) break;
+      open.click();
+    }
+    click("#all-records");
+  };
+
+  await check("a right-click opens a menu for records, categories and links, and leaves texts to the system", async () => {
+    click("#all-records");
+    const row = (name: string) =>
+      [...document.querySelectorAll<HTMLElement>("#records .record")].find((r) => r.querySelector("span")!.textContent === name)!;
+    const menu = () => document.querySelector<HTMLElement>(".context-menu");
+    const press = (key: string) => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    // Where nothing is offered, the web view does not offer to load the window anew either.
+    equal([rightClick(document.querySelector("header")!), !!menu()], [false, false], "the bar at the top");
+    await openRecord("The Grey Heron");
+    equal(rightClick(document.querySelector("#page .tiptap")!), true, "the menu of the system in a text");
+    equal(!!menu(), false, "no menu over it");
+
+    rightClick(row("Akçakale"));
+    const box = menu()!.getBoundingClientRect();
+    equal([box.left >= 0, box.top >= 0, box.right <= innerWidth, box.bottom <= innerHeight], [true, true, true, true], "the menu is in the window");
+    equal(menuLines().slice(0, 3), [texts.open, texts.openBeside, texts.showOnMap], "the first lines");
+    equal(menuLines().at(-1), texts.delete, "the last line");
+    // With the keys only: down to the second line, and away.
+    press("ArrowDown");
+    press("ArrowDown");
+    equal(document.activeElement!.textContent, texts.openBeside, "the chosen line");
+    press("Escape");
+    equal([!!menu(), heading()], [false, "The Grey Heron"], "closed, and nothing happened");
+    rightClick(row("Akçakale"));
+    document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    equal(!!menu(), false, "a click beside it closes it");
+
+    fromMenu(row("Akçakale"), texts.starOn);
+    await until("the star", () => state().overview.starred.includes(recordId("Akçakale")));
+    fromMenu(document.querySelector("#starred li")!, texts.starOff);
+    await until("no star", () => !state().overview.starred.length);
+    fromMenu(row("Akçakale"), texts.rename);
+    fill("#ask input", "Akçahisar");
+    submit("#ask form");
+    await until("the other name", () => row("Akçahisar"));
+    fromMenu(row("Akçahisar"), texts.rename);
+    fill("#ask input", "Akçakale");
+    submit("#ask form");
+    await until("the name again", () => row("Akçakale"));
+
+    // A link in a text, and what stands on the page of the other one.
+    const link = await until("the link", () => document.querySelector('#page a[href^="record:"]'));
+    fromMenu(link, texts.open);
+    await opened("Akçakale");
+    fromMenu(await until("its link", () => document.querySelector(".backlinks button")), texts.open);
+    await opened("The Grey Heron");
+    // It can be linked without opening either page.
+    fromMenu(row("İnci Koyu"), texts.linkToOther);
+    fill("#ask .link-form input", "Işık Limanı");
+    submit("#ask .link-form");
+    const linked = async () => (await backend.page(recordId("İnci Koyu"))).links.map((l) => l.name);
+    for (let i = 0; i < 40 && !(await linked()).length; i++) await wait(50);
+    equal(await linked(), ["Işık Limanı"], "its links");
+    await backend.removeLink((await backend.page(recordId("İnci Koyu"))).links[0].id);
+
+    click("#by-category");
+    const { name } = state().overview.categories[0];
+    fromMenu(category(name), texts.newRecordHere);
+    fill("#ask input", "Passing guest");
+    submit("#ask form");
+    await opened("Passing guest");
+    equal(state().overview.categories[0].records.includes(recordId("Passing guest")), true, "in the category");
+    fromMenu(document.querySelector("#page h1")!, texts.delete);
+    await until("it is gone", () => !state().overview.records.some((r) => r.name === "Passing guest"));
+    foldAll();
+  });
+
+  await check("a record is carried to another category, or into both, and back", async () => {
+    await openRecord("The Grey Heron");
+    click("#by-category");
+    const [first, second] = state().overview.categories.filter((c) => !c.parent);
+    const id = recordId("İnci Koyu");
+    const isIn = () => [first, second].map((c) => state().overview.categories.find((n) => n.id === c.id)!.records.includes(id));
+    const before = isIn();
+    await backend.setCategory(id, first.id, true);
+    await backend.setCategory(id, second.id, false);
+    await openRecord("The Grey Heron");
+    click("#by-category");
+    await until("the start", () => String(isIn()) === "true,false");
+    if (category(first.name).querySelector("button")!.getAttribute("aria-expanded") === "false") toggle(first.name);
+    const row = () => [...document.querySelectorAll<HTMLElement>("#records .record")].find((r) => r.querySelector("span")!.textContent === "İnci Koyu")!;
+    const to = () => {
+      category(second.name).scrollIntoView({ block: "nearest" });
+      return middle(category(second.name));
+    };
+    await carry(row(), to(), {
+      on: async () => {
+        equal(document.querySelector(".carried small")?.textContent, texts.moveInto(second.name), "what is said beside the pointer");
+        equal(category(second.name).classList.contains("takes"), true, "the marked category");
+      },
+      drop: false,
+    });
+    equal([String(isIn()), !!document.querySelector(".carried")], ["true,false", false], "Esc lets it stay");
+    await carry(row(), to());
+    await until("the other category", () => String(isIn()) === "false,true");
+    equal(heading(), "The Grey Heron", "the page that was open");
+    click(".undone button");
+    await until("undone", () => String(isIn()) === "true,false");
+    await carry(row(), to(), { both: true });
+    await until("both categories", () => String(isIn()) === "true,true");
+    equal(undoLine(), texts.nowIn("“İnci Koyu”", second.name, false), "what is said");
+    // The same with the menu, without carrying.
+    fromMenu(row(), texts.takeOut(first.name));
+    await until("taken out", () => String(isIn()) === "false,true");
+    // As boxes a category is a place too.
+    const boxes = (as: string) => click(`#views [aria-label="${as}"]`);
+    boxes(texts.asBoxes);
+    try {
+      const folder = (name: string) => [...document.querySelectorAll<HTMLElement>("#records .folder")].find((f) => f.querySelector("span")!.textContent === name)!;
+      document.querySelector<HTMLElement>("#path .places button")?.click();
+      await until("all boxes", () => folder(second.name) && folder(first.name));
+      folder(second.name).querySelector("button")!.click();
+      const box = await until("its box", () => row());
+      equal(menuLines().length, 0, "no menu is open");
+      fromMenu(box, texts.takeOut(second.name));
+      await until("in none", () => String(isIn()) === "false,false");
+    } finally {
+      boxes(texts.asList);
+    }
+    await backend.setCategory(id, first.id, before[0]);
+    await backend.setCategory(id, second.id, before[1]);
+    await openRecord("The Grey Heron");
+    foldAll();
+  });
+
+  await check("chosen records are carried together, and the menu opens a page beside or copies it", async () => {
+    await openRecord("The Grey Heron");
+    click("#all-records");
+    const row = (name: string) =>
+      [...document.querySelectorAll<HTMLElement>("#records .record")].find((r) => r.querySelector("span")!.textContent === name)!;
+    const [target] = state().overview.categories.filter((c) => !c.parent);
+    const two = ["İnci Koyu", "Yelda"];
+    const holds = () => state().overview.categories.find((c) => c.id === target.id)!.records;
+    const inside = () => two.map((name) => holds().includes(recordId(name)));
+    equal(inside(), [false, false], "before");
+    fromMenu(row(two[0]), texts.selectThis);
+    row(two[1]).click();
+    rightClick(row(two[1]));
+    equal(document.querySelector(".context-menu .title")!.textContent, texts.chosen(2), "the menu is for both");
+    [...document.querySelectorAll<HTMLElement>(".context-menu button")].find((b) => b.textContent === texts.addTo)!.click();
+    [...document.querySelectorAll<HTMLElement>("#ask .pick button")].find((b) => b.querySelector("span")!.textContent === target.name)!.click();
+    await until("both in it", () => String(inside()) === "true,true");
+    // Both are carried out of it by one of them.
+    click("#by-category");
+    if (category(target.name).querySelector("button")!.getAttribute("aria-expanded") === "false") toggle(target.name);
+    fromMenu(row(two[0]), texts.selectThis);
+    row(two[1]).click();
+    const rest = () => category(texts.withoutCategory);
+    rest().scrollIntoView({ block: "nearest" });
+    await carry(row(two[0]), middle(rest()), {
+      on: async () => equal(document.querySelector(".carried")!.textContent, texts.records(2) + texts.takeOut(target.name), "what is carried"),
+    });
+    await until("both out of it", () => String(inside()) === "false,false");
+    click(".undone button");
+    await until("both back", () => String(inside()) === "true,true");
+    await backend.fileRecords(two.map((name) => ({ record: recordId(name), category: target.id, member: false })));
+
+    foldAll();
+    fromMenu(row("Akçakale"), texts.openBeside);
+    await until("the page beside", () => state().second.record === recordId("Akçakale"));
+    equal(heading(), "The Grey Heron", "the page that was open");
+    state().second.close();
+    fromMenu(row("Yelda"), texts.makeCopyOf);
+    await until("the question", () => document.querySelector("#ask .copying input"));
+    fill("#ask .copying input", "Yelda again");
+    submit("#ask .copying");
+    await opened("Yelda again");
+    fromMenu(row("Yelda again"), texts.delete);
+    await until("the copy is gone", () => !state().overview.records.some((r) => r.name === "Yelda again"));
+    await openRecord("The Grey Heron");
+  });
+
+  await check("a record that is carried onto the map gets a pin there, and the map has a menu", async () => {
+    const all = pins().length;
+    const map = document.getElementById("map")!;
+    const name = "İnci Koyu";
+    equal(pinNamed(name), undefined, "a pin before");
+    click("#close-page");
+    await until("the whole map", () => !pageShown());
+    click("#all-records");
+    const row = () => [...document.querySelectorAll<HTMLElement>("#records .record")].find((r) => r.querySelector("span")!.textContent === name)!;
+    row().scrollIntoView({ block: "nearest" });
+    const place = middle(map);
+    await carry(row(), place, { on: async () => equal(document.querySelector(".carried small")?.textContent, texts.putPin("Sample coast"), "what is said") });
+    await until("the pin", () => pinNamed(name));
+    const { u, v } = flat()!.under(place);
+    const pin = pinNamed(name)!;
+    equal([Math.abs(pin.x / WHOLE - u) < 0.001, Math.abs(pin.y / WHOLE - v) < 0.001, pin.record], [true, true, recordId(name)], "where it stands, and its record");
+    equal(pageShown(), false, "no page opened");
+    // The second time it may be meant to move.
+    await carry(row(), { clientX: place.clientX + 40, clientY: place.clientY });
+    click("#ask button", texts.movePinHere);
+    await until("the pin elsewhere", () => pinNamed(name)!.x > pin.x);
+    equal(pins().length, all + 1, "pins");
+    click(".undone button");
+    await until("the pin back", () => pinNamed(name)!.x === pin.x);
+
+    fromMenu(marker(name), texts.showPin);
+    await until("shown to players", () => pinNamed(name)!.open);
+    fromMenu(marker(name), texts.changeRecord);
+    equal(document.querySelector("#ask h2")!.textContent, texts.recordOfPin(name), "what is asked");
+    click("#ask button", texts.cancel);
+    fromMenu(marker(name), texts.removePin);
+    await until("no pin", () => pins().length === all);
+    // The ground.
+    map.dispatchEvent(new MouseEvent("contextmenu", { ...place, bubbles: true, cancelable: true, button: 2 }));
+    equal(menuLines().slice(0, 2), [texts.addPinHere, texts.measureFromHere], "what the ground offers");
+    [...document.querySelectorAll<HTMLElement>(".context-menu button")][0].click();
+    fill("#ask input", name);
+    submit("#ask form");
+    await until("a pin", () => pinNamed(name));
+    await opened(name);
+    fromMenu(marker(name), texts.removePin);
+    await until("no pin again", () => pins().length === all);
+    await openRecord("The Grey Heron");
+  });
+
   await check("a list tells all shortcuts", async () => {
     const press = (key: string, at: Element = document.body) =>
       at.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
@@ -821,7 +1083,7 @@ async function steps() {
     await until("the list", () => dialog("ask").open && document.querySelector(".shortcuts"));
     const inside = dialog("ask");
     if (inside.scrollWidth > inside.clientWidth) throw new Error("it is wider than its window");
-    equal(document.querySelectorAll(".shortcuts section").length, 5, "groups");
+    equal(document.querySelectorAll(".shortcuts section").length, 6, "groups");
     click("#ask button", texts.close);
     press("?");
     await until("it again", () => dialog("ask").open);
@@ -913,6 +1175,69 @@ async function steps() {
     equal(heading(), "Eski Kule", "page");
   });
 
+  await check("a pin shows its record, which can be changed, and the page leads to the pin", async () => {
+    const line = () => document.querySelector("#map-foot .its-record")?.textContent;
+    const choose = async (name: string) => {
+      fill("#ask input", name);
+      submit("#ask form");
+      await opened(name);
+      await until("its line", () => line() === name);
+    };
+    marker("Karanlık Koru").click();
+    await opened("Karanlık Koru");
+    await until("its record", () => line() === "Karanlık Koru");
+    const { id } = pinNamed("Karanlık Koru")!;
+    const now = () => pins().find((p) => p.id === id)!;
+    click("#map-foot button", texts.changeRecord);
+    await choose("Yelda");
+    equal([now().label, now().record], ["Yelda", recordId("Yelda")], "the pin");
+    await undoChange();
+    await opened("Karanlık Koru");
+    equal(now().label, "Karanlık Koru", "taken back");
+
+    // From the page to the pin, also when the page hides the map.
+    click("#close-page");
+    await until("no page", () => !pageShown());
+    await openRecord("Karanlık Koru");
+    const { map } = flat()!;
+    const view: [ReturnType<typeof map.getCenter>, number] = [map.getCenter(), map.getZoom()];
+    map.setZoom(map.getZoom() + 3, { animate: false });
+    map.panBy([-4000, -4000], { animate: false });
+    click("#widen-page");
+    equal(document.body.hasAttribute("data-wide"), true, "a wide page");
+    const lead = document.querySelector<HTMLElement>("#page .on-maps button")!;
+    equal(lead.textContent, state().overview.maps[0].name, "the map on the page");
+    lead.click();
+    await until("the pin", () => {
+      const [pin, whole] = [marker("Karanlık Koru"), document.getElementById("map")!].map((e) => e.getBoundingClientRect());
+      return pin.left > document.getElementById("panel")!.getBoundingClientRect().right && pin.right < whole.right && pin.top > whole.top && pin.bottom < whole.bottom;
+    });
+    equal(document.body.hasAttribute("data-wide"), false, "the map is seen");
+    equal(marker("Karanlık Koru").classList.contains("marked"), true, "marked");
+    await wait(500);
+    map.setView(...view, { animate: false, reset: true } as object);
+
+    // One that has no record gets any that is there, whatever its name.
+    await addPin(0.2, 0.2, "Lost Place");
+    marker("Lost Place").click();
+    await until("offer", () => dialog("ask").open);
+    equal(document.getElementById("map-foot")!.textContent!.includes(texts.notLinked), true, "said under the map");
+    click("#ask button", texts.linkRecord);
+    await choose("Yelda");
+    // Also to the record whose page is open already.
+    await undoChange();
+    await until("alone", () => document.getElementById("map-foot")!.textContent!.includes(texts.notLinked));
+    click("#map-foot button", texts.linkRecord);
+    await choose("Yelda");
+    equal(document.querySelector("#page .on-maps")?.textContent?.includes(state().overview.maps[0].name), true, "on its page");
+    await undoChange();
+    await until("alone again", () => pinNamed("Lost Place") && document.getElementById("map-foot")!.textContent!.includes(texts.notLinked));
+    equal(pinNamed("Lost Place")!.record, null, "no record");
+    await until("nothing on the page", () => !document.querySelector("#page .on-maps"));
+    click("#map-foot button", texts.removePin);
+    await until("gone", () => !pinNamed("Lost Place"));
+  });
+
   await check("a pin can be removed and brought back; its record stays", async () => {
     const before = pins().length;
     marker("Akçakale").click();
@@ -972,11 +1297,11 @@ async function steps() {
     await until("all", () => shown() === all);
     equal(marker("Akçakale").querySelector("svg"), null, "sign of a dot");
 
-    // A right-click asks for the look too, and opens no page.
+    // The menu of a right-click leads to the look too, and opens no page.
     click("#close-page");
     await until("no page", () => !pageShown());
     const ask = document.querySelector<HTMLDialogElement>("#ask")!;
-    rightClick(marker("Akçakale"));
+    fromMenu(marker("Akçakale"), texts.changePin);
     equal([ask.open, pageShown()], [true, false], "the look is asked for, without the page");
     equal(document.querySelector<HTMLInputElement>("#pin-sign input:checked")!.value, "dot", "chosen now");
     if (has3d) await until("the buildings as pictures", () => ask.querySelectorAll("#pin-sign img").length > 15);
@@ -1062,6 +1387,210 @@ async function steps() {
     await until("pin", () => document.querySelectorAll(".pin").length === shown);
   });
 
+  await check("several records are chosen, put in a category, moved and deleted together", async () => {
+    const list = document.getElementById("records")!;
+    const entry = (name: string) => {
+      const found = [...list.querySelectorAll<HTMLElement>(".record")].find((e) => e.querySelector("span")!.textContent === name);
+      if (!found) throw new Error(`no record ${name} in the list`);
+      return found;
+    };
+    const press = (name: string, keys: MouseEventInit = {}) =>
+      entry(name).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...keys }));
+    const chosen = () => [...list.querySelectorAll('.record[aria-pressed="true"] span')].map((e) => e.textContent);
+    const bar = document.getElementById("chosen")!;
+    const within = (id: string) => state().overview.categories.find((c) => c.id === id)!.records.length;
+    const pick = (name: string) => {
+      const found = [...document.querySelectorAll<HTMLButtonElement>("#ask .pick button")].find((b) => b.querySelector("span")!.textContent === name);
+      if (!found) throw new Error(`no category ${name}`);
+      return found;
+    };
+    const top = await backend.addCategory(null, "Lanterns");
+    const below = await backend.addCategory(top, "Old lanterns");
+    const names = ["Lantern one", "Lantern two", "Lantern three"];
+    for (const name of names) await backend.addRecord(name);
+    await openRecord("Akçakale");
+    await until("the new ones", () => listed(".record").includes("Lantern two"));
+    const all = state().overview.records.length;
+
+    // The button begins, and then a click chooses.
+    equal(bar.hidden, true, "the bar before");
+    click("#select-records");
+    equal(bar.hidden, false, "the bar");
+    equal([...bar.querySelectorAll<HTMLButtonElement>(":scope > div:last-child button")].every((b) => b.disabled), true, "nothing to do yet");
+    press("Lantern one");
+    press("Lantern two");
+    press("Lantern two");
+    equal([chosen(), heading()], [["Lantern one"], "Akçakale"], "chosen, and the page stays");
+    // By name one stands before three, and two after them.
+    press("Lantern one");
+    press("Lantern one");
+    press("Lantern two", { shiftKey: true });
+    equal(chosen(), ["Lantern one", "Lantern three", "Lantern two"], "up to that one");
+    equal(bar.querySelector("strong")!.textContent, texts.chosen(3), "how many");
+    click("#chosen button", texts.addTo);
+    equal(document.querySelectorAll("#ask .pick button").length, state().overview.categories.length, "categories");
+    fill("#ask input", "old lan");
+    equal([...document.querySelectorAll("#ask .pick button:not([hidden]) span")].map((e) => e.textContent), ["Old lanterns"], "found");
+    fill("#ask input", "");
+    pick("Lanterns").click();
+    await until("in the category", () => within(top) === 3);
+    equal([bar.hidden, list.querySelectorAll("[aria-pressed]").length], [true, 0], "the bar afterwards");
+
+    // In a category: Ctrl chooses without the button, and moving takes out of that one.
+    await backend.setCategory(recordId("Lantern one"), below, true);
+    click("#by-category");
+    if (document.getElementById("views")!.querySelector('[aria-pressed="true"]')!.getAttribute("aria-label") !== texts.asList) throw new Error("no list");
+    await until("the category", () => listed(".category").includes("Lanterns"));
+    toggle("Lanterns");
+    press("Lantern two", { ctrlKey: true });
+    press("Lantern three", { ctrlKey: true });
+    equal(chosen(), ["Lantern three", "Lantern two"], "chosen with Ctrl");
+    click("#chosen button", texts.moveTo);
+    equal(document.querySelector("#ask p")!.textContent, texts.moveLeaves(["Lanterns"]), "what they leave");
+    equal(pick("Lanterns").disabled, true, "where they are");
+    pick("Old lanterns").click();
+    await until("moved", () => within(below) === 3 && within(top) === 1);
+    click(".undone button", texts.undo);
+    await until("moved back", () => within(below) === 1 && within(top) === 3);
+
+    // As boxes too, and all of them at once.
+    click(`#views [aria-label="${texts.asBoxes}"]`);
+    click("#select-records");
+    click("#chosen button", texts.selectAll);
+    equal(chosen().length, 3, "all boxes");
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    equal(bar.hidden, true, "after Escape");
+    press("Lantern one", { ctrlKey: true });
+    press("Lantern two", { ctrlKey: true });
+    const remove = async () => {
+      click("#chosen .bin");
+      equal(document.querySelector("#ask h2")!.textContent, texts.deleteSeveral(2), "the question");
+      click("#ask button", texts.delete);
+      await until("gone", () => state().overview.records.length === all - 2);
+    };
+    await remove();
+    equal(heading(), "Akçakale", "the open page");
+    click(".undone button", texts.undo);
+    await until("all again", () => state().overview.records.length === all && within(top) === 3);
+    // One of them is open.
+    entry("Lantern one").click();
+    await opened("Lantern one");
+    press("Lantern one", { ctrlKey: true });
+    press("Lantern two", { ctrlKey: true });
+    await remove();
+    await until("no page", () => !heading());
+    click(".undone button", texts.undo);
+    await opened("Lantern one");
+    click(`#views [aria-label="${texts.asList}"]`);
+    click("#all-records");
+    await openRecord("Akçakale");
+    await backend.removeRecords(names.map(recordId));
+    await backend.deleteCategory(below);
+    await backend.deleteCategory(top);
+    await openRecord("Yelda");
+  });
+
+  await check("a record is copied with what is wanted, and the original stays", async () => {
+    await addRecord("Taşkale");
+    atEnd();
+    await type("Stone, with four towers.");
+    await saved();
+    const before = JSON.stringify(await backend.page(recordId("Taşkale")));
+    const text = titled("Description")!.textContent!;
+    click(".head .menu button", texts.makeCopyOf);
+    const name = document.querySelector<HTMLInputElement>("#ask .copying input")!;
+    equal(name.value, texts.copyOf("Taşkale"), "its name");
+    name.value = "Bozkale";
+    submit("#ask form");
+    await opened("Bozkale");
+    equal([text, titled("Description")!.textContent], ["Stone, with four towers.", text], "its text");
+    atEnd();
+    await type(" New.");
+    await saved();
+    equal(JSON.stringify(await backend.page(recordId("Taşkale"))), before, "the original");
+
+    // Links are chosen one by one.
+    const [relation] = state().overview.relations.filter((r) => r.name !== r.inverse);
+    await backend.addLink(recordId("Bozkale"), relation.id, false, recordId("Yelda"));
+    await backend.addLink(recordId("Bozkale"), relation.id, true, recordId("The Grey Heron"));
+    await openRecord("Taşkale");
+    await openRecord("Bozkale");
+    click(".head .menu button", texts.makeCopyOf);
+    const boxes = [...document.querySelectorAll<HTMLInputElement>("#ask .links-to-copy input")];
+    equal(boxes.map((b) => b.checked).sort(), [false, true], "its own link, and not that of the other");
+    submit("#ask form");
+    await opened(texts.copyOf("Bozkale"));
+    const { links } = await backend.page(recordId(texts.copyOf("Bozkale")));
+    equal(links.map((l) => l.name), ["Yelda"], "links of the copy");
+    await backend.removeRecords([recordId("Taşkale"), recordId("Bozkale"), recordId(texts.copyOf("Bozkale"))]);
+    await openRecord("Yelda");
+  });
+
+  await check("a second page is read beside the one that is written", async () => {
+    const area = document.getElementById("second")!;
+    const name = () => area.querySelector("h2")?.textContent;
+    const does = (label: string) => area.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
+    const lamp = await backend.addRecord("Taşkale");
+    const [{ id: section }] = (await backend.page(lamp)).sections;
+    await backend.saveText(section, `Seen from [Yelda](record:${recordId("Yelda")}).`);
+    await openRecord("Yelda");
+    click("#read-beside");
+    equal(area.hidden, false, "it opens");
+    fill("#second input", "taşk");
+    click("#second .pick button", "Taşkale");
+    await until("the page to read", () => name() === "Taşkale" && area.querySelector("article"));
+    const [left, right] = [document.getElementById("panel")!.getBoundingClientRect(), area.getBoundingClientRect()];
+    if (left.right > right.left || right.right > innerWidth || Math.abs(left.width - right.width) > 2) {
+      throw new Error(`they stand at ${left.left}-${left.right} and ${right.left}-${right.right}`);
+    }
+    if (area.scrollWidth > area.clientWidth) throw new Error("the page to read is wider than its place");
+    equal(area.querySelector("[contenteditable=true]"), null, "only for reading");
+    // Its links open in it, and it has a way back.
+    equal(area.querySelectorAll('a[href^="record:"]').length, 1, "links in the text");
+    second().show(recordId("The Grey Heron"));
+    await until("the next", () => name() === "The Grey Heron");
+    equal(heading(), "Yelda", "the page that is written");
+    does(texts.stepBack()).click();
+    await until("the one before", () => name() === "Taşkale");
+    equal(does(texts.stepBack()).disabled, true, "no step further back");
+
+    // They change places, with what was just written.
+    atEnd();
+    await type(" Beside.");
+    const written = titled("Description")!.textContent!;
+    does(texts.writeHere("Taşkale")).click();
+    await until("changed places", () => heading() === "Taşkale" && name() === "Yelda");
+    if (!area.textContent!.includes(written)) throw new Error("the last words are missing");
+    // The same page on both sides follows the writing.
+    second().show(recordId("Taşkale"));
+    await until("the same", () => name() === "Taşkale");
+    atEnd();
+    await type(" Both.");
+    await until("the new words on the other side", () => area.textContent!.includes("Both."));
+
+    // The middle button of the mouse, on the list and on links.
+    const other = [...document.querySelectorAll<HTMLElement>("#records .record")].find((e) => e.textContent!.includes("Yelda"))!;
+    other.dispatchEvent(new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }));
+    await until("the other from the list", () => name() === "Yelda");
+    equal(heading(), "Taşkale", "the open page");
+    // It goes when its record does.
+    const gone = await backend.addRecord("Only for now");
+    second().show(gone);
+    await until("a short one", () => name() === "Only for now");
+    equal(area.querySelector(".hint")?.textContent, texts.nothingWritten, "an empty page");
+    await backend.removeRecords([gone]);
+    await openRecord("Yelda");
+    await until("the one before it", () => name() === "Yelda");
+    does(texts.closeSecond).click();
+    equal([area.hidden, document.body.hasAttribute("data-second")], [true, false], "closed");
+    second().show(recordId("Taşkale"));
+    await until("open again", () => !area.hidden);
+    click("#close-page");
+    await until("both closed", () => area.hidden && !pageShown());
+    await backend.removeRecords([lamp]);
+    await openRecord("Yelda");
+  });
+
   await check("one row of buttons on the map, lists under them, and a strip of tools", async () => {
     const at = (id: string) => document.getElementById(id)!;
     const box = (id: string) => at(id).getBoundingClientRect();
@@ -1122,6 +1651,103 @@ async function steps() {
     click("#edit-map");
     click("#close-page");
   });
+
+  await check("the search finds commands, apart from the world, and runs none that was not chosen", async () => {
+    const field = document.querySelector<HTMLInputElement>("#search")!;
+    const press = (key: string, repeat = false) => field.dispatchEvent(new KeyboardEvent("keydown", { key, repeat, bubbles: true, cancelable: true }));
+    const all = () => [...document.querySelectorAll<HTMLButtonElement>(".commands [data-command]")];
+    const names = () => all().map((e) => e.querySelector("strong")!.textContent);
+    const command = (id: string) => all().find((e) => e.dataset.command === id);
+    const chosen = () => document.querySelector<HTMLElement>("#page .chosen");
+    const find = async (words: string, id: string) => {
+      fill("#search", words);
+      return until(`the command ${id}`, () => heading() === (words[0] === ">" ? texts.commands.title : texts.results(words)) && command(id));
+    };
+    const roadInUse = () => document.getElementById("add-road")!.getAttribute("aria-pressed") === "true";
+    const { tools } = texts.commands;
+    if (pageShown()) click("#close-page");
+    await until("no page", () => !pageShown());
+
+    // Apart from the world, with what it is, where it is, and only a few at first.
+    await find("road", "add-road");
+    equal(names().slice(0, 2), [tools["add-road"].name, tools.automize.name], "the commands about roads");
+    equal(document.querySelector(".commands h2")!.textContent, texts.commands.title, "their heading");
+    equal([document.querySelector(".results .commands"), document.querySelector(".commands .results")], [null, null], "in a box of their own");
+
+    // Without a record, Enter only chooses, also when it is held down. The next one runs it.
+    await find("automizer", "automize");
+    equal(document.querySelectorAll(".results button").length, 0, "no record");
+    press("Enter");
+    await until("chosen", () => chosen()?.dataset.command === "automize");
+    press("Enter", true);
+    await wait(200);
+    equal([pageShown(), document.getElementById("shaping")!.hidden], [true, true], "nothing runs yet");
+    press("Enter");
+    await until("the panel", () => document.getElementById("automize")!.getAttribute("aria-pressed") === "true");
+    equal([field.value, pageShown(), document.getElementById("map-tools")!.hidden], ["", false, false], "on the whole map, with its strip open");
+
+    // One in use stays in use. What is grey says why, and the keys pass over it.
+    (await find("automizer", "automize")).click();
+    await until("the map again", () => !pageShown());
+    await wait(200);
+    equal(document.getElementById("automize")!.getAttribute("aria-pressed"), "true", "still in use");
+    const paint = await find("paint", "paint-map");
+    equal([paint.disabled, paint.textContent!.includes(texts.onlyClean)], [true, true], "it needs the clean map");
+    click("#edit-map");
+
+    // Where the world has something of this name, Enter opens that, and the arrows lead up to the commands.
+    fill("#search", "");
+    await until("nothing", () => !pageShown());
+    await addRecord("New road to the harbour");
+    await find("new road", "add-road");
+    press("Enter");
+    await opened("New road to the harbour");
+    equal(roadInUse(), false, "no command");
+    await find("new road", "add-road");
+    press("ArrowUp");
+    equal(chosen()?.dataset.command, all().at(-1)!.dataset.command, "the nearest command");
+    while (chosen()!.dataset.command !== "add-road") press("ArrowUp");
+    press("Enter");
+    await until("the tool", roadInUse);
+    equal(heading(), "New road to the harbour", "beside the page that was open before");
+    click("#edit-map");
+
+    // A name of several words brings no command only because of one of them.
+    fill("#search", "road harbour");
+    await until("the record", () => document.querySelector(".results button") && heading() === texts.results("road harbour"));
+    equal(names(), [], "no command");
+
+    // All of them: each has words of its own, and every setting is there.
+    await find(">", "add-road");
+    equal(new Set(all().map((e) => e.dataset.command)).size, all().length, "each once");
+    equal(all().filter((e) => e.querySelector("div > span")!.textContent!.length < 5).length, 0, "each says what it does");
+    equal(SETTING_NAMES.filter((name) => !command(`option ${name}`)), [], "settings");
+    equal(chosen()?.dataset.command, all().find((e) => !e.disabled)!.dataset.command, "the first is chosen");
+    (await find("> fps", "option fps")).click();
+    const options = document.querySelector<HTMLDialogElement>("#options")!;
+    await until("the options", () => options.open && options.contains(document.activeElement));
+    equal(document.activeElement!.closest<HTMLElement>("[data-setting]")?.dataset.setting, "fps", "at the setting");
+    options.close();
+
+    click("#close-page");
+    await until("no page", () => !pageShown());
+    await backend.deleteRecord(recordId("New road to the harbour"));
+  });
+
+  await check("the light of a map is changed from the search, and changed back", async () => {
+    if (!has3d) return;
+    if (pageShown()) click("#close-page");
+    await until("no page", () => !pageShown());
+    const before = setting("light");
+    fill("#search", "night");
+    (await until("the command", () => document.querySelector<HTMLElement>('[data-command="light night"]'))).click();
+    await until("the night in 3D", () => relief()?.light === "night", 25);
+    await undoChange();
+    await until("as before", () => relief()?.light === before);
+    fill("#search", "2d");
+    (await until("the way back", () => document.querySelector<HTMLElement>('[data-command="turn"]'))).click();
+    await until("the flat map", () => state().map && !relief()?.light && document.querySelectorAll(".pin").length);
+  }, 60);
 
   await check("a map goes to the trash and comes back with its record", async () => {
     const before = pins().length;
@@ -2540,15 +3166,15 @@ async function steps() {
       equal(pins()[0] && state().overview.maps[0].relief, null, "nothing is kept that was not changed");
       const box = document.getElementById("map")!.getBoundingClientRect();
       const before = { sign: pinNamed("Akçakale")!.icon, standing: relief()!.standing };
-      const choose = async (sign: string, standing: number) => {
-        rightClick(pinIn3d("Akçakale"));
+      const wear = async (sign: string, standing: number) => {
+        fromMenu(pinIn3d("Akçakale"), texts.changePin);
         click(`#pin-sign input[value="${sign}"]`);
         submit("#ask form");
         await until(`the sign “${sign}” in 3D`, () => pinNamed("Akçakale")!.icon === sign && relief()!.standing === standing);
       };
-      await choose("dot", before.standing - 1);
-      await choose("lighthouse", before.standing);
-      await choose(before.sign, before.standing);
+      await wear("dot", before.standing - 1);
+      await wear("lighthouse", before.standing);
+      await wear(before.sign, before.standing);
       // The same from the list above the map.
       useTool("pin-icons");
       if (!pinIn3d("Akçakale").classList.contains("marked")) pinIn3d("Akçakale").click();
@@ -2599,7 +3225,7 @@ async function steps() {
       click("#shaping button", texts.shapeDone);
       // The same slider in the look of one pin.
       const look = async (size: number, zoom: number) => {
-        rightClick(pinIn3d("Akçakale"));
+        fromMenu(pinIn3d("Akçakale"), texts.changePin);
         document.querySelector<HTMLInputElement>("#ask .pin-size input")!.value = String(size);
         document.querySelector<HTMLSelectElement>("#pin-zoom")!.value = String(zoom);
         submit("#ask form");
@@ -2642,6 +3268,34 @@ async function steps() {
       equal(pinIn3d("Akçakale").classList.contains("marked"), true, "marked pin");
     });
 
+    await check("in 3D the menu of the right button opens too, unless the map was moved, and a record is carried there", async () => {
+      // The page covers a part of the map, and how much depends on the window.
+      const { left, top, right, bottom } = document.getElementById("map")!.getBoundingClientRect();
+      const free = [0.75, 0.7, 0.8, 0.65, 0.85].flatMap((x) => [0.5, 0.6, 0.4].map((y) => ({ clientX: left + (right - left) * x, clientY: top + (bottom - top) * y })));
+      const at = free.find((spot) => document.elementFromPoint(spot.clientX, spot.clientY)?.tagName === "CANVAS" && relief()!.under(spot));
+      if (!at) throw new Error("no free ground is seen");
+      const target = document.elementFromPoint(at.clientX, at.clientY)!;
+      const send = (type: string, x: number, buttons: number) =>
+        target.dispatchEvent(new PointerEvent(type, { clientX: at.clientX + x, clientY: at.clientY, button: 2, buttons, pointerId: 78, pointerType: "mouse", bubbles: true, cancelable: true }));
+      const seen = JSON.stringify(relief()!.viewNow());
+      send("pointerdown", 0, 2);
+      send("pointermove", 30, 2);
+      send("pointerup", 30, 0);
+      equal(menuLines().length, 0, "no menu after moving the map");
+      send("pointerdown", 0, 2);
+      send("pointerup", 0, 0);
+      equal(menuLines().includes(texts.addPinHere), true, `a menu after a click: ${menuLines()}`);
+      document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      relief()!.showView(JSON.parse(seen));
+      const all = pins().length;
+      click("#all-records");
+      const row = [...document.querySelectorAll<HTMLElement>("#records .record")].find((r) => r.querySelector("span")!.textContent === "Yelda")!;
+      row.scrollIntoView({ block: "nearest" });
+      await carry(row, at);
+      await until("the pin in 3D", () => pinNamed("Yelda") && pinIn3d("Yelda"));
+      click(".undone button");
+      await until("no pin", () => pins().length === all);
+    });
     await check("in 3D a pin can be dragged and added", async () => {
       click("#close-page");
       await wait(1000);
@@ -4239,6 +4893,16 @@ async function steps() {
     equal((await described()).content, before, "the world");
 
     await openWorld(state().worlds.find((w) => w.id === table)!.campaigns[0].id);
+    // What is of the world goes in categories of the campaign only.
+    click("#select-records");
+    const row = [...document.querySelectorAll<HTMLElement>("#records .record")].find((e) => e.textContent!.includes("Grey Inn"));
+    if (!row) throw new Error("the inn is not in the list");
+    row.click();
+    click("#chosen button", texts.addTo);
+    const offered = document.querySelectorAll("#ask .pick button").length;
+    dialog("ask").close();
+    click("#select-records");
+    equal(offered, state().overview.categories.filter((c) => c.own).length, "categories for it");
     await addRecord("Mira the Smith");
     click("#for-the-world");
     await until("the proposals", () => document.querySelectorAll(".proposals > li").length === 2);
@@ -4526,7 +5190,7 @@ async function steps() {
     click("#ask button", texts.cancel);
     equal(state().overview.maps.length, 1, "maps");
     // Another map behind the same page, and back to the first.
-    await backend.addMap("Inland", await (await drawing()).arrayBuffer());
+    const inland = await backend.addMap("Inland", await (await drawing()).arrayBuffer());
     await openWorld(quay);
     await openRecord("Tern Rock");
     await until("both maps", () => state().overview.maps.length === 2);
@@ -4537,6 +5201,18 @@ async function steps() {
     document.querySelector<HTMLButtonElement>("#steps button")!.click();
     await until("the first map again", () => chosen() === "file-map" && flat()?.markers.size === 2);
     equal(heading(), "Tern Rock", "page");
+    // With a pin on both, its page leads to each.
+    const { pin: another } = await backend.addPin(inland, "Tern Rock", 500_000, 500_000);
+    await openWorld(quay);
+    await openRecord("Tern Rock");
+    const leads = () => [...document.querySelectorAll<HTMLElement>("#page .on-maps button")];
+    equal(leads().map((b) => b.textContent), state().overview.maps.map((m) => m.name), "its maps");
+    // A second page beside it would hide the map.
+    click("#read-beside");
+    equal(document.getElementById("second")!.hidden, false, "a second page");
+    leads()[state().overview.maps.findIndex((m) => m.id === inland)].click();
+    await until("its pin on the other map", () => chosen() === inland && flat()?.markers.get(another)?.getElement()?.classList.contains("marked"));
+    equal(document.getElementById("second")!.hidden, true, "the second page made room");
     await openWorld(table);
   });
 
@@ -4629,7 +5305,6 @@ async function steps() {
     const sign = () => document.querySelector<HTMLElement>("#map .party-sign");
     const foot = () => document.getElementById("map-foot")!.textContent!;
     const panel = () => document.getElementById("measured")!;
-    const undo = () => click(".undone button", texts.undo);
     const stopsNow = () => state().overview.campaign!.sessions[0].stops.map((s) => s.name).join(", ");
     const isAt = (x: number, y: number) => {
       const party = now();
@@ -4654,7 +5329,7 @@ async function steps() {
     const ferry = pinNamed("Old Ferry")!;
     await until("it is at the pin", () => now()?.x === ferry.x && now()?.y === ferry.y);
     equal([pageShown(), stopsNow()], [false, "Old Ferry, High Bridge"], "no page, and the journey stays");
-    undo();
+    await undoChange();
     await until("it is back", () => isAt(0.2, 0.3));
 
     // It is seen with every zoom and without pins, until it is hidden.
@@ -4695,7 +5370,7 @@ async function steps() {
     travel("1");
     await until("a day later", () => isAt(0.2 + 64 / 400, 0.3) && dayNow() === 11);
     await until("the rest of the way", () => air()?.textContent?.match(/13[5-7]/), 20);
-    undo();
+    await undoChange();
     await until("a day earlier", () => isAt(0.2, 0.3) && dayNow() === 10);
     await until("the whole way", () => air()?.textContent?.match(/(199|20[01])/), 20);
     travel("9");
@@ -4717,7 +5392,7 @@ async function steps() {
       drag("pointerup", -60);
       await until("it was dragged in 3D", () => now()!.x < 690_000);
       equal(dayNow(), 13, "no day passes when it is only put elsewhere");
-      undo();
+      await undoChange();
       await until("undone in 3D", () => isAt(0.7, 0.3));
       turnMap();
       await until("the flat map", () => flat()?.markers.size && sign());
@@ -4725,7 +5400,7 @@ async function steps() {
     if (!foot().includes("Put here on")) sign()!.click();
     click("#map-foot button", texts.removeParty);
     await until("it is gone", () => !now() && !sign());
-    undo();
+    await undoChange();
     await until("it is there again", () => isAt(0.7, 0.3) && sign());
     await backend.setToday(null);
     await backend.setOpen(map, false);
@@ -4739,7 +5414,6 @@ async function steps() {
     const box = () => document.getElementById("today")!;
     const now = () => state().overview.today;
     const at = () => now() && [now()!.date.year, now()!.date.month, now()!.date.day].join("/");
-    const undo = () => click(".undone button", texts.undo);
     // What was asked before stays in the closed dialog.
     const days = () => [...document.querySelectorAll<HTMLElement>("#ask[open] .days button")];
     await backend.addEvent("The lantern feast", { from: { year: 256, month: 4, day: 2 }, to: null, certainty: "exact", order: 0, words: "", elsewhere: "" });
@@ -4765,7 +5439,7 @@ async function steps() {
     click(".today .step:last-child");
     await until("the next day", () => at() === "256/4/1");
     equal(weekday(), week.days[(week.days.indexOf(before) + 1) % 7], "the next weekday");
-    undo();
+    await undoChange();
     await until("the day before", () => at() === `256/3/${last}`);
 
     // What is marked in the month leads to its page.
@@ -5230,7 +5904,7 @@ async function steps() {
       return until(`“${words}”`, () => row(name));
     };
     const tags = (entry: HTMLElement) => [...entry.querySelectorAll("small")].map((e) => e.textContent);
-    const screens = () => [...document.querySelectorAll(".screens button")].map((e) => e.textContent);
+    const screens = () => [...document.querySelectorAll(".commands [data-command] strong")].map((e) => e.textContent);
     const { campaigns } = state().worlds.find((w) => w.id === table)!;
     const road = campaigns.find((c) => c.name === "The Long Road")!;
 
@@ -5249,7 +5923,7 @@ async function steps() {
     fill("#search", "Combat");
     await until("the screen", () => screens().length);
     equal(screens(), [texts.combats], "screens");
-    click(".screens button");
+    click(".commands [data-command]");
     await until("the combats", () => heading() === texts.combats);
     // A category opens in the list.
     (await find("world atlas", "World Atlas")).click();
@@ -5258,7 +5932,7 @@ async function steps() {
     await openWorld(table);
     fill("#search", "Combat");
     await until("the screens of the campaigns", () => screens().includes(`${texts.combats} › ${road.name}`));
-    click(".screens button", road.name);
+    click(".commands [data-command]", road.name);
     await until("the combats", () => state().overview.name === road.name && heading() === texts.combats);
     await openWorld(table);
   });

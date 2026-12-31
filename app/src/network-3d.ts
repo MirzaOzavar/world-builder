@@ -1,6 +1,7 @@
 // The links in space: a web of nerve cells to fly through. It stands in for the flat
 // picture of `network.ts`, which tells it what there is.
 import * as THREE from "three";
+import { onRightClick } from "./context-menu";
 import { withoutCard } from "./drawer";
 import { make } from "./dom";
 import { Nerves, along, type Cell, type Detail, type Fiber } from "./nerves";
@@ -116,7 +117,7 @@ export class Space {
 
   constructor(
     private readonly area: HTMLElement,
-    private readonly options: { label: string; openRecord: (id: string) => void; failed: () => void },
+    private readonly options: { label: string; openRecord: (id: string) => void; menu: (record: string, at: { x: number; y: number }) => void; failed: () => void },
   ) {
     // Throws when the computer has no 3D graphics.
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
@@ -620,7 +621,10 @@ export class Space {
       this.options.openRecord(id);
     };
     canvas.onpointercancel = release;
-    canvas.oncontextmenu = (event) => event.preventDefault();
+    onRightClick(canvas, ({ offsetX, offsetY, clientX: x, clientY: y }) => {
+      const found = this.find(offsetX, offsetY);
+      if (found !== undefined) this.options.menu(this.cells[found].id, { x, y });
+    });
     canvas.onpointerleave = () => {
       if (!this.held) point(undefined);
     };

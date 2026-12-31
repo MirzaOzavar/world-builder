@@ -232,7 +232,9 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
   };
   run(showMap());
   search.oninput = () => run(find(++turn));
-  chooseByKeys(search, () => page, () => find(++turn).catch(onError));
+  /** What the results on the page were searched for. */
+  let searched = "";
+  chooseByKeys(search, () => page, () => searched === search.value.trim(), () => find(++turn).catch(onError));
   const find = async (mine: number) => {
     const query = search.value.trim();
     if (!query) {
@@ -249,6 +251,7 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
     markOpen();
     page.style.removeProperty("--topic");
     page.replaceChildren(...resultsPage(query, hits, (hit) => run(open(hit.id))));
+    searched = query;
     show(true);
     scroll.scrollTop = back?.scroll ?? 0;
     if (back) await showMapOf(back);

@@ -24,6 +24,31 @@ button:disabled { opacity: 0.5; cursor: default; }
 button.bin { display: grid; flex: none; place-content: center; width: 28px; height: 28px; padding: 0; border-color: transparent; background: none; color: var(--soft); }
 button.bin:hover:enabled, button.bin:focus-visible { border-color: transparent; background: color-mix(in srgb, var(--error) 18%, transparent); color: var(--error); }
 button.bin:hover, li:hover > button.bin { opacity: 1; }
+/* What a right-click offers. */
+.context-menu { position: fixed; z-index: 2100; min-width: 214px; max-width: 320px; max-height: min(520px, 100vh - 12px); padding: 5px; overflow: auto; border-radius: 10px; background: var(--field); box-shadow: 0 0 0 1px var(--line), 0 12px 36px rgb(2 6 16 / 65%); color: var(--text); font: 14px/1.4 var(--interface); text-align: left; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.context-menu:focus { outline: none; }
+.context-menu .title { padding: 4px 10px 6px; overflow: hidden; color: var(--soft); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.context-menu .title:has(button) { padding: 0; }
+.context-menu .group { padding: 4px 0; border-top: 1px solid var(--line); }
+.context-menu .group:last-child { padding-bottom: 0; }
+.context-menu button { display: flex; gap: 10px; align-items: center; width: 100%; padding: 5px 10px; border-color: transparent; border-radius: 6px; background: none; text-align: left; }
+.context-menu button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.context-menu button > i { flex: none; width: 16px; }
+.context-menu button .icon { color: var(--soft); }
+.context-menu button:is(:hover, :focus-visible):enabled { outline: none; background: var(--line); }
+.context-menu .deletes:is(:hover, :focus-visible):enabled { background: color-mix(in srgb, var(--error) 18%, transparent); }
+.context-menu .deletes:is(:hover, :focus-visible):enabled, .context-menu .deletes:hover .icon { color: var(--error); }
+/* A record that is carried, and where it can be let go. */
+.carried { position: fixed; z-index: 2100; display: grid; grid-template-columns: auto auto; gap: 0 9px; align-items: center; max-width: 280px; padding: 6px 13px 6px 10px; border-radius: 9px; background: var(--field); box-shadow: 0 0 0 1px var(--topic), 0 10px 30px rgb(2 6 16 / 60%); pointer-events: none; }
+.carried .icon { color: var(--topic); }
+.carried strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.carried small { grid-column: 2; color: var(--soft); }
+.carried small:empty { display: none; }
+.carried.nowhere { opacity: 0.7; }
+[data-carrying], [data-carrying] * { cursor: grabbing !important; user-select: none; }
+#sheet .takes { border-radius: 8px; outline: 2px solid var(--accent); outline-offset: -2px; }
+#sheet li.takes { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+#map-area.takes::after { content: ""; position: absolute; z-index: 1200; inset: 0; box-shadow: inset 0 0 0 3px var(--accent); pointer-events: none; }
 /* What it deleted can be brought back here, over everything. */
 .undone { position: fixed; z-index: 2000; bottom: 92px; left: 50%; display: flex; gap: 14px; align-items: center; max-width: min(560px, 90vw); padding: 9px 10px 9px 18px; border-radius: 10px; background: var(--field); box-shadow: 0 0 0 1px var(--line), 0 10px 40px rgb(2 6 16 / 70%); translate: -50% 0; }
 .undone span { overflow-wrap: anywhere; }
@@ -350,6 +375,8 @@ body[data-page] #map-foot { bottom: calc(var(--gap) + 42px); max-width: calc(100
 #map-foot .remove { display: flex; gap: 5px; align-items: center; }
 #map-foot .remove .icon { width: 13px; height: 13px; }
 #map-foot strong { color: var(--text); }
+#map-foot .its-record { display: flex; gap: 5px; align-items: center; margin-left: -4px; font-weight: 600; color: var(--topic, var(--text)); }
+#map-foot .its-record .icon { width: 14px; height: 14px; }
 /* Without a map there is only this to read. */
 body:not([data-map]) #map-foot { top: 50%; bottom: auto; right: var(--gap); max-width: none; justify-content: center; background: none; font-size: 15px; }
 body:not([data-map]) #map { background: var(--paper); }
@@ -490,7 +517,7 @@ body[data-web][data-page] :is(#map-bar, #map-foot, #shaping, #measured, #cast) {
 #page { --edge: 34px; max-width: calc(780px + 2 * var(--edge)); margin: 0 auto; padding: 24px var(--edge) 32px; }
 #page h1 { margin-block: 0 12px; font: 600 27px/1.2 var(--writing); }
 /* The buttons of the panel are beside it. */
-#page > h1:first-child, #page > .head:first-child, #page > p:first-child { padding-right: 80px; }
+#page > h1:first-child, #page > .head:first-child, #page > p:first-child { padding-right: 122px; }
 .head { display: flex; flex-wrap: wrap; gap: 6px; align-items: start; margin-bottom: 4px; }
 #page .head { flex-wrap: nowrap; }
 #page .head h1 { flex: 1; min-width: 40%; margin: 0; font-size: 36px; line-height: 1.15; letter-spacing: -0.01em; color: var(--topic); overflow-wrap: anywhere; }
@@ -596,9 +623,9 @@ dialog li { margin: 6px 0; }
 .field article { margin: 0; }
 .field .tiptap { min-height: 0; padding: 0 10px; }
 .field .tiptap p { margin: 4px 0; }
-.field form, .date { display: flex; gap: 6px; }
+.field form, .link-form, .date { display: flex; gap: 6px; }
 .field input { min-width: 0; }
-.field form input { flex: 1; }
+.field form input, .link-form input { flex: 1; }
 .date input { width: 90px; }
 .links:empty { display: none; }
 .field input[type="checkbox"] { justify-self: start; margin-top: 8px; }
@@ -722,17 +749,35 @@ article:not(:hover, :focus-within) > .aside > button:not(.bin) { opacity: 0; }
 .results button { display: grid; gap: 3px; width: 100%; margin-bottom: 6px; padding: 9px 12px; border-color: transparent; background: var(--field); text-align: left; overflow-wrap: anywhere; }
 .results li:has(> .bin) { display: flex; gap: 6px; align-items: center; }
 .results .bin { width: 32px; height: 32px; margin: 0 0 6px; padding: 0; background: none; }
-.results button:hover, :is(.results, .screens) .chosen { border-color: var(--topic, var(--accent)); }
-:is(.results, .screens) .chosen { background: color-mix(in srgb, var(--topic, var(--accent)) 18%, var(--field)); }
+.results button:hover, .results .chosen { border-color: var(--topic, var(--accent)); }
+.results .chosen { background: color-mix(in srgb, var(--topic, var(--accent)) 18%, var(--field)); }
 .found-name { display: flex; gap: 8px; align-items: center; }
 .found-name .icon { flex: none; width: 16px; height: 16px; color: var(--topic); }
 .found-name small { flex: none; padding: 1px 8px; border-radius: 8px; background: color-mix(in srgb, var(--topic) 20%, transparent); font-size: 12px; color: var(--text); }
 .results b { font-weight: 600; color: var(--soft); }
 .results mark { border-radius: 3px; background: color-mix(in srgb, var(--attention) 32%, transparent); color: inherit; }
 .results .through, .results .missing { font-size: 13.5px; color: var(--soft); }
-.screens { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-.screens button { display: flex; gap: 7px; align-items: center; border-color: color-mix(in srgb, var(--topic) 34%, transparent); background: color-mix(in srgb, var(--topic) 13%, var(--back)); }
-.screens .icon { width: 16px; height: 16px; color: var(--topic); }
+/* Commands look unlike anything of the world: one frame around all, and one color. */
+.commands { --topic: var(--system); display: grid; gap: 2px; margin-bottom: 18px; padding: 6px; border: 1.5px dashed color-mix(in srgb, var(--topic) 55%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--topic) 7%, var(--back)); }
+.commands header { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; padding: 3px 8px 5px; }
+.commands h2 { margin: 0; font: 650 14px/1.4 var(--interface); color: var(--topic); }
+.commands small { color: var(--soft); font-size: 13px; }
+.commands .icon { flex: none; width: 17px; height: 17px; color: var(--topic); }
+.commands button { display: flex; gap: 11px; align-items: center; padding: 6px 10px; border-color: transparent; background: none; text-align: left; }
+.commands button > div { flex: 1; min-width: 0; }
+.commands button > div > span { color: var(--soft); font-size: 13.5px; }
+.commands .found-name { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; }
+.commands kbd { font-size: 12px; }
+.commands .run { flex: none; padding: 1px 10px; border: 1px solid color-mix(in srgb, var(--topic) 55%, transparent); border-radius: 99px; color: var(--topic); font-size: 13px; }
+.commands button:enabled:hover, .commands .chosen { background: color-mix(in srgb, var(--topic) 16%, var(--back)); }
+.commands .chosen { border-color: var(--topic); }
+.commands button:enabled:hover .run, .commands .chosen .run { background: var(--topic); color: var(--back); }
+.commands .chosen .run::after { content: " ↵"; }
+.commands button:disabled { opacity: 0.62; }
+.commands .more-commands { justify-content: center; color: var(--soft); font-size: 13.5px; }
+.in-world { margin: 0 0 8px; font: 650 14px/1.4 var(--interface); color: var(--soft); }
+/* What Enter opens while nothing is chosen. */
+#page:not(:has(.chosen)) > .in-world ~ .results > li:first-child .found-name::after { content: "Enter ↵"; margin-left: auto; padding: 0 7px; border: 1px solid var(--line); border-radius: 6px; color: var(--soft); font-size: 12px; }
 /* The part of a page that was found, until the eye has it. */
 .found-part { border-radius: 8px; animation: found-part 2.4s ease-out; }
 @keyframes found-part { from { background: color-mix(in srgb, var(--attention) 26%, transparent); } }
@@ -741,8 +786,10 @@ article:not(:hover, :focus-within) > .aside > button:not(.bin) { opacity: 0; }
 .tabs button { padding: 7px 0; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; font-weight: 500; color: var(--topic); }
 .tabs [aria-selected="true"] { border-bottom-color: var(--topic); font-weight: 650; }
 .tabs small { margin-left: 5px; opacity: 0.75; }
-.backlinks { color: var(--soft); }
-.backlinks button { margin: 0 4px 4px 0; padding: 1px 9px; background: none; font-size: 14px; color: var(--topic, var(--text)); }
+:is(.backlinks, .on-maps) { color: var(--soft); }
+.on-maps button { --topic: var(--place); display: inline-flex; gap: 5px; align-items: center; }
+.on-maps .icon { width: 14px; height: 14px; }
+:is(.backlinks, .on-maps) button { margin: 0 4px 4px 0; padding: 1px 9px; background: none; font-size: 14px; color: var(--topic, var(--text)); }
 .journey { margin: 4px 0 16px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 10px; }
 #page .journey h2 { flex: 1; margin: 0; font: 600 18px var(--writing); }
 .journey p { margin: 2px 0 8px; color: var(--soft); font-size: 14px; }

@@ -1,6 +1,6 @@
 // What stands between the name of a record and its text: its categories, its
 // template, the fields of the template, and links that no field shows.
-import { backend, type Content, type Field, type LinkRow, type Overview, type Page } from "./backend";
+import { backend, type Content, type Field, type LinkRow, type Named, type Overview, type Page } from "./backend";
 import { dateInput, NO_DATE, whenText } from "./dates";
 import { detailsLine, detailsText } from "./details";
 import { $, ask, button, make, withIcon } from "./dom";
@@ -231,7 +231,16 @@ export function otherLinks(page: Page, options: FieldsOptions): HTMLElement {
   return area;
 }
 
-function newLink(page: Page, options: FieldsOptions): HTMLElement {
+/** Asks for a link from one record to another. */
+export function askLink(record: Named, options: Pick<FieldsOptions, "overview" | "records" | "change">) {
+  const dialog = $<HTMLDialogElement>("ask");
+  const form = newLink(record, options);
+  form.className = "link-form";
+  ask(texts.linkOf(record.name), "", [form, button(texts.cancel, () => dialog.close())]);
+  form.querySelector("select")!.focus();
+}
+
+function newLink(page: Named, options: Pick<FieldsOptions, "overview" | "records" | "change">): HTMLElement {
   const kind = labelled(make("select"), texts.kindOfLink);
   const choices = relationChoices(options.overview());
   kind.append(...choices.map((c, i) => new Option(c.name, String(i))));

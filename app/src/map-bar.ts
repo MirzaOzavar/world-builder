@@ -8,7 +8,7 @@ import { texts } from "./texts";
 export type Entry = { head: string } | "rule" | { text: string; does: () => void; sign?: Sign; on?: boolean; title?: string };
 
 /** The tools that change the map, in the order of the strip. A gap parts what belongs together. */
-const TOOLS = {
+export const MAP_TOOLS = {
   shape: { color: "nature", sign: "mountain" },
   environment: { color: "place", sign: "forest" },
   "paint-map": { color: "nation", sign: "flag" },
@@ -17,14 +17,14 @@ const TOOLS = {
   "pin-icons": { color: "faith", sign: "pin" },
   "name-pins": { color: "cosmos", sign: "search" },
 } satisfies Record<string, Look>;
-export type MapTool = keyof typeof TOOLS;
+export type MapTool = keyof typeof MAP_TOOLS;
 
 /** Says what a tool is called now, and whether it is in use. */
 export function nameTool(id: MapTool, text: string, title: string) {
   const now = $(id);
   now.title = title;
   now.setAttribute("aria-label", text);
-  if (now.textContent !== text) withIcon(now, TOOLS[id].sign, text);
+  if (now.textContent !== text) withIcon(now, MAP_TOOLS[id].sign, text);
 }
 export const pressTool = (id: MapTool, on: boolean) => $(id).setAttribute("aria-pressed", String(on));
 
@@ -103,7 +103,7 @@ export function setUpMapBar(stop: () => void) {
     showEditing(true);
   };
   $("map-tools").setAttribute("aria-label", texts.editMap);
-  for (const [id, look] of Object.entries(TOOLS)) paint($(id), look);
+  for (const [id, look] of Object.entries(MAP_TOOLS)) paint($(id), look);
   // The panels begin where the buttons end, however many rows these need.
   const [row, tools] = [$("map-row"), $("map-tools")];
   const watch = new ResizeObserver(() => {

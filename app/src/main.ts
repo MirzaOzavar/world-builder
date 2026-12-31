@@ -1,5 +1,6 @@
 import "./theme.css";
 import "./style.css";
+import "./second.css";
 import {
   backend,
   inPlace,
@@ -24,19 +25,26 @@ import { showEnvironment, type Environment } from "./environment";
 import type { ReliefMap } from "./relief";
 import { showForester, type Forester } from "./forester";
 import { Coast, drawBridges } from "./coast-map";
+import { setUpBeside } from "./beside";
+import { askCopy } from "./copy";
+import { Second } from "./second";
 import { showCorrecting } from "./coast-tools";
 import { combatsPage, Tracker } from "./combats";
+import { setUpCarrying, type Place as Letting } from "./carry";
+import { closeMenu, offers, openMenu, setUpMenus, type Entry, type Menu } from "./context-menu";
 import { newCampaign, proposalsPage, sessionLine, sessionsPage, showBeside, showCast, showMapBeside, standingLine } from "./campaigns";
 import { $, ask, askName, bin, button, make, menu, nameForm, withIcon } from "./dom";
 import { showDrive } from "./drive";
 import type { SectionEditor } from "./editor";
 import { fold, foldAll } from "./fold";
-import { fields, otherLinks, recordChoices, type FieldsOptions } from "./fields";
+import { askLink, fields, otherLinks, recordChoices, recordPicker, type FieldsOptions } from "./fields";
 import { toFile } from "./heights";
 import { openImport } from "./import";
 import { icon, lookOf, paint, readLooks, topic, type Sign } from "./look";
 import { setUpAppearance } from "./appearance";
-import type { MapScreen } from "./map";
+import type { Clicked, MapScreen } from "./map";
+import { recordMenu } from "./menus";
+import { PARTS, type Place } from "./lines";
 import { Measure } from "./measure";
 import { Political } from "./political";
 import { showPainting } from "./political-tools";
@@ -52,11 +60,12 @@ import { showPinIcons, type IconAndSize, type PinIcons } from "./pin-icons";
 import { askPinLook, filterOptions, passes } from "./pins";
 import { askCreature } from "./creatures";
 import { chooseByKeys, resultsPage } from "./results";
-import { leads, setUpPreviews } from "./preview";
+import { commandsFor, wantsCommands, type Command } from "./commands";
+import { leads, linkedRecord, setUpPreviews } from "./preview";
 import { rememberOpened, setUpRecent } from "./recent";
 import { Roads } from "./roads";
 import { setUpOptions } from "./options";
-import { covered, setUpPanel, showPanel } from "./panel";
+import { covered, narrowPage, setUpPanel, showPanel } from "./panel";
 import { linkNames, linkNamesButton } from "./linking";
 import { prepare, replacePage } from "./replace";
 import { showPlayerView, stepInPlayerView } from "./players";
@@ -67,18 +76,19 @@ import { tabOf, tabs } from "./tabs";
 import { templatesPage } from "./templates";
 import { secretsOfSession, secretsPage } from "./secrets";
 import { asRelief, isClean, isIn3d, load3d, politicalOf, setClean, setIn3d, setPolitical, showScreen } from "./screens";
-import { onSetting, setting } from "./settings";
+import { onSetting, setSetting, setting, type Value } from "./settings";
+import { stylesOf, wearEverywhere } from "./styles";
 import { setUpShortcuts, showShortcuts } from "./shortcuts";
 import { setUpListEdge } from "./list-edge";
 import { listenForSteps, lookAgain, onlyFolderDiffers, Steps, type Step } from "./steps";
 import { endShaping, showShaping } from "./shape";
 import { texts } from "./texts";
-import { dropDown, nameTool, pressTool, setUpMapBar, showEditing, type Entry } from "./map-bar";
+import { dropDown, nameTool, pressTool, setUpMapBar, showEditing, type Entry as BarEntry } from "./map-bar";
 import { dropUndo, offerUndo } from "./undo";
 import { eventLine, timelinePage } from "./timeline";
 import { TodayBox } from "./today";
-import { setHour } from "./daylight";
-import { fitTools, setUpTools, showTools, toolsNamed, toolText, type ToolName } from "./tool-bar";
+import { daylight, setHour } from "./daylight";
+import { fitTools, setUpTools, showTools, toolText, type ToolName } from "./tool-bar";
 import { lookForUpdates, updateFirst } from "./updates";
 
 /** The choice screen does not open over somebody who is writing. */
@@ -135,6 +145,8 @@ let party: Party;
 let today: TodayBox;
 let measure: Measure;
 let network: Network;
+/** The page that is read beside the open one. */
+let second: Second;
 /** The clean map of the map that is shown, also while its picture is shown. */
 let coast: { map: string; now: Coast } | undefined;
 /** The political map that lies over it. */
@@ -540,6 +552,7 @@ async function enter(id: string, then?: { map?: string }) {
   const turn = ++opening;
   steps.leave();
   dropUndo();
+  closeMenu();
   const before = worldHere();
   // The map is still that of the place before.
   await Promise.all([closeEditors(), saveMap()]);
@@ -631,6 +644,7 @@ async function showOverview() {
   );
   showStatus();
   today.draw();
+  second.refresh();
   setHour(overview.today?.hour ?? null);
   await Promise.all([showMap(), network.refresh(), ...(table && (navigation.playing || inSession()) ? [table.receive()] : [])]);
 }
@@ -695,6 +709,7 @@ async function closePage() {
 }
 
 function hidePage() {
+  second.close();
   showTracker(undefined);
   openPage = shownPage = undefined;
   shownOwn = "";
@@ -708,6 +723,8 @@ function hidePage() {
 /** It needs more room than a page of text. */
 function showTracker(now: Tracker | undefined) {
   if (tracker !== now) tracker?.leave();
+  // A fight needs all the room.
+  if (now) second.close();
   tracker = now;
   document.body.toggleAttribute("data-tracker", !!now);
 }
@@ -726,6 +743,38 @@ function fillPage(...content: HTMLElement[]) {
 function pinOfRecord(record: string) {
   const all = overview.maps.flatMap((m) => m.pins.filter((p) => p.record === record).map((pin) => ({ map: m.id, pin })));
   return all.find(({ pin }) => pin.id === clickedPin) ?? all.find(({ map }) => map === shownView()?.id) ?? all[0];
+}
+
+/** Says on which maps a record has a pin, and leads there. */
+function mapsLine(record: string): HTMLElement[] {
+  const found = overview.maps.flatMap((map) => map.pins.filter((p) => p.record === record).map((pin, n) => ({ map, pin, n })));
+  if (!found.length) return [];
+  const line = make("p", `${texts.hasPins}: `, "on-maps");
+  line.append(
+    ...found.map(({ map, pin, n }) => {
+      const there = button("", () => run(showPinOn(map.id, pin.id)));
+      there.title = texts.hasPinsHelp(map.name);
+      return withIcon(there, "map", n ? `${map.name} (${n + 1})` : map.name);
+    }),
+  );
+  return [line];
+}
+
+/** Shows a pin on its map, whatever is over the map now. */
+async function showPinOn(id: string, pin: string) {
+  network.close();
+  second.close();
+  showMapBeside();
+  narrowPage();
+  // One that is filtered out would not be seen.
+  const now = pinOf(pin);
+  const filter = $<HTMLSelectElement>("pin-filter");
+  if (now && !passes(now, filter.value)) filter.value = "";
+  await chooseMap(id);
+  if (shownView()?.id !== id || !pinOf(pin)) return;
+  markPins(pin);
+  map?.reveal(pin, true);
+  showPinFoot(pin);
 }
 
 /** Moves the map to the pin of the record that was just opened. */
@@ -800,6 +849,7 @@ export async function open(record: string) {
     ...stopsOf(page.id, options, showWay),
     ...secretsOfSession(page.id, page.links.map((l) => l.record), options),
     aboutLine(page, options),
+    ...mapsLine(page.id),
     ...visitsOf(page.id, options),
     ...pictures.rest,
     ...(page.event ? [eventLine(page, options)] : []),
@@ -863,6 +913,7 @@ const findNames = (some: SectionEditor[], own?: string) =>
  * The marks beside it follow without taking the cursor away. */
 async function saved(id: string, options: FieldsOptions) {
   await refreshStatus("saved");
+  if (second.record === id) second.refresh();
   if (!overview.campaign || openPage !== id) return;
   const before = shownPage;
   const page = await backend.page(id);
@@ -902,6 +953,13 @@ function pageHead(page: Page, sections: Iterable<HTMLElement>) {
   };
   const rare = [
     button(texts.rename, () => askName(texts.newNameFor(page.name), texts.rename, page.name, (name) => run(rename(name)))),
+    ...(page.session
+      ? []
+      : [
+          button(texts.makeCopyOf, () =>
+            askCopy(page, overview, (work) => run(saveAll().then(work).then(open))),
+          ),
+        ]),
     button(texts.history, () =>
       run(saveAll().then(() => showHistory(page, overview, (work) => run(changePage(page.id, work))))),
     ),
@@ -912,7 +970,7 @@ function pageHead(page: Page, sections: Iterable<HTMLElement>) {
     button(texts.delete, () => deleteRecord(page)),
   ];
   const star = starButton(page, overview.starred.includes(page.id), (work) => run(changePage(page.id, work)));
-  head.append(make("h1", page.name), star, bin(texts.deleteThis(page.name), () => deleteRecord(page)), menu(rare));
+  head.append(offers(make("h1", page.name), () => menuOf(page)), star, bin(texts.deleteThis(page.name), () => deleteRecord(page)), menu(rare));
   return head;
 }
 
@@ -957,6 +1015,41 @@ function deleteRecord(record: Named) {
     button(texts.cancel, () => dialog.close()),
   ]);
 }
+
+/** Several at once. The question names them, since one click can choose very many. */
+function deleteRecords(records: Named[], done: () => void) {
+  const dialog = $<HTMLDialogElement>("ask");
+  const ids = records.map((r) => r.id);
+  const remove = async () => {
+    dialog.close();
+    const shown = openPage && ids.includes(openPage) ? openPage : undefined;
+    await saveAll();
+    await backend.removeRecords(ids);
+    done();
+    const said = texts.severalInTrash(ids.length);
+    if (shown) {
+      opening++;
+      steps.leave();
+      // What is written is saved already.
+      await closeEditors();
+      openPage = shownPage = undefined;
+      fillPage(make("p", said));
+      await refresh();
+    } else await showAgain();
+    offerUndo(said, () =>
+      run(backend.bringBackRecords(ids).then(() => (shown && !openPage ? open(shown) : showAgain()))),
+    );
+  };
+  const maps = overview.maps.filter((m) => ids.includes(m.record)).map((m) => m.name);
+  const names = records.map((r) => r.name);
+  ask(texts.deleteSeveral(ids.length), texts.andMore(names.slice(0, MOST_NAMED), Math.max(0, names.length - MOST_NAMED)), [
+    make("p", [maps.length ? texts.mapsGoToo(maps.join(", ")) : "", texts.canComeBack].filter(Boolean).join(" ")),
+    button(texts.delete, () => run(remove())),
+    button(texts.cancel, () => dialog.close()),
+  ]);
+}
+/** In the question before several are deleted. */
+const MOST_NAMED = 12;
 
 async function bringBack(record: string) {
   await backend.bringBack(record);
@@ -1260,19 +1353,48 @@ async function search(query: string) {
   // What was just written should be found too, but saving it may have to wait
   // for a large synchronization, and then the search goes first.
   await Promise.race([closeEditors(), new Promise((done) => setTimeout(done, SAVED_BY_THEN))]);
-  const found = await backend.search(query);
+  const only = wantsCommands(query);
+  const found = only ? [] : await backend.search(query);
   if (turn !== opening) return;
   const campaigns = worlds.find((w) => w.id === place)?.campaigns ?? [];
-  const inCampaign = (campaign: string, then: () => void) => run(enter(campaign, {}).then(then));
-  const screens = toolsNamed(query, campaigns, inCampaign);
+  const commands = commandsFor(query, {
+    overview: () => overview,
+    map: () => {
+      const view = shownView();
+      return view && { in3d: isIn3d(view.id), clean: isClean(view.id) };
+    },
+    page: () => !!openPage,
+    campaigns,
+    enter: (campaign, then) => run(enter(campaign, {}).then(then)),
+    drawClean,
+    light: (to) => run(changeLight(to)),
+    worlds: showWorlds,
+    newCampaign: addCampaign,
+    importWorld,
+    linkNames: () => findNames(editors, openPage),
+    addMap: askMap,
+  });
   const back = steps.arrive({ search: query }, place!, texts.searchFor(query.trim()));
   $("page").style.removeProperty("--topic");
-  fillPage(...resultsPage(query, found, (one) => run(openFound(one)), screens));
+  fillPage(...resultsPage(query, found, (one) => run(openFound(one)), { found: commands, run: (one) => run(runCommand(one)), only }));
+  searched = query;
   $("page-area").scrollTop = back?.scroll ?? 0;
   if (!back) return;
   chosenMap = back.map ?? chosenMap;
   await showMap();
   lookAgain(back, map, drawnMap);
+}
+
+/** What the results on the page were searched for. */
+let searched = "";
+
+async function runCommand({ opens, run: does }: Command) {
+  const field = $<HTMLInputElement>("search");
+  field.value = "";
+  field.blur();
+  // What was open before the search is where the command is meant to work.
+  if (!opens) await search("");
+  does();
 }
 
 /** Opens something that was found, in the campaign where it is. */
@@ -1336,7 +1458,7 @@ function drawMap(view: MapView, in3d: boolean) {
       movePin: (pin, x, y) => namePins?.move(pin, x, y) || run(backend.movePin(pin, x, y).then(refresh).then(() => roads.follow(pin))),
       // Two quick strokes are no double-click.
       addPin: (x, y) => (!endCorrecting || icons) && !measure.isOpen && !party.isBusy && askPinName(view, x, y),
-      changePin,
+      menu: (on, at) => mapMenu(view, on, at),
       failed: flat,
       onError: showError,
       saveLooks: (file) => backend.savePainted(view.id, file),
@@ -1469,7 +1591,7 @@ function pressTools() {
 }
 
 /** The list under the name of the map. */
-function mapEntries(): Entry[] {
+function mapEntries(): BarEntry[] {
   const view = shownView();
   if (!view) return [];
   const record = overview.records.find((r) => r.id === view.record) ?? { id: view.record, name: view.name };
@@ -1488,18 +1610,22 @@ function mapEntries(): Entry[] {
   ];
 }
 
+/** Shows the clean map, or the picture. */
+function drawClean(to: boolean) {
+  const view = shownView();
+  if (!view || to === isClean(view.id)) return;
+  setClean(view.id, to);
+  run(saveMap().then(refresh));
+}
+
 /** The list under "Layers": the picture or the clean map, and the political maps. */
-function layerEntries(): Entry[] {
+function layerEntries(): BarEntry[] {
   const view = shownView();
   if (!view) return [];
   const clean = isClean(view.id);
-  const draw = (to: boolean) => () => {
-    if (to === clean) return;
-    setClean(view.id, to);
-    run(saveMap().then(refresh));
-  };
+  const draw = (to: boolean) => () => drawClean(to);
   const lay = (id?: string) => () => id !== political?.id && run(choosePolitical(view, id));
-  const colors: Entry[] = [
+  const colors: BarEntry[] = [
     "rule",
     { head: texts.political },
     { text: texts.noPolitical, on: !political, does: lay() },
@@ -1816,16 +1942,40 @@ function offerEnvironment() {
   start.onclick = () => (environment || forester ? stopCorrecting() : run(startEnvironment()));
 }
 
+async function turnTo3d(view: MapView) {
+  if (asRelief(map)) return;
+  setIn3d(view.id, true);
+  await saveMap();
+  await refresh();
+}
+
+/** Gives the map that is shown another light, as the panel "Environment" does. */
+async function changeLight(light: Value<"light">) {
+  const view = shownView();
+  if (!view) return;
+  await turnTo3d(view);
+  const own = view.styles;
+  const before = stylesOf(own).light;
+  // The time of day in the calendar would hide what was chosen.
+  const byHour = !!daylight();
+  const wear = async (to: Value<"light">) => {
+    if (own) await backend.setStyles(view.id, { ...own, light: to }).then(refresh);
+    else wearEverywhere({ light: to });
+  };
+  if (byHour) setSetting("hourLight", "off");
+  await wear(light);
+  offerUndo(texts.commands.lightIs(texts.settings.light.values[light]), () => {
+    if (byHour) setSetting("hourLight", "on");
+    run(wear(before));
+  });
+}
+
 /** Only the map in 3D has these looks, so that is shown first. */
 async function startEnvironment() {
   const view = shownView();
   if (!view || !map) return;
   closeTools();
-  if (!asRelief(map)) {
-    setIn3d(view.id, true);
-    await saveMap();
-    await refresh();
-  }
+  await turnTo3d(view);
   const relief = asRelief(map);
   await relief?.ready;
   if (!relief || relief !== map || environment || shownView()?.id !== view.id) return;
@@ -1941,6 +2091,177 @@ function showMapFoot(...content: HTMLElement[]) {
   $("map-foot").replaceChildren(...(content.length ? content : [help]));
 }
 
+/** What a right-click on a record offers, wherever it is seen. */
+const menuOf = (record: Named, from?: string, select?: () => void): Menu =>
+  recordMenu(record, from, {
+    overview: () => overview,
+    open: openRecord,
+    showPin: (id) => {
+      const found = pinOfRecord(id);
+      return found && (() => run(showPinOn(found.map, found.pin.id)));
+    },
+    link: (record) => askLink(record, { overview: () => overview, records: () => overview.records, change: changeAround }),
+    beside: (id) => ($("panel").hidden || tracker || id === openPage ? undefined : () => second.show(id)),
+    copy: ({ id }) => {
+      if (overview.campaign?.sessions.some((s) => s.record === id)) return undefined;
+      const askIt = async () => askCopy(await backend.page(id), overview, (work) => run(saveAll().then(work).then(open)));
+      return () => run(saveAll().then(askIt));
+    },
+    select,
+    arrange: (records, to) => navigation.arrange(records, to),
+    change: changeAround,
+    remove: deleteRecord,
+  });
+
+/** The record with this identity, if it is still there. */
+const recordWith = (id: string | null | undefined) => overview.records.find((r) => r.id === id);
+
+/** Runs a change, then shows everything anew. */
+const changeAround = (work: () => Promise<unknown>) =>
+  run(
+    (async () => {
+      await saveAll();
+      await work();
+      await showAgain();
+    })(),
+  );
+
+/** Whether something is done with the map that has its own use for clicks. */
+const mapIsBusy = () => !!endCorrecting || !$("shaping").hidden || party.isBusy;
+
+/** What a right-click on the map offers, or on something on it. */
+function mapMenu(view: MapView, on: Clicked, at: { x: number; y: number }) {
+  if (mapIsBusy()) return;
+  const menu = "pin" in on ? pinMenu(on.pin) : "party" in on ? party.menu() : on.road ? roads.menu(on.road) : groundMenu(view, on.at);
+  if (menu) openMenu(at, menu);
+}
+
+function pinMenu(id: string): Menu | undefined {
+  const pin = pinOf(id);
+  if (!pin) return undefined;
+  const record = recordOf(pin);
+  const see = async () => {
+    await backend.setOpen(id, !pin.open);
+    await refresh();
+    markPins(id);
+    showPinFoot(id);
+  };
+  return {
+    title: pin.label,
+    groups: [
+      [{ text: record ? texts.open : texts.createRecord, sign: record ? lookOf(record.id).sign : "plus", run: () => run(openPin(id)) },
+        { text: record ? texts.changeRecord : texts.linkRecord, sign: "link", run: () => askRecordOf(id) }],
+      [
+        { text: texts.changePin, sign: "picture", run: () => changePin(id) },
+        { text: pin.open ? texts.hidePin : texts.showPin, sign: "eye", run: () => run(see()) },
+      ],
+      [...waysFrom({ pin: id }, [pin.x / PARTS, pin.y / PARTS]), { text: texts.roadFromHere, run: () => roads.choose(id) }],
+      [{ text: texts.removePin, sign: "trash", deletes: true, run: () => run(removePin(id)) }],
+    ],
+  };
+}
+
+function groundMenu(view: MapView, at: Place): Menu {
+  const [x, y] = at.map((n) => Math.round(n * PARTS));
+  const in3d = isIn3d(view.id);
+  const turn = async () => {
+    setIn3d(view.id, !in3d);
+    await saveMap();
+    await refresh();
+  };
+  return {
+    title: view.name,
+    groups: [
+      [{ text: texts.addPinHere, sign: "plus", run: () => askPinName(view, x, y) }],
+      waysFrom({ at }, at),
+      [{ text: in3d ? texts.show2d : texts.show3d, sign: "map", help: in3d ? texts.show2dHelp : texts.show3dHelp, run: () => run(turn()) }],
+    ],
+  };
+}
+
+const waysFrom = (from: Parameters<Measure["begin"]>[0], at: Place): Entry[] => [
+  { text: texts.measureFromHere, run: () => measure.begin(from) },
+  ...(party.isOffered ? [{ text: texts.movePartyHere, sign: "people", run: () => run(party.move(at)) } as const] : []),
+];
+
+// ---- records that are carried onto the map ---------------------------------------------
+
+function placeOnMap(under: Element, records: Named[]): Letting | undefined {
+  const view = shownView();
+  if (!view || !map || mapIsBusy() || !under.closest("#map")) return undefined;
+  const into = map;
+  return {
+    element: $("map-area"),
+    text: texts.putPin(view.name),
+    drop: ({ clientX, clientY }) => {
+      // Several stand around the place, so that each can be seen.
+      const far = records.length > 1 ? 14 + 5 * records.length : 0;
+      const spots = records.map((_, i) => {
+        const turn = (2 * Math.PI * i) / records.length;
+        const spot = into.under({ clientX: clientX + far * Math.sin(turn), clientY: clientY - far * Math.cos(turn) });
+        return spot ?? into.under({ clientX, clientY });
+      });
+      const isOn = (n: number) => n >= 0 && n <= 1;
+      const middle = into.under({ clientX, clientY });
+      if (!middle || !isOn(middle.u) || !isOn(middle.v)) return;
+      const places = spots.map((spot) => [spot!.u, spot!.v].map((n) => Math.round(Math.min(1, Math.max(0, n)) * PARTS)) as Place);
+      askPins(view, records, places);
+    },
+  };
+}
+
+/** Pins records to a map. One that has a pin there may only be meant to move it. */
+function askPins(view: MapView, records: Named[], places: Place[]) {
+  const pinned = new Map(view.pins.map((p) => [p.record, p]));
+  const [first] = records;
+  const known = pinned.get(first.id);
+  if (records.length === 1 && known) {
+    const dialog = $<HTMLDialogElement>("ask");
+    const does = (work: () => Promise<void>) => () => {
+      dialog.close();
+      run(work());
+    };
+    const move = async () => {
+      const to = async ([x, y]: Place) => {
+        await backend.movePin(known.id, x, y);
+        await refresh();
+        roads.follow(known.id);
+      };
+      await to(places[0]);
+      showNewPins([known.id]);
+      offerUndo(texts.pinMoved(first.name), () => run(to([known.x, known.y])));
+    };
+    ask(texts.hasPin(first.name), "", [
+      button(texts.movePinHere, does(move), "main"),
+      button(texts.anotherPin, does(() => pinAll(view, records, places))),
+      button(texts.cancel, () => dialog.close()),
+    ]);
+    return;
+  }
+  const fresh = records.flatMap((record, i) => (pinned.has(record.id) ? [] : [{ record, place: places[i] }]));
+  if (!fresh.length) return showMapFoot(make("span", texts.allPinned(view.name)));
+  run(pinAll(view, fresh.map((f) => f.record), fresh.map((f) => f.place)));
+}
+
+async function pinAll(view: MapView, records: Named[], places: Place[]) {
+  const wanted = records.map((record, i) => ({ record: record.id, x: places[i][0], y: places[i][1] }));
+  const pins = await backend.addPins(view.id, { records: [], links: [] }, wanted);
+  await refresh();
+  showNewPins(pins);
+  const undo = async () => {
+    for (const pin of pins) await backend.removePin(pin);
+    await refresh();
+    showMapFoot();
+  };
+  const what = records.length > 1 ? texts.records(records.length) : `“${records[0].name}”`;
+  offerUndo(texts.pinPut(what, view.name), () => run(undo()));
+}
+
+function showNewPins(pins: string[]) {
+  if (pins.length === 1) showPinFoot(pins[0]);
+  markPins(...pins);
+}
+
 function changePin(pin: string) {
   const now = pinOf(pin);
   if (!now) return;
@@ -1954,23 +2275,76 @@ function changePin(pin: string) {
 }
 
 function showPinFoot(pin: string) {
-  const open = pinOf(pin)?.open ?? false;
+  const isOpen = pinOf(pin)?.open ?? false;
   const change = async () => {
-    await backend.setOpen(pin, !open);
+    await backend.setOpen(pin, !isOpen);
     await refresh();
     showPinFoot(pin);
   };
   const now = pinOf(pin);
+  const record = now && recordOf(now);
+  const linked = record
+    ? [make("span", texts.pinLinkedTo), paint(leads(record.id, withIcon(button("", () => run(open(record.id)), "its-record"), lookOf(record.id).sign, record.name)), lookOf(record.id))]
+    : [make("strong", labelOf(pin)), make("span", texts.notLinked)];
   showMapFoot(
-    make("strong", labelOf(pin)),
+    ...linked,
+    ...(now ? [button(record ? texts.changeRecord : texts.linkRecord, () => askRecordOf(pin))] : []),
     ...(now?.note ? [make("span", now.note, "pin-note")] : []),
     ...(now ? [button(texts.changePin, () => changePin(pin), "main")] : []),
-    button(open ? texts.hidePin : texts.showPin, () => run(change())),
+    button(isOpen ? texts.hidePin : texts.showPin, () => run(change())),
     button(texts.roadFromHere, () => roads.choose(pin)),
     button(texts.measureFromHere, () => measure.begin({ pin })),
     withIcon(button("", () => run(removePin(pin)), "remove"), "trash", texts.removePin),
   );
 }
+
+/** The record that a pin shows. It may have been deleted. */
+const recordOf = (pin: MapView["pins"][number]) => overview.records.find((r) => r.id === pin.record);
+
+/** Lets the user choose which record a pin shows. */
+function askRecordOf(pin: string) {
+  const now = pinOf(pin);
+  if (!now) return;
+  const before = recordOf(now)?.id;
+  const connect = async (to: string) => {
+    if (to === before) return;
+    await linkPin(pin, to);
+    const name = overview.records.find((r) => r.id === to)?.name ?? "";
+    offerUndo(texts.pinLinked(name), () => run(linkPin(pin, before ?? null)));
+  };
+  const picker = recordPicker(texts.addRecordTo, [], connect, {
+    records: () => overview.records,
+    change: (work) => run(work()),
+  });
+  const submit = picker.querySelector("button")!;
+  submit.textContent = texts.linkPin;
+  submit.className = "main";
+  picker.append(button(texts.cancel, () => $<HTMLDialogElement>("ask").close()));
+  ask(texts.recordOfPin(now.label), texts.recordOfPinText, [picker]);
+  picker.querySelector("input")!.focus();
+}
+
+/** Links a pin and opens its record, or lets it stand alone again. */
+async function linkPin(pin: string, to: string | null) {
+  await backend.connectPin(pin, to);
+  if (!to) {
+    if (openPage) await open(openPage);
+    else await refresh();
+    markPins(pin);
+    return showPinFoot(pin);
+  }
+  // It stays this pin, also if the record has others.
+  clickedPin = pin;
+  try {
+    await open(to);
+    sayLinked(pin);
+  } finally {
+    clickedPin = undefined;
+  }
+}
+
+/** The line under the map follows by itself only if another page was opened. */
+const sayLinked = (pin: string) => marked.includes(pin) && !icons && showPinFoot(pin);
 
 async function openPin(pin: string) {
   if (icons) return icons.click(pin);
@@ -1994,15 +2368,17 @@ async function follow(pin: string, opens: Opens) {
     };
     ask(texts.noRecord(name), texts.noRecordText, [
       button(texts.createRecord, () => run(create()), "main"),
+      button(texts.linkRecord, () => askRecordOf(pin)),
       button(texts.cancel, () => dialog.close()),
     ]);
   } else if ("record" in opens) {
+    const before = pinOf(pin)?.record;
     await open(opens.record);
+    if (!before) sayLinked(pin);
   } else {
     const connect = async (record: string) => {
       dialog.close();
-      await backend.connectPin(pin, record);
-      await open(record);
+      await linkPin(pin, record);
     };
     const options = await recordChoices(opens.choose, (record) => run(connect(record)));
     ask(texts.whichRecord(name), "", [...options, button(texts.cancel, () => dialog.close())]);
@@ -2123,7 +2499,10 @@ function setUp() {
           else await refresh();
         })(),
       ),
+    newRecord: (name, category) => run(backend.addRecord(name, null, category).then(open)),
     deleteRecord,
+    recordMenu: menuOf,
+    deleteRecords,
     campaigns: () => worlds.find((w) => w.id === worldHere())?.campaigns ?? [],
     enter: (id) => run(enter(id)),
     play: (campaign) => run(play(campaign)),
@@ -2217,10 +2596,38 @@ function setUp() {
   network = new Network({
     overview: () => overview,
     openRecord: (id) => run(open(id)),
+    menu: (id, at) => {
+      const record = recordWith(id);
+      if (record) openMenu(at, menuOf(record));
+    },
     changed: () => {
       showToolsNow();
       map?.cover(covered());
     },
+  });
+  second = new Second({
+    overview: () => overview,
+    openPage: () => openPage,
+    write: open,
+    changed: () => {
+      const beside = $("read-beside");
+      beside.setAttribute("aria-pressed", String(second.isOpen));
+      beside.title = second.isOpen ? texts.closeSecond : texts.readBeside;
+      beside.setAttribute("aria-label", beside.title);
+      if (second.isOpen) network.close();
+      map?.cover(covered());
+    },
+    onError: showError,
+  });
+  $("read-beside").append(icon("columns"));
+  $("read-beside").title = texts.readBeside;
+  $("read-beside").setAttribute("aria-label", texts.readBeside);
+  $("read-beside").onclick = () => (second.isOpen ? second.close() : second.choose());
+  setUpBeside((id) => {
+    if (document.querySelector("dialog[open]")) return;
+    // With nothing to stand beside, it opens as usual.
+    if ($("panel").hidden || tracker) run(open(id));
+    else second.show(id);
   });
   $("add-map").textContent = texts.addMap;
   $("new-name").setAttribute("aria-label", texts.newRecord);
@@ -2228,7 +2635,11 @@ function setUp() {
   setUpTools({
     notes: openNotes,
     timeline: () => run(showTimeline()),
-    network: () => (network.isOpen ? network.close() : run(network.open())),
+    network: () => {
+      if (network.isOpen) return network.close();
+      second.close();
+      run(network.open());
+    },
     templates: () => run(showTemplates()),
     sessions: () => run(showSessions()),
     knowledge: () => run(showKnowledge()),
@@ -2274,14 +2685,30 @@ function setUp() {
   $("pin-filter").onchange = () => run(showMap());
   let timer: number | undefined;
   input.title = texts.searchKeys;
-  chooseByKeys(input, () => $("page"), () => {
+  chooseByKeys(input, () => $("page"), () => searched === input.value, () => {
     clearTimeout(timer);
+    if (searched === input.value && $("page").querySelector(":is(.results, .commands)")) return Promise.resolve();
     return search(input.value).catch(showError);
   });
   input.oninput = () => {
     clearTimeout(timer);
     timer = window.setTimeout(() => run(search(input.value)), 150);
   };
+  const linked = (target: Element) => recordWith(place && linkedRecord(target));
+  setUpMenus((target) => {
+    const record = linked(target);
+    return record && menuOf(record);
+  });
+  setUpCarrying({
+    linked: (target) => {
+      // A link in a text is marked and moved with the text.
+      const record = target.closest("[contenteditable]") ? undefined : linked(target);
+      return record && { records: [record] };
+    },
+    placeAt: (under, cargo, both) => navigation.placeAt(under, cargo, both) ?? placeOnMap(under, cargo.records),
+    rest: (on) => navigation.rest(on),
+    lists: () => [$("records")],
+  });
   setUpPreviews(() => overview, showError);
   setUpRecent(input, () => ({ place, records: overview?.records ?? [], openPage }), openRecord);
   setUpShortcuts();
@@ -2332,7 +2759,7 @@ async function start() {
   return now.self_test;
 }
 
-export const state = () => ({ worlds, overview, editors, map, coast, political, sync, page: openPage, network, environment });
+export const state = () => ({ worlds, overview, editors, map, coast, political, sync, page: openPage, network, environment, second });
 
 // A file that is dropped beside the place for it would open instead of the application.
 for (const type of ["dragover", "drop"] as const) {

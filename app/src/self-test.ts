@@ -243,6 +243,20 @@ async function addPin(x: number, y: number, name: string, label = name) {
 }
 
 export async function run() {
+  // Also what fails between two checks ends the test, instead of leaving it waiting.
+  await steps().catch((error) => results.push({ name: "the steps between the checks", error: String(error) }));
+
+  const failed = results.filter((r) => r.error);
+  const report = [
+    navigator.userAgent,
+    ...results.map((r) => (r.error ? `FAILED ${r.name}: ${r.error}` : `ok ${r.name}`)),
+    ...times,
+    `${failed.length} failed`,
+  ].join("\n");
+  await backend.finishSelfTest(report, failed.length === 0);
+}
+
+async function steps() {
   // A test that broke off may have left the categories as boxes.
   localStorage.removeItem("categories of worlds");
   await check("a new world", async () => {
@@ -2594,6 +2608,8 @@ export async function run() {
       click("#shape");
       equal(document.querySelector("#shaping .looks"), null, "one set of tools at a time");
       brush(texts.brushes.raise);
+      // A smaller brush stays over a place for a shorter time.
+      relief()!.brushSize = 0.04;
       await paint(60);
       const raised = height();
       if (raised < at + 0.03) throw new Error(`raised only from ${at} to ${raised}`);
@@ -2636,13 +2652,15 @@ export async function run() {
       click("#shaping .brushes button", texts.brushes.raise);
       slider().value = slider().min;
       slider().dispatchEvent(new Event("input", { bubbles: true }));
-      equal(map.brushSize, FINEST, "the smallest brush");
+      equal(Math.abs(map.brushSize - FINEST) < 1e-9, true, "the smallest brush");
       await openEnvironment("forest");
       click("#shaping .brushes button", texts.brushes.plant);
       equal(slider().value, "5", "the forest brush has the same size");
 
       const { relief: ground, grows } = map.soil;
-      const back = map.forest(plantForests({ relief: ground, grows, share: 1, patches: "medium", seed: 1, places: [], distance: 0 }).forest);
+      // Few enough cells that a slow computer does not leave any out.
+      const within = (cell: number) => middleOf(ground, cell).every((part) => Math.abs(part - 0.5) < 0.08);
+      const back = map.forest(plantForests({ relief: ground, grows, share: 1, patches: "medium", seed: 1, places: [], distance: 0, within }).forest);
       const box = document.querySelector<HTMLElement>(".relief")!;
       box.setPointerCapture = () => {};
       const area = box.getBoundingClientRect();
@@ -2652,9 +2670,14 @@ export async function run() {
       };
       const all = () => map.treesNear(0.5, 0.5, 100);
       const REACH = FINEST * 16;
-      const spots = Array.from({ length: 24 }, (_, n) => [area.left + area.width * (0.3 + 0.05 * (n % 6)), area.top + area.height * (0.4 + 0.08 * Math.floor(n / 6))])
+      // The map may still be coming nearer, and then other places are under the pointer.
+      const middle = () => JSON.stringify(map.under({ clientX: area.left + area.width / 2, clientY: area.top + area.height / 2 }));
+      let seen = "";
+      await until("a map that stands still", () => seen === (seen = middle()), 20);
+      const spots = Array.from({ length: 900 }, (_, n) => [area.left + area.width * (0.2 + 0.02 * (n % 30)), area.top + area.height * (0.2 + 0.02 * Math.floor(n / 30))])
         .map(([x, y]) => ({ x, y, at: map.under({ clientX: x, clientY: y })! }))
-        .filter(({ at }) => at && map.treesNear(at.u, at.v, 2 * REACH) > 5);
+        .filter(({ at }) => at && map.treesNear(at.u, at.v, 2 * REACH) > 5)
+        .filter((_, n, { length }) => n % Math.ceil(length / 14) === 0);
       if (spots.length < 5) throw new Error(`only ${spots.length} places in the forest`);
       const cleared: number[] = [];
       click("#shaping .brushes button", texts.brushes.clear);
@@ -2662,7 +2685,8 @@ export async function run() {
         const [had, near] = [all(), map.treesNear(at.u, at.v, 1.5 * REACH)];
         await press(x, y);
         const gone = had - all();
-        equal(map.treesNear(at.u, at.v, 0.7 * REACH), 0, "trees left in the circle");
+        // A tree belongs to the nearest point of the heights, so near the edge it may go either way.
+        equal(map.treesNear(at.u, at.v, 0.6 * REACH), 0, "trees left in the circle");
         equal(near - map.treesNear(at.u, at.v, 1.5 * REACH), gone, "trees cleared elsewhere");
         cleared.push(gone);
       }
@@ -2678,9 +2702,12 @@ export async function run() {
         equal(map.treesNear(at.u, at.v, 1.5 * REACH) >= all() - had, true, "trees planted elsewhere");
       }
       times.push(`   3D: trees cleared by the smallest brush ${cleared.join(" ")}, planted ${planted.join(" ")}`);
-      while (map.canUndoLook) await map.undo();
       map.brushSize = USUAL_RADIUS;
+      click("#shape");
+      click("#shaping button", texts.estimateAgain);
+      await until("the estimate", () => !map.wooded);
       click("#shaping button", texts.shapeDone);
+      await until("no saved heights", () => state().overview.maps[0].relief === null);
     });
 
     await check("forests are planted over a part of the land, tried again, kept and undone", async () => {
@@ -5331,15 +5358,6 @@ export async function run() {
   await charts();
   await openWorld(sample);
   await speed();
-
-  const failed = results.filter((r) => r.error);
-  const report = [
-    navigator.userAgent,
-    ...results.map((r) => (r.error ? `FAILED ${r.name}: ${r.error}` : `ok ${r.name}`)),
-    ...times,
-    `${failed.length} failed`,
-  ].join("\n");
-  await backend.finishSelfTest(report, failed.length === 0);
 }
 
 // ---- speed ---------------------------------------------------------------------

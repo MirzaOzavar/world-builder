@@ -115,8 +115,8 @@ export function follow(relief: Relief, { width: w, height: h, kinds }: Kinds, { 
 
 /** "WBR4", width, height and strength, and then compressed: the heights as
  * differences from their neighbors, lakes, forest and trees. Numbers are little-endian and
- * have 16 bits. "WBR3", until version 0.62, ends after the forest. In "WBR2", until version 0.49, a cell has forest or not. "WBR1", from
- * version 0.12, ends after the heights. */
+ * have 16 bits. "WBR3", until version 0.62, ends after the forest. In "WBR2", until version
+ * 0.49, a cell has forest or not. "WBR1", from version 0.12, ends after the heights. */
 const NAME = [0x57, 0x42, 0x52];
 const [FIRST, NOW] = ["1", "4"].map((n) => n.charCodeAt(0));
 const HEAD = 10;

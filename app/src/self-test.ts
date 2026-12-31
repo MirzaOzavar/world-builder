@@ -337,10 +337,11 @@ async function steps() {
     await openRecord("Işık Limanı");
     const editor = atEnd();
     const press = async (format: string) => (await until("the bar", formatBar)).querySelector<HTMLElement>(`[data-format="${format}"]`)!.click();
-    /** The word that ends the text. */
-    const selectLast = (word: string) => {
-      const end = editor.state.doc.content.size - 1;
-      editor.commands.setTextSelection({ from: end - word.length, to: end });
+    /** A paragraph of one word. */
+    const selectWord = (word: string) => {
+      let from = 0;
+      editor.state.doc.descendants((node, at) => void (node.text === word && (from = at)));
+      editor.commands.setTextSelection({ from, to: from + word.length });
     };
     await type("A harbour.");
     equal(!!formatBar(), false, "a bar without a selection");
@@ -355,14 +356,14 @@ async function steps() {
     equal(!!formatBar(), false, "a bar after Esc");
     atEnd();
     await type("\nFener");
-    selectLast("Fener");
+    selectWord("Fener");
     await press("heading");
-    atEnd();
+    editor.commands.setTextSelection(editor.state.selection.to);
     equal(!!formatBar(), false, "a bar after the selection");
     await type("\nbirinci");
-    selectLast("birinci");
+    selectWord("birinci");
     await press("bulletList");
-    editor.commands.setTextSelection(editor.state.doc.content.size - 3);
+    editor.commands.setTextSelection(editor.state.selection.to);
     await type("\nikinci");
     await saved();
     const text = "A **harbour**.\n\n### Fener\n\n- birinci\n- ikinci";
@@ -3440,50 +3441,6 @@ async function steps() {
     if (color() === ofPlaces) throw new Error("the page keeps the color of a place");
   });
 
-  await check("what a page is stands in one line, and opens for changing", async () => {
-    await openRecord("Akçakale");
-    const line = () => document.getElementById("about-line")!;
-    const shown = () => !!document.getElementById("template")!.getClientRects().length;
-    equal([shown(), line().getAttribute("aria-expanded")], [false, "false"], "open at first");
-    if (!line().textContent!.includes("Economy & Technology")) throw new Error(`the line says ${line().textContent}`);
-    if (line().getBoundingClientRect().height > 40) throw new Error("more than one line");
-    line().click();
-    equal(shown(), true, "after a click");
-    // It stays so on the next page.
-    await openRecord("Eski Liman");
-    equal(shown(), true, "on another page");
-    line().click();
-    equal(shown(), false, "closed again");
-  });
-
-  await check("sections fold, stay folded, and open for what is found", async () => {
-    await openRecord("Akçakale");
-    click("#add-section");
-    fill("#ask input", "Kilerler");
-    submit("#ask form");
-    await until("the section", () => titled("Kilerler"));
-    atEnd();
-    await type("Zeytinyağı küpleri.");
-    await saved();
-    const seen = (title: string) => !!titled(title)!.getClientRects().length;
-    const arrow = () => titled("Kilerler")!.closest("article")!.querySelector<HTMLElement>(".fold")!;
-    arrow().click();
-    equal([seen("Kilerler"), arrow().getAttribute("aria-expanded")], [false, "false"], "folded");
-    await openRecord("Eski Liman");
-    await openRecord("Akçakale");
-    equal(seen("Kilerler"), false, "still folded");
-    fill("#search", "zeytinyağı");
-    (await until("the result", () => document.querySelector<HTMLElement>(".results button"))).click();
-    await until("the page", () => titled("Kilerler") && seen("Kilerler"));
-    click("#page .menu button", texts.foldAll);
-    const texted = () => [...document.querySelectorAll<HTMLElement>("#page article[data-section] .tiptap")].filter((e) => e.getClientRects().length).length;
-    equal(texted(), 0, "texts when all are folded");
-    click("#page .menu button", texts.unfoldAll);
-    if (texted() < 2) throw new Error("not all are unfolded");
-    click(`#page [aria-label="${texts.deleteThis("Kilerler")}"]`);
-    await until("deleted", () => !titled("Kilerler"));
-  });
-
   await check("own categories: adding, renaming, moving, deleting and bringing back", async () => {
     editCategory("Settlements & Locations", texts.newSubcategory);
     fill("#ask input", "Harbours");
@@ -4061,6 +4018,51 @@ async function steps() {
     field(texts.remark).value = "";
     submit("#ask form");
     await until("nothing said", () => !document.querySelector("#page article .details"));
+  });
+
+  await check("what a page is stands in one line, and opens for changing", async () => {
+    await openRecord("Grey Inn");
+    const line = () => document.getElementById("about-line")!;
+    const shown = () => !!document.getElementById("template")!.getClientRects().length;
+    equal([shown(), line().getAttribute("aria-expanded")], [false, "false"], "open at first");
+    if (!line().textContent!.includes("The Drowned Rat")) throw new Error(`the line says ${line().textContent}`);
+    if (line().getBoundingClientRect().height > 40) throw new Error("more than one line");
+    line().click();
+    equal(shown(), true, "after a click");
+    // It stays so on the next page.
+    await openRecord("The Hooded Guest");
+    equal(shown(), true, "on another page");
+    line().click();
+    equal(shown(), false, "closed again");
+  });
+
+  await check("sections fold, stay folded, and open for what is found", async () => {
+    await openRecord("Grey Inn");
+    click("#add-section");
+    fill("#ask input", "Kilerler");
+    submit("#ask form");
+    await until("the section", () => titled("Kilerler"));
+    atEnd();
+    await type("Zeytinyağı küpleri.");
+    await saved();
+    const seen = (title: string) => !!titled(title)!.getClientRects().length;
+    const arrow = () => titled("Kilerler")!.closest("article")!.querySelector<HTMLElement>(".fold")!;
+    arrow().click();
+    equal([seen("Kilerler"), arrow().getAttribute("aria-expanded")], [false, "false"], "folded");
+    await openRecord("The Hooded Guest");
+    await openRecord("Grey Inn");
+    equal(seen("Kilerler"), false, "still folded");
+    fill("#search", "zeytinyağı");
+    (await until("the result", () => document.querySelector<HTMLElement>(".results button"))).click();
+    await until("the page", () => titled("Kilerler") && seen("Kilerler"));
+    click("#page .menu button", texts.foldAll);
+    const all = document.querySelectorAll("#page article[data-section]").length;
+    const closed = () => document.querySelectorAll("#page article[data-folded]").length;
+    equal(closed(), all, "folded together");
+    click("#page .menu button", texts.unfoldAll);
+    equal([closed(), seen("Kilerler")], [0, true], "unfolded together");
+    click(`#page [aria-label="${texts.deleteThis("Kilerler")}"]`);
+    await until("deleted", () => !titled("Kilerler"));
   });
 
   await check("a template gets new fields, and what was written in a deleted one stays", async () => {

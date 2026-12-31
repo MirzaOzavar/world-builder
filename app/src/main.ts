@@ -74,6 +74,7 @@ import { setUpListEdge } from "./list-edge";
 import { listenForSteps, lookAgain, onlyFolderDiffers, Steps, type Step } from "./steps";
 import { endShaping, showShaping } from "./shape";
 import { texts } from "./texts";
+import { dropDown, nameTool, pressTool, setUpMapBar, showEditing, type Entry } from "./map-bar";
 import { dropUndo, offerUndo } from "./undo";
 import { eventLine, timelinePage } from "./timeline";
 import { TodayBox } from "./today";
@@ -1374,6 +1375,7 @@ function putToolsAway() {
   offerAutomizer();
   offerNamePins();
   offerEnvironment();
+  pressTools();
 }
 
 function stopCorrecting() {
@@ -1406,52 +1408,48 @@ function showMapTools(view: MapView | undefined) {
   journey.draw();
   party.draw();
   measure.draw();
+  showEditing(!!view);
+  pressTools();
   const in3d = !!view && isIn3d(view.id);
-  const other = $("map-3d");
-  other.hidden = !view;
-  other.textContent = in3d ? texts.show2d : texts.show3d;
-  other.title = in3d ? texts.show2dHelp : texts.show3dHelp;
-  other.onclick = () => {
-    if (!view) return;
-    setIn3d(view.id, !in3d);
-    run(saveMap().then(refresh));
-  };
-  const clean = !!view && isClean(view.id);
-  const picture = $("map-clean");
-  picture.hidden = !view;
-  picture.textContent = clean ? texts.picture2d : texts.cleanMap;
-  picture.title = clean ? texts.picture2dHelp : texts.cleanMapHelp;
-  picture.onclick = () => {
-    if (!view) return;
-    setClean(view.id, !clean);
-    run(saveMap().then(refresh));
-  };
-  const pinIcons = $("pin-icons");
-  pinIcons.hidden = !view;
-  pinIcons.textContent = texts.pinIcons;
-  pinIcons.title = texts.pinIconsHelp;
-  pinIcons.onclick = () => (icons ? stopCorrecting() : startIcons());
+  const flatOr3d = $("map-3d");
+  flatOr3d.hidden = !view;
+  flatOr3d.replaceChildren(
+    ...[false, true].map((to) => {
+      const one = button(to ? texts.show3d : texts.show2d, () => {
+        if (!view || to === in3d) return;
+        setIn3d(view.id, to);
+        run(saveMap().then(refresh));
+      });
+      one.title = to ? texts.show3dHelp : texts.show2dHelp;
+      one.setAttribute("aria-pressed", String(to === in3d));
+      return one;
+    }),
+  );
+  $("layers").hidden = !view;
+  nameTool("pin-icons", texts.pinIcons, texts.pinIconsHelp);
+  $("pin-icons").onclick = () => (icons ? stopCorrecting() : startIcons());
   const relief = asRelief(map);
   const shape = $("shape");
-  shape.hidden = !relief && !(clean && map && coast);
+  const clean = !!view && isClean(view.id);
+  $<HTMLButtonElement>("shape").disabled = !relief && !(clean && map && coast);
   if (!relief) {
-    shape.textContent = texts.correct;
-    shape.title = texts.correctHelp;
+    nameTool("shape", texts.correct, clean ? texts.correctHelp : texts.onlyClean);
     shape.onclick = () => {
       measure.stop();
       const correcting = !!endCorrecting && !painting && !icons && !automizer && !namePins && !forester && !environment;
       if (endCorrecting) stopCorrecting();
       if (!correcting && map && coast) endCorrecting = showCorrecting($("shaping"), map, coast.now, shownView, run, stopCorrecting);
+      pressTools();
     };
     return;
   }
-  shape.textContent = texts.shape;
-  shape.title = texts.shapeHelp;
+  nameTool("shape", texts.shape, texts.shapeHelp);
   shape.onclick = () => {
     measure.stop();
     if (painting || icons || automizer || namePins || forester || environment) stopCorrecting();
     const end = () => {
       endShaping($("shaping"), relief);
+      pressTools();
       run(saveMap().then(refresh));
     };
     const toClean = () => {
@@ -1462,22 +1460,76 @@ function showMapTools(view: MapView | undefined) {
       run(saveMap().then(refresh).then(again));
     };
     if ($("shaping").hidden) showShaping($("shaping"), relief, { run, view: shownView, toClean, done: end });
-    else end();
+    else return end();
+    pressTools();
   };
+}
+
+/** Marks the tool that is in use. The others tell it themselves. */
+function pressTools() {
+  const others = painting || icons || automizer || namePins || forester || environment;
+  pressTool("shape", !others && !$("shaping").hidden);
+  pressTool("paint-map", painting);
+  pressTool("pin-icons", !!icons);
+}
+
+/** The list under the name of the map. */
+function mapEntries(): Entry[] {
+  const view = shownView();
+  if (!view) return [];
+  const record = overview.records.find((r) => r.id === view.record) ?? { id: view.record, name: view.name };
+  return [
+    ...overview.maps.map((m) => ({ text: m.name, on: m.id === view.id, does: () => run(chooseMap(m.id)) })),
+    "rule",
+    { text: texts.addMap, sign: "plus", does: askMap },
+    {
+      text: texts.seenByPlayers,
+      sign: "eye",
+      on: view.open,
+      title: view.open ? texts.playersSee(view.name) : texts.playersDoNotSee(view.name),
+      does: () => openMap(view, !view.open),
+    },
+    { text: texts.deleteThisMap, sign: "trash", title: texts.deleteMap(view.name), does: () => deleteRecord(record) },
+  ];
+}
+
+/** The list under "Layers": the picture or the clean map, and the political maps. */
+function layerEntries(): Entry[] {
+  const view = shownView();
+  if (!view) return [];
+  const clean = isClean(view.id);
+  const draw = (to: boolean) => () => {
+    if (to === clean) return;
+    setClean(view.id, to);
+    run(saveMap().then(refresh));
+  };
+  const lay = (id?: string) => () => id !== political?.id && run(choosePolitical(view, id));
+  const colors: Entry[] = [
+    "rule",
+    { head: texts.political },
+    { text: texts.noPolitical, on: !political, does: lay() },
+    ...view.political.map((p) => ({ text: p.name, on: p.id === political?.id, does: lay(p.id) })),
+    { text: texts.newPolitical, sign: "plus", does: () => askPolitical(view) },
+  ];
+  return [
+    { head: texts.drawing },
+    { text: texts.picture2d, on: !clean, title: texts.picture2dHelp, does: draw(false) },
+    { text: texts.cleanMap, on: clean, title: texts.cleanMapHelp, does: draw(true) },
+    ...(clean && coast?.map === view.id ? colors : []),
+  ];
 }
 
 /** Keeps the zoom and position unless another map is shown. */
 async function showMap() {
-  const maps = overview.maps;
   let view = shownView();
   document.body.toggleAttribute("data-map", !!view);
-  const select = $<HTMLSelectElement>("maps");
-  select.hidden = !maps.length;
-  select.replaceChildren(...maps.map((m) => new Option(m.name, m.id, false, m.id === view?.id)));
-  $("map-mark").replaceChildren(...(view ? [eye(view.name, view.open, (open) => openMap(view, open))] : []));
-  $("delete-map").replaceChildren(
-    ...(view ? [bin(texts.deleteMap(view.name), () => deleteRecord(overview.records.find((r) => r.id === view!.record) ?? { id: view!.record, name: view!.name }))] : []),
-  );
+  const name = $("maps");
+  name.hidden = !view;
+  name.dataset.map = view?.id ?? "";
+  $("add-map").hidden = !!view;
+  if (view) withIcon(name, "map", view.name);
+  // Whoever shows the screen to players sees at once that they know this map.
+  if (view?.open) name.append(icon("eye"));
   const in3d = !!view && isIn3d(view.id);
   const clean = !!view && isClean(view.id);
   if (coast && coast.map !== view?.id) {
@@ -1603,34 +1655,16 @@ async function showPolitical() {
     political = { id: chosen.id, now };
   }
   map?.lay(political?.now);
-  showPoliticalChoice();
+  offerPainting();
 }
 
-function showPoliticalChoice() {
+function offerPainting() {
   const view = shownView();
-  const select = $<HTMLSelectElement>("political");
-  const paintIt = $("paint-map");
+  const paintIt = $<HTMLButtonElement>("paint-map");
   const offered = !!view && !!map && isClean(view.id) && coast?.map === view.id;
-  select.hidden = paintIt.hidden = !offered;
+  paintIt.disabled = !offered;
+  nameTool("paint-map", texts.paintMap, offered ? texts.paintMapHelp : texts.onlyClean);
   if (!offered) return;
-  const fresh = "new";
-  select.title = texts.political;
-  select.setAttribute("aria-label", texts.political);
-  select.replaceChildren(
-    new Option(texts.noPolitical, ""),
-    ...view.political.map((p) => new Option(p.name, p.id)),
-    new Option(texts.newPolitical, fresh),
-  );
-  select.value = political?.id ?? "";
-  select.onchange = () => {
-    const to = select.value;
-    // Until it has a name, the one that is shown stays chosen.
-    select.value = political?.id ?? "";
-    if (to === fresh) askPolitical(view);
-    else run(choosePolitical(view, to || undefined));
-  };
-  paintIt.textContent = texts.paintMap;
-  paintIt.title = texts.paintMapHelp;
   paintIt.onclick = () => {
     if (painting) return stopCorrecting();
     if (political) return startPainting();
@@ -1661,14 +1695,20 @@ function askPolitical(view: MapView) {
 
 /** One set of tools at a time. */
 function closeTools() {
-  roads.stop();
   journey.stop();
   party.stop();
   measure.stop();
+  closeEditing();
+}
+
+/** Puts away the tool of the strip "Edit map" that is in use. */
+function closeEditing() {
+  roads.stop();
   if (endCorrecting) stopCorrecting();
   const relief = asRelief(map);
   if (relief && !$("shaping").hidden) {
     endShaping($("shaping"), relief);
+    pressTools();
     run(saveMap().then(refresh));
   }
 }
@@ -1696,14 +1736,14 @@ function startIcons() {
   };
   icons = showPinIcons($("shaping"), marked, { pinOf, all, mark: (pins) => map?.mark(...pins), change, grow, sizeOfAll, run, done: stopCorrecting });
   endCorrecting = icons.end;
+  pressTools();
 }
 
 /** The button of the panel that makes a network of roads. */
 function offerAutomizer() {
-  const start = $("automize");
-  start.hidden = !shownView() || !map;
-  start.textContent = texts.automizer;
-  start.title = texts.automizerHelp;
+  const start = $<HTMLButtonElement>("automize");
+  start.disabled = !shownView() || !map;
+  nameTool("automize", texts.automizer, texts.automizerHelp);
   start.setAttribute("aria-pressed", String(!!automizer));
   start.onclick = () => (automizer ? stopCorrecting() : startAutomizer());
 }
@@ -1732,10 +1772,9 @@ function startAutomizer() {
 
 /** The button of the panel that puts pins at the names on the map. */
 function offerNamePins() {
-  const start = $("name-pins");
-  start.hidden = !shownView() || !map;
-  start.textContent = texts.namePins.open;
-  start.title = texts.namePins.help;
+  const start = $<HTMLButtonElement>("name-pins");
+  start.disabled = !shownView() || !map;
+  nameTool("name-pins", texts.namePins.open, texts.namePins.help);
   start.setAttribute("aria-pressed", String(!!namePins));
   start.onclick = () => (namePins ? stopCorrecting() : startNamePins());
 }
@@ -1775,10 +1814,9 @@ function startNamePins() {
 
 /** The button of the panel that chooses how the map looks, and that plants forests. */
 function offerEnvironment() {
-  const start = $("environment");
-  start.hidden = !shownView() || !map;
-  start.textContent = texts.environment;
-  start.title = asRelief(map) ? texts.environmentHelp : texts.environmentHelpFlat;
+  const start = $<HTMLButtonElement>("environment");
+  start.disabled = !shownView() || !map;
+  nameTool("environment", texts.environment, asRelief(map) ? texts.environmentHelp : texts.environmentHelpFlat);
   start.setAttribute("aria-pressed", String(!!environment || !!forester));
   start.onclick = () => (environment || forester ? stopCorrecting() : run(startEnvironment()));
 }
@@ -1862,6 +1900,7 @@ function startPainting() {
     remove: () => run(removePolitical(view.id, view.name)),
   });
   painting = true;
+  pressTools();
 }
 
 async function removePolitical(id: string, name: string) {
@@ -2130,7 +2169,7 @@ function setUp() {
   );
   window.addEventListener("resize", () => map?.cover(covered()));
   setUpListEdge();
-  roads = new Roads($("add-road"), {
+  roads = new Roads($<HTMLButtonElement>("add-road"), {
     view: shownView,
     map: () => map,
     foot: showMapFoot,
@@ -2253,7 +2292,12 @@ function setUp() {
     field?.focus();
     field?.select();
   });
-  $("maps").setAttribute("aria-label", texts.mapName);
+  setUpMapBar(closeEditing);
+  dropDown($("maps"), mapEntries);
+  $("maps").title = texts.chooseMap;
+  dropDown(withIcon($("layers"), "list", texts.layers), layerEntries);
+  $("layers").title = texts.layersHelp;
+  $("map-3d").setAttribute("aria-label", texts.dimensions);
   $("pin-filter").setAttribute("aria-label", texts.whichPins);
   $("pin-filter").onchange = () => run(showMap());
   let timer: number | undefined;
@@ -2281,9 +2325,6 @@ function setUp() {
   $("sync").onclick = () => run(saveAll().then(() => backend.syncNow()));
   $("drive").onclick = openDrive;
   $("add-map").onclick = askMap;
-  $<HTMLSelectElement>("maps").onchange = (e) => {
-    run(chooseMap((e.target as HTMLSelectElement).value));
-  };
   $("new-record").onsubmit = (event) => {
     event.preventDefault();
     const field = $<HTMLInputElement>("new-name");

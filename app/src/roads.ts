@@ -7,6 +7,7 @@ import { askName, button, make, withIcon } from "./dom";
 import { groundOf } from "./ground";
 import { asPlaces, asPoints, curve, jointsOf, nearest, pathOf, PIECES, placeOf, type Place } from "./lines";
 import type { Handle, MapScreen } from "./map";
+import { nameTool } from "./map-bar";
 import { texts } from "./texts";
 import { findWay } from "./way";
 
@@ -47,11 +48,10 @@ export class Roads {
   private held = false;
 
   constructor(
-    private readonly start: HTMLElement,
+    private readonly start: HTMLButtonElement,
     private readonly window: Window,
   ) {
-    start.textContent = texts.newRoad;
-    start.title = texts.newRoadHelp;
+    nameTool("add-road", texts.newRoad, texts.newRoadHelp);
     start.onclick = () => (this.choosing ? this.stop() : this.choose());
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && this.choosing) this.stop();
@@ -61,7 +61,7 @@ export class Roads {
 
   /** Whether a road can be made on the map that is shown. */
   offer() {
-    this.start.hidden = !this.window.view() || !this.window.map();
+    this.start.disabled = !this.window.view() || !this.window.map();
   }
 
   private press() {

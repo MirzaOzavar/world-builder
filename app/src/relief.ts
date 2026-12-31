@@ -5,6 +5,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { MapView, Pin, Road } from "./backend";
 import { Blend, type Choice } from "./blend";
 import { FRESH } from "./coast";
+import { onRightClick } from "./context-menu";
 import { FINER, REACH, type Part as Drawn } from "./coast-draw";
 import { make } from "./dom";
 import { copy, groundOf, load } from "./ground";
@@ -687,6 +688,12 @@ export class ReliefMap implements MapScreen {
       const at = road && e.detail < 2 && this.under(e);
       if (at) options.openRoad!(road, [at.u, at.v]);
     });
+    onRightClick(box, (e) => {
+      // Pins and the party answer for themselves. With a brush this button turns the map.
+      if (this.brush || box.classList.contains("shaping") || (e.target as Element).closest(".pin, .party-now, .road-joint, .zoom-bar")) return;
+      const spot = this.under(e);
+      if (spot) options.menu?.({ road: options.openRoad && roadAt(e), at: [spot.u, spot.v] }, { x: e.clientX, y: e.clientY });
+    });
     box.addEventListener("dblclick", (e) => {
       const spot = !box.classList.contains("shaping") && this.under(e);
       if (spot) options.addPin?.(Math.round(spot.u * PARTS), Math.round(spot.v * PARTS));
@@ -1321,6 +1328,12 @@ export class ReliefMap implements MapScreen {
       moved = false;
     });
     element.addEventListener("dblclick", (e) => e.stopPropagation());
+    element.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      from = undefined;
+      this.options.menu?.({ party: true }, { x: e.clientX, y: e.clientY });
+    });
     element.addEventListener("keydown", (e) => {
       if (e.key === "Enter") openParty();
     });
@@ -1416,7 +1429,7 @@ export class ReliefMap implements MapScreen {
       e.stopPropagation();
       // On a Mac this can be a click of the left button with a key.
       from = undefined;
-      this.options.changePin?.(pin.id);
+      this.options.menu?.({ pin: pin.id }, { x: e.clientX, y: e.clientY });
     });
     element.addEventListener("keydown", (e) => {
       if (e.key === "Enter") this.options.openPin(pin.id);

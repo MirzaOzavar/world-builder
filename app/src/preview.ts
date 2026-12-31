@@ -4,7 +4,7 @@ import { whenText } from "./dates";
 import { make } from "./dom";
 import { plainText } from "./history";
 import { icon, lookOf, paint } from "./look";
-import { recordOf as linkedRecord } from "./record-links";
+import { recordOf as recordIn } from "./record-links";
 import { setting } from "./settings";
 import { texts } from "./texts";
 
@@ -22,7 +22,13 @@ export function leads<T extends HTMLElement>(record: string, element: T): T {
 }
 
 const LINKS = '[data-leads], a[href^="record:"]';
-const recordOf = (link: HTMLElement) => link.dataset.leads ?? linkedRecord(link.getAttribute("href")!)!;
+const recordOf = (link: HTMLElement) => link.dataset.leads ?? recordIn(link.getAttribute("href")!)!;
+
+/** The record that a link in the window leads to. Players only read. */
+export function linkedRecord(target: Element): string | undefined {
+  const link = target.closest<HTMLElement>(`${LINKS}, [data-found]`);
+  return link && !link.closest("#players") ? (link.dataset.found ?? recordOf(link)) : undefined;
+}
 
 let card: HTMLElement | undefined;
 let over: HTMLElement | undefined;

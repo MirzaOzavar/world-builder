@@ -24,6 +24,31 @@ button:disabled { opacity: 0.5; cursor: default; }
 button.bin { display: grid; flex: none; place-content: center; width: 28px; height: 28px; padding: 0; border-color: transparent; background: none; color: var(--soft); }
 button.bin:hover:enabled, button.bin:focus-visible { border-color: transparent; background: color-mix(in srgb, var(--error) 18%, transparent); color: var(--error); }
 button.bin:hover, li:hover > button.bin { opacity: 1; }
+/* What a right-click offers. */
+.context-menu { position: fixed; z-index: 2100; min-width: 214px; max-width: 320px; max-height: min(520px, 100vh - 12px); padding: 5px; overflow: auto; border-radius: 10px; background: var(--field); box-shadow: 0 0 0 1px var(--line), 0 12px 36px rgb(2 6 16 / 65%); color: var(--text); font: 14px/1.4 var(--interface); text-align: left; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.context-menu:focus { outline: none; }
+.context-menu .title { padding: 4px 10px 6px; overflow: hidden; color: var(--soft); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.context-menu .title:has(button) { padding: 0; }
+.context-menu .group { padding: 4px 0; border-top: 1px solid var(--line); }
+.context-menu .group:last-child { padding-bottom: 0; }
+.context-menu button { display: flex; gap: 10px; align-items: center; width: 100%; padding: 5px 10px; border-color: transparent; border-radius: 6px; background: none; text-align: left; }
+.context-menu button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.context-menu button > i { flex: none; width: 16px; }
+.context-menu button .icon { color: var(--soft); }
+.context-menu button:is(:hover, :focus-visible):enabled { outline: none; background: var(--line); }
+.context-menu .deletes:is(:hover, :focus-visible):enabled { background: color-mix(in srgb, var(--error) 18%, transparent); }
+.context-menu .deletes:is(:hover, :focus-visible):enabled, .context-menu .deletes:hover .icon { color: var(--error); }
+/* A record that is carried, and where it can be let go. */
+.carried { position: fixed; z-index: 2100; display: grid; grid-template-columns: auto auto; gap: 0 9px; align-items: center; max-width: 280px; padding: 6px 13px 6px 10px; border-radius: 9px; background: var(--field); box-shadow: 0 0 0 1px var(--topic), 0 10px 30px rgb(2 6 16 / 60%); pointer-events: none; }
+.carried .icon { color: var(--topic); }
+.carried strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.carried small { grid-column: 2; color: var(--soft); }
+.carried small:empty { display: none; }
+.carried.nowhere { opacity: 0.7; }
+[data-carrying], [data-carrying] * { cursor: grabbing !important; user-select: none; }
+#sheet .takes { border-radius: 8px; outline: 2px solid var(--accent); outline-offset: -2px; }
+#sheet li.takes { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+#map-area.takes::after { content: ""; position: absolute; z-index: 1200; inset: 0; box-shadow: inset 0 0 0 3px var(--accent); pointer-events: none; }
 /* What it deleted can be brought back here, over everything. */
 .undone { position: fixed; z-index: 2000; bottom: 92px; left: 50%; display: flex; gap: 14px; align-items: center; max-width: min(560px, 90vw); padding: 9px 10px 9px 18px; border-radius: 10px; background: var(--field); box-shadow: 0 0 0 1px var(--line), 0 10px 40px rgb(2 6 16 / 70%); translate: -50% 0; }
 .undone span { overflow-wrap: anywhere; }
@@ -590,9 +615,9 @@ dialog li { margin: 6px 0; }
 .field article { margin: 0; }
 .field .tiptap { min-height: 0; padding: 0 10px; }
 .field .tiptap p { margin: 4px 0; }
-.field form, .date { display: flex; gap: 6px; }
+.field form, .link-form, .date { display: flex; gap: 6px; }
 .field input { min-width: 0; }
-.field form input { flex: 1; }
+.field form input, .link-form input { flex: 1; }
 .date input { width: 90px; }
 .links:empty { display: none; }
 .field input[type="checkbox"] { justify-self: start; margin-top: 8px; }

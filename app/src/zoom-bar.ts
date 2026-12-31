@@ -48,6 +48,7 @@ export class ZoomBar {
     for (const kind of ["pointerdown", "mousedown", "touchstart", "click", "dblclick", "contextmenu", "wheel"]) {
       area.addEventListener(kind, (event) => event.stopPropagation(), { passive: true });
     }
+    area.addEventListener("contextmenu", (event) => event.preventDefault());
     element.append(area);
   }
 

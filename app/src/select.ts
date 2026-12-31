@@ -1,6 +1,8 @@
 // Several records of the list on the left, to put them in a category, move them to one
 // or delete them together.
 import { backend, type Category, type Filed, type Named, type Overview, type RecordRow } from "./backend";
+import type { Carried } from "./carry";
+import type { Menu } from "./context-menu";
 import { $, ask, bin, button, make } from "./dom";
 import { icon, lookOfCategory, paint } from "./look";
 import { texts } from "./texts";
@@ -15,6 +17,14 @@ type Tell = {
   /** Asks first. `done` is called when they are gone. */
   remove: (records: Named[], done: () => void) => void;
 };
+
+/** Whether all of these records may be put in a category, and taken out of it. A campaign
+ * arranges what is of its world in its own categories only, unless it changes that world. */
+export function mayHold({ campaign, records: all }: Overview, { own }: Category, records: Named[]): boolean {
+  if (!campaign || own || campaign.mode === "change_world") return true;
+  const ids = new Set(records.map((r) => r.id));
+  return all.every((r) => !ids.has(r.id) || r.standing === "own" || r.standing === "not_yet");
+}
 
 export class Selection {
   private on = false;
@@ -111,12 +121,40 @@ export class Selection {
     return this.tell.overview().records.filter((r) => this.chosen.has(r.id));
   }
 
-  /** Whether all of them may be put in a category, and taken out of it. A campaign
-   * arranges what is of its world in its own categories only. */
-  private mayFile({ own }: Category): boolean {
-    const { campaign } = this.tell.overview();
-    if (!campaign || own || campaign.mode === "change_world") return true;
-    return this.records().every((r) => r.standing === "own" || r.standing === "not_yet");
+  private mayFile(category: Category): boolean {
+    return mayHold(this.tell.overview(), category, this.records());
+  }
+
+  /** Whether this one is chosen together with others. */
+  has(record: string): boolean {
+    return this.on && this.chosen.size > 1 && this.chosen.has(record);
+  }
+
+  carried(): Carried[] {
+    return this.records().map(({ id, name }) => ({ id, name, from: this.chosen.get(id) ?? undefined }));
+  }
+
+  /** Begins with this one. */
+  begin(record: string, from: string | undefined) {
+    if (!this.on) this.start();
+    if (!this.chosen.has(record)) this.chosen.set(record, from);
+    this.last = record;
+    this.draw();
+  }
+
+  /** What a right-click on one of several offers for all of them. */
+  menu(): Menu {
+    return {
+      title: texts.chosen(this.chosen.size),
+      groups: [
+        [
+          { text: texts.moveTo, sign: "folder", run: () => this.askWhere(true) },
+          { text: texts.addTo, sign: "plus", run: () => this.askWhere(false) },
+        ],
+        [{ text: texts.stopSelecting, sign: "close", run: () => this.stop() }],
+        [{ text: texts.deleteChosen, sign: "trash", deletes: true, run: () => this.tell.remove(this.records(), () => this.stop()) }],
+      ],
+    };
   }
 
   /** What they are taken out of when they move: the category in which they were

@@ -38,6 +38,16 @@ export function aboveNames(writing: Writing[], w: number, h: number): { x: numbe
     .map(({ x, y, height }) => ({ x: x * w, y: (y - 1.35 * height) * h, reach: 1.45 * height * h }));
 }
 
+/** The box around some points, and its longer side. */
+export function sizeOf(area: Int32Array, w: number) {
+  let [x0, x1, y0, y1] = [Infinity, 0, Infinity, 0];
+  for (const i of area) {
+    const [x, y] = [i % w, Math.floor(i / w)];
+    [x0, x1, y0, y1] = [Math.min(x0, x), Math.max(x1, x), Math.min(y0, y), Math.max(y1, y)];
+  }
+  return { size: Math.max(x1 - x0, y1 - y0) + 1, x0, x1, y0, y1 };
+}
+
 /** So large, of the longer side, can a drawing of a town be. */
 const TOWN = 0.115;
 
@@ -60,14 +70,6 @@ export function buildingsOn(light: Grid, drawn: Mask, writing: Writing[], w: num
   }
   const buildings = new Uint8Array(w * h);
   const longer = Math.max(w, h);
-  const sizeOf = (area: Int32Array) => {
-    let [x0, x1, y0, y1] = [w, 0, h, 0];
-    for (const i of area) {
-      const [x, y] = [i % w, Math.floor(i / w)];
-      [x0, x1, y0, y1] = [Math.min(x0, x), Math.max(x1, x), Math.min(y0, y), Math.max(y1, y)];
-    }
-    return { size: Math.max(x1 - x0, y1 - y0) + 1, x0, x1, y0, y1 };
-  };
   /** From -1 to 1: how slanting the edges are, and how much more of them stand than lie. */
   const straight = (area: Int32Array | number[]) => {
     let [slanting, standing, all] = [0, 0, 1e-6];
@@ -78,14 +80,14 @@ export function buildingsOn(light: Grid, drawn: Mask, writing: Writing[], w: num
   // What stands alone is judged as a whole.
   const alone = closed(drawn, w, h, 3 * scale);
   areas(alone, w, 1, (area) => {
-    if (sizeOf(area).size < TOWN * longer && straight(area).slanting < -0.02) for (const i of area) buildings[i] = 1;
+    if (sizeOf(area, w).size < TOWN * longer && straight(area).slanting < -0.02) for (const i of area) buildings[i] = 1;
   });
 
   // Among mountains and trees, by what is around each point.
   const [near, nearSquare, nearUpright] = [much, square, upright].map((g) => blurred(g, w, h, 18 * scale));
   const straighter = mask(w * h, (i) => !!drawn[i] && (nearSquare[i] + nearUpright[i] / 2) / (near[i] + 0.1) > 0.09 && nearUpright[i] > -0.05 * near[i]);
   areas(opened(closed(straighter, w, h, 4 * scale), w, h, 7 * scale), w, 1, (area) => {
-    if (sizeOf(area).size < TOWN * longer) for (const i of area) buildings[i] = 1;
+    if (sizeOf(area, w).size < TOWN * longer) for (const i of area) buildings[i] = 1;
   });
 
   for (const { x, y, reach } of aboveNames(writing, w, h)) {

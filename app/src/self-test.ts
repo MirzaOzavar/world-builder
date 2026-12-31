@@ -5,6 +5,7 @@
 import { findNet, type Net } from "./automize";
 import { backend } from "./backend";
 import { type Asked, fromFile as coastFromFile, FRESH, LAND, LONGER_SIDE, SEA } from "./coast";
+import { styles } from "./self-test-maps";
 import Finding from "./coast-find?worker";
 import { fromFile as colorsFromFile, toFile as colorsToFile, type Color } from "./colors";
 import { brushForest, plantForests, middleOf, takenBack, type Wanted } from "./forests";
@@ -2476,6 +2477,23 @@ async function steps() {
     for (let y = 320; y < 900; y++) cut += Number(![-3, 0, 3].some((x) => at(780 + x, y) !== LAND));
     equal(cut, 0, "points where the river is cut");
     equal([at(1290, 745), at(1330, 745), at(1390, 745)], [LAND, SEA, SEA], "the coast behind a name");
+  });
+
+  await check("bridges and sea monsters are no land, snow is no water, and parchment has a sea", async () => {
+    for (const [style, draw] of Object.entries(styles)) {
+      const { data, land, water } = draw();
+      const worker = new Finding();
+      const kinds = await new Promise<Uint8Array>((done, failed) => {
+        worker.onmessage = ({ data }) => done(data);
+        worker.onerror = (e) => failed(new Error(e.message));
+        worker.postMessage({ picture: data.data, width: data.width, height: data.height, writing: [] } satisfies Asked);
+        worker.postMessage({ find: true } satisfies Asked);
+      });
+      worker.terminate();
+      const isLand = ([x, y]: [number, number]) => kinds[y * data.width + x] === LAND;
+      for (const [what, at] of Object.entries(land)) equal(isLand(at), true, `${style}: ${what} is land`);
+      for (const [what, at] of Object.entries(water)) equal(isLand(at), false, `${style}: ${what} is land`);
+    }
   });
 
   await check("a river that was missed settles on the one in the picture", async () => {

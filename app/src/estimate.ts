@@ -1,8 +1,10 @@
 // Estimates the heights of a drawn map from its picture. This takes a while, so it
 // runs beside the window and not in it.
-import { buildingsOn, treesOn } from "./drawn";
+import { buildingsOn, sizeOf, treesOn } from "./drawn";
 import { areas, blurred, closed, distances, mask, opened, seenColors, wider, type Grid } from "./grids";
 import { CELL, cellsOf, type Points, type Relief } from "./heights";
+import { waterBeside } from "./sea-color";
+import { seaAround } from "./outline";
 import { filledIn, writtenOn } from "./writing";
 
 function estimate({ width, height, finer, data, places, writing }: Points): Relief {
@@ -20,7 +22,11 @@ function estimate({ width, height, finer, data, places, writing }: Points): Reli
     const [r, y] = [red[i], yellow[i]];
     return r + y < 4 && (y < -4 || (r < -7 && y < 2) || (r < -3 && y < -1));
   };
-  let land = opened(mask(w * h, (i) => !isWater(i)), w, h, 2 * scale);
+  const wet = waterBeside(red, yellow, w, h, isWater);
+  let land = opened(mask(w * h, (i) => !wet(i)), w, h, 2 * scale);
+  // On old parchment the water has the color of the land.
+  const outside = land.reduce((sum, l) => sum + l, 0) > 0.97 * land.length ? seaAround(light, written, w, h) : undefined;
+  outside?.forEach((s, i) => s && (land[i] = 0));
   const dry = land.reduce((sum, l) => sum + l, 0) / land.length;
   areas(land, w, 1, (area) => {
     // A compass or a title on the sea has the colors of the sea, or none.
@@ -45,6 +51,19 @@ function estimate({ width, height, finer, data, places, writing }: Points): Reli
   const trees = treesOn({ light, red: red0, yellow: yellow0 }, land, even, w, h, scale);
   const wood = wider(trees, w, h, 5 * scale);
   let drawn = mask(w * h, (i) => inland[i] > 4 * scale && !isForest(i) && !wood[i] && !written[i] && rough(i) > 121);
+  if (outside) {
+    // There the two banks of a river are strokes close together too, but they lead far. The
+    // outlines of mountains enclose something.
+    const filled = closed(drawn, w, h, 3 * scale);
+    areas(filled, w, 0, (area) => {
+      if (area.length < 8000 * scale * scale) for (const i of area) filled[i] = 1;
+    });
+    const thick = opened(filled, w, h, 17 * scale);
+    areas(mask(w * h, (i) => !!drawn[i] && !thick[i]), w, 1, (area) => {
+      const long = sizeOf(area, w).size;
+      if (long > 150 * scale && area.length < 32 * scale * long) for (const i of area) drawn[i] = 0;
+    });
+  }
   const buildings = wider(buildingsOn(light, drawn, writing, w, h, scale), w, h, 5 * scale);
   for (let i = 0; i < drawn.length; i++) if (buildings[i]) drawn[i] = 0;
   // Behind a name goes on what is around it.

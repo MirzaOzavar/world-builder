@@ -4,6 +4,8 @@ import { FREE, FRESH, LAND, LONGER_SIDE, SEA, WATER, YES, type Asked, type Kind 
 import { areas, blurred, closed, distances, mask, opened, seenColors, wider, type Grid, type Mask } from "./grids";
 import type { Writing } from "./backend";
 import type { Place } from "./lines";
+import { seaAround } from "./outline";
+import { usual, waterBeside } from "./sea-color";
 import { leastEffort, nearestPoint, pavedBy } from "./way-search";
 import { filledIn, writtenOn } from "./writing";
 
@@ -23,6 +25,9 @@ const usualColor = (colors: Grid[], points: number[]) =>
 const WIDEST_GAP = 46;
 /** Water that is not twice as wide as this somewhere is no sea. */
 const SEA_WIDTH = 15;
+
+/** Half as wide as the widest bridge. */
+const BRIDGE = 36;
 
 /** So far beside a line that was drawn roughly its river is looked for, and so far beside
  * the middle of that it reaches. */
@@ -62,9 +67,12 @@ export class Finder {
     const count = w * h;
     const [red, yellow] = [blurred(this.red0, w, h, 1), blurred(this.yellow0, w, h, 1)];
 
-    const land = opened(mask(count, (i) => !isWater(red[i], yellow[i])), w, h, 1.5);
+    const wet = waterBeside(red, yellow, w, h, (i) => isWater(red[i], yellow[i]));
+    const land = opened(mask(count, (i) => !wet(i)), w, h, 1.5);
+    const isMostlyLand = () => land.reduce((sum, l) => sum + l, 0) > 0.97 * count;
+    if (isMostlyLand()) seaAround(light, this.written, w, h)?.forEach((s, i) => s && (land[i] = 0));
     // Without a sea there is nothing to be left out of it.
-    const hasSea = land.reduce((sum, l) => sum + l, 0) < 0.97 * count;
+    const hasSea = !isMostlyLand();
 
     // Land is even, letters and ships are not. Broad titles are so even more.
     const [mean, square] = [blurred(light, w, h, 2.6), blurred(light.map((l) => l * l), w, h, 2.6)];
@@ -72,16 +80,26 @@ export class Finder {
     const roughness = (area: Int32Array) => over(area, (i) => Math.sqrt(Math.max(0, square[i] - mean[i] ** 2)));
     if (hasSea) {
       // Names that reach over the coast.
+      const inner = opened(land, w, h, 12);
+      const warmth = usual(red, inner) + usual(yellow, inner);
       const broad = opened(land, w, h, 6.5);
       areas(mask(count, (i) => !!land[i] && !broad[i]), w, 1, (area) => {
         if (roughness(area) > 22) for (const i of area) land[i] = 0;
       });
+      const grounds = this.grounds(opened(mask(count, (i) => !!land[i] && square[i] - mean[i] ** 2 < EVEN ** 2), w, h, 12));
       areas(land, w, 1, (area) => {
         const rough = roughness(area);
         const small = area.length < 2500;
-        const isDrawn = area.length < 0.15 * count && (rough > 45 || (small && rough > 27) || over(area, (i) => red[i] + yellow[i]) < 4);
-        if (area.length < 90 || isDrawn) for (const i of area) land[i] = 0;
+        const isDrawn = area.length < 0.15 * count && (rough > 45 || (small && rough > 27) || over(area, (i) => red[i] + yellow[i]) < Math.min(4, warmth - 4));
+        // Hulls, sea monsters and compasses have colors that no land has. But an island can
+        // be the only one of rock or ice, which is pale and has no strokes on it.
+        const color = area.length < 0.006 * count ? this.colorOf(area) : undefined;
+        const away = color ? this.away(color, grounds) : 0;
+        const isPale = !!color && color[0] > 60 && Math.hypot(color[1], color[2]) < 12;
+        const isStrange = (away > 30 && !isPale) || (away > 21 && rough > 22);
+        if (area.length < 90 || isDrawn || isStrange) for (const i of area) land[i] = 0;
       });
+      this.withoutBridges(land, grounds, roughness);
     }
 
     // Dark roofs and strokes look like small lakes, but have not the color of water.
@@ -100,6 +118,50 @@ export class Finder {
     }
     this.join(land, river, (i) => !!this.written[i] || Math.sqrt(Math.max(0, square[i] - mean[i] ** 2)) > 11);
     return this.sorted(land);
+  }
+
+  /** The usual color of some points. */
+  private colorOf(area: Int32Array): number[] {
+    const { light, red0, yellow0 } = this;
+    const [l, r, y] = usualColor([light, red0, yellow0], [...area]);
+    return [l / 2.55, r, y];
+  }
+
+  /** How far a color is from all of these. */
+  private away(color: number[], grounds: number[][]): number {
+    return grounds.length ? Math.min(...grounds.map((ground) => Math.hypot(...ground.map((c, n) => c - color[n])))) : 0;
+  }
+
+  /** Bridges are drawn over the water from one land to another, and have the colors of neither.
+   * A narrow piece of land that is no bridge has one of them. */
+  private withoutBridges(land: Mask, grounds: number[][], roughness: (area: Int32Array) => number) {
+    const { w, h } = this;
+    const broad = opened(land, w, h, BRIDGE);
+    const shores = new Int32Array(w * h);
+    let count = 0;
+    areas(broad, w, 1, (area) => {
+      count++;
+      for (const i of area) shores[i] = count;
+    });
+    if (count < 2) return;
+    areas(mask(w * h, (i) => !!land[i] && !broad[i]), w, 1, (area) => {
+      if (area.length < 150 || area.length > 3500) return;
+      const joins = new Set<number>();
+      for (const i of area) for (const n of [i - 3, i + 3, i - 3 * w, i + 3 * w]) if (shores[n]) joins.add(shores[n]);
+      if (joins.size > 1 && roughness(area) > 11 && this.away(this.colorOf(area), grounds) > 25) for (const i of area) land[i] = 0;
+    });
+  }
+
+  /** The colors that broad land has on this map, each once. */
+  private grounds(land: Mask): number[][] {
+    const { light, red0, yellow0 } = this;
+    const [size, found] = [6, new Map<string, number>()];
+    for (let i = 0; i < land.length; i += 3) {
+      if (!land[i]) continue;
+      const step = [light[i] / 2.55, red0[i], yellow0[i]].map((c) => Math.round(c / size)).join();
+      found.set(step, (found.get(step) ?? 0) + 1);
+    }
+    return [...found].filter(([, many]) => many * 3 > 0.002 * land.length).map(([step]) => step.split(",").map((n) => Number(n) * size));
   }
 
   /** From one corner to the other. */

@@ -203,6 +203,7 @@ export class ReliefMap implements MapScreen {
   private changes = 0;
   private kept = 0;
   private saving: Promise<void> = Promise.resolve();
+  private estimating: Promise<void> = Promise.resolve();
   private timer: number | undefined;
   private readonly redrawn = (part: Drawn) => this.renew(part);
 
@@ -342,9 +343,9 @@ export class ReliefMap implements MapScreen {
   }
 
   /** The heights of the user, or else an estimate. */
-  private async heights(picture?: HTMLImageElement): Promise<Relief> {
+  private async heights(picture?: HTMLImageElement, again = false): Promise<Relief> {
     this.own = !!this.saved;
-    return groundOf({ ...this.view, relief: this.saved }, this.options.clean?.kinds, picture);
+    return groundOf({ ...this.view, relief: this.saved }, this.options.clean?.kinds, picture, again);
   }
 
   private texture(picture: HTMLImageElement | HTMLCanvasElement) {
@@ -1831,15 +1832,27 @@ export class ReliefMap implements MapScreen {
   }
 
   /** Back to what is estimated from the picture. */
-  async estimateAgain() {
-    this.strokes.push({ all: copy(this.relief), own: this.own });
-    const before = this.saved;
+  estimateAgain(): Promise<void> {
+    // It takes some seconds. What is saved or closed meanwhile waits for it.
+    const estimating = this.estimating.catch(() => {}).then(() => this.takeEstimate());
+    this.estimating = estimating;
+    return estimating;
+  }
+
+  private async takeEstimate() {
+    if (this.closed) return;
+    const [before, own] = [this.saved, this.own];
     this.saved = null;
     try {
-      this.use(await this.heights());
+      const relief = await this.heights(undefined, true);
+      if (!this.closed) {
+        this.strokes.push({ all: copy(this.relief), own });
+        this.use(relief);
+      }
     } finally {
       this.saved = before;
     }
+    if (this.closed) return void this.changes++;
     this.changed();
   }
 
@@ -1878,6 +1891,7 @@ export class ReliefMap implements MapScreen {
     const { saveHeights } = this.options;
     // One that failed is tried again with the next.
     this.saving = this.saving.catch(() => {}).then(async () => {
+      await this.estimating.catch(() => {});
       if (!saveHeights || this.kept === this.changes) return;
       const now = this.changes;
       this.saved = await saveHeights(this.own ? copy(this.relief) : undefined);

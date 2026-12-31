@@ -81,15 +81,22 @@ export function buildingsOn(light: Grid, drawn: Mask, writing: Writing[], w: num
 
   // What stands alone is judged as a whole.
   const alone = closed(drawn, w, h, 3 * scale);
+  /** Points of drawings that slant more than they stand, as mountains do. */
+  const ranges = new Uint8Array(w * h);
   areas(alone, w, 1, (area) => {
-    if (sizeOf(area, w).size < TOWN * longer && straight(area).slanting < -0.02) for (const i of area) buildings[i] = 1;
+    const { slanting, standing } = straight(area);
+    if (slanting > Math.max(0.05, standing)) for (const i of area) ranges[i] = 1;
+    if (sizeOf(area, w).size < TOWN * longer && slanting < -0.02) for (const i of area) buildings[i] = 1;
   });
 
   // Among mountains and trees, by what is around each point.
   const [near, nearSquare, nearUpright] = [much, square, upright].map((g) => blurred(g, w, h, 18 * scale));
   const straighter = mask(w * h, (i) => !!drawn[i] && (nearSquare[i] + nearUpright[i] / 2) / (near[i] + 0.1) > 0.09 && nearUpright[i] > -0.05 * near[i]);
   areas(opened(closed(straighter, w, h, 4 * scale), w, h, 7 * scale), w, 1, (area) => {
-    if (sizeOf(area, w).size < TOWN * longer) for (const i of area) buildings[i] = 1;
+    const { size } = sizeOf(area, w);
+    // The steep side of a mountain stands too, but is smaller than a town.
+    if (size < 62 * scale && area.some((i) => ranges[i])) return;
+    if (size < TOWN * longer) for (const i of area) buildings[i] = 1;
   });
 
   for (const { x, y, reach } of aboveNames(writing, w, h)) {

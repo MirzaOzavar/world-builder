@@ -3,7 +3,7 @@ import { LONGER_SIDE } from "./coast";
 
 type Point = [number, number];
 /** Points of the picture, and whether they are land or not. */
-type Drawn = { data: ImageData; flat?: Record<string, Point>; high?: Record<string, Point>; land: Record<string, Point>; water: Record<string, Point> };
+type Drawn = { data: ImageData; flat?: Record<string, Point>; sunk?: Record<string, Point>; high?: Record<string, Point>; land: Record<string, Point>; water: Record<string, Point> };
 
 const HEIGHT = 1100;
 
@@ -42,12 +42,21 @@ function withBridge(): Drawn {
   // With planks, and an end just before the coast.
   area("#6b4424", [690, 600], [740, 570], [776, 590], [776, 616], [740, 596], [690, 626]);
   for (const x of [705, 720, 735, 750, 765]) area("#6b4424", [x, 604], [x, 592]);
+  // A broad river of the color of the sea, and a small bridge over it.
+  for (const [color, wide] of [["#40301f", 20], ["#7fb2cf", 17]] as const) {
+    [c.strokeStyle, c.lineWidth] = [color, wide];
+    c.beginPath();
+    for (const [x, y] of [[1050, 300], [1070, 420], [1040, 540], [1060, 660], [1045, 780]]) c.lineTo(x, y);
+    c.stroke();
+  }
+  area("#7a4a28", [1020, 505], [1050, 494], [1082, 505], [1088, 518], [1050, 508], [1014, 518]);
   area("#a9a59c", [1430, 200], [1500, 190], [1520, 260], [1450, 280]);
   for (const x of [1400, 1450, 1500]) area("#5f3350", [x, 1040], [x + 6, 1012], [x + 20, 1004], [x + 34, 1012], [x + 40, 1040]);
   return {
     data: data(),
     land: { "one land": [400, 500], "the other land": [1100, 500], "the neck of land": [740, 722], "the island of ice": [1475, 235] },
-    water: { "under the bridge": [740, 336], "under the other bridge": [740, 584], "under the sea monster": [1420, 1025], "the strait": [740, 500] },
+    water: { "under the bridge": [740, 336], "under the other bridge": [740, 584], "under the sea monster": [1420, 1025], "the strait": [740, 500], "the river under its bridge": [1048, 505] },
+    sunk: { "the bridge": [740, 336], "the other bridge": [740, 584], "the sea monster": [1420, 1025] },
   };
 }
 

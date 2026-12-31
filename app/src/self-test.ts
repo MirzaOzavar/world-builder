@@ -2324,9 +2324,9 @@ async function steps() {
     // As it was before, for the steps after this one.
     useTool("shape");
     click("#shaping button", texts.estimateAgain);
-    await wait(1000);
+    // Whoever is done before the estimate is there gets it too.
     click("#shaping button", texts.shapeDone);
-    await until("no saved heights", () => state().overview.maps[0].relief === null);
+    await until("no saved heights", () => state().overview.maps[0].relief === null, 40);
     turnMap();
     await until("the flat map", () => document.querySelector(".clean-map"));
     useTool("shape");
@@ -2335,7 +2335,7 @@ async function steps() {
     click("#shaping button", texts.shapeDone);
     otherDrawing();
     await until("the picture again", () => document.querySelector("img.leaflet-image-layer"));
-  });
+  }, 90);
 
   await check("pale green rivers and small lakes are found on green land, and trees and names are not", async () => {
     const canvas = document.createElement("canvas");
@@ -2481,9 +2481,9 @@ async function steps() {
 
   for (const [style, draw] of Object.entries(styles)) {
     await check(`land and water are told apart on a map with ${style}`, async () => {
-      const { data, land, water, flat = {}, high = {} } = draw();
+      const { data, land, water, flat = {}, sunk = {}, high = {} } = draw();
       const worker = new Finding();
-      const kinds = await new Promise<Uint8Array>((done, failed) => {
+      const kinds = await new Promise<Uint8Array<ArrayBuffer>>((done, failed) => {
         worker.onmessage = ({ data }) => done(data);
         worker.onerror = (e) => failed(new Error(e.message));
         worker.postMessage({ picture: data.data, width: data.width, height: data.height, writing: [] } satisfies Asked);
@@ -2493,11 +2493,11 @@ async function steps() {
       const isLand = ([x, y]: [number, number]) => kinds[y * data.width + x] === LAND;
       for (const [what, at] of Object.entries(land)) equal(isLand(at), true, `${style}: ${what} is land`);
       for (const [what, at] of Object.entries(water)) equal(isLand(at), false, `${style}: ${what} is land`);
-      if (!Object.keys(flat).length) return;
+      if (!Object.keys({ ...flat, ...sunk }).length) return;
       const canvas = document.createElement("canvas");
       Object.assign(canvas, { width: data.width, height: data.height });
       canvas.getContext("2d")!.putImageData(data, 0, 0);
-      const relief = await estimate(canvas, data, [], []);
+      const relief = await estimate(canvas, data, [], [], { width: data.width, height: data.height, kinds });
       const part = relief.width / data.width;
       const top = ([x, y]: [number, number]) => {
         let most = -1;
@@ -2505,6 +2505,8 @@ async function steps() {
         return most;
       };
       for (const [what, at] of Object.entries(flat)) equal(top(at) < 0.2, true, `${style}: ${what} at ${top(at).toFixed(2)}`);
+      const height = ([x, y]: [number, number]) => relief.heights[Math.round(y * part) * relief.width + Math.round(x * part)];
+      for (const [what, at] of Object.entries(sunk)) equal(height(at) < 0, true, `${style}: ${what} at ${height(at).toFixed(2)}`);
       for (const [what, at] of Object.entries(high)) equal(top(at) > 0.3, true, `${style}: ${what} at ${top(at).toFixed(2)}`);
     }, 60);
   }
@@ -3708,7 +3710,7 @@ async function steps() {
       if (Math.abs(height() - kept) > 0.001) throw new Error(`kept ${kept}, read ${height()}`);
       useTool("shape");
       click("#shaping button", texts.estimateAgain);
-      await until("the estimate", () => height() === at);
+      await until("the estimate", () => height() === at, 40);
       click("#shaping button", texts.shapeDone);
       await until("no saved heights", () => state().overview.maps[0].relief === null);
     });
@@ -3784,7 +3786,7 @@ async function steps() {
       map.brushSize = USUAL_RADIUS;
       useTool("shape");
       click("#shaping button", texts.estimateAgain);
-      await until("the estimate", () => !map.wooded);
+      await until("the estimate", () => !map.wooded, 40);
       click("#shaping button", texts.shapeDone);
       await until("no saved heights", () => state().overview.maps[0].relief === null);
     });
@@ -3850,7 +3852,7 @@ async function steps() {
       equal(trees(), planted, "trees after undoing");
       useTool("shape");
       click("#shaping button", texts.estimateAgain);
-      await until("the estimate", () => trees() !== planted || cells() === before);
+      await until("the estimate", () => trees() !== planted || cells() === before, 40);
       click("#shaping button", texts.shapeDone);
       await until("no saved heights", () => kept() === null);
     });

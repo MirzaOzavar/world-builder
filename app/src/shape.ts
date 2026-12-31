@@ -83,7 +83,15 @@ export function showShaping(area: HTMLElement, map: ReliefMap, { run, view, toCl
     wet.textContent = "";
     run(map.undo());
   });
-  const again = button(texts.estimateAgain, () => run(map.estimateAgain()));
+  const again = button(texts.estimateAgain, () => {
+    again.disabled = true;
+    wet.textContent = texts.estimating;
+    const ended = () => {
+      again.disabled = false;
+      wet.textContent = "";
+    };
+    run(map.estimateAgain().finally(ended));
+  });
   map.onChange = () => {
     undo.disabled = !map.canUndo;
     strength.value = String(map.strength);

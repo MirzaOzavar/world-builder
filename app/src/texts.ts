@@ -1454,6 +1454,7 @@ export const texts = {
   zoomWhole: "Back to 100%, where the whole map fits",
   undoStroke: "Undo",
   estimateAgain: "Estimate again",
+  estimating: "Estimating the heights… This takes a few seconds.",
   shapeDone: "Done",
   brushHelp: "Hold the left button and move over the map. The right button turns it. What you shape is saved by itself.",
   pinName: "Name of the new pin",

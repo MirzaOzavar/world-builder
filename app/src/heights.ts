@@ -21,6 +21,8 @@ export type Points = {
   data: Uint8ClampedArray;
   places: { x: number; y: number }[];
   writing: Writing[];
+  /** What is land and water, if that is known. Otherwise it is estimated too. */
+  kinds?: Kinds;
 };
 
 /** `heights` go from the top left in rows. The sea is at 0, high mountains reach
@@ -188,6 +190,7 @@ export function estimate(
   size: { width: number; height: number },
   places: Points["places"],
   writing: Writing[],
+  kinds?: Kinds,
 ): Promise<Relief> {
   const longer = Math.max(size.width, size.height);
   const points = (side: number) => Math.max(2, Math.round((side / longer) * (LONGER_SIDE - 1)) + 1);
@@ -202,6 +205,6 @@ export function estimate(
   return new Promise<Relief>((done, failed) => {
     worker.onmessage = ({ data }) => done(data);
     worker.onerror = (e) => failed(new Error(e.message || "the heights could not be estimated"));
-    worker.postMessage({ width, height, finer: FINER, data, places, writing } satisfies Points, [data.buffer]);
+    worker.postMessage({ width, height, finer: FINER, data, places, writing, kinds } satisfies Points, [data.buffer]);
   }).finally(() => worker.terminate());
 }

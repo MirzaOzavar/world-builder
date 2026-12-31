@@ -11,6 +11,7 @@
 //
 // Whoever changes a screen changes its topic here too.
 import type { Sign } from "../look";
+import { isMac } from "../steps";
 import { texts } from "../texts";
 import type { Target } from "./targets";
 
@@ -59,7 +60,7 @@ Whatever you delete can be brought back with ${b(texts.undo)} or from the trash,
     id: "window",
     title: "What is where",
     sign: "map",
-    words: "screen interface layout overview toolbar menu buttons panel",
+    words: "right-click context menu screen interface layout overview toolbar menu buttons panel",
     text: `
 ! window | The Lantern Coast, an invented world, with the page of a town open
 
@@ -70,6 +71,9 @@ Whatever you delete can be brought back with ${b(texts.undo)} or from the trash,
 5. **The list.** All records, or your categories. The tabs above it change between the world, its campaigns and the session you play. ${show("list")}
 6. **The page.** Opens over the map when you choose a record. The arrows at its corner make it wider, the cross closes it. ${show("page")}
 7. **The map.** It fills whatever is left. Its tools stand above it, and the line below it says what you can do. ${show("map")}
+
+## Right-click anything
+A right-click on a record, category, link, pin, road or the map opens a menu with what you can do there. It is the quickest way when you do not know where a button is. In a text the usual menu of your computer stays, for copying and spelling.
 
 ## Make room
 - Drag the edge between the list and the map to make the list wider or narrower. A double-click gives the usual width.
@@ -167,7 +171,7 @@ At the end of each page, ${b(texts.linkedFrom)} lists every page with a text tha
     id: "categories",
     title: "Categories",
     sign: "folder",
-    words: "folder organize sort group tree boxes list subcategory select several multiple bulk move records",
+    words: "folder drag drop right-click organize sort group tree boxes list subcategory select several multiple bulk move records",
     text: `
 Categories keep your records in order. A new world starts with sixteen of them, from geography to beliefs. Rename, move or delete them as you like. ${show("list")}
 
@@ -176,6 +180,7 @@ Categories keep your records in order. A new world starts with sixteen of them, 
 
 ## Put a record into a category
 - Open the category first, then make the record. It goes there by itself.
+- Or drag the record from the list onto a category. That moves it there. Hold \`${isMac ? "Alt" : "Ctrl"}\` to leave it where it was too.
 - Or open the page and choose ${b(texts.addToCategory)} at the top of it.
 
 A record can be in several categories at once. To take it out of one, choose the small cross beside the name of that category on the page.
@@ -188,7 +193,7 @@ A record can be in several categories at once. To take it out of one, choose the
 ${b(texts.addTo)} leaves the records in the categories they are in. ${b(texts.moveTo)} takes them out of the category where you chose them.
 
 ## Change the categories
-1. In the list, choose the three dots on the row of a category.
+1. In the list, right-click a category or choose the three dots on its row.
 2. Rename it, move it up or down, add a ${b(texts.newSubcategory)}, or delete it.
 
 Deleting a category never deletes its records. They stay in ${b(texts.allRecordsShort)} and, if they are nowhere else, in ${b(texts.withoutCategory)}.
@@ -310,13 +315,15 @@ The list behind the name of the map has ${b(texts.seenByPlayers)} and ${b(texts.
     id: "pins",
     title: "Pins",
     sign: "settlement",
-    words: "marker place location connect link pin to page record icon size color find places automatic move remove hide",
+    words: "marker drag drop place location connect link pin to page record icon size color find places automatic move remove hide",
     text: `
 A pin marks a place on a map and opens the page of its record.
 
 ## Add a pin
 1. Double-click the map where the place is. ${show("map")}
 2. Type its name.
+
+Or drag a record from the list on the left onto the map. Its pin stands where you let go, and the two belong together from the start.
 
 ## How a pin finds its record
 **By its name.** If a record has the same name as the pin, the two belong together. Capitals do not matter.
@@ -338,7 +345,7 @@ ${b(namePins.open)}, under ${b(texts.editMap)}, reads the names that are written
 
 ## Change a pin
 - Drag it to move it.
-- Right-click it, or click it and choose ${b(texts.changePin)} below the map: name, note, sign, color, size, and from which zoom it is shown.
+- Right-click it and choose ${b(texts.changePin)}, or click it and find the same below the map: name, note, sign, color, size, and from which zoom it is shown.
 - ${b(texts.pinIcons)}, under ${b(texts.editMap)}, gives many pins a new sign or size together. ${show("pin-icons")}
 - ${b(texts.removePin)} takes it off the map. Its record stays.
 - ${b(texts.showPin)} lets players see it. See [What players see](players).

@@ -45,6 +45,8 @@ export type View = (typeof VIEWS)[number];
 export type NetworkOptions = {
   overview: () => Overview;
   openRecord: (id: string) => void;
+  /** A right-click on a record. */
+  menu: (record: string, at: { x: number; y: number }) => void;
   /** It was opened or closed. */
   changed: () => void;
 };
@@ -161,7 +163,7 @@ export class Network {
     try {
       const { Space } = await import("./network-3d");
       if (this.space || !this.wantsSpace) return;
-      this.space = new Space(this.area, { label: texts.network, openRecord: this.options.openRecord, failed });
+      this.space = new Space(this.area, { label: texts.network, openRecord: this.options.openRecord, menu: this.options.menu, failed });
     } catch (error) {
       console.error(error);
       return failed();
@@ -594,6 +596,11 @@ export class Network {
       const clicked = held && !held.moved ? held.found : undefined;
       release();
       if (clicked) this.options.openRecord(clicked.id);
+    };
+    canvas.oncontextmenu = (event) => {
+      event.preventDefault();
+      const found = this.find(event.offsetX, event.offsetY);
+      if (found) this.options.menu(found.id, { x: event.clientX, y: event.clientY });
     };
     canvas.onpointercancel = release;
     canvas.onpointerleave = () => {

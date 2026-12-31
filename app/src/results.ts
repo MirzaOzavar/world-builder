@@ -1,7 +1,6 @@
 // What the search found, as a list from which one is chosen with the mouse or the
 // keyboard. It only shows the list; opening something is done by the window.
 import { type Found } from "./backend";
-import { carries } from "./carry";
 import { button, make } from "./dom";
 import { plainText } from "./history";
 import { icon, lookOf, lookOfCategory, paint, type Look } from "./look";
@@ -83,7 +82,7 @@ function entry(found: Found, open: (found: Found) => void): HTMLElement {
   element.append(head);
   if (kind === "record") {
     element.dataset.record = found.id;
-    carries(element, () => ({ records: [{ id: found.id, name }] }));
+    element.dataset.found = found.id;
   }
   const shown = excerpt(text, words);
   if (shown || title) {

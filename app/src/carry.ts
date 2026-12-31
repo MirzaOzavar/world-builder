@@ -8,8 +8,9 @@ import { icon, lookOf, paint } from "./look";
 import { isMac } from "./steps";
 import { texts } from "./texts";
 
-/** `from` is the category they are taken out of. */
-export type Cargo = { records: Named[]; from?: string };
+/** `from` is the category it was seen in, and leaves when it is moved. */
+export type Carried = Named & { from?: string };
+export type Cargo = { records: Carried[] };
 /** Somewhere they can be let go. `text` says what happens then. */
 export type Place = { element: Element; text: string; drop: (at: { clientX: number; clientY: number }) => void };
 

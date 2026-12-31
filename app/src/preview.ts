@@ -25,8 +25,8 @@ const recordOf = (link: HTMLElement) => link.dataset.leads ?? link.getAttribute(
 
 /** The record that a link in the window leads to. Players only read. */
 export function linkedRecord(target: Element): string | undefined {
-  const link = target.closest<HTMLElement>(`${LINKS}, [data-record]`);
-  return link && !link.closest("#players") ? (link.dataset.record ?? recordOf(link)) : undefined;
+  const link = target.closest<HTMLElement>(`${LINKS}, [data-found]`);
+  return link && !link.closest("#players") ? (link.dataset.found ?? recordOf(link)) : undefined;
 }
 
 let card: HTMLElement | undefined;

@@ -10,10 +10,11 @@ const SHOWN = 10;
 const KEPT = SHOWN + 5;
 const keyOf = (place: string) => `recent ${place}`;
 
-const read = (place: string): string[] => JSON.parse(localStorage.getItem(keyOf(place)) ?? "[]");
+/** The latest first. */
+export const lastOpened = (place: string): string[] => JSON.parse(localStorage.getItem(keyOf(place)) ?? "[]");
 
 export function rememberOpened(place: string, record: string) {
-  const now = [record, ...read(place).filter((r) => r !== record)].slice(0, KEPT);
+  const now = [record, ...lastOpened(place).filter((r) => r !== record)].slice(0, KEPT);
   localStorage.setItem(keyOf(place), JSON.stringify(now));
 }
 
@@ -32,7 +33,7 @@ export function setUpRecent(input: HTMLInputElement, now: () => Now, open: (reco
     const { place, records, openPage } = now();
     if (!place || input.value) return;
     const known = new Map(records.map((r) => [r.id, r]));
-    const rows = read(place)
+    const rows = lastOpened(place)
       .flatMap((id) => (id === openPage ? [] : (known.get(id) ?? [])))
       .slice(0, SHOWN);
     if (!rows.length) return;

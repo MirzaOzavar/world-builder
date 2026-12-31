@@ -1,5 +1,6 @@
 import "./theme.css";
 import "./style.css";
+import "./second.css";
 import {
   backend,
   inPlace,
@@ -23,6 +24,9 @@ import { showEnvironment, type Environment } from "./environment";
 import type { ReliefMap } from "./relief";
 import { showForester, type Forester } from "./forester";
 import { Coast, drawBridges } from "./coast-map";
+import { setUpBeside } from "./beside";
+import { askCopy } from "./copy";
+import { Second } from "./second";
 import { showCorrecting } from "./coast-tools";
 import { combatsPage, Tracker } from "./combats";
 import { setUpCarrying, type Place as Letting } from "./carry";
@@ -34,7 +38,7 @@ import type { SectionEditor } from "./editor";
 import { askLink, categoriesAndTemplate, fields, otherLinks, recordChoices, type FieldsOptions } from "./fields";
 import { toFile } from "./heights";
 import { openImport } from "./import";
-import { lookOf, paint, readLooks, topic, type Sign } from "./look";
+import { icon, lookOf, paint, readLooks, topic, type Sign } from "./look";
 import { setUpAppearance } from "./appearance";
 import type { Clicked, MapScreen } from "./map";
 import { recordMenu } from "./menus";
@@ -135,6 +139,8 @@ let party: Party;
 let today: TodayBox;
 let measure: Measure;
 let network: Network;
+/** The page that is read beside the open one. */
+let second: Second;
 /** The clean map of the map that is shown, also while its picture is shown. */
 let coast: { map: string; now: Coast } | undefined;
 /** The political map that lies over it. */
@@ -632,6 +638,7 @@ async function showOverview() {
   );
   showStatus();
   today.draw();
+  second.refresh();
   setHour(overview.today?.hour ?? null);
   await Promise.all([showMap(), network.refresh(), ...(table && (navigation.playing || inSession()) ? [table.receive()] : [])]);
 }
@@ -695,6 +702,7 @@ async function closePage() {
 }
 
 function hidePage() {
+  second.close();
   showTracker(undefined);
   openPage = shownPage = undefined;
   shownOwn = "";
@@ -708,6 +716,8 @@ function hidePage() {
 /** It needs more room than a page of text. */
 function showTracker(now: Tracker | undefined) {
   if (tracker !== now) tracker?.leave();
+  // A fight needs all the room.
+  if (now) second.close();
   tracker = now;
   document.body.toggleAttribute("data-tracker", !!now);
 }
@@ -848,6 +858,7 @@ export async function open(record: string) {
  * The marks beside it follow without taking the cursor away. */
 async function saved(id: string, options: FieldsOptions) {
   await refreshStatus("saved");
+  if (second.record === id) second.refresh();
   if (!overview.campaign || openPage !== id) return;
   const before = shownPage;
   const page = await backend.page(id);
@@ -886,6 +897,13 @@ function pageHead(page: Page) {
   };
   const rare = [
     button(texts.rename, () => askName(texts.newNameFor(page.name), texts.rename, page.name, (name) => run(rename(name)))),
+    ...(page.session
+      ? []
+      : [
+          button(texts.makeCopyOf, () =>
+            askCopy(page, overview, (work) => run(saveAll().then(work).then(open))),
+          ),
+        ]),
     button(texts.history, () =>
       run(saveAll().then(() => showHistory(page, overview, (work) => run(changePage(page.id, work))))),
     ),
@@ -926,6 +944,41 @@ function deleteRecord(record: Named) {
     button(texts.cancel, () => dialog.close()),
   ]);
 }
+
+/** Several at once. The question names them, since one click can choose very many. */
+function deleteRecords(records: Named[], done: () => void) {
+  const dialog = $<HTMLDialogElement>("ask");
+  const ids = records.map((r) => r.id);
+  const remove = async () => {
+    dialog.close();
+    const shown = openPage && ids.includes(openPage) ? openPage : undefined;
+    await saveAll();
+    await backend.removeRecords(ids);
+    done();
+    const said = texts.severalInTrash(ids.length);
+    if (shown) {
+      opening++;
+      steps.leave();
+      // What is written is saved already.
+      await closeEditors();
+      openPage = shownPage = undefined;
+      fillPage(make("p", said));
+      await refresh();
+    } else await showAgain();
+    offerUndo(said, () =>
+      run(backend.bringBackRecords(ids).then(() => (shown && !openPage ? open(shown) : showAgain()))),
+    );
+  };
+  const maps = overview.maps.filter((m) => ids.includes(m.record)).map((m) => m.name);
+  const names = records.map((r) => r.name);
+  ask(texts.deleteSeveral(ids.length), texts.andMore(names.slice(0, MOST_NAMED), Math.max(0, names.length - MOST_NAMED)), [
+    make("p", [maps.length ? texts.mapsGoToo(maps.join(", ")) : "", texts.canComeBack].filter(Boolean).join(" ")),
+    button(texts.delete, () => run(remove())),
+    button(texts.cancel, () => dialog.close()),
+  ]);
+}
+/** In the question before several are deleted. */
+const MOST_NAMED = 12;
 
 async function bringBack(record: string) {
   await backend.bringBack(record);
@@ -1860,7 +1913,7 @@ function showMapFoot(...content: HTMLElement[]) {
 }
 
 /** What a right-click on a record offers, wherever it is seen. */
-const menuOf = (record: Named, from?: string): Menu =>
+const menuOf = (record: Named, from?: string, select?: () => void): Menu =>
   recordMenu(record, from, {
     overview: () => overview,
     open: openRecord,
@@ -1869,8 +1922,14 @@ const menuOf = (record: Named, from?: string): Menu =>
       return found && (() => run(goToPin(found.map, found.pin.id)));
     },
     link: (record) => askLink(record, { overview: () => overview, records: () => overview.records, change: changeAround }),
-    mayHold: (category, records) => navigation.mayHold(category, records),
-    arrange: (records, from, to) => navigation.arrange(records, from, to),
+    beside: (id) => ($("panel").hidden || tracker || id === openPage ? undefined : () => second.show(id)),
+    copy: ({ id }) => {
+      if (overview.campaign?.sessions.some((s) => s.record === id)) return undefined;
+      const askIt = async () => askCopy(await backend.page(id), overview, (work) => run(saveAll().then(work).then(open)));
+      return () => run(saveAll().then(askIt));
+    },
+    select,
+    arrange: (records, to) => navigation.arrange(records, to),
     change: changeAround,
     remove: deleteRecord,
   });
@@ -2212,6 +2271,7 @@ function setUp() {
     newRecord: (name, category) => run(backend.addRecord(name, null, category).then(open)),
     deleteRecord,
     recordMenu: menuOf,
+    deleteRecords,
     campaigns: () => worlds.find((w) => w.id === worldHere())?.campaigns ?? [],
     enter: (id) => run(enter(id)),
     play: (campaign) => run(play(campaign)),
@@ -2314,13 +2374,41 @@ function setUp() {
       map?.cover(covered());
     },
   });
+  second = new Second({
+    overview: () => overview,
+    openPage: () => openPage,
+    write: open,
+    changed: () => {
+      const beside = $("read-beside");
+      beside.setAttribute("aria-pressed", String(second.isOpen));
+      beside.title = second.isOpen ? texts.closeSecond : texts.readBeside;
+      beside.setAttribute("aria-label", beside.title);
+      if (second.isOpen) network.close();
+      map?.cover(covered());
+    },
+    onError: showError,
+  });
+  $("read-beside").append(icon("columns"));
+  $("read-beside").title = texts.readBeside;
+  $("read-beside").setAttribute("aria-label", texts.readBeside);
+  $("read-beside").onclick = () => (second.isOpen ? second.close() : second.choose());
+  setUpBeside((id) => {
+    if (document.querySelector("dialog[open]")) return;
+    // With nothing to stand beside, it opens as usual.
+    if ($("panel").hidden || tracker) run(open(id));
+    else second.show(id);
+  });
   $("add-map").textContent = texts.addMap;
   $("new-name").setAttribute("aria-label", texts.newRecord);
   $("world").onclick = showWorlds;
   setUpTools({
     notes: openNotes,
     timeline: () => run(showTimeline()),
-    network: () => (network.isOpen ? network.close() : run(network.open())),
+    network: () => {
+      if (network.isOpen) return network.close();
+      second.close();
+      run(network.open());
+    },
     templates: () => run(showTemplates()),
     sessions: () => run(showSessions()),
     knowledge: () => run(showKnowledge()),
@@ -2431,7 +2519,7 @@ async function start() {
   return now.self_test;
 }
 
-export const state = () => ({ worlds, overview, editors, map, coast, political, sync, page: openPage, network, environment });
+export const state = () => ({ worlds, overview, editors, map, coast, political, sync, page: openPage, network, environment, second });
 
 // A file that is dropped beside the place for it would open instead of the application.
 for (const type of ["dragover", "drop"] as const) {

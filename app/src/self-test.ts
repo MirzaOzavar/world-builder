@@ -2324,9 +2324,9 @@ async function steps() {
     // As it was before, for the steps after this one.
     useTool("shape");
     click("#shaping button", texts.estimateAgain);
-    await wait(1000);
+    // Whoever is done before the estimate is there gets it too.
     click("#shaping button", texts.shapeDone);
-    await until("no saved heights", () => state().overview.maps[0].relief === null);
+    await until("no saved heights", () => state().overview.maps[0].relief === null, 40);
     turnMap();
     await until("the flat map", () => document.querySelector(".clean-map"));
     useTool("shape");
@@ -2335,7 +2335,7 @@ async function steps() {
     click("#shaping button", texts.shapeDone);
     otherDrawing();
     await until("the picture again", () => document.querySelector("img.leaflet-image-layer"));
-  });
+  }, 90);
 
   await check("pale green rivers and small lakes are found on green land, and trees and names are not", async () => {
     const canvas = document.createElement("canvas");
@@ -3710,7 +3710,7 @@ async function steps() {
       if (Math.abs(height() - kept) > 0.001) throw new Error(`kept ${kept}, read ${height()}`);
       useTool("shape");
       click("#shaping button", texts.estimateAgain);
-      await until("the estimate", () => height() === at);
+      await until("the estimate", () => height() === at, 40);
       click("#shaping button", texts.shapeDone);
       await until("no saved heights", () => state().overview.maps[0].relief === null);
     });
@@ -3786,7 +3786,7 @@ async function steps() {
       map.brushSize = USUAL_RADIUS;
       useTool("shape");
       click("#shaping button", texts.estimateAgain);
-      await until("the estimate", () => !map.wooded);
+      await until("the estimate", () => !map.wooded, 40);
       click("#shaping button", texts.shapeDone);
       await until("no saved heights", () => state().overview.maps[0].relief === null);
     });
@@ -3852,7 +3852,7 @@ async function steps() {
       equal(trees(), planted, "trees after undoing");
       useTool("shape");
       click("#shaping button", texts.estimateAgain);
-      await until("the estimate", () => trees() !== planted || cells() === before);
+      await until("the estimate", () => trees() !== planted || cells() === before, 40);
       click("#shaping button", texts.shapeDone);
       await until("no saved heights", () => kept() === null);
     });

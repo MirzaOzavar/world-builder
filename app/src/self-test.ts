@@ -211,6 +211,8 @@ async function withSetting<S extends Setting>(name: S, to: Value<S>, work: () =>
   await work().finally(() => reset(name));
 }
 const world = () => document.getElementById("world")!.textContent!;
+/** The line that offers it comes after what was changed is seen. */
+const undoChange = async () => (await until("the offer to undo", () => document.querySelector<HTMLElement>(".undone button"))).click();
 const dialog = (id: string) => document.getElementById(id) as HTMLDialogElement;
 
 /** A drawing of the size of a real map, made on the spot. */
@@ -892,6 +894,69 @@ async function steps() {
     await until("closed", () => !dialog("ask").open);
     await wait(300);
     equal(heading(), "Eski Kule", "page");
+  });
+
+  await check("a pin shows its record, which can be changed, and the page leads to the pin", async () => {
+    const line = () => document.querySelector("#map-foot .its-record")?.textContent;
+    const choose = async (name: string) => {
+      fill("#ask input", name);
+      submit("#ask form");
+      await opened(name);
+      await until("its line", () => line() === name);
+    };
+    marker("Karanlık Koru").click();
+    await opened("Karanlık Koru");
+    await until("its record", () => line() === "Karanlık Koru");
+    const { id } = pinNamed("Karanlık Koru")!;
+    const now = () => pins().find((p) => p.id === id)!;
+    click("#map-foot button", texts.changeRecord);
+    await choose("Yelda");
+    equal([now().label, now().record], ["Yelda", recordId("Yelda")], "the pin");
+    await undoChange();
+    await opened("Karanlık Koru");
+    equal(now().label, "Karanlık Koru", "taken back");
+
+    // From the page to the pin, also when the page hides the map.
+    click("#close-page");
+    await until("no page", () => !pageShown());
+    await openRecord("Karanlık Koru");
+    const { map } = flat()!;
+    const view: [ReturnType<typeof map.getCenter>, number] = [map.getCenter(), map.getZoom()];
+    map.setZoom(map.getZoom() + 3, { animate: false });
+    map.panBy([-4000, -4000], { animate: false });
+    click("#widen-page");
+    equal(document.body.hasAttribute("data-wide"), true, "a wide page");
+    const lead = document.querySelector<HTMLElement>("#page .on-maps button")!;
+    equal(lead.textContent, state().overview.maps[0].name, "the map on the page");
+    lead.click();
+    await until("the pin", () => {
+      const [pin, whole] = [marker("Karanlık Koru"), document.getElementById("map")!].map((e) => e.getBoundingClientRect());
+      return pin.left > document.getElementById("panel")!.getBoundingClientRect().right && pin.right < whole.right && pin.top > whole.top && pin.bottom < whole.bottom;
+    });
+    equal(document.body.hasAttribute("data-wide"), false, "the map is seen");
+    equal(marker("Karanlık Koru").classList.contains("marked"), true, "marked");
+    await wait(500);
+    map.setView(...view, { animate: false, reset: true } as object);
+
+    // One that has no record gets any that is there, whatever its name.
+    await addPin(0.2, 0.2, "Lost Place");
+    marker("Lost Place").click();
+    await until("offer", () => dialog("ask").open);
+    equal(document.getElementById("map-foot")!.textContent!.includes(texts.notLinked), true, "said under the map");
+    click("#ask button", texts.linkRecord);
+    await choose("Yelda");
+    // Also to the record whose page is open already.
+    await undoChange();
+    await until("alone", () => document.getElementById("map-foot")!.textContent!.includes(texts.notLinked));
+    click("#map-foot button", texts.linkRecord);
+    await choose("Yelda");
+    equal(document.querySelector("#page .on-maps")?.textContent?.includes(state().overview.maps[0].name), true, "on its page");
+    await undoChange();
+    await until("alone again", () => pinNamed("Lost Place") && document.getElementById("map-foot")!.textContent!.includes(texts.notLinked));
+    equal(pinNamed("Lost Place")!.record, null, "no record");
+    await until("nothing on the page", () => !document.querySelector("#page .on-maps"));
+    click("#map-foot button", texts.removePin);
+    await until("gone", () => !pinNamed("Lost Place"));
   });
 
   await check("a pin can be removed and brought back; its record stays", async () => {
@@ -4676,7 +4741,7 @@ async function steps() {
     click("#ask button", texts.cancel);
     equal(state().overview.maps.length, 1, "maps");
     // Another map behind the same page, and back to the first.
-    await backend.addMap("Inland", await (await drawing()).arrayBuffer());
+    const inland = await backend.addMap("Inland", await (await drawing()).arrayBuffer());
     await openWorld(quay);
     await openRecord("Tern Rock");
     await until("both maps", () => state().overview.maps.length === 2);
@@ -4687,6 +4752,18 @@ async function steps() {
     document.querySelector<HTMLButtonElement>("#steps button")!.click();
     await until("the first map again", () => chosen() === "file-map" && flat()?.markers.size === 2);
     equal(heading(), "Tern Rock", "page");
+    // With a pin on both, its page leads to each.
+    const { pin: another } = await backend.addPin(inland, "Tern Rock", 500_000, 500_000);
+    await openWorld(quay);
+    await openRecord("Tern Rock");
+    const leads = () => [...document.querySelectorAll<HTMLElement>("#page .on-maps button")];
+    equal(leads().map((b) => b.textContent), state().overview.maps.map((m) => m.name), "its maps");
+    // A second page beside it would hide the map.
+    click("#read-beside");
+    equal(document.getElementById("second")!.hidden, false, "a second page");
+    leads()[state().overview.maps.findIndex((m) => m.id === inland)].click();
+    await until("its pin on the other map", () => chosen() === inland && flat()?.markers.get(another)?.getElement()?.classList.contains("marked"));
+    equal(document.getElementById("second")!.hidden, true, "the second page made room");
     await openWorld(table);
   });
 
@@ -4779,7 +4856,6 @@ async function steps() {
     const sign = () => document.querySelector<HTMLElement>("#map .party-sign");
     const foot = () => document.getElementById("map-foot")!.textContent!;
     const panel = () => document.getElementById("measured")!;
-    const undo = () => click(".undone button", texts.undo);
     const stopsNow = () => state().overview.campaign!.sessions[0].stops.map((s) => s.name).join(", ");
     const isAt = (x: number, y: number) => {
       const party = now();
@@ -4804,7 +4880,7 @@ async function steps() {
     const ferry = pinNamed("Old Ferry")!;
     await until("it is at the pin", () => now()?.x === ferry.x && now()?.y === ferry.y);
     equal([pageShown(), stopsNow()], [false, "Old Ferry, High Bridge"], "no page, and the journey stays");
-    undo();
+    await undoChange();
     await until("it is back", () => isAt(0.2, 0.3));
 
     // It is seen with every zoom and without pins, until it is hidden.
@@ -4845,7 +4921,7 @@ async function steps() {
     travel("1");
     await until("a day later", () => isAt(0.2 + 64 / 400, 0.3) && dayNow() === 11);
     await until("the rest of the way", () => air()?.textContent?.match(/13[5-7]/), 20);
-    undo();
+    await undoChange();
     await until("a day earlier", () => isAt(0.2, 0.3) && dayNow() === 10);
     await until("the whole way", () => air()?.textContent?.match(/(199|20[01])/), 20);
     travel("9");
@@ -4867,7 +4943,7 @@ async function steps() {
       drag("pointerup", -60);
       await until("it was dragged in 3D", () => now()!.x < 690_000);
       equal(dayNow(), 13, "no day passes when it is only put elsewhere");
-      undo();
+      await undoChange();
       await until("undone in 3D", () => isAt(0.7, 0.3));
       turnMap();
       await until("the flat map", () => flat()?.markers.size && sign());
@@ -4875,7 +4951,7 @@ async function steps() {
     if (!foot().includes("Put here on")) sign()!.click();
     click("#map-foot button", texts.removeParty);
     await until("it is gone", () => !now() && !sign());
-    undo();
+    await undoChange();
     await until("it is there again", () => isAt(0.7, 0.3) && sign());
     await backend.setToday(null);
     await backend.setOpen(map, false);
@@ -4889,7 +4965,6 @@ async function steps() {
     const box = () => document.getElementById("today")!;
     const now = () => state().overview.today;
     const at = () => now() && [now()!.date.year, now()!.date.month, now()!.date.day].join("/");
-    const undo = () => click(".undone button", texts.undo);
     // What was asked before stays in the closed dialog.
     const days = () => [...document.querySelectorAll<HTMLElement>("#ask[open] .days button")];
     await backend.addEvent("The lantern feast", { from: { year: 256, month: 4, day: 2 }, to: null, certainty: "exact", order: 0, words: "", elsewhere: "" });
@@ -4915,7 +4990,7 @@ async function steps() {
     click(".today .step:last-child");
     await until("the next day", () => at() === "256/4/1");
     equal(weekday(), week.days[(week.days.indexOf(before) + 1) % 7], "the next weekday");
-    undo();
+    await undoChange();
     await until("the day before", () => at() === `256/3/${last}`);
 
     // What is marked in the month leads to its page.

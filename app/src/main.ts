@@ -33,7 +33,7 @@ import { newCampaign, proposalsPage, sessionLine, sessionsPage, showBeside, show
 import { $, ask, askName, bin, button, make, menu, nameForm, withIcon } from "./dom";
 import { showDrive } from "./drive";
 import type { SectionEditor } from "./editor";
-import { categoriesAndTemplate, fields, otherLinks, recordChoices, type FieldsOptions } from "./fields";
+import { categoriesAndTemplate, fields, otherLinks, recordChoices, recordPicker, type FieldsOptions } from "./fields";
 import { toFile } from "./heights";
 import { openImport } from "./import";
 import { icon, lookOf, paint, readLooks, topic, type Sign } from "./look";
@@ -59,7 +59,7 @@ import { leads, setUpPreviews } from "./preview";
 import { rememberOpened, setUpRecent } from "./recent";
 import { Roads } from "./roads";
 import { setUpOptions } from "./options";
-import { covered, setUpPanel, showPanel } from "./panel";
+import { covered, narrowPage, setUpPanel, showPanel } from "./panel";
 import { linkNames, linkNamesButton } from "./linking";
 import { prepare, replacePage } from "./replace";
 import { showPlayerView, stepInPlayerView } from "./players";
@@ -736,6 +736,38 @@ function pinOfRecord(record: string) {
   return all.find(({ pin }) => pin.id === clickedPin) ?? all.find(({ map }) => map === shownView()?.id) ?? all[0];
 }
 
+/** Says on which maps a record has a pin, and leads there. */
+function mapsLine(record: string): HTMLElement[] {
+  const found = overview.maps.flatMap((map) => map.pins.filter((p) => p.record === record).map((pin, n) => ({ map, pin, n })));
+  if (!found.length) return [];
+  const line = make("p", `${texts.hasPins}: `, "on-maps");
+  line.append(
+    ...found.map(({ map, pin, n }) => {
+      const there = button("", () => run(showPinOn(map.id, pin.id)));
+      there.title = texts.hasPinsHelp(map.name);
+      return withIcon(there, "map", n ? `${map.name} (${n + 1})` : map.name);
+    }),
+  );
+  return [line];
+}
+
+/** Shows a pin on its map, whatever is over the map now. */
+async function showPinOn(id: string, pin: string) {
+  network.close();
+  second.close();
+  showMapBeside();
+  narrowPage();
+  // One that is filtered out would not be seen.
+  const now = pinOf(pin);
+  const filter = $<HTMLSelectElement>("pin-filter");
+  if (now && !passes(now, filter.value)) filter.value = "";
+  await chooseMap(id);
+  if (shownView()?.id !== id || !pinOf(pin)) return;
+  markPins(pin);
+  map?.reveal(pin, true);
+  showPinFoot(pin);
+}
+
 /** Moves the map to the pin of the record that was just opened. */
 function showItsPin(record: string, back?: Step) {
   const found = pinOfRecord(record);
@@ -810,6 +842,7 @@ export async function open(record: string) {
     ...stopsOf(page.id, options, showWay),
     ...secretsOfSession(page.id, page.links.map((l) => l.record), options),
     about,
+    ...mapsLine(page.id),
     ...visitsOf(page.id, options),
     ...pictures.rest,
     ...(page.event ? [eventLine(page, options)] : []),
@@ -2006,23 +2039,76 @@ function changePin(pin: string) {
 }
 
 function showPinFoot(pin: string) {
-  const open = pinOf(pin)?.open ?? false;
+  const isOpen = pinOf(pin)?.open ?? false;
   const change = async () => {
-    await backend.setOpen(pin, !open);
+    await backend.setOpen(pin, !isOpen);
     await refresh();
     showPinFoot(pin);
   };
   const now = pinOf(pin);
+  const record = now && recordOf(now);
+  const linked = record
+    ? [make("span", texts.pinLinkedTo), paint(leads(record.id, withIcon(button("", () => run(open(record.id)), "its-record"), lookOf(record.id).sign, record.name)), lookOf(record.id))]
+    : [make("strong", labelOf(pin)), make("span", texts.notLinked)];
   showMapFoot(
-    make("strong", labelOf(pin)),
+    ...linked,
+    ...(now ? [button(record ? texts.changeRecord : texts.linkRecord, () => askRecordOf(pin))] : []),
     ...(now?.note ? [make("span", now.note, "pin-note")] : []),
     ...(now ? [button(texts.changePin, () => changePin(pin), "main")] : []),
-    button(open ? texts.hidePin : texts.showPin, () => run(change())),
+    button(isOpen ? texts.hidePin : texts.showPin, () => run(change())),
     button(texts.roadFromHere, () => roads.choose(pin)),
     button(texts.measureFromHere, () => measure.begin({ pin })),
     withIcon(button("", () => run(removePin(pin)), "remove"), "trash", texts.removePin),
   );
 }
+
+/** The record that a pin shows. It may have been deleted. */
+const recordOf = (pin: MapView["pins"][number]) => overview.records.find((r) => r.id === pin.record);
+
+/** Lets the user choose which record a pin shows. */
+function askRecordOf(pin: string) {
+  const now = pinOf(pin);
+  if (!now) return;
+  const before = recordOf(now)?.id;
+  const connect = async (to: string) => {
+    if (to === before) return;
+    await linkPin(pin, to);
+    const name = overview.records.find((r) => r.id === to)?.name ?? "";
+    offerUndo(texts.pinLinked(name), () => run(linkPin(pin, before ?? null)));
+  };
+  const picker = recordPicker(texts.addRecordTo, [], connect, {
+    records: () => overview.records,
+    change: (work) => run(work()),
+  });
+  const submit = picker.querySelector("button")!;
+  submit.textContent = texts.linkPin;
+  submit.className = "main";
+  picker.append(button(texts.cancel, () => $<HTMLDialogElement>("ask").close()));
+  ask(texts.recordOfPin(now.label), texts.recordOfPinText, [picker]);
+  picker.querySelector("input")!.focus();
+}
+
+/** Links a pin and opens its record, or lets it stand alone again. */
+async function linkPin(pin: string, to: string | null) {
+  await backend.connectPin(pin, to);
+  if (!to) {
+    if (openPage) await open(openPage);
+    else await refresh();
+    markPins(pin);
+    return showPinFoot(pin);
+  }
+  // It stays this pin, also if the record has others.
+  clickedPin = pin;
+  try {
+    await open(to);
+    sayLinked(pin);
+  } finally {
+    clickedPin = undefined;
+  }
+}
+
+/** The line under the map follows by itself only if another page was opened. */
+const sayLinked = (pin: string) => marked.includes(pin) && !icons && showPinFoot(pin);
 
 async function openPin(pin: string) {
   if (icons) return icons.click(pin);
@@ -2046,15 +2132,17 @@ async function follow(pin: string, opens: Opens) {
     };
     ask(texts.noRecord(name), texts.noRecordText, [
       button(texts.createRecord, () => run(create()), "main"),
+      button(texts.linkRecord, () => askRecordOf(pin)),
       button(texts.cancel, () => dialog.close()),
     ]);
   } else if ("record" in opens) {
+    const before = pinOf(pin)?.record;
     await open(opens.record);
+    if (!before) sayLinked(pin);
   } else {
     const connect = async (record: string) => {
       dialog.close();
-      await backend.connectPin(pin, record);
-      await open(record);
+      await linkPin(pin, record);
     };
     const options = await recordChoices(opens.choose, (record) => run(connect(record)));
     ask(texts.whichRecord(name), "", [...options, button(texts.cancel, () => dialog.close())]);

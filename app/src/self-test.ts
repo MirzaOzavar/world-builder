@@ -2479,8 +2479,8 @@ async function steps() {
     equal([at(1290, 745), at(1330, 745), at(1390, 745)], [LAND, SEA, SEA], "the coast behind a name");
   });
 
-  await check("bridges and sea monsters are no land, snow is no water, and parchment has a sea", async () => {
-    for (const [style, draw] of Object.entries(styles)) {
+  for (const [style, draw] of Object.entries(styles)) {
+    await check(`land and water are told apart on a map with ${style}`, async () => {
       const { data, land, water, flat = {}, high = {} } = draw();
       const worker = new Finding();
       const kinds = await new Promise<Uint8Array>((done, failed) => {
@@ -2493,7 +2493,7 @@ async function steps() {
       const isLand = ([x, y]: [number, number]) => kinds[y * data.width + x] === LAND;
       for (const [what, at] of Object.entries(land)) equal(isLand(at), true, `${style}: ${what} is land`);
       for (const [what, at] of Object.entries(water)) equal(isLand(at), false, `${style}: ${what} is land`);
-      if (!Object.keys(flat).length) continue;
+      if (!Object.keys(flat).length) return;
       const canvas = document.createElement("canvas");
       Object.assign(canvas, { width: data.width, height: data.height });
       canvas.getContext("2d")!.putImageData(data, 0, 0);
@@ -2506,8 +2506,8 @@ async function steps() {
       };
       for (const [what, at] of Object.entries(flat)) equal(top(at) < 0.2, true, `${style}: ${what} at ${top(at).toFixed(2)}`);
       for (const [what, at] of Object.entries(high)) equal(top(at) > 0.3, true, `${style}: ${what} at ${top(at).toFixed(2)}`);
-    }
-  });
+    }, 60);
+  }
 
   await check("a river that was missed settles on the one in the picture", async () => {
     const kinds = () => state().coast!.now.kinds;

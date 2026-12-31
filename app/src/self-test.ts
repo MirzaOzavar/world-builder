@@ -2481,9 +2481,9 @@ async function steps() {
 
   for (const [style, draw] of Object.entries(styles)) {
     await check(`land and water are told apart on a map with ${style}`, async () => {
-      const { data, land, water, flat = {}, high = {} } = draw();
+      const { data, land, water, flat = {}, sunk = {}, high = {} } = draw();
       const worker = new Finding();
-      const kinds = await new Promise<Uint8Array>((done, failed) => {
+      const kinds = await new Promise<Uint8Array<ArrayBuffer>>((done, failed) => {
         worker.onmessage = ({ data }) => done(data);
         worker.onerror = (e) => failed(new Error(e.message));
         worker.postMessage({ picture: data.data, width: data.width, height: data.height, writing: [] } satisfies Asked);
@@ -2493,11 +2493,11 @@ async function steps() {
       const isLand = ([x, y]: [number, number]) => kinds[y * data.width + x] === LAND;
       for (const [what, at] of Object.entries(land)) equal(isLand(at), true, `${style}: ${what} is land`);
       for (const [what, at] of Object.entries(water)) equal(isLand(at), false, `${style}: ${what} is land`);
-      if (!Object.keys(flat).length) return;
+      if (!Object.keys({ ...flat, ...sunk }).length) return;
       const canvas = document.createElement("canvas");
       Object.assign(canvas, { width: data.width, height: data.height });
       canvas.getContext("2d")!.putImageData(data, 0, 0);
-      const relief = await estimate(canvas, data, [], []);
+      const relief = await estimate(canvas, data, [], [], { width: data.width, height: data.height, kinds });
       const part = relief.width / data.width;
       const top = ([x, y]: [number, number]) => {
         let most = -1;
@@ -2505,6 +2505,8 @@ async function steps() {
         return most;
       };
       for (const [what, at] of Object.entries(flat)) equal(top(at) < 0.2, true, `${style}: ${what} at ${top(at).toFixed(2)}`);
+      const height = ([x, y]: [number, number]) => relief.heights[Math.round(y * part) * relief.width + Math.round(x * part)];
+      for (const [what, at] of Object.entries(sunk)) equal(height(at) < 0, true, `${style}: ${what} at ${height(at).toFixed(2)}`);
       for (const [what, at] of Object.entries(high)) equal(top(at) > 0.3, true, `${style}: ${what} at ${top(at).toFixed(2)}`);
     }, 60);
   }

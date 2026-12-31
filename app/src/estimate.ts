@@ -1,5 +1,6 @@
 // Estimates the heights of a drawn map from its picture. This takes a while, so it
 // runs beside the window and not in it.
+import { LAND } from "./coast";
 import { buildingsOn, sizeOf, treesOn } from "./drawn";
 import { areas, blurred, closed, distances, mask, opened, seenColors, wider, type Grid, type Mask } from "./grids";
 import { CELL, cellsOf, type Points, type Relief } from "./heights";
@@ -7,7 +8,7 @@ import { usual, waterBeside } from "./sea-color";
 import { seaAround } from "./outline";
 import { filledIn, writtenOn } from "./writing";
 
-function estimate({ width, height, finer, data, places, writing }: Points): Relief {
+function estimate({ width, height, finer, data, places, writing, kinds }: Points): Relief {
   const [w, h] = [width * finer, height * finer];
   /** Lengths below are in the 1600 points of the map with which this was tried. */
   const scale = Math.max(w, h) / 1600;
@@ -40,6 +41,11 @@ function estimate({ width, height, finer, data, places, writing }: Points): Reli
     if (area.length < 60 * scale * scale) for (const i of area) land[i] = 1;
   });
   land = closed(land, w, h, 3 * scale);
+  // The clean map knows better: it looks closer, and the user may have corrected it.
+  if (kinds) {
+    const [across, down] = [kinds.width / w, kinds.height / h];
+    land = mask(w * h, (i) => kinds.kinds[Math.floor((Math.floor(i / w) + 0.5) * down) * kinds.width + Math.floor(((i % w) + 0.5) * across)] === LAND);
+  }
   const inland = distances((i) => !land[i], w, h);
   const offshore = distances((i) => !!land[i], w, h);
 

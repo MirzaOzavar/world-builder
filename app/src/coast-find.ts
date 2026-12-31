@@ -112,7 +112,7 @@ export class Finder {
     // On parchment a river has not the color of water either.
     outside?.rivers.forEach((r, i) => r && (land[i] = 0));
     // A river in the color of the sea was found before. A name or a bridge can cut it.
-    const broad = opened(mask(count, (i) => !land[i]), w, h, 8);
+    const broad = opened(mask(count, (i) => !land[i]), w, h, 12);
     const cut = mask(count, (i) => !land[i] && !broad[i]);
     // Only what is long is a river, and no bay or strait.
     areas(cut, w, 1, (area) => {

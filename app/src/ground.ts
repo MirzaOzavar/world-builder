@@ -8,8 +8,10 @@ import { PARTS } from "./lines";
 import { signOf } from "./pins";
 import { writingOn } from "./writing-of";
 
-/** Estimates of this session, because each takes a second or so. */
-const estimates = new Map<string, Relief>();
+/** Estimates of this session, because each takes a few seconds, and the land and water that they
+ * were made with. */
+const estimates = new Map<string, { relief: Relief; kinds?: Uint8Array }>();
+const same = (a?: Uint8Array, b?: Uint8Array) => a === b || (!!a && !!b && a.length === b.length && a.every((kind, i) => kind === b[i]));
 export const copy = (relief: Relief): Relief => ({
   ...relief,
   heights: relief.heights.slice(),
@@ -28,22 +30,25 @@ export const load = (image: string) =>
     picture.src = imageUrl(image);
   });
 
-async function estimated(view: MapView, picture?: HTMLImageElement, kinds?: Kinds): Promise<Relief> {
-  const name = `${view.image} ${view.coast}`;
-  const known = estimates.get(name);
-  if (known) return copy(known);
+async function estimated(view: MapView, picture?: HTMLImageElement, kinds?: Kinds, again = false): Promise<Relief> {
+  const known = estimates.get(view.image);
+  // After a stroke on the clean map the last one is still good, because heights follow the coast.
+  if (known && (!again || same(known.kinds, kinds?.kinds))) return copy(known.relief);
+  // The user may go on painting meanwhile.
+  const before = kinds?.kinds.slice();
   const image = picture ?? (await load(view.image));
   const natural: unknown[] = ["mountain", "forest", "cave"];
   // A town drawn on the map looks like a small mountain to the estimate.
   const towns = view.pins.filter((p) => !natural.includes(signOf(p)));
   const places = towns.map((p) => ({ x: p.x / PARTS, y: p.y / PARTS }));
   const made = await estimate(image, { width: image.naturalWidth, height: image.naturalHeight }, places, await writingOn(view.image), kinds);
-  estimates.set(name, copy(made));
+  estimates.set(view.image, { relief: copy(made), kinds: before });
   return made;
 }
 
-/** The heights of the user, or else an estimate. `kinds` say what is land and water. */
-export async function groundOf(view: MapView, kinds?: Kinds, picture?: HTMLImageElement): Promise<Relief> {
+/** The heights of the user, or else an estimate, made `again` if land and water changed since.
+ * `kinds` say what is land and water. */
+export async function groundOf(view: MapView, kinds?: Kinds, picture?: HTMLImageElement, again = false): Promise<Relief> {
   // The picture has the same land and water as the clean map, also while that is not shown.
   const known = async () => kinds ?? (await kindsOf(view).catch(() => undefined));
   if (view.relief) {
@@ -51,6 +56,6 @@ export async function groundOf(view: MapView, kinds?: Kinds, picture?: HTMLImage
     return kinds ? follow(heights, kinds) : heights;
   }
   const found = await known();
-  const heights = await estimated(view, picture, found);
+  const heights = await estimated(view, picture, found, again);
   return found ? follow(heights, found, { estimated: true }) : heights;
 }

@@ -343,9 +343,9 @@ export class ReliefMap implements MapScreen {
   }
 
   /** The heights of the user, or else an estimate. */
-  private async heights(picture?: HTMLImageElement): Promise<Relief> {
+  private async heights(picture?: HTMLImageElement, again = false): Promise<Relief> {
     this.own = !!this.saved;
-    return groundOf({ ...this.view, relief: this.saved }, this.options.clean?.kinds, picture);
+    return groundOf({ ...this.view, relief: this.saved }, this.options.clean?.kinds, picture, again);
   }
 
   private texture(picture: HTMLImageElement | HTMLCanvasElement) {
@@ -1844,7 +1844,7 @@ export class ReliefMap implements MapScreen {
     const [before, own] = [this.saved, this.own];
     this.saved = null;
     try {
-      const relief = await this.heights();
+      const relief = await this.heights(undefined, true);
       if (!this.closed) {
         this.strokes.push({ all: copy(this.relief), own });
         this.use(relief);

@@ -1565,6 +1565,67 @@ async function steps() {
     click("#close-page");
   });
 
+  await check("one row of buttons on the map, lists under them, and a strip of tools", async () => {
+    const at = (id: string) => document.getElementById(id)!;
+    const box = (id: string) => at(id).getBoundingClientRect();
+    const seen = (id: string) => at(id).checkVisibility();
+    const inUse = () => [...document.querySelectorAll('#map-tools [aria-pressed="true"]')].map((e) => e.id);
+    const press = (key: string) => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    if (pageShown()) click("#close-page");
+    if (seen("map-tools")) click("#edit-map");
+    equal([seen("add-map"), seen("maps"), seen("map-tools")], [false, true, false], "a map can be added from the list");
+    if (box("map-row").width > 820) equal(box("map-row").height, 36, "height of the row");
+
+    // The lists: by the keys, one at a time, and away with Escape or a click elsewhere.
+    const lines = (start: string) => [...document.querySelectorAll(`#${start} + div button`)].map((e) => e.textContent);
+    click("#maps");
+    equal(lines("maps"), [...state().overview.maps.map((m) => m.name), texts.addMap, texts.seenByPlayers, texts.deleteThisMap], "under the name of the map");
+    press("ArrowDown");
+    press("ArrowUp");
+    equal(document.activeElement!.textContent, texts.deleteThisMap, "from the first line up to the last");
+    press("Escape");
+    equal([lines("maps"), document.activeElement!.id], [[], "maps"], "closed by Escape");
+    click("#maps");
+    click("#layers");
+    equal([lines("maps"), lines("layers")], [[], [texts.picture2d, texts.cleanMap]], "one list at a time");
+    document.body.click();
+    equal(lines("layers"), [], "closed by a click elsewhere");
+
+    // The strip stays, whichever tool is in use.
+    click("#edit-map");
+    equal([seen("map-tools"), inUse()], [true, []], "the strip");
+    equal([...document.querySelectorAll("#map-tools :disabled")].map((e) => e.id), ["shape", "paint-map"], "what needs the clean map or 3D");
+    const free = () => Math.min(box("shaping").top, seen("today") ? box("today").top : Infinity) - box("map-tools").bottom;
+    useTool("pin-icons");
+    equal(inUse(), ["pin-icons"], "the first tool");
+    await until("the panel under the strip", () => free() > 0);
+    useTool("automize");
+    equal([inUse(), at("shaping").hidden], [["automize"], false], "another with one click");
+    useTool("add-road");
+    equal([inUse(), at("shaping").hidden], [["add-road"], true], "and one without a panel");
+    useTool("pin-icons");
+    click("#shaping button", texts.shapeDone);
+    equal([seen("map-tools"), inUse()], [true, []], "the strip stays when a tool is done");
+    useTool("name-pins");
+    equal(inUse(), ["name-pins"], "before it is closed");
+    click("#edit-map");
+    equal([seen("map-tools"), inUse(), at("shaping").hidden], [false, [], true], "closing it puts the tool away");
+
+    // Beside a page there is less room, and nothing leaves the window.
+    await openRecord("Akçakale");
+    click("#edit-map");
+    useTool("pin-icons");
+    await until("room for all", () => free() > 0);
+    const area = box("map-area");
+    for (const id of ["map-row", "map-tools", "shaping", "edit-map"]) {
+      const { left, right } = box(id);
+      if (left < document.getElementById("panel")!.getBoundingClientRect().right || right > area.right) throw new Error(`${id} has no room: ${left} to ${right}`);
+    }
+    if (box("shaping").bottom > area.bottom) throw new Error("the panel is higher than the window");
+    click("#edit-map");
+    click("#close-page");
+  });
+
   await check("a map goes to the trash and comes back with its record", async () => {
     const before = pins().length;
     await openRecord("Sample coast");

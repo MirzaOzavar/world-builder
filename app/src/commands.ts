@@ -11,7 +11,7 @@ import type { MapTool } from "./map-bar";
 import { MAP_TOOLS } from "./map-bar";
 import { optionPlaces } from "./options";
 import { valuesOf, type Value } from "./settings";
-import { isMac } from "./steps";
+import { KEYS, type Keys } from "./keys";
 import { texts } from "./texts";
 import { toolCommands } from "./tool-bar";
 
@@ -24,7 +24,7 @@ export type Command = {
   sign: Sign;
   /** Other words by which it is found. */
   words?: string;
-  keys?: string;
+  keys?: Keys;
   /** Why it cannot be done now. */
   off?: string;
   /** Whether it opens a page in place of the results. The others first bring back what
@@ -51,7 +51,6 @@ type Window = {
   addMap: () => void;
 };
 
-const ctrl = isMac ? "⌘" : "Ctrl";
 const words = texts.commands;
 
 /** Presses a button, unless it is in use already: that would put it away. */
@@ -105,7 +104,7 @@ function allCommands(window: Window): Command[] {
     off: noMap,
     run: () => window.light(to),
   }));
-  const elsewhere = (id: keyof typeof words.others, sign: Sign, where: string, run: () => void, keys?: string): Command => ({
+  const elsewhere = (id: keyof typeof words.others, sign: Sign, where: string, run: () => void, keys?: Keys): Command => ({
     id, ...words.others[id], sign, where, run, keys,
   });
   const settings = optionPlaces().map(({ name, section, sign, open }): Command => ({
@@ -126,11 +125,11 @@ function allCommands(window: Window): Command[] {
     elsewhere("new-campaign", "book", words.onLeft, window.newCampaign),
     elsewhere("import", "page", words.onTop, window.importWorld),
     elsewhere("player-view", "eye", words.onTop, () => $("player-view").click()),
-    elsewhere("focus", "focus", words.onTop, () => $("focus").click(), "F9"),
+    elsewhere("focus", "focus", words.onTop, () => $("focus").click(), KEYS.focus),
     elsewhere("sync", "sync", words.onTop, () => $("sync").click()),
-    elsewhere("guide", "book", `${words.onTop} › ${texts.helping.help}`, () => void openGuide(), "F1"),
+    elsewhere("guide", "book", `${words.onTop} › ${texts.helping.help}`, () => void openGuide(), KEYS.guide),
     elsewhere("tour", "flag", `${words.onTop} › ${texts.helping.help}`, () => void startTour()),
-    elsewhere("options", "options", words.onTop, () => $("open-options").click(), `${ctrl} + ,`),
+    elsewhere("options", "options", words.onTop, () => $("open-options").click(), KEYS.options),
     ...settings,
   ];
 }

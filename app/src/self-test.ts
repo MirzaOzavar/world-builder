@@ -126,6 +126,7 @@ const openRecord = async (name: string) => {
   await until(`page ${name}`, () => state().editors !== before);
   await opened(name);
 };
+const second = () => state().second;
 const pageShown = () => !document.getElementById("panel")!.hidden;
 /** The names in the list on the left, without their signs and counts. */
 const listed = (rows: string) =>
@@ -781,7 +782,7 @@ async function steps() {
     await until("the list", () => dialog("ask").open && document.querySelector(".shortcuts"));
     const inside = dialog("ask");
     if (inside.scrollWidth > inside.clientWidth) throw new Error("it is wider than its window");
-    equal(document.querySelectorAll(".shortcuts section").length, 5, "groups");
+    equal(document.querySelectorAll(".shortcuts section").length, 6, "groups");
     click("#ask button", texts.close);
     press("?");
     await until("it again", () => dialog("ask").open);
@@ -1020,6 +1021,210 @@ async function steps() {
     row.querySelector("button")!.click();
     await opened("Karanlık Koru");
     await until("pin", () => document.querySelectorAll(".pin").length === shown);
+  });
+
+  await check("several records are chosen, put in a category, moved and deleted together", async () => {
+    const list = document.getElementById("records")!;
+    const entry = (name: string) => {
+      const found = [...list.querySelectorAll<HTMLElement>(".record")].find((e) => e.querySelector("span")!.textContent === name);
+      if (!found) throw new Error(`no record ${name} in the list`);
+      return found;
+    };
+    const press = (name: string, keys: MouseEventInit = {}) =>
+      entry(name).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...keys }));
+    const chosen = () => [...list.querySelectorAll('.record[aria-pressed="true"] span')].map((e) => e.textContent);
+    const bar = document.getElementById("chosen")!;
+    const within = (id: string) => state().overview.categories.find((c) => c.id === id)!.records.length;
+    const pick = (name: string) => {
+      const found = [...document.querySelectorAll<HTMLButtonElement>("#ask .pick button")].find((b) => b.querySelector("span")!.textContent === name);
+      if (!found) throw new Error(`no category ${name}`);
+      return found;
+    };
+    const top = await backend.addCategory(null, "Lanterns");
+    const below = await backend.addCategory(top, "Old lanterns");
+    const names = ["Lantern one", "Lantern two", "Lantern three"];
+    for (const name of names) await backend.addRecord(name);
+    await openRecord("Akçakale");
+    await until("the new ones", () => listed(".record").includes("Lantern two"));
+    const all = state().overview.records.length;
+
+    // The button begins, and then a click chooses.
+    equal(bar.hidden, true, "the bar before");
+    click("#select-records");
+    equal(bar.hidden, false, "the bar");
+    equal([...bar.querySelectorAll<HTMLButtonElement>(":scope > div:last-child button")].every((b) => b.disabled), true, "nothing to do yet");
+    press("Lantern one");
+    press("Lantern two");
+    press("Lantern two");
+    equal([chosen(), heading()], [["Lantern one"], "Akçakale"], "chosen, and the page stays");
+    // By name one stands before three, and two after them.
+    press("Lantern one");
+    press("Lantern one");
+    press("Lantern two", { shiftKey: true });
+    equal(chosen(), ["Lantern one", "Lantern three", "Lantern two"], "up to that one");
+    equal(bar.querySelector("strong")!.textContent, texts.chosen(3), "how many");
+    click("#chosen button", texts.addTo);
+    equal(document.querySelectorAll("#ask .pick button").length, state().overview.categories.length, "categories");
+    fill("#ask input", "old lan");
+    equal([...document.querySelectorAll("#ask .pick button:not([hidden]) span")].map((e) => e.textContent), ["Old lanterns"], "found");
+    fill("#ask input", "");
+    pick("Lanterns").click();
+    await until("in the category", () => within(top) === 3);
+    equal([bar.hidden, list.querySelectorAll("[aria-pressed]").length], [true, 0], "the bar afterwards");
+
+    // In a category: Ctrl chooses without the button, and moving takes out of that one.
+    await backend.setCategory(recordId("Lantern one"), below, true);
+    click("#by-category");
+    if (document.getElementById("views")!.querySelector('[aria-pressed="true"]')!.getAttribute("aria-label") !== texts.asList) throw new Error("no list");
+    await until("the category", () => listed(".category").includes("Lanterns"));
+    toggle("Lanterns");
+    press("Lantern two", { ctrlKey: true });
+    press("Lantern three", { ctrlKey: true });
+    equal(chosen(), ["Lantern three", "Lantern two"], "chosen with Ctrl");
+    click("#chosen button", texts.moveTo);
+    equal(document.querySelector("#ask p")!.textContent, texts.moveLeaves(["Lanterns"]), "what they leave");
+    equal(pick("Lanterns").disabled, true, "where they are");
+    pick("Old lanterns").click();
+    await until("moved", () => within(below) === 3 && within(top) === 1);
+    click(".undone button", texts.undo);
+    await until("moved back", () => within(below) === 1 && within(top) === 3);
+
+    // As boxes too, and all of them at once.
+    click(`#views [aria-label="${texts.asBoxes}"]`);
+    click("#select-records");
+    click("#chosen button", texts.selectAll);
+    equal(chosen().length, 3, "all boxes");
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    equal(bar.hidden, true, "after Escape");
+    press("Lantern one", { ctrlKey: true });
+    press("Lantern two", { ctrlKey: true });
+    const remove = async () => {
+      click("#chosen .bin");
+      equal(document.querySelector("#ask h2")!.textContent, texts.deleteSeveral(2), "the question");
+      click("#ask button", texts.delete);
+      await until("gone", () => state().overview.records.length === all - 2);
+    };
+    await remove();
+    equal(heading(), "Akçakale", "the open page");
+    click(".undone button", texts.undo);
+    await until("all again", () => state().overview.records.length === all && within(top) === 3);
+    // One of them is open.
+    entry("Lantern one").click();
+    await opened("Lantern one");
+    press("Lantern one", { ctrlKey: true });
+    press("Lantern two", { ctrlKey: true });
+    await remove();
+    await until("no page", () => !heading());
+    click(".undone button", texts.undo);
+    await opened("Lantern one");
+    click(`#views [aria-label="${texts.asList}"]`);
+    click("#all-records");
+    await openRecord("Akçakale");
+    await backend.removeRecords(names.map(recordId));
+    await backend.deleteCategory(below);
+    await backend.deleteCategory(top);
+    await openRecord("Yelda");
+  });
+
+  await check("a record is copied with what is wanted, and the original stays", async () => {
+    await addRecord("Taşkale");
+    atEnd();
+    await type("Stone, with four towers.");
+    await saved();
+    const before = JSON.stringify(await backend.page(recordId("Taşkale")));
+    const text = titled("Description")!.textContent!;
+    click(".head .menu button", texts.makeCopyOf);
+    const name = document.querySelector<HTMLInputElement>("#ask .copying input")!;
+    equal(name.value, texts.copyOf("Taşkale"), "its name");
+    name.value = "Bozkale";
+    submit("#ask form");
+    await opened("Bozkale");
+    equal([text, titled("Description")!.textContent], ["Stone, with four towers.", text], "its text");
+    atEnd();
+    await type(" New.");
+    await saved();
+    equal(JSON.stringify(await backend.page(recordId("Taşkale"))), before, "the original");
+
+    // Links are chosen one by one.
+    const [relation] = state().overview.relations.filter((r) => r.name !== r.inverse);
+    await backend.addLink(recordId("Bozkale"), relation.id, false, recordId("Yelda"));
+    await backend.addLink(recordId("Bozkale"), relation.id, true, recordId("The Grey Heron"));
+    await openRecord("Taşkale");
+    await openRecord("Bozkale");
+    click(".head .menu button", texts.makeCopyOf);
+    const boxes = [...document.querySelectorAll<HTMLInputElement>("#ask .links-to-copy input")];
+    equal(boxes.map((b) => b.checked).sort(), [false, true], "its own link, and not that of the other");
+    submit("#ask form");
+    await opened(texts.copyOf("Bozkale"));
+    const { links } = await backend.page(recordId(texts.copyOf("Bozkale")));
+    equal(links.map((l) => l.name), ["Yelda"], "links of the copy");
+    await backend.removeRecords([recordId("Taşkale"), recordId("Bozkale"), recordId(texts.copyOf("Bozkale"))]);
+    await openRecord("Yelda");
+  });
+
+  await check("a second page is read beside the one that is written", async () => {
+    const area = document.getElementById("second")!;
+    const name = () => area.querySelector("h2")?.textContent;
+    const does = (label: string) => area.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
+    const lamp = await backend.addRecord("Taşkale");
+    const [{ id: section }] = (await backend.page(lamp)).sections;
+    await backend.saveText(section, `Seen from [Yelda](record:${recordId("Yelda")}).`);
+    await openRecord("Yelda");
+    click("#read-beside");
+    equal(area.hidden, false, "it opens");
+    fill("#second input", "taşk");
+    click("#second .pick button", "Taşkale");
+    await until("the page to read", () => name() === "Taşkale" && area.querySelector("article"));
+    const [left, right] = [document.getElementById("panel")!.getBoundingClientRect(), area.getBoundingClientRect()];
+    if (left.right > right.left || right.right > innerWidth || Math.abs(left.width - right.width) > 2) {
+      throw new Error(`they stand at ${left.left}-${left.right} and ${right.left}-${right.right}`);
+    }
+    if (area.scrollWidth > area.clientWidth) throw new Error("the page to read is wider than its place");
+    equal(area.querySelector("[contenteditable=true]"), null, "only for reading");
+    // Its links open in it, and it has a way back.
+    equal(area.querySelectorAll('a[href^="record:"]').length, 1, "links in the text");
+    second().show(recordId("The Grey Heron"));
+    await until("the next", () => name() === "The Grey Heron");
+    equal(heading(), "Yelda", "the page that is written");
+    does(texts.stepBack()).click();
+    await until("the one before", () => name() === "Taşkale");
+    equal(does(texts.stepBack()).disabled, true, "no step further back");
+
+    // They change places, with what was just written.
+    atEnd();
+    await type(" Beside.");
+    const written = titled("Description")!.textContent!;
+    does(texts.writeHere("Taşkale")).click();
+    await until("changed places", () => heading() === "Taşkale" && name() === "Yelda");
+    if (!area.textContent!.includes(written)) throw new Error("the last words are missing");
+    // The same page on both sides follows the writing.
+    second().show(recordId("Taşkale"));
+    await until("the same", () => name() === "Taşkale");
+    atEnd();
+    await type(" Both.");
+    await until("the new words on the other side", () => area.textContent!.includes("Both."));
+
+    // The middle button of the mouse, on the list and on links.
+    const other = [...document.querySelectorAll<HTMLElement>("#records .record")].find((e) => e.textContent!.includes("Yelda"))!;
+    other.dispatchEvent(new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }));
+    await until("the other from the list", () => name() === "Yelda");
+    equal(heading(), "Taşkale", "the open page");
+    // It goes when its record does.
+    const gone = await backend.addRecord("Only for now");
+    second().show(gone);
+    await until("a short one", () => name() === "Only for now");
+    equal(area.querySelector(".hint")?.textContent, texts.nothingWritten, "an empty page");
+    await backend.removeRecords([gone]);
+    await openRecord("Yelda");
+    await until("the one before it", () => name() === "Yelda");
+    does(texts.closeSecond).click();
+    equal([area.hidden, document.body.hasAttribute("data-second")], [true, false], "closed");
+    second().show(recordId("Taşkale"));
+    await until("open again", () => !area.hidden);
+    click("#close-page");
+    await until("both closed", () => area.hidden && !pageShown());
+    await backend.removeRecords([lamp]);
+    await openRecord("Yelda");
   });
 
   await check("a map goes to the trash and comes back with its record", async () => {
@@ -4092,6 +4297,16 @@ async function steps() {
     equal((await described()).content, before, "the world");
 
     await openWorld(state().worlds.find((w) => w.id === table)!.campaigns[0].id);
+    // What is of the world goes in categories of the campaign only.
+    click("#select-records");
+    const row = [...document.querySelectorAll<HTMLElement>("#records .record")].find((e) => e.textContent!.includes("Grey Inn"));
+    if (!row) throw new Error("the inn is not in the list");
+    row.click();
+    click("#chosen button", texts.addTo);
+    const offered = document.querySelectorAll("#ask .pick button").length;
+    dialog("ask").close();
+    click("#select-records");
+    equal(offered, state().overview.categories.filter((c) => c.own).length, "categories for it");
     await addRecord("Mira the Smith");
     click("#for-the-world");
     await until("the proposals", () => document.querySelectorAll(".proposals > li").length === 2);

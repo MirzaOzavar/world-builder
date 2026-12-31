@@ -17,8 +17,6 @@ export type EditorOptions = {
   recordAdded: () => void;
   /** The record whose page it is. */
   own?: string;
-  /** Finds names of records in these texts that could be links. */
-  linkNames?: (editors: SectionEditor[]) => void;
   onState: (state: "saving" | "saved") => void;
   onError: (error: unknown) => void;
 };
@@ -138,16 +136,13 @@ export class SectionEditor {
       ["heading", texts.heading, () => this.editor.chain().focus().toggleHeading({ level: 3 }).run()],
       ["bulletList", texts.list, () => this.editor.chain().focus().toggleBulletList().run()],
     ];
-    const { linkNames } = options;
     buttons.push(["link", texts.linkButton, () => chooseRecord(this.editor, options)]);
-    if (linkNames) buttons.push(["", texts.linkNames, () => linkNames([this])]);
     for (const [name, label, run] of buttons) {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = label;
-      if (name) button.dataset.format = name;
+      button.dataset.format = name;
       if (name === "link") button.title = texts.shortcutWords.linkSelected;
-      if (!name) button.title = texts.linkNamesHelp;
       // Keeps the selection in the text while the button is pressed.
       button.addEventListener("mousedown", (e) => e.preventDefault());
       button.addEventListener("click", run);

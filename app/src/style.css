@@ -615,7 +615,6 @@ article:not(:hover, :focus-within) > .aside > button:not(.bin) { opacity: 0; }
 .link-chooser .chosen, .link-chooser .chosen:hover { background: color-mix(in srgb, var(--topic, var(--accent)) 24%, var(--field)); }
 .link-chooser .icon { flex: none; width: 15px; height: 15px; color: var(--topic); }
 .link-chooser small { margin-left: auto; color: var(--soft); }
-button.link-names:hover:enabled, button.link-names:focus-visible { background: var(--field); color: var(--text); }
 .ticks { display: flex; flex-wrap: wrap; gap: 4px 20px; }
 .tick, dialog .tick { display: flex; gap: 8px; align-items: baseline; color: var(--text); cursor: pointer; }
 .tick input { flex: none; margin: 0; translate: 0 2px; }

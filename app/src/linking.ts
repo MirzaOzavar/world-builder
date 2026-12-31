@@ -4,7 +4,7 @@ import { type Editor, getMarkRange } from "@tiptap/core";
 import type { Node } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
 import { backend, type Named } from "./backend";
-import { $, ask, button, make } from "./dom";
+import { $, ask, button, make, withIcon } from "./dom";
 import { icon, lookOf, paint } from "./look";
 import { linkTo, recordOf } from "./record-links";
 import { texts } from "./texts";
@@ -364,6 +364,12 @@ export type LinkNamesOptions = LinkingOptions & {
   /** Those who are also called by a part of their name. */
   people: () => Set<string>;
 };
+
+export function linkNamesButton(run: () => void): HTMLButtonElement {
+  const names = withIcon(button("", run, "link-names"), "link", texts.linkNames);
+  names.title = texts.linkNamesHelp;
+  return names;
+}
 
 /** Shows the names in the texts, and makes links of the chosen ones. */
 export async function linkNames(editors: Editor[], options: LinkNamesOptions) {

@@ -5790,6 +5790,20 @@ async function speed() {
       });
     }
   });
+  await check("names and words of it", async () => {
+    await timed("finding the names in a page", 1500, async () => {
+      click("#page .link-names");
+      await until("the names", () => dialog("ask").open);
+      await drawn();
+    });
+    dialog("ask").close();
+    const { name } = state().overview.records[1500];
+    await timed("finding words everywhere", 1500, () =>
+      backend.findWords({ words: name, whole: true, any_case: false }));
+    // More than are ever shown.
+    await timed("finding a letter everywhere", 3000, () =>
+      backend.findWords({ words: "e", whole: false, any_case: true }));
+  });
   await check("its categories as boxes", async () => {
     click("#by-category");
     click(`#views [aria-label="${texts.asBoxes}"]`);
@@ -6005,10 +6019,10 @@ async function linking() {
     click(".undone button", texts.replacing.showThem);
     const list = () => [...document.querySelectorAll(".passages .passage")];
     await until("the places", () => heading() === texts.replace && list().length);
-    equal([...document.querySelectorAll(".passages .name")].map((n) => n.textContent), ["Stone Well", "Işıklı Köy"], "the pages");
+    equal([...document.querySelectorAll(".passages .name")].map((n) => n.textContent), ["Işıklı Köy", "Stone Well"], "the pages");
     equal(list().length, 4, "the places");
     // One stays as it is.
-    list()[3].querySelector("input")!.click();
+    list()[1].querySelector("input")!.click();
     equal(document.getElementById("replace-all")!.textContent, texts.replacing.replace(3), "how many");
     click("#replace-all");
     await until("only one is left", () => list().length === 1);

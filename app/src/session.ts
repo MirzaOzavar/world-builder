@@ -1,6 +1,7 @@
 // The plan of a session and playing it: its steps on the left, the open one on the page,
 // and what happened on the right. All of it belongs to the session alone. A name that
 // exists is linked, and any other is a card that no record knows.
+import { linkNamesButton } from "./linking";
 import { backend, type CardKind, type CombatRow, type Happening, type Overview, type Plan, type PlanAct, type PlanCard, type PlanStep, type Progress } from "./backend";
 import "./session.css";
 import { $, ask, askName, bin, button, make, menu } from "./dom";
@@ -261,7 +262,6 @@ export class Table {
           openRecord: tell.openRecord,
           recordAdded: () => tell.change(async () => {}),
           onState: tell.onState,
-          linkNames: tell.linkNames,
           onError: tell.onError,
         },
         {
@@ -282,13 +282,19 @@ export class Table {
     page.append(
       this.where,
       this.head,
-      ...(this.editor ? [this.editor.element] : steps.length ? [] : [make("p", texts.noSteps, "hint")]),
+      ...(this.editor ? [this.editor.element, this.linkNames(this.editor)] : steps.length ? [] : [make("p", texts.noSteps, "hint")]),
       this.groups,
       this.adding,
       this.known,
       this.secrets,
     );
     return [page];
+  }
+
+  private linkNames(editor: SectionEditor): HTMLElement {
+    const adds = make("div", "", "adds");
+    adds.append(linkNamesButton(() => this.tell.linkNames([editor])));
+    return adds;
   }
 
   /** What stands beside the page. */

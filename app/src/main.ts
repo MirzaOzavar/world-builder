@@ -32,7 +32,7 @@ import type { SectionEditor } from "./editor";
 import { categoriesAndTemplate, fields, otherLinks, recordChoices, type FieldsOptions } from "./fields";
 import { toFile } from "./heights";
 import { openImport } from "./import";
-import { icon, lookOf, paint, readLooks, topic, type Sign } from "./look";
+import { lookOf, paint, readLooks, topic, type Sign } from "./look";
 import { setUpAppearance } from "./appearance";
 import type { MapScreen } from "./map";
 import { Measure } from "./measure";
@@ -56,7 +56,7 @@ import { rememberOpened, setUpRecent } from "./recent";
 import { Roads } from "./roads";
 import { setUpOptions } from "./options";
 import { covered, setUpPanel, showPanel } from "./panel";
-import { linkNames } from "./linking";
+import { linkNames, linkNamesButton } from "./linking";
 import { prepare, replacePage } from "./replace";
 import { showPlayerView, stepInPlayerView } from "./players";
 import { sections } from "./sections";
@@ -765,7 +765,6 @@ export async function open(record: string) {
     openRecord: (id) => run(open(id)),
     recordAdded: () => run(refresh()),
     own: page.id,
-    linkNames: (some) => findNames(some, page.id),
     onState: (state) => {
       if (state === "saving") return showStatus(state);
       saves++;
@@ -810,6 +809,7 @@ export async function open(record: string) {
     free.add,
     addPictureButton(page, options),
     otherLinks(page, options),
+    linkNamesButton(() => findNames(editors, page.id)),
     ...(page.event || page.session ? [] : [eventLine(page, options)]),
   );
   const bottom = [adds];
@@ -910,11 +910,7 @@ function pageHead(page: Page) {
     button(texts.delete, () => deleteRecord(page)),
   ];
   const star = starButton(page, overview.starred.includes(page.id), (work) => run(changePage(page.id, work)));
-  const names = button("", () => findNames(editors, page.id), "bin link-names");
-  names.append(icon("link"));
-  names.title = `${texts.linkNames}: ${texts.linkNamesHelp}`;
-  names.setAttribute("aria-label", texts.linkNames);
-  head.append(make("h1", page.name), star, names, bin(texts.deleteThis(page.name), () => deleteRecord(page)), menu(rare));
+  head.append(make("h1", page.name), star, bin(texts.deleteThis(page.name), () => deleteRecord(page)), menu(rare));
   return head;
 }
 

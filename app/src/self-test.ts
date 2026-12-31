@@ -1072,7 +1072,7 @@ async function steps() {
     click("#edit-map");
     equal([seen("map-tools"), inUse()], [true, []], "the strip");
     equal([...document.querySelectorAll("#map-tools :disabled")].map((e) => e.id), ["shape", "paint-map"], "what needs the clean map or 3D");
-    const free = () => Math.min(box("shaping").top, at("today").hidden ? Infinity : box("today").top) - box("map-tools").bottom;
+    const free = () => Math.min(box("shaping").top, seen("today") ? box("today").top : Infinity) - box("map-tools").bottom;
     useTool("pin-icons");
     equal(inUse(), ["pin-icons"], "the first tool");
     await until("the panel under the strip", () => free() > 0);

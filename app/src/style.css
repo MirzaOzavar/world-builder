@@ -43,6 +43,9 @@ header {
 header button { display: flex; gap: 7px; align-items: center; height: 34px; white-space: nowrap; border-color: transparent; }
 /* Rarely needed, so a sign is enough. */
 #sync, #drive.quiet, #open-options { padding: 0 9px; background: none; color: var(--soft); }
+#help .menu > button { height: 34px; margin: 0; background: none; }
+#help .menu > button .icon { stroke-width: 1.5; }
+#help .menu > div { z-index: 1300; }
 #sync span, #drive.quiet span, #open-options span { display: none; }
 [hidden] { display: none !important; }
 .attention { background: var(--attention); border-color: transparent; color: var(--on-accent); font-weight: 600; }
@@ -837,6 +840,7 @@ article:not(:hover, :focus-within) > .aside > button:not(.bin) { opacity: 0; }
   background: var(--back);
 }
 #welcome > div { max-width: 560px; margin: 0 auto; display: grid; gap: 20px; }
+#welcome .read-guide { display: flex; gap: 8px; align-items: center; justify-self: start; }
 #welcome h1 { margin: 0; font-size: 28px; }
 .details { margin: 2px 0 4px; font-size: 13px; color: var(--accent); overflow-wrap: anywhere; }
 .value { flex-wrap: wrap; }

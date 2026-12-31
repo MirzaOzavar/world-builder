@@ -1,0 +1,57 @@
+/* The user guide, and the ring around what it speaks of. */
+#guide { width: min(1080px, 100vw - 40px); max-width: none; height: min(820px, 100vh - 40px); max-height: none; padding: 0; overflow: hidden; }
+#guide[open] { display: grid; grid-template: minmax(0, 1fr) / 264px minmax(0, 1fr); }
+#guide nav { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; padding: 16px 12px 0; border-right: 1px solid var(--line); background: var(--back); }
+#guide nav input { width: 100%; height: 36px; padding: 0 12px; }
+#guide .topics { overflow: auto; padding-bottom: 16px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#guide .topics h3 { margin: 14px 10px 4px; font: 600 12.5px var(--interface); color: var(--soft); }
+#guide .topics h3:first-child { margin-top: 4px; }
+#guide .topics button { display: flex; gap: 10px; align-items: center; width: 100%; padding: 6px 10px; border-color: transparent; background: none; text-align: left; }
+#guide .topics button:hover { background: var(--field); }
+#guide .topics button[aria-current="true"] { background: color-mix(in srgb, var(--accent) 22%, var(--back)); color: var(--text); font-weight: 600; }
+#guide .topics .icon { flex: none; color: var(--accent); }
+#guide > .main { position: absolute; right: 24px; bottom: 16px; box-shadow: 0 2px 14px 6px var(--paper); }
+
+#guide article { padding: 24px 34px 80px; overflow: auto; outline: none; line-height: 1.6; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#guide article > * { max-width: 700px; }
+#guide article h2 { margin: 0 0 10px; font: 600 27px/1.25 var(--writing); }
+#guide article h3 { margin: 26px 0 6px; font: 600 18px/1.3 var(--writing); color: var(--accent); outline: none; }
+#guide article p { margin: 8px 0; }
+#guide article :is(ul, ol) { margin: 8px 0; padding-left: 22px; }
+#guide article li { margin: 5px 0; padding-left: 3px; }
+#guide article li::marker { color: var(--soft); }
+#guide article b { font-weight: 650; color: #fff; }
+#guide .hint { margin: 16px 0; padding: 9px 14px; border-radius: 9px; background: var(--field); }
+#guide .leads { display: inline; padding: 0; border: 0; border-radius: 3px; background: none; color: var(--accent); font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+#guide .show-me { display: inline; margin-left: 2px; padding: 1px 9px; border-color: color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 20px; background: none; color: var(--accent); font: 12.5px var(--interface); white-space: nowrap; }
+#guide .show-me:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+#guide .keys { display: inline-flex; gap: 3px; }
+#guide kbd { padding: 0 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: var(--field); font: 12.5px/1.5 var(--interface); }
+#guide figure { margin: 16px 0; }
+#guide figure button { display: block; padding: 0; overflow: hidden; border-color: var(--line); border-radius: 10px; }
+#guide figure img { display: block; max-width: 100%; height: auto; }
+#guide figcaption { margin-top: 6px; font-size: 13.5px; color: var(--soft); }
+#guide .hits { padding: 0; list-style: none; }
+#guide .hits button { display: grid; gap: 2px; width: 100%; padding: 10px 12px; border-color: transparent; background: none; text-align: left; }
+#guide .hits button:hover { background: var(--field); }
+#guide .hits small { color: var(--accent); }
+#guide .hits span { color: var(--soft); font-size: 14px; }
+
+/* Dark around it, so that nobody has to look for the ring. Clicks go through. */
+.pointing { position: fixed; z-index: 2500; border: 3px solid var(--attention); border-radius: 11px; box-shadow: 0 0 0 200vmax rgb(2 6 16 / 55%), 0 0 22px 4px color-mix(in srgb, var(--attention) 60%, transparent); pointer-events: none; }
+/* Without anything to point at, it only makes the window darker. */
+.pointing.nowhere { left: 50%; top: 50%; border: 0; }
+.pointed { position: fixed; z-index: 2501; max-width: min(460px, 90vw); padding: 10px 10px 10px 16px; border-radius: 10px; background: var(--field); box-shadow: 0 0 0 1px var(--line), 0 10px 40px rgb(2 6 16 / 70%); }
+.pointed .line { display: flex; gap: 14px; align-items: center; }
+.pointed button { flex: none; }
+.tour { width: 380px; max-width: 100%; padding: 6px 4px 2px 0; }
+.tour strong { font: 600 19px/1.3 var(--writing); color: var(--accent); }
+.tour p { margin: 6px 0 14px; line-height: 1.5; }
+.tour .buttons { display: flex; gap: 8px; align-items: center; }
+.tour small { margin-right: auto; color: var(--soft); }
+.tour .quiet { border-color: transparent; background: none; color: var(--soft); }
+
+@media (max-width: 860px) {
+  #guide[open] { grid-template-columns: 215px minmax(0, 1fr); }
+  #guide article { padding: 20px 20px 76px; }
+}

@@ -296,7 +296,7 @@ impl Store {
                 0 => PinOpens::Nothing,
                 1 => {
                     let record = found.remove(0).id;
-                    s.connect_pin(scope, pin, &record)?;
+                    s.connect_pin(scope, pin, Some(&record))?;
                     PinOpens::Record(record)
                 }
                 _ => PinOpens::Choose(found),
@@ -304,13 +304,14 @@ impl Store {
         })
     }
 
-    /// Makes a pin open this record. It then shows the record's name.
-    pub fn connect_pin(&mut self, scope: Scope, pin: &str, to: &str) -> Result<()> {
+    /// Makes a pin open this record. It then shows the record's name. Without
+    /// one it stands alone again, with its own title.
+    pub fn connect_pin(&mut self, scope: Scope, pin: &str, to: Option<&str>) -> Result<()> {
         self.atomically(|s| {
             let seen = s.view(scope, Viewer::Owner)?.need(pin)?.body;
             let mut new = seen.clone();
             match &mut new {
-                Body::Pin { record, .. } => *record = Some(to.into()),
+                Body::Pin { record, .. } => *record = to.map(Id::from),
                 _ => return Err(Error::NotFound(format!("pin {pin}"))),
             }
             s.edit(scope, pin, &seen, &new)

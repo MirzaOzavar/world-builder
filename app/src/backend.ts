@@ -535,7 +535,8 @@ export const backend = {
   addPin: (map: string, title: string, x: number, y: number) =>
     call<{ pin: string; opens: Opens }>("add_pin", { map, title, x, y }),
   openPin: (pin: string) => call<Opens>("open_pin", { pin }),
-  connectPin: (pin: string, record: string) => call<void>("connect_pin", { pin, record }),
+  /** Without a record it stands alone again. */
+  connectPin: (pin: string, record: string | null) => call<void>("connect_pin", { pin, record }),
   createRecordForPin: (pin: string) => call<string>("create_record_for_pin", { pin }),
   movePin: (pin: string, x: number, y: number) => call<void>("move_pin", { pin, x, y }),
   /** Gives back where it was, for `setParty` to undo it. */

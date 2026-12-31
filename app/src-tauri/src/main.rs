@@ -1775,8 +1775,10 @@ fn open_pin(app: State<App>, place: Id, pin: Id) -> Answer<Opens> {
 }
 
 #[tauri::command(async)]
-fn connect_pin(app: State<App>, place: Id, pin: Id, record: Id) -> Answer<()> {
-    write(&app, |s| s.connect_pin(s.scope_of(&place)?, &pin, &record))
+fn connect_pin(app: State<App>, place: Id, pin: Id, record: Option<Id>) -> Answer<()> {
+    write(&app, |s| {
+        s.connect_pin(s.scope_of(&place)?, &pin, record.as_deref())
+    })
 }
 
 /// Makes the record a pin has none of yet.

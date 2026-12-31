@@ -759,6 +759,7 @@ function mapsLine(record: string): HTMLElement[] {
 /** Shows a pin on its map, whatever is over the map now. */
 async function showPinOn(id: string, pin: string) {
   network.close();
+  second.close();
   showMapBeside();
   narrowPage();
   // One that is filtered out would not be seen.

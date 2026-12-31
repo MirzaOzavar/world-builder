@@ -5107,8 +5107,12 @@ async function steps() {
     await openRecord("Tern Rock");
     const leads = () => [...document.querySelectorAll<HTMLElement>("#page .on-maps button")];
     equal(leads().map((b) => b.textContent), state().overview.maps.map((m) => m.name), "its maps");
+    // A second page beside it would hide the map.
+    click("#read-beside");
+    equal(document.getElementById("second")!.hidden, false, "a second page");
     leads()[state().overview.maps.findIndex((m) => m.id === inland)].click();
     await until("its pin on the other map", () => chosen() === inland && flat()?.markers.get(another)?.getElement()?.classList.contains("marked"));
+    equal(document.getElementById("second")!.hidden, true, "the second page made room");
     await openWorld(table);
   });
 

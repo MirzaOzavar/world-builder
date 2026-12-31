@@ -363,6 +363,7 @@ pub enum Body {
     Step {
         /// The session's record.
         session: Id,
+        /// Plain text, but for links to records, written as in the text of a section.
         name: String,
         /// What the owner prepared for it.
         text: String,

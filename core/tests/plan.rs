@@ -330,3 +330,60 @@ fn a_plan_is_synchronized_found_and_written_out() {
         assert!(pages.contains(line), "{line}");
     }
 }
+
+#[test]
+fn a_step_links_to_records_by_its_name() {
+    let mut t = table();
+    let inn = t.s.pc.add_record(&t.world, "Grey Inn").unwrap();
+    let tower = t.s.pc.add_record(&t.world, "Old Tower").unwrap();
+    let name = format!("From the [Grey Inn](record:{inn}) to [it](record:{tower}#written)");
+    let step = t.steps(None, &[(&name, 0)]).remove(0);
+    assert_eq!(t.list(), [name]);
+
+    // The link shows the name of now, and keeps words of its own.
+    let to = StepChange::Text("Bring the oil.".into());
+    t.s.pc.change_step(&t.campaign, &step, to).unwrap();
+    let mut body = t.s.pc.get(&inn).unwrap().body;
+    if let Body::Record { name, .. } = &mut body {
+        *name = "Red [Inn]".into();
+    }
+    t.s.pc.put(&inn, &body).unwrap();
+    assert_eq!(in_words(&t.list()[0]), "From the Red [Inn] to it");
+
+    // Search shows the words, and the links stay when words are replaced.
+    let found = t.s.pc.search(&t.campaign, Viewer::Owner, "oil", 50);
+    let found = found.unwrap();
+    assert!(found.iter().any(|f| f.name == "From the Red [Inn] to it"));
+    let find = |t: &Table, words: &str| {
+        let wanted = Wanted {
+            words: words.into(),
+            whole: true,
+            any_case: true,
+        };
+        let found = t.s.pc.find_words(&t.campaign, &wanted).unwrap().0;
+        let found: Vec<_> = found.into_iter().filter(|p| p.kind == "step").collect();
+        (wanted, found)
+    };
+    assert!(find(&t, "inn").1.is_empty() && find(&t, "record").1.is_empty());
+    let (wanted, found) = find(&t, "to");
+    let [one] = &found[..] else {
+        panic!("{found:?}")
+    };
+    assert_eq!(
+        (one.before.as_str(), one.after.as_str()),
+        ("From the Red [Inn] ", " it")
+    );
+    assert_eq!(one.title, "From the Red [Inn] to it");
+    let chosen = Chosen {
+        item: one.item.clone(),
+        seen: one.seen.clone(),
+        numbers: vec![0],
+    };
+    t.s.pc.replace_words(&wanted, "*up* to", &[chosen]).unwrap();
+    assert_eq!(in_words(&t.list()[0]), "From the Red [Inn] *up* to it");
+
+    // Two pages that become one take the link along.
+    t.s.pc.join(&t.world, &tower, &inn).unwrap();
+    assert_eq!(t.list()[0].matches(&tower).count(), 2);
+    assert_eq!(in_words(&t.list()[0]), "From the Old Tower *up* to it");
+}

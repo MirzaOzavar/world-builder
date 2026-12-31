@@ -5926,6 +5926,44 @@ async function steps() {
     click("#steps button");
     await until("the step again", () => heading() === "The dark lighthouse");
 
+    // A name after an @ leads to its page, from the list and from the heading.
+    const adding = document.querySelector<HTMLInputElement>(".add-step")!;
+    const offered = () => [...document.querySelectorAll(".suggestions li")].map((li) => li.textContent);
+    const press = (key: string) => adding.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    fill(".add-step", "Rest at the @grey in");
+    equal(offered()[0], "Grey Inn", "the records that are offered");
+    equal(press("Enter"), false, "Enter takes the name");
+    equal([adding.value, offered().length], ["Rest at the @Grey Inn ", 0], "the name that was taken");
+    submit(".plan form");
+    await until("the step with a link", () => steps().length === 5);
+    const resting = () => stepOf("Rest at the").querySelector<HTMLElement>(".name")!;
+    equal(resting().textContent, "III. Rest at the Grey Inn", "a step without the @");
+    resting().querySelector<HTMLElement>(".link")!.click();
+    await opened("Grey Inn");
+    resting().click();
+    await until("the step itself", () => heading() === "Rest at the Grey Inn");
+    click("#page .step-page h1 .leads");
+    await opened("Grey Inn");
+    resting().click();
+    await until("the step once more", () => heading() === "Rest at the Grey Inn");
+    // It is renamed with the @, and a name that is typed whole becomes a link too.
+    click("#page .step-page .head .menu > button");
+    click("#page .step-page .head .menu button", texts.rename);
+    equal(document.querySelector<HTMLInputElement>("#ask form input")!.value, "Rest at the @Grey Inn", "the name to change");
+    fill("#ask form input", "Leave the @grey inn's yard, write to a@b");
+    submit("#ask form");
+    await until("another name", () => heading() === "Leave the Grey Inn's yard, write to a@b");
+    equal(document.querySelectorAll(".steps-of-plan .link").length, 1, "links in the list");
+    fill(".add-step", "@Nobody of that name");
+    equal(offered(), [texts.create("Nobody of that name")], "a new page is only offered");
+    press("Escape");
+    equal(offered().length, 0, "the list is closed");
+    fill(".add-step", "");
+    equal(state().overview.records.length, records, "records after the links");
+    click("#page .step-page .head > .bin");
+    await until("the step is gone", () => steps().length === 4);
+    await openStep("The dark lighthouse");
+
     stepOf("The dark lighthouse").querySelector<HTMLElement>(".bin")!.click();
     await until("one step", () => steps().length === 1 && heading() === "Downtime");
     equal(lines().length, 1, "what happened stays");

@@ -372,7 +372,7 @@ fn fill(s: &mut Store) -> Result<()> {
     })?;
     let step = s.add(Body::Step {
         session: ship.clone(),
-        name: "Up the stairs".into(),
+        name: format!("Up the stairs with [Kral Orhun](record:{king})"),
         text: String::new(),
         level: 1,
         progress: Progress::Planned,

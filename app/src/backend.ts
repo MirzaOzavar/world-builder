@@ -103,7 +103,8 @@ export type CombatStep =
   | { do: "remove" | "bring_back"; fighter: string };
 /** One of the steps that a session is planned in. `level` is how far it stands under
  * those before it. */
-export type PlanStep = Named & { text: string; level: number; progress: Progress };
+/** `written` is the name with its links to records. */
+export type PlanStep = Named & { written: string; text: string; level: number; progress: Progress };
 export type CardKind = "person" | "place" | "item" | "encounter" | "clue" | "other";
 /** Somebody or something the party may meet in a session. Without a record or combat it
  * is only there. `says` is how the text of its page begins. */

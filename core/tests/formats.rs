@@ -334,3 +334,28 @@ fn a_link_can_keep_its_words_since_the_twenty_third_version() {
         assert_eq!(has("#written)"), version >= 23);
     }
 }
+
+#[test]
+fn a_step_can_link_to_records_by_its_name_since_the_twenty_fourth_version() {
+    for version in 19..=DATA_VERSION {
+        let s = setup();
+        let dir = s.dir.path().join("old");
+        copy_folder(&sample(version).join("backup"), &dir);
+        let store = Store::open(&dir, "PC", s.pc_clock.clone()).unwrap();
+        let steps = store.all("step").unwrap();
+        let names: Vec<_> = steps
+            .iter()
+            .filter_map(|s| match &s.body {
+                Body::Step { name, .. } => Some(name.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert!(names.contains(&"The dark lighthouse"));
+        let up = names.iter().find(|n| n.starts_with("Up the stairs"));
+        let up = up.unwrap();
+        assert_eq!(up.contains("(record:"), version >= 24);
+        let now = "Up the stairs with Kral Orhun";
+        let read = if version >= 24 { now } else { "Up the stairs" };
+        assert_eq!(in_words(up), read);
+    }
+}

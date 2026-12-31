@@ -942,7 +942,14 @@ impl Writer<'_> {
             };
             let indent = "  ".repeat(usize::from(*level));
             let more = self.remarks([progress_word(*progress).into()]);
-            line!(out, "{indent}- {}{more}", plain(name));
+            let name: String = index::linked_parts(name)
+                .iter()
+                .map(|(words, record)| match record {
+                    Some(record) => self.link(record, words),
+                    None => plain(words),
+                })
+                .collect();
+            line!(out, "{indent}- {name}{more}");
             let indent = format!("{indent}  ");
             for text in index::with_addresses(text, |id| self.files.get(id).map(|f| address(f)))
                 .lines()

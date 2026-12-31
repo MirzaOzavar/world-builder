@@ -76,8 +76,8 @@ export function ask(title: string, text: string, content: HTMLElement[]) {
   if (!dialog.open) dialog.showModal();
 }
 
-/** Asks for one name. Nothing happens when it stays the same. */
-export function askName(title: string, submit: string, now: string, onName: (name: string) => void) {
+/** Asks for one name. Nothing happens when it stays the same. Gives back the field. */
+export function askName(title: string, submit: string, now: string, onName: (name: string) => void): HTMLInputElement {
   const dialog = $<HTMLDialogElement>("ask");
   const { form, input } = nameForm(title, submit, (name) => {
     dialog.close();
@@ -87,6 +87,7 @@ export function askName(title: string, submit: string, now: string, onName: (nam
   form.append(button(texts.cancel, () => dialog.close()));
   ask(title, "", [form]);
   input.select();
+  return input;
 }
 
 /** A form that asks for one name. */

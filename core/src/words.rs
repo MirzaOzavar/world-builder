@@ -2,7 +2,7 @@
 //! putting others in their place, such as the right spelling of a name.
 
 use crate::campaign::changed_fields;
-use crate::index::{LINK, WRITTEN, opening_bracket, with_names};
+use crate::index::{LINK, WRITTEN, in_words, opening_bracket, with_names};
 use crate::model::{self, Body, Change, Content, FieldKind, Id, Item};
 use crate::similar::Joined;
 use crate::store::Store;
@@ -61,6 +61,8 @@ pub struct Chosen {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Form {
     Name,
+    /// A name in which records can be linked. The links stay as they are.
+    LinkedName,
     Plain,
     Markdown,
 }
@@ -79,7 +81,7 @@ const KINDS: &str = "'world','campaign','category','record','name','section','li
 /// Everything in an item that the user wrote in their own words. What only repeats the
 /// name of a record is left out, and what a choice or a calculation depends on.
 fn texts(body: &mut Body) -> Vec<Text<'_>> {
-    use Form::{Markdown, Name, Plain};
+    use Form::{LinkedName, Markdown, Name, Plain};
     fn one<'a>(field: &'static str, form: Form, text: &'a mut String) -> Text<'a> {
         Text { field, form, text }
     }
@@ -126,7 +128,7 @@ fn texts(body: &mut Body) -> Vec<Text<'_>> {
             one("when", Plain, &mut when.elsewhere),
         ],
         Body::Step { name, text, .. } => {
-            vec![one("name", Name, name), one("text", Markdown, text)]
+            vec![one("name", LinkedName, name), one("text", Markdown, text)]
         }
         Body::Card {
             name,
@@ -250,9 +252,17 @@ fn closed_parts(text: &str) -> Vec<Range<usize>> {
     closed
 }
 
+/// The links in a name.
+fn links(text: &str) -> Vec<Range<usize>> {
+    let ends = text.match_indices(LINK);
+    ends.filter_map(|(at, _)| Some(opening_bracket(&text[..at])?..at + text[at..].find(')')? + 1))
+        .collect()
+}
+
 fn places_in(text: &Text, wanted: &Wanted) -> Vec<Range<usize>> {
     let closed = match text.form {
         Form::Markdown => closed_parts(text.text),
+        Form::LinkedName => links(text.text),
         _ => vec![],
     };
     places(text.text, wanted, &closed)
@@ -374,9 +384,8 @@ impl View<'_> {
                 (Some(record.clone()), title)
             }
             Body::Link { from, to, .. } => (Some(from.clone()), self.name(to)?.unwrap_or_default()),
-            Body::Step { session, name, .. } | Body::Card { session, name, .. } => {
-                (Some(session.clone()), name.clone())
-            }
+            Body::Step { session, name, .. } => (Some(session.clone()), in_words(name)),
+            Body::Card { session, name, .. } => (Some(session.clone()), name.clone()),
             Body::Happening { session, .. } => (Some(session.clone()), String::new()),
             Body::Pin {
                 record: Some(record),
@@ -506,7 +515,7 @@ impl Store {
             }
             for at in places_in(&text, wanted) {
                 let read = |part: &str| -> Result<String> {
-                    if text.form != Form::Markdown {
+                    if !matches!(text.form, Form::Markdown | Form::LinkedName) {
                         return Ok(part.replace('\n', " "));
                     }
                     let name = |id: &str| {
@@ -515,14 +524,18 @@ impl Store {
                             _ => None,
                         })
                     };
-                    Ok(as_read(&with_names(part, name)?))
+                    let part = with_names(part, name)?;
+                    Ok(match text.form {
+                        Form::LinkedName => in_words(&part),
+                        _ => as_read(&part),
+                    })
                 };
                 found.push(Passage {
                     item: id.clone(),
                     number: found.len(),
                     seen: seen.into(),
                     kind,
-                    is_name: text.form == Form::Name,
+                    is_name: matches!(text.form, Form::Name | Form::LinkedName),
                     page: None,
                     title: String::new(),
                     campaign: None,

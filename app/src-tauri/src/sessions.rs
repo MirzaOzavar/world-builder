@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 use world_builder_core::{
     Body, CardChange, CardKind, Content, Error, Id, NewCard, Part, Progress, Result, Scope, Shown,
-    StepChange, Store, View, Viewer,
+    StepChange, Store, View, Viewer, in_words,
 };
 
 /// Letters of the page of a record that a card shows.
@@ -23,7 +23,10 @@ pub struct PlanView {
 #[derive(Debug, Serialize)]
 pub struct StepView {
     pub id: Id,
+    /// As it is read.
     pub name: String,
+    /// With its links to records.
+    pub written: String,
     pub text: String,
     pub level: u8,
     pub progress: Progress,
@@ -141,7 +144,8 @@ pub fn plan(store: &Store, campaign: &str, session: &str) -> Result<PlanView> {
         };
         Some(StepView {
             id: shown.id,
-            name,
+            name: in_words(&name),
+            written: name,
             text,
             level,
             progress,
@@ -393,6 +397,13 @@ mod tests {
         );
         assert_eq!(now.steps[1].text, "It is dark.");
         assert_eq!(now.steps[2].progress, Progress::Happened);
+        let name = format!("Meet at the [Inn](record:{inn})");
+        let change = json!({"what": "name", "to": name});
+        let named = json!({"do": "change_step", "step": second, "change": change});
+        let now = act(&mut store, named).plan;
+        assert_eq!(now.steps[2].name, "Meet at the Grey Inn");
+        let written = format!("Meet at the [Grey Inn](record:{inn})");
+        assert_eq!(now.steps[2].written, written);
 
         let add = |card| json!({"do": "add_card", "step": first, "card": card});
         act(&mut store, add(json!({"add": "record", "to": inn})));

@@ -79,16 +79,33 @@ export function distances(has: (i: number) => boolean, w: number, h: number): Gr
   const d = new Float32Array(w * h);
   for (let i = 0; i < d.length; i++) d[i] = has(i) ? 0 : 1e6;
   const [near, far] = [0.955, 1.369];
+  // This runs often, over millions of points, so it only compares.
   for (let y = 0, i = 0; y < h; y++) {
     for (let x = 0; x < w; x++, i++) {
-      if (x) d[i] = Math.min(d[i], d[i - 1] + near);
-      if (y) d[i] = Math.min(d[i], d[i - w] + near, x ? d[i - w - 1] + far : 1e6, x < w - 1 ? d[i - w + 1] + far : 1e6);
+      let least = d[i];
+      let other = 0;
+      if (least === 0) continue;
+      if (x && (other = d[i - 1] + near) < least) least = other;
+      if (y) {
+        if ((other = d[i - w] + near) < least) least = other;
+        if (x && (other = d[i - w - 1] + far) < least) least = other;
+        if (x < w - 1 && (other = d[i - w + 1] + far) < least) least = other;
+      }
+      d[i] = least;
     }
   }
   for (let y = h - 1, i = d.length - 1; y >= 0; y--) {
     for (let x = w - 1; x >= 0; x--, i--) {
-      if (x < w - 1) d[i] = Math.min(d[i], d[i + 1] + near);
-      if (y < h - 1) d[i] = Math.min(d[i], d[i + w] + near, x ? d[i + w - 1] + far : 1e6, x < w - 1 ? d[i + w + 1] + far : 1e6);
+      let least = d[i];
+      let other = 0;
+      if (least === 0) continue;
+      if (x < w - 1 && (other = d[i + 1] + near) < least) least = other;
+      if (y < h - 1) {
+        if ((other = d[i + w] + near) < least) least = other;
+        if (x && (other = d[i + w - 1] + far) < least) least = other;
+        if (x < w - 1 && (other = d[i + w + 1] + far) < least) least = other;
+      }
+      d[i] = least;
     }
   }
   return d;

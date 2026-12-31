@@ -22,7 +22,9 @@ export function treesOn({ light, red, yellow }: Seen, land: Mask, even: Mask, w:
   const ground = groundOf(even, w, h, scale);
   const [l, r, y] = [light, red, yellow].map((color) => blurred(color, w, h, 2 * scale));
   const [l0, r0] = [ground(light), ground(red)];
-  const isGreen = (i: number) => y[i] > 3 && y[i] < 45 && ((r[i] < r0[i] - 2.5 && r[i] < 4.5 && l[i] < l0[i] - 28) || (r[i] < -7 && l[i] < l0[i] - 20));
+  // Firs can be of a green that is nearly gray, and are dark then.
+  const isFir = (i: number) => r[i] < -8 && r[i] < r0[i] - 7 && y[i] > -4 && y[i] <= 5 && l[i] < l0[i] - 70;
+  const isGreen = (i: number) => isFir(i) || (y[i] > 3 && y[i] < 45 && ((r[i] < r0[i] - 2.5 && r[i] < 4.5 && l[i] < l0[i] - 28) || (r[i] < -7 && l[i] < l0[i] - 20)));
   const share = blurred(Float32Array.from(mask(w * h, (i) => !!land[i] && isGreen(i))), w, h, 4 * scale);
   return mask(w * h, (i) => !!land[i] && share[i] > 0.3);
 }

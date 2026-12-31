@@ -1,9 +1,9 @@
 // Estimates the heights of a drawn map from its picture. This takes a while, so it
 // runs beside the window and not in it.
 import { buildingsOn, sizeOf, treesOn } from "./drawn";
-import { areas, blurred, closed, distances, mask, opened, seenColors, wider, type Grid } from "./grids";
+import { areas, blurred, closed, distances, mask, opened, seenColors, wider, type Grid, type Mask } from "./grids";
 import { CELL, cellsOf, type Points, type Relief } from "./heights";
-import { waterBeside } from "./sea-color";
+import { usual, waterBeside } from "./sea-color";
 import { seaAround } from "./outline";
 import { filledIn, writtenOn } from "./writing";
 
@@ -25,13 +25,15 @@ function estimate({ width, height, finer, data, places, writing }: Points): Reli
   const wet = waterBeside(red, yellow, w, h, isWater);
   let land = opened(mask(w * h, (i) => !wet(i)), w, h, 2 * scale);
   // On old parchment the water has the color of the land.
-  const outside = land.reduce((sum, l) => sum + l, 0) > 0.97 * land.length ? seaAround(light, written, w, h) : undefined;
-  outside?.forEach((s, i) => s && (land[i] = 0));
+  const outside = land.reduce((sum, l) => sum + l, 0) > 0.97 * land.length ? seaAround(light, yellow, written, w, h) : undefined;
+  outside?.sea.forEach((s, i) => (s || outside.rivers[i]) && (land[i] = 0));
   const dry = land.reduce((sum, l) => sum + l, 0) / land.length;
+  const inner = opened(land, w, h, 12 * scale);
+  const usualWarmth = usual(red, inner) + usual(yellow, inner);
   areas(land, w, 1, (area) => {
     // A compass or a title on the sea has the colors of the sea, or none.
     const warmth = area.reduce((sum, i) => sum + red[i] + yellow[i], 0) / area.length;
-    const onTheSea = dry < 0.95 && area.length < 0.15 * land.length && warmth < 6;
+    const onTheSea = dry < 0.95 && area.length < 0.15 * land.length && warmth < Math.min(6, usualWarmth - 4);
     if (onTheSea || area.length < 120 * scale * scale) for (const i of area) land[i] = 0;
   });
   areas(land, w, 0, (area) => {
@@ -48,7 +50,14 @@ function estimate({ width, height, finer, data, places, writing }: Points): Reli
   const rough = (i: number) => meanSquare[i] - mean[i] ** 2;
   // The dark line of a coast is no part of the ground.
   const even = mask(w * h, (i) => inland[i] > 14 * scale && rough(i) < 60);
-  const trees = treesOn({ light, red: red0, yellow: yellow0 }, land, even, w, h, scale);
+  let trees = treesOn({ light, red: red0, yellow: yellow0 }, land, even, w, h, scale);
+  // Behind a name goes on what is around it.
+  const seen = blurred(Float32Array.from(written, (o) => 1 - o), w, h, 14 * scale);
+  const behindNames = (found: Mask) => {
+    const here = blurred(Float32Array.from(found, (f, i) => f * (1 - written[i])), w, h, 14 * scale);
+    return mask(w * h, (i) => (written[i] ? seen[i] > 0.05 && here[i] > 0.75 * seen[i] : !!found[i]));
+  };
+  trees = behindNames(trees);
   const wood = wider(trees, w, h, 5 * scale);
   let drawn = mask(w * h, (i) => inland[i] > 4 * scale && !isForest(i) && !wood[i] && !written[i] && rough(i) > 121);
   if (outside) {
@@ -58,17 +67,19 @@ function estimate({ width, height, finer, data, places, writing }: Points): Reli
     areas(filled, w, 0, (area) => {
       if (area.length < 8000 * scale * scale) for (const i of area) filled[i] = 1;
     });
-    const thick = opened(filled, w, h, 17 * scale);
+    const thick = opened(filled, w, h, 22 * scale);
+    // Where it bends, or under a bridge, a river is broad only for a short way.
+    areas(thick, w, 1, (area) => {
+      if (area.length < 3200 * scale * scale) for (const i of area) thick[i] = 0;
+    });
     areas(mask(w * h, (i) => !!drawn[i] && !thick[i]), w, 1, (area) => {
       const long = sizeOf(area, w).size;
-      if (long > 150 * scale && area.length < 32 * scale * long) for (const i of area) drawn[i] = 0;
+      if (long > 150 * scale && area.length < 42 * scale * long) for (const i of area) drawn[i] = 0;
     });
   }
   const buildings = wider(buildingsOn(light, drawn, writing, w, h, scale), w, h, 5 * scale);
   for (let i = 0; i < drawn.length; i++) if (buildings[i]) drawn[i] = 0;
-  // Behind a name goes on what is around it.
-  const [here, seen] = [blurred(Float32Array.from(drawn), w, h, 14 * scale), blurred(Float32Array.from(written, (o) => 1 - o), w, h, 14 * scale)];
-  for (let i = 0; i < drawn.length; i++) if (written[i] && seen[i] > 0.05 && here[i] > 0.75 * seen[i]) drawn[i] = 1;
+  drawn = behindNames(drawn);
   // What stands at a pin is a town, a castle or a name.
   const around = 0.02 * Math.max(w, h);
   for (const place of places) {
@@ -83,8 +94,18 @@ function estimate({ width, height, finer, data, places, writing }: Points): Reli
   const cores = opened(drawn, w, h, 10 * scale);
   const [reach, edge] = [distances((i) => !!cores[i], w, h), distances((i) => !!drawn[i], w, h)];
   const mountain = mask(w * h, (i) => !!land[i] && reach[i] <= 9 * scale && edge[i] <= 5 * scale);
+  // What is small and stands on both banks of a river is a bridge.
+  const stream = mask(w * h, (i) => !land[i]);
+  const broad = opened(stream, w, h, 14 * scale);
+  const isBridge = (area: Parameters<typeof sizeOf>[0]) => {
+    const { size, x0, x1, y0, y1 } = sizeOf(area, w);
+    if (size > 110 * scale) return false;
+    let [all, narrow] = [0, 0];
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) (all += 1), (narrow += Number(stream[y * w + x] && !broad[y * w + x]));
+    return narrow > 0.1 * all;
+  };
   areas(mountain, w, 1, (area) => {
-    if (area.length < 2000 * scale * scale) for (const i of area) mountain[i] = 0;
+    if (area.length < 2000 * scale * scale || isBridge(area)) for (const i of area) mountain[i] = 0;
   });
 
   // Lit from the left, as maps are: light strokes rise and dark ones fall.
@@ -101,10 +122,10 @@ function estimate({ width, height, finer, data, places, writing }: Points): Reli
   }
   ridges = blurred(ridges, w, h, 3 * scale);
   const strong = Float32Array.from(ridges.filter((_, i) => mountain[i]), Math.abs).sort();
-  const usual = strong[Math.floor(strong.length * 0.97)] || 1;
+  const strongest = strong[Math.floor(strong.length * 0.97)] || 1;
   const inside = distances((i) => !mountain[i], w, h);
   const peaks = blurred(
-    inside.map((d, i) => Math.min(d / (34 * scale), 1) ** 0.75 * (0.55 + 0.45 * Math.min(1.3, Math.max(-1, ridges[i] / usual)))),
+    inside.map((d, i) => Math.min(d / (34 * scale), 1) ** 0.75 * (0.55 + 0.45 * Math.min(1.3, Math.max(-1, ridges[i] / strongest)))),
     w,
     h,
     1.6 * scale,
@@ -165,7 +186,10 @@ function estimate({ width, height, finer, data, places, writing }: Points): Reli
       for (let y = y0; y < y0 + size; y += 2) {
         for (let x = x0; x < x0 + size; x += 2) {
           const i = Math.min(y, h - 1) * w + Math.min(x, w - 1);
-          if (land[i] && !mountain[i] && (trees[i] || (isForest(i) && mean[i] < usualLight - 12))) has += 4;
+          if (!land[i] || mountain[i]) continue;
+          // On snow nothing else is green, and firs stand apart. A shade without any strokes is no forest.
+          if (trees[i]) has += usualWarmth < 6 ? 5.5 : 4;
+          else if (isForest(i) && mean[i] < usualLight - 12 && rough(i) > 12) has += 4;
         }
       }
       if (has > 0.55 * size * size) forest[cell] = 1;

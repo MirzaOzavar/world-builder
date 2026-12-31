@@ -1,0 +1,773 @@
+// The user guide. Names of buttons come from `texts`, so that they are never called
+// something else here than in the window. What the signs mean:
+//
+//   ## Heading        begins a part, which the search finds by itself
+//   1. / - / >        a step, a point of a list, a hint
+//   ! name | caption  a picture from `pictures/`, always of the invented Lantern Coast
+//   **name**          something that is written on the screen
+//   `Ctrl+K`          keys; on a Mac they are written as there
+//   [words](topic)    leads to another topic; `topic#Heading` to a part of it
+//   [show](target)    a button that points at something in the window, see `targets.ts`
+//
+// Whoever changes a screen changes its topic here too.
+import type { Sign } from "../look";
+import { isMac } from "../steps";
+import { texts } from "../texts";
+import type { Target } from "./targets";
+
+export type Topic = {
+  id: string;
+  title: string;
+  sign: Sign;
+  /** Other words that somebody may look for. */
+  words: string;
+  text: string;
+};
+
+const b = (name: string) => `**${name}**`;
+const show = (target: Target) => `[show](${target})`;
+const { namePins, importing, networkView, modes, waterTools, paintWays, brushes, lookPlaces } = texts;
+
+const START: Topic[] = [
+  {
+    id: "first-steps",
+    title: "First steps",
+    sign: "flag",
+    words: "begin start new tutorial introduction quick beginner",
+    text: `
+In Eä everything in your world is a **record**: a person, a town, a god, a battle. Each record has a page. Pages are joined by links and stand on maps as pins, so your world becomes a web you can walk through.
+
+## Your first ten minutes
+1. Make a world. When you open Eä for the first time it asks for a name. Later you find ${b(texts.newWorldName)} behind the name of the world, at the top left. ${show("world")}
+2. Add a record. Type a name into ${b(texts.newRecord)} at the top left, choose a template such as **Character** or **Settlement** in the list that appears below it, and press \`Enter\`. ${show("new-record")}
+3. Write on its page. There is no button to save: Eä saves while you type.
+4. Link it. Type \`@\` in the text, then a name. Choose a record from the list, or create a new one right there. More in [Links](links).
+5. Add a map. Choose ${b(texts.addMap)} at the top right, then a picture. ${show("add-map")}
+6. Put a place on it. Double-click the map and type the name of the record. From then on the pin opens its page. More in [Pins](pins).
+
+## Do you have a world already?
+Eä can read it from your notes. See [Bring in your notes](import).
+
+## You cannot break anything
+Whatever you delete can be brought back with ${b(texts.undo)} or from the trash, earlier texts are kept for 30 days, and a backup is made every day. See [Trash and backups](safety).
+
+> The tour shows you around the window in six steps. Start it with ${b(texts.helping.takeTour)} in the ${b(texts.helping.help)} menu, as often as you like. ${show("help")}
+
+> Press \`F1\` at any time. The guide opens at the topic of what is on your screen.
+`,
+  },
+  {
+    id: "window",
+    title: "What is where",
+    sign: "map",
+    words: "right-click context menu screen interface layout overview toolbar menu buttons panel",
+    text: `
+! window | The Lantern Coast, an invented world, with the page of a town open
+
+1. **Your world.** The name at the top left opens the list of worlds and campaigns. Beside it are back and forward. ${show("world")}
+2. **Search.** Finds pages, words in texts, combats, notes and more. ${show("search")}
+3. **Tools.** Quick note, timeline, network, templates, find and replace, gaps, trash. In a campaign also sessions, combats and what the players know. In a small window you see only their signs; rest the pointer on one to read its name. ${show("tools")}
+4. **The rest at the top right.** Synchronization, the player view, ${b(texts.options)} and ${b(texts.helping.help)}. ${show("top-right")}
+5. **The list.** All records, or your categories. The tabs above it change between the world, its campaigns and the session you play. ${show("list")}
+6. **The page.** Opens over the map when you choose a record. The arrows at its corner make it wider, the cross closes it. ${show("page")}
+7. **The map.** It fills whatever is left. Its tools stand above it, and the line below it says what you can do. ${show("map")}
+
+## Right-click anything
+A right-click on a record, category, link, pin, road or the map opens a menu with what you can do there. It is the quickest way when you do not know where a button is. In a text the usual menu of your computer stays, for copying and spelling.
+
+## Make room
+- Drag the edge between the list and the map to make the list wider or narrower. A double-click gives the usual width.
+- Close the page to see the whole map.
+- In ${b(texts.options)}, ${b(texts.optionSections.appearance)}, you can make everything larger or smaller. ${show("options")}
+`,
+  },
+];
+
+const WRITING: Topic[] = [
+  {
+    id: "records",
+    title: "Records and pages",
+    sign: "page",
+    words: "create add new character person place item rename delete remove image photo portrait section heading alias tab copy duplicate fold collapse format bold italic list side by side split two pages compare",
+    text: `
+## Make a record
+1. Type its name into ${b(texts.newRecord)} at the top left. ${show("new-record")}
+2. Below it a list appears. Choose a template there if you like. It gives the page its fields.
+3. Press \`Enter\`. The page opens.
+
+A category that is open in the list takes the new record in. The field then says ${b(texts.newRecordIn("…"))}.
+
+! page | The page of a town: its fields above, its text below
+
+## The line under the name
+It says in short what a page is: its template, its categories and its other names. Click it to change them, and click it again to put them away. ${show("about-line")}
+
+${b(texts.addName)} is there for titles, nicknames and former names. The search finds them too.
+
+## Write
+The first text is there from the start. Everything is saved while you type.
+
+Select some words, and a small bar above them makes them bold or italic, a ${b(texts.heading)}, a ${b(texts.list)} or a ${b(texts.linkButton)}. A \`-\` and a space at the start of a line begin a list as well.
+
+- ${b(texts.newSection)} adds a text with a heading of its own, such as “History”.
+- ${b(texts.edit)} beside a section renames or moves it, or puts it under a tab of its own.
+- ${b(texts.addPicture)} adds pictures. The first one stands large above the name.
+- The arrow beside the title of a section folds it. With several sections, the three dots at the top right of the page have ${b(texts.foldAll)}.
+
+## The marks beside a text
+Every text, link and date can carry these small marks:
+
+- The **eye** says whether players may see it. Everything is private until you open it. See [What players see](players).
+- The **question mark** marks it as not decided yet. All of those are listed in ${b(texts.gaps)}.
+- The **three dots** say whether it is true, a rumor or false in your world, who believes it, and since when.
+- The **key**, only in a campaign, makes it a secret or clue that the players do not know yet.
+
+## Rename, delete, keep at hand
+- ${b(texts.rename)} is behind the three dots at the top right of the page. Links to the record follow the new name.
+- The trash can beside the name deletes the record. ${b(texts.undo)} brings it back, and later the trash does.
+- The star keeps the record above the list, where you always see it.
+
+## Make a copy
+${b(texts.makeCopyOf)} is behind the three dots at the top right of the page too. It is handy for ten guards who are nearly the same. The copy gets the fields and texts, and you choose which links come along. It is hidden from players at first.
+
+## Read one page while you write another
+Choose the button with two pages at the corner of the page, or hold \`Ctrl\` and click a link. The other page opens beside yours, to read. The button with the two arrows lets them change places. ${show("read-beside")}
+
+## The same thing twice?
+${b(texts.similar)} lists names that look alike. ${b(texts.join)} makes one record out of two, with the texts, links and pins of both. ${show("similar")}
+`,
+  },
+  {
+    id: "links",
+    title: "Links",
+    sign: "link",
+    words: "connect automatic colored relation relationship mention @ at sign hyperlink reference backlink name in text",
+    text: `
+Links are what turns pages into a world. There are two kinds: a name inside a text, and a relation between two records.
+
+## Turn a name in a text into a link
+1. Click into the text where the name should stand.
+2. Type \`@\` and the first letters of the name.
+3. Choose the record with the arrows and \`Enter\`, or click it. If it does not exist yet, choose ${b(texts.create("…"))}: the record is made and linked at once.
+
+! link | “@har” finds the records with these letters
+
+A name that you only type stays plain text. Links can be made of it later:
+
+- **Words that are there:** select them and press \`Ctrl+L\`, or choose ${b(texts.linkButton)} in the bar that appears above them. Then choose the record. Your words stay as they are.
+- **A whole page:** ${b(texts.linkNames)}, beside ${b(texts.newSection)}, finds the names of records in the texts of the page. Tick what you want and make all the links in one go. ${show("link-names")}
+
+- Click a link to open its page. Rest the pointer on it to read how that page begins.
+- When you rename a record, links that show its name show the new one.
+
+## Say how two records belong together
+1. Open the page of one of them.
+2. Choose ${b(texts.addLink)} near the end of the page. ${show("add-link")}
+3. Choose the kind, such as **member of**, **parent of**, **allied with** or **located in**.
+4. Type the name of the other record and choose ${b(texts.add)}.
+
+The other page shows the link as well, from its side: “leads” there reads “led by”. From these links Eä draws the [network, family trees and organizations](network).
+
+## Who mentions this record?
+At the end of each page, ${b(texts.linkedFrom)} lists every page with a text that links to it.
+
+> You need a kind of link that is not there? Make it in ${b(texts.templates)}, under ${b(texts.kindsOfLinks)}. See [Templates](templates).
+`,
+  },
+  {
+    id: "categories",
+    title: "Categories",
+    sign: "folder",
+    words: "folder drag drop right-click organize sort group tree boxes list subcategory select several multiple bulk move records",
+    text: `
+Categories keep your records in order. A new world starts with sixteen of them, from geography to beliefs. Rename, move or delete them as you like. ${show("list")}
+
+- The two small buttons above the list show the categories as a list or as boxes with pictures.
+- ${b(texts.allRecordsShort)} shows every record from A to Z.
+
+## Put a record into a category
+- Open the category first, then make the record. It goes there by itself.
+- Or drag the record from the list onto a category. That moves it there. Hold \`${isMac ? "Alt" : "Ctrl"}\` to leave it where it was too.
+- Or open the page, click the line under its name and choose ${b(texts.addToCategory)}. ${show("about-line")}
+
+A record can be in several categories at once. To take it out of one, choose the small cross beside its name there.
+
+## Many records at once
+1. Hold \`Ctrl\` and click the records in the list, or choose the button with the ticks above the list and then click them. A click with \`Shift\` takes all up to that one. ${show("select-records")}
+2. Below the list, choose ${b(texts.addTo)}, ${b(texts.moveTo)} or the trash can. Every one of these can be undone.
+3. The cross beside it, or \`Esc\`, ends the choosing.
+
+${b(texts.addTo)} leaves the records in the categories they are in. ${b(texts.moveTo)} takes them out of the category where you chose them.
+
+## Change the categories
+1. In the list, right-click a category or choose the three dots on its row.
+2. Rename it, move it up or down, add a ${b(texts.newSubcategory)}, or delete it.
+
+Deleting a category never deletes its records. They stay in ${b(texts.allRecordsShort)} and, if they are nowhere else, in ${b(texts.withoutCategory)}.
+`,
+  },
+  {
+    id: "templates",
+    title: "Templates",
+    sign: "template",
+    words: "field form character sheet settlement deity custom property attribute kind of link type",
+    text: `
+A template gives a page its fields, such as species and home for a character, or population and ruler for a town. Five are ready: Character, Settlement, Organization, Deity and Encounter. ${show("templates")}
+
+## Use one
+Choose it below ${b(texts.newRecord)} while you type the name. For a page that is there already, click the line under its name. If you change the template of a page, nothing you wrote is lost: what no longer has a field stays on the page.
+
+## Change one, or make your own
+1. Open ${b(texts.templates)} at the top. It is there in a world, not in a campaign.
+2. Choose ${b(texts.newTemplate)}, or a template that is there.
+3. Add a ${b(texts.newField)} and say what it holds: text, a number, yes or no, a date, one of several choices, or linked records.
+
+Every page with this template changes with it.
+
+## Kinds of links
+Below the templates are the ${b(texts.kindsOfLinks)}. Each has a name from both sides: “rules” on the page of the queen, “ruled by” on the page of the country. If it means the same from both sides, as in “allied with”, leave the second name empty.
+`,
+  },
+  {
+    id: "find",
+    title: "Find things and go back",
+    sign: "search",
+    words: "search command palette replace spelling correct lookup back forward history recent star favorite bookmark shortcut",
+    text: `
+## Search
+1. Press \`Ctrl+K\`, or click the search box. Before you type, it shows what you opened last. ${show("search")}
+2. Type a name or any word. Small typing mistakes and missing accents do not matter.
+3. \`Enter\` opens the first result. The arrows choose another one.
+
+The search reads names, other names, all texts, combats, creatures, quick notes and categories. In a world it also finds what its campaigns say.
+
+## Commands
+The search also finds what Eä can do. Type “road” and it offers to make one, type “night” and it changes the light of the map. ${b(texts.commands.title)} stand in a dashed box of their own, above ${b(texts.commands.inWorld)}.
+
+- A command runs only when you click it, or choose it with the arrows and press \`Enter\`. \`Enter\` alone opens a record.
+- A grey one says why you cannot use it now.
+- Type \`>\` to list all of them. The settings in ${b(texts.options)} are found too.
+
+## Correct a word everywhere
+1. Press \`Ctrl+Shift+H\`, or choose ${b(texts.replace)} at the top. ${show("replace")}
+2. Write what to find and what to put in its place.
+3. Look through the places. Untick those that should stay, then replace the rest.
+
+It goes through names, texts, notes, pins and combats of the world and all of its campaigns. After you rename a record, Eä offers to do the same with places where the old name still stands.
+
+## Back and forward
+The two arrows beside the name of the world go back to what was open before, as in a browser. \`Alt+←\` and the side buttons of a mouse do the same. ${show("steps")}
+
+## Keep things at hand
+Choose the star beside the name on a page. The record then stands above the list on the left. A world and each campaign have stars of their own.
+
+> All keys are listed in ${b(texts.helping.help)}, ${b(texts.shortcuts)}. The key \`?\` opens that list too.
+`,
+  },
+  {
+    id: "ideas",
+    title: "Quick notes and gaps",
+    sign: "note",
+    words: "idea memo todo undecided empty missing inspiration",
+    text: `
+## Keep an idea at once
+1. Press \`Ctrl+Shift+N\`, or choose ${b(texts.quickNote)}. ${show("notes")}
+2. Write it down and choose ${b(texts.keepNote)}, or press \`Ctrl+Enter\`.
+
+The number on the button says how many notes are waiting. When you have time, choose ${b(texts.file)} beside a note: it becomes a section on the page you name.
+
+## See what is missing
+${b(texts.gaps)} lists what you marked with the question mark as not decided yet, and then pages with empty fields or with nothing but a name. It is a good place to start when you want to write and do not know what. ${show("gaps")}
+`,
+  },
+];
+
+const MAPS: Topic[] = [
+  {
+    id: "maps",
+    title: "Maps",
+    sign: "map",
+    words: "add picture image upload zoom 3d 2d clean original delete move switch",
+    text: `
+## Add a map
+1. Choose ${b(texts.addMap)}. Once the world has a map, it is in the list behind the name of the map. ${show("add-map")}
+2. Choose a picture (PNG, JPEG or WebP) and give the map a name.
+
+A world can have many maps: the whole world, a region, a town, the cellar of an inn. The name of the map opens a list with all of them. ${show("maps")}
+
+## Move around
+- Scroll to zoom, or use the bar at the bottom right. Its percentage takes you back to the whole map.
+- Drag to move. In 3D, drag turns the map and the right button moves it.
+
+## Two ways to look at it
+- ${b(texts.show3d)} makes a landscape of your picture, and ${b(texts.show2d)} brings the flat map back. ${show("map-3d")}
+- Under ${b(texts.layers)}, ${b(texts.cleanMap)} draws the map anew with only land, sea, lakes and rivers. ${b(texts.picture2d)} shows your picture again. Nothing happens to the picture itself. ${show("layers")}
+
+! map3d | The same coast in 3D, with its towns, roads and forests
+
+## What you can do on a map
+${b(texts.editMap)} opens a strip with the tools that change the map. ${show("edit-map")}
+
+- Put places on it: [Pins](pins)
+- Draw [roads](roads) and [measure](measure) journeys
+- Correct [land, water and heights](terrain)
+- Paint [political maps](political)
+- Change its [look in 3D](look) and plant forests
+
+## Hide or delete a map
+The list behind the name of the map has ${b(texts.seenByPlayers)} and ${b(texts.deleteThisMap)}. The page of the map goes to the trash with it, and both can be brought back. ${show("maps")}
+`,
+  },
+  {
+    id: "pins",
+    title: "Pins",
+    sign: "settlement",
+    words: "marker drag drop place location connect link pin to page record icon size color find places automatic move remove hide",
+    text: `
+A pin marks a place on a map and opens the page of its record.
+
+## Add a pin
+1. Double-click the map where the place is. ${show("map")}
+2. Type its name.
+
+Or drag a record from the list on the left onto the map. Its pin stands where you let go, and the two belong together from the start.
+
+## How a pin finds its record
+**By its name.** If a record has the same name as the pin, the two belong together. Capitals do not matter.
+
+- The record is there already: type exactly its name for the pin. That is all.
+- There is no such record yet: click the pin. Eä asks whether to create it. Or choose ${b(texts.linkRecord)} there, if the record has another name.
+- Several records have this name: Eä asks which one you mean.
+
+! pin | After a click on a pin its page opens, and the line below the map says what you can do with it
+
+Once they are connected they stay so. If you rename the record, the pin shows the new name.
+
+**Wrong record?** Click the pin. The line below the map says what it is ${b(texts.pinLinkedTo)}. Choose ${b(texts.changeRecord)} beside it.
+
+And the other way round: when you open a page, the map moves to its pin. ${b(texts.hasPins)} on the page lists all maps with a pin of it; click one to go there.
+
+## Many pins at once
+${b(namePins.open)}, under ${b(texts.editMap)}, reads the names that are written on your picture and drafts a pin for each. Blue pins are sure, orange names are doubtful. You check them before anything is added. ${show("name-pins")}
+
+## Change a pin
+- Drag it to move it.
+- Right-click it and choose ${b(texts.changePin)}, or click it and find the same below the map: name, note, sign, color, size, and from which zoom it is shown.
+- ${b(texts.pinIcons)}, under ${b(texts.editMap)}, gives many pins a new sign or size together. ${show("pin-icons")}
+- ${b(texts.removePin)} takes it off the map. Its record stays.
+- ${b(texts.showPin)} lets players see it. See [What players see](players).
+
+Is the map too full? The list that says ${b(texts.allPins)} shows only pins of one kind. It appears once the map has different kinds.
+`,
+  },
+  {
+    id: "terrain",
+    title: "Land, water and heights",
+    sign: "mountain",
+    words: "shape correct brush mountain hill raise lower river lake sea ocean coast terrain clean",
+    text: `
+Eä guesses from your picture where land, water and mountains are. You correct what it got wrong.
+
+## Land and water
+1. Choose ${b(texts.cleanMap)} under ${b(texts.layers)}. ${show("layers")}
+2. Choose ${b(texts.editMap)}, then ${b(texts.correct)}, or ${b(texts.shape)} in 3D. ${show("shape")}
+3. Choose ${b(waterTools.land[0])}, ${b(waterTools.sea[0])}, ${b(waterTools.lake[0])} or ${b(waterTools.river[0])} and paint with the left button. The right button moves the map.
+
+- ${b(texts.wholeArea)} changes everything around a click that has the same color in your picture. It is the quickest way to fix a whole sea.
+- Draw a river in one line from its spring to its mouth.
+
+## Mountains and valleys
+1. Show the map in 3D and choose ${b(texts.editMap)}, then ${b(texts.shape)}.
+2. Paint with ${b(brushes.raise)}, ${b(brushes.lower)} or ${b(brushes.smooth)}. The ring shows the size of the brush.
+3. ${b(texts.strength)} makes all mountains higher or flatter at once.
+
+${b(brushes.plant)} and ${b(brushes.clear)} plant and remove trees with the same brush.
+
+> Every stroke is saved by itself, and ${b(texts.undoStroke)} takes it back. ${b(texts.shapeDone)} puts the tools away.
+`,
+  },
+  {
+    id: "look",
+    title: "Look in 3D and forests",
+    sign: "tree",
+    words: "environment style theme snow winter desert cartoon night light sky forest automizer trees performance slow",
+    text: `
+${b(texts.environment)}, under ${b(texts.editMap)}, changes how a map looks in 3D: forest, ground, mountains, water, roads, buildings and light. ${show("environment")}
+
+1. Choose a look for everything, or for one part of the land.
+2. ${b(texts.lookFor)} decides whether all maps get it or only this one.
+3. ${b(texts.lookWhere)} decides on which part of the map: ${b(lookPlaces.whole)}, ${b(lookPlaces.brush)}, ${b(lookPlaces.area)}, ${b(lookPlaces.color)}, ${b(lookPlaces.road)} or ${b(lookPlaces.pin)}. So one map can have snow in the north and a desert in the south.
+
+! look | Winter painted over the north of the coast
+
+## Forests over the whole land
+1. In ${b(texts.environment)}, choose ${b(texts.forester)} under the forest.
+2. Say how much of the land it should cover, and on which land.
+3. Look at the draft. ${b(texts.anotherForest)} tries other places, ${b(texts.addForests)} keeps it.
+
+## If the map is slow
+Open ${b(texts.options)}, ${b(texts.optionSections.graphics)}. Lower ${b(texts.settings.quality.name)} first, then ${b(texts.settings.trees.name)}. ${show("options")}
+`,
+  },
+  {
+    id: "roads",
+    title: "Roads",
+    sign: "bridge",
+    words: "path way route street bend joint automizer network bridge",
+    text: `
+A road joins two pins.
+
+## Make one
+1. Choose ${b(texts.editMap)}, then ${b(texts.newRoad)}. ${show("add-road")}
+2. Choose ${b(texts.roadOverLand)}, and it goes around mountains and lakes and crosses rivers on bridges. Or choose ${b(texts.straightRoad)}.
+3. Click the pin where it begins, then the pin where it ends.
+
+## Change one
+Click the road. The line below the map offers to rename it, find the way again, show it to players or remove it.
+
+- Drag a joint to bend the road. Click the road to add a joint, right-click a joint to remove it.
+
+## Many roads at once
+${b(texts.automizer)}, beside ${b(texts.newRoad)}, joins all towns, or whatever you choose, in one go. You see a draft first and can click roads to leave them out. ${show("automize")}
+`,
+  },
+  {
+    id: "measure",
+    title: "Distances and travel times",
+    sign: "clock",
+    words: "measure scale ruler miles km kilometers how far long journey travel horse ship",
+    text: `
+1. Choose ${b(texts.measure)} above the map. ${show("measure")}
+2. Click where the way begins, a pin or any place, then where it ends.
+
+You see how far it is along roads, over open land, through the air and by sea, and how long it takes on foot, on a horse, with a caravan or by ship. Click a way in the list to see it on the map.
+
+## Tell Eä how large your map is
+Distances are only right if Eä knows the size of the map. The first line of the measuring window tells it. Choose ${b(texts.changeSize)} beside it and write how wide the map is from the left edge to the right one.
+
+> Miles or kilometers? Choose in ${b(texts.options)}, ${b(texts.optionSections.maps)}.
+`,
+  },
+  {
+    id: "political",
+    title: "Political maps",
+    sign: "crown",
+    words: "border realm kingdom country color paint territory region",
+    text: `
+A political map lies over the clean map and colors the land of each realm. You can have several, for example before and after a war.
+
+1. Choose ${b(texts.cleanMap)} under ${b(texts.layers)}. ${show("layers")}
+2. Choose ${b(texts.editMap)}, then ${b(texts.paintMap)}. The first time Eä asks for a name. ${show("paint-map")}
+3. Choose a color.
+4. Paint with ${b(paintWays.brush[0])}, fill land up to its borders with ${b(paintWays.area[0])}, or take a realm over from your picture with ${b(paintWays.picture[0])}.
+
+Only land takes color, never the sea. So the quickest way is to draw the border with the brush and then fill the inside.
+
+${b(texts.layers)} changes between your political maps, or shows none.
+
+> The colors are useful elsewhere too: roads, forests and looks can be made for the land of one color.
+`,
+  },
+];
+
+const TIME: Topic[] = [
+  {
+    id: "timeline",
+    title: "Timeline and calendar",
+    sign: "hourglass",
+    words: "date year month day event history era weekday today chronology age",
+    text: `
+## Put something on the timeline
+- Choose ${b(texts.newEvent)} on the timeline. It becomes a record with a page of its own. ${show("timeline")}
+- Or choose ${b(texts.addDate)} at the end of any page.
+
+A year alone is enough. You can also say that a date is only estimated, or describe it in your own words, such as “${texts.whenWordsExample}”.
+
+## Your own calendar
+Choose ${b(texts.calendar)} on the timeline of your world. Name the months, say how many days they have, and name the days of the week.
+
+## Which day is it now?
+The box at the top right of the map shows the day of your story. ${show("today")}
+
+- Choose ${b(texts.setToday)} the first time. Then the arrows go one day on or back, and a click on the date opens the month.
+- The four signs below say whether it is morning, day, evening or night. Maps in 3D take their light from it.
+- What is on the timeline in the next days stands below the date.
+
+The world and each campaign have a day of their own.
+`,
+  },
+  {
+    id: "network",
+    title: "Network, family trees, organizations",
+    sign: "network",
+    words: "graph relationship diagram genealogy ancestor chart hierarchy 3d visual",
+    text: `
+${b(texts.network)} draws everything that is linked. ${show("network")}
+
+! network | The network beside the map. Green lines are allies, red ones enemies
+
+It has three views, all made from your [links](links):
+
+- ${b(networkView.links.name)}: every link as dots and lines. Click ${b(texts.linkKinds.ally)}, ${b(texts.linkKinds.enemy)} or the others to show or hide them. ${b(texts.show3d)} lets you fly through it.
+- ${b(networkView.family.name)}: from “parent of”, “married to” and “sibling of”.
+- ${b(networkView.organizations.name)}: from “member of”, “leads”, “part of” and similar links.
+
+Click a dot or card to open its page. The network then moves to that record.
+
+> Nobody in your family tree? Open a character, choose ${b(texts.addLink)}, and use “parent of” or “married to”. The tree draws itself.
+`,
+  },
+];
+
+const PLAYING: Topic[] = [
+  {
+    id: "campaigns",
+    title: "Campaigns",
+    sign: "book",
+    words: "game master dm gm story canon world changes mode copy approve",
+    text: `
+A campaign is a story played in your world. It has categories of its own and sees everything in the world.
+
+## Start one
+1. Choose the tab ${b(texts.campaignSide)} above the list. ${show("campaigns")}
+2. Choose ${b(texts.newCampaign)} and give it a name.
+3. Decide what happens when you change something of the world while you are in the campaign:
+
+- ${b(modes.keep_differences)}: the world stays as it is. This is the safe choice.
+- ${b(modes.change_world)}: every other campaign in this world sees the change too.
+- ${b(modes.separate_copy)}: the campaign gets its own world, as it is now.
+
+This choice cannot be changed later.
+
+## Bring the story back into the world
+If your campaign keeps its differences, ${b(texts.forTheWorld)} lists what it added or says differently. Tick what should become part of the world. ${show("for-the-world")}
+
+A text that differs from the world has the mark ≠. Click it to follow the world again.
+
+## World or campaign?
+Write what is true for everybody in the world. Write what belongs to this group of players in the campaign.
+`,
+  },
+  {
+    id: "sessions",
+    title: "Prepare and play a session",
+    sign: "list",
+    words: "session plan step scene run game night notes prepare log",
+    text: `
+The tab ${b(texts.sessionSide)} is made for the evening at the table. It belongs to a campaign. ${show("session")}
+
+! session | The plan on the left, the open step in the middle, what happened on the right
+
+## Before
+1. Choose ${b(texts.newSession)} and give it a name.
+2. Type a step and press \`Enter\`. Or paste a whole plan: each line becomes a step. A dash in front puts a step under the one before.
+3. Open a step and write what you prepared.
+4. Type names of people, places, items or combats into the field below it. One that exists is linked, a new one becomes a card of this session.
+
+Drag a step to move it, and to the right to put it under another one.
+
+## At the table
+- Tick a step, or choose ${b(texts.played)}, when it is done.
+- Write what happens into ${b(texts.whatHappened)}. Each line keeps its time and the step that was open.
+
+## All sessions
+${b(texts.sessions)} at the top lists them with their dates. On the page of a session you say when it was played, whom the party met and where it went. ${show("sessions")}
+`,
+  },
+  {
+    id: "combats",
+    title: "Combats",
+    sign: "swords",
+    words: "encounter tracker initiative fight battle hp hit points ac armor monster creature condition turn round dnd",
+    text: `
+${b(texts.combats)} is an encounter tracker. It belongs to a campaign, and you can prepare as many combats as you like. ${show("combats")}
+
+! combat | A combat in its second round
+
+## Prepare
+1. Choose ${b(texts.addCombat)} and give it a name.
+2. ${b(texts.addAllPlayers)} brings in everybody from the category **Player Characters** of your campaign.
+3. Choose ${b(texts.addFighter)} and look for a creature by name, kind or challenge rating, for example “goblin” or “CR 5”. 331 creatures of the D&D 2024 rules are ready.
+4. ${b(texts.writeCreature)} makes one of your own. Paste a whole stat block, and Eä takes AC and HP from it.
+
+## Play
+1. Write the initiative of everybody. The rows sort themselves.
+2. Choose ${b(texts.nextTurn)} to go from one to the next.
+3. Type \`-8\` into the hit points for damage, or \`+5\` for healing. Temporary hit points go first.
+4. Click the conditions of a row to add or remove one.
+
+${b(texts.startOver)}, behind the three dots, gives everybody their hit points back.
+`,
+  },
+  {
+    id: "players",
+    title: "What players see and know",
+    sign: "eye",
+    words: "secret hidden private visible share screen reveal clue player view show hide",
+    text: `
+**Everything is private until you open it.** Nothing you write is shown to players by accident.
+
+## Show something to players
+- Click the crossed-out eye beside a text, link, date or picture. An open eye means that players may see it.
+- Beside the map, the eye asks whether to show the map alone or with all of its pins.
+- Click a pin and choose ${b(texts.showPin)}.
+
+## The player view
+${b(texts.playerView)} at the top right shows only what is open. You can turn your screen to the table or show it on a second one. ${b(texts.leavePlayerView)} ends it. ${show("player-view")}
+
+Look at it before a session: what you do not see there, your players do not see either.
+
+## Secrets and clues
+The eye says what the player view shows. The key says what the players **know**.
+
+1. In a campaign, click the key beside a text to mark it as a secret or clue.
+2. ${b(texts.playersKnow)} lists all of them, first those that are still secret. ${show("knowledge")}
+3. When the players find one out, say in which session they learned it.
+`,
+  },
+  {
+    id: "party",
+    title: "The party on the map",
+    sign: "people",
+    words: "journey travel move token heroes stops route where",
+    text: `
+Both of these are there in a campaign.
+
+## Where the party is now
+1. Choose ${b(texts.party)} above the map. ${show("party")}
+2. Click the place on the map.
+
+Drag the sign to move it. Each map remembers its own place. ${b(texts.hideParty)} takes it out of sight, and the eye decides whether players see it.
+
+## Travel some days
+1. Click the sign of the party and choose ${b(texts.measureFromHere)}.
+2. Click where the party wants to go.
+3. Say how it travels and for how many days, and choose ${b(texts.travel)}. The date goes on by as many days.
+
+## Where it has been
+${b(texts.journey)} draws the way of the party, session by session. ${show("journey")}
+
+1. Choose ${b(texts.journey)}, then ${b(texts.addStops)}.
+2. Click the pins in the order the party came there, then ${b(texts.done)}.
+3. ${b(texts.play)} lets the party walk the whole story.
+`,
+  },
+];
+
+const KEEPING: Topic[] = [
+  {
+    id: "import",
+    title: "Bring in your notes",
+    sign: "book",
+    words: "import pdf word docx markdown text file convert existing world ai chatgpt map names",
+    text: `
+Is your world in a PDF, a Word file or in text notes? Eä can read it.
+
+1. Choose the name of the world at the top left, then ${b(importing.open)}. ${show("world")}
+2. Choose your files, several at once if you like. Pictures of your maps can go with them. The files are read on this computer and sent nowhere.
+3. Check what was found: records, their kinds, and links. Take away the ticks you do not want.
+4. Choose whether it becomes a new world or goes into the one that is open, and add it.
+
+${b(texts.undo)} takes the whole import back.
+
+## If your notes are untidy
+Eä sorts by headings. Notes without any come out as a few large records. ${b(importing.ai)} gives you a text to paste into an AI of your own, together with your notes. Paste its answer back, and Eä uses it to sort better. Your notes go to that AI only if you paste them there.
+
+## Names on your map
+After a map was added, ${b(namePins.open)} puts pins at the names that are written on it. See [Pins](pins#Many pins at once).
+`,
+  },
+  {
+    id: "sync",
+    title: "Two computers",
+    sign: "cloud",
+    words: "synchronize google drive cloud mac windows laptop conflict offline account",
+    text: `
+Eä works without internet. If you connect Google Drive, your computers keep each other up to date through it. Only you can read these files, and Eä sees nothing else in your Drive.
+
+## Connect
+1. Google wants every program to be registered. You do this once, on Google's page, and download a small JSON file there.
+2. Choose ${b(texts.connect)} at the top right and choose that file. ${show("drive")}
+3. Sign in. Your browser opens for it.
+4. Do the same on the other computer, with the same file and the same account. Your world arrives by itself.
+
+The line at the top right says whether everything has been sent. ${show("status")}
+
+## Both computers changed while apart
+Eä never decides this alone. It asks you: go on with one of the versions, or choose ${b(texts.merge)}. Merging keeps what was added on both. Where the same text was changed on both, the newest wins. Both versions are saved first.
+
+> Settings in ${b(texts.options)} belong to one computer and are not sent to the other.
+`,
+  },
+  {
+    id: "safety",
+    title: "Trash and backups",
+    sign: "trash",
+    words: "undo restore recover deleted lost backup version history earlier export save files old text",
+    text: `
+## I deleted something
+- Right away: choose ${b(texts.undo)} in the line that appears.
+- Later: open ${b(texts.trash)} and choose ${b(texts.bringBack)}. It returns with its text, links, pins and maps. ${show("trash")}
+- A deleted world or campaign is in the list of worlds. ${show("world")}
+
+## I want an earlier text back
+Open the page, choose the three dots at its top right, then ${b(texts.history)}. Every text is kept for 30 days.
+
+## I want everything as it was on another day
+1. Choose the name of the world, then ${b(texts.backups)}.
+2. Choose a day.
+
+Eä makes a full backup every day by itself. What you have now is saved before you go back, so you can change your mind.
+
+## Take your work elsewhere
+In ${b(texts.options)}, ${b(texts.optionSections.sync)}, ${b(texts.optionActions.files.name)} writes your pages as text files, with the pictures and the complete data. Your world is never locked in. ${show("options")}
+`,
+  },
+];
+
+const QUESTIONS: Topic[] = [
+  {
+    id: "questions",
+    title: "Questions and answers",
+    sign: "gap",
+    words: "faq problem trouble how do i why cannot missing error",
+    text: `
+## I typed a name, but it did not become a link
+Type \`@\` in front of it and choose the record from the list. See [Links](links).
+
+## My pin does not open a page
+No record has the name of the pin. Click the pin and choose ${b(texts.createRecord)}, or give the record exactly that name. See [Pins](pins#How a pin finds its record).
+
+## I made a record, but I do not see it in my category
+It is in ${b(texts.withoutCategory)}, at the end of the categories. Open its page and choose ${b(texts.addToCategory)}.
+
+## A button from this guide is not there
+Most likely you are in a world, and the button belongs to a campaign, or the other way round. Sessions, combats, the party and what the players know need a campaign. Templates and similar records are in the world. The tools for painting a political map need the clean map, which is under ${b(texts.layers)}.
+
+## My players see nothing in the player view
+Everything is private at first. Open what they may see with the eye. See [What players see](players).
+
+## Distances are wrong
+Tell Eä how large the map is. See [Distances](measure).
+
+## The map in 3D is slow or does not appear
+Lower the quality in ${b(texts.options)}, ${b(texts.optionSections.graphics)}. A computer without 3D graphics shows the flat map, and everything else works as usual.
+
+## My other computer shows an older version
+Read the line at the top right. If it says ${b(texts.notConnected)}, connect Google Drive. If it says that there is no connection, your work is sent as soon as there is one. If one of the computers has an older version of Eä, update it first.
+
+## How do I get new versions?
+Eä looks for one every time it opens. ${b(texts.helping.updates)} in the ${b(texts.helping.help)} menu looks at once.
+`,
+  },
+];
+
+export const GUIDE: { title: string; topics: Topic[] }[] = [
+  { title: "Start here", topics: START },
+  { title: "Writing", topics: WRITING },
+  { title: "Maps", topics: MAPS },
+  { title: "Time and connections", topics: TIME },
+  { title: "Playing", topics: PLAYING },
+  { title: "Your data", topics: KEEPING },
+  { title: "When you are stuck", topics: QUESTIONS },
+];

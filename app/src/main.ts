@@ -39,6 +39,7 @@ import type { SectionEditor } from "./editor";
 import { fold, foldAll } from "./fold";
 import { askLink, fields, otherLinks, recordChoices, recordPicker, type FieldsOptions } from "./fields";
 import { toFile } from "./heights";
+import { firstTour, openGuide, setUpHelp } from "./help";
 import { openImport } from "./import";
 import { icon, lookOf, paint, readLooks, topic, type Sign } from "./look";
 import { setUpAppearance } from "./appearance";
@@ -502,7 +503,9 @@ function askFile(
 }
 
 async function createWorld(name: string) {
+  const first = !worlds.length;
   await openWorld(await backend.createWorld(name));
+  if (first) await firstTour();
 }
 
 /** Opens a world or campaign that is not in the list yet. */
@@ -592,7 +595,9 @@ function showWelcome() {
   const files = make("div", "", "card");
   files.append(make("h2", texts.importing.open), make("p", texts.importing.help), button(texts.importing.choose, importWorld, "main"));
   const inside = make("div");
-  inside.append(make("h1", texts.welcome), fresh, files, existing);
+  const guide = withIcon(button("", () => run(openGuide("first-steps"))), "book", texts.helping.readGuide);
+  guide.classList.add("read-guide");
+  inside.append(make("h1", texts.welcome), guide, fresh, files, existing);
   if (deletedWorlds.length) {
     const deleted = make("div", "", "card");
     deleted.append(...deletedRows());
@@ -600,6 +605,15 @@ function showWelcome() {
   }
   area.replaceChildren(inside);
   area.hidden = false;
+}
+
+/** What this application is, and which version. */
+async function showAbout() {
+  const { version } = await backend.start();
+  ask(texts.helping.about, texts.helping.aboutText, [
+    make("p", texts.version(version)),
+    button(texts.close, () => $<HTMLDialogElement>("ask").close(), "main"),
+  ]);
 }
 
 const statusOfSearch = () => (sync.phase === "done" ? texts.noWorldYet : statusText());
@@ -2719,6 +2733,7 @@ function setUp() {
     updates: () => run(lookForUpdates()),
     shortcuts: showShortcuts,
   });
+  setUpHelp({ updates: () => run(lookForUpdates()), about: () => run(showAbout()), run });
   setUpAppearance(showError);
   onSetting("distances", () => measure.show());
   $("sync").onclick = () => run(saveAll().then(() => backend.syncNow()));

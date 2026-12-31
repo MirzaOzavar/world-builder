@@ -27,7 +27,8 @@ const LIST: [string, [Ways, string][]][] = [
       [isMac ? [[words.rightClick]] : [[words.rightClick], [shift, "F10"]], words.menu],
       [[[words.drag]], words.carry],
       [[[isMac ? "⌥" : ctrl, words.drag]], words.carryBoth],
-      [[["F1"], ["?"]], words.list],
+      [[["F1"]], words.guide],
+      [[["?"]], words.list],
     ],
   ],
   [
@@ -104,12 +105,11 @@ const isWriting = (at: Element | null) =>
 
 export function setUpShortcuts() {
   const opens = withIcon($("keys"), "keyboard", texts.shortcuts);
-  opens.title = `${texts.shortcuts} (F1)`;
+  opens.title = `${texts.shortcuts} (?)`;
   opens.setAttribute("aria-label", opens.title);
   opens.onclick = showShortcuts;
   document.addEventListener("keydown", (event) => {
-    const asked = event.key === "F1" || (event.key === "?" && !isWriting(document.activeElement));
-    if (!asked || event.ctrlKey || event.metaKey) return;
+    if (event.key !== "?" || isWriting(document.activeElement) || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
     // Players may look at the other screen.
     if (!document.querySelector("dialog[open]") && $("players").hidden) showShortcuts();

@@ -52,7 +52,7 @@ export function folderBox({ name, count, look }: Folder, open: () => void): HTML
   return item;
 }
 
-export function recordBox(record: RecordRow, open: () => void) {
+export function recordBox(record: RecordRow, open: (event: MouseEvent) => void) {
   const look = lookOf(record.id);
   const { name, picture, standing } = record;
   let shown: HTMLElement = tile(look);
@@ -65,7 +65,8 @@ export function recordBox(record: RecordRow, open: () => void) {
     image.onerror = () => image.replaceWith(tile(look));
     shown = image;
   }
-  const { item, entry } = box(look, shown, name, standing ? texts.standingShort[standing] : "", open);
+  const { item, entry } = box(look, shown, name, standing ? texts.standingShort[standing] : "", () => {});
+  entry.onclick = open;
   entry.className = "record";
   if (standing) entry.title = `${name}\n${texts.standing[standing]}`;
   return { item, entry };

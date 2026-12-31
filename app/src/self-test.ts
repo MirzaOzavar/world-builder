@@ -5873,6 +5873,8 @@ async function steps() {
     canvas.getContext("2d")!.fillRect(0, 0, 900, 1200);
     const photo = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg"));
     const picture = await backend.addPicture(recordId("Grey Inn"), "", await photo!.arrayBuffer());
+    // The inn has one already. The card shows the one that stands first.
+    await backend.movePart(picture, null);
     await openWorld(id);
     click("#session-side");
     await until("the plan", () => !document.getElementById("plan")!.hidden && document.querySelector(".plan select"));

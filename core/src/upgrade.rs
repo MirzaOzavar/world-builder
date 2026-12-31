@@ -128,6 +128,8 @@ const STEPS: &[Step] = &[
     // 23: a link in a text can keep the words it was made from. Those that are there show
     // the name of their record, as before.
     |_| {},
+    // 24: the name of a step can have links to records in it. Nothing that was there changes.
+    |_| {},
 ];
 
 const _: () = assert!(STEPS.len() + 1 == DATA_VERSION as usize);

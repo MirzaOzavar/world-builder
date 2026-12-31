@@ -564,6 +564,7 @@ The tab ${b(texts.sessionSide)} is made for the evening at the table. It belongs
 ## Before
 1. Choose ${b(texts.newSession)} and give it a name.
 2. Type a step and press \`Enter\`. Or paste a whole plan: each line becomes a step. A dash in front puts a step under the one before.
+   To link to a page, type \`@\` and its name, such as “@Grey Inn”. A click on the colored name opens that page, a click beside it opens the step.
 3. Open a step and write what you prepared.
 4. Type names of people, places, items or combats into the field below it. One that exists is linked, a new one becomes a card of this session.
 

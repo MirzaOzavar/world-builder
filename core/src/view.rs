@@ -243,13 +243,17 @@ impl View<'_> {
             }
             self.without_secrets(&mut shown)?;
         }
-        if let Body::Section {
-            content: Content::Text(text),
-            ..
-        }
-        | Body::Step { text, .. } = &mut shown.body
-        {
-            *text = index::with_names(text, |id| self.name(id))?;
+        match &mut shown.body {
+            Body::Section {
+                content: Content::Text(text),
+                ..
+            } => *text = index::with_names(text, |id| self.name(id))?,
+            Body::Step { name, text, .. } => {
+                for text in [name, text] {
+                    *text = index::with_names(text, |id| self.name(id))?;
+                }
+            }
+            _ => {}
         }
         Ok(Some(shown))
     }

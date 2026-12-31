@@ -89,7 +89,7 @@ function chosenPlace({ state }: Editor): (Place & { linked: boolean }) | undefin
 }
 
 /** How well a record fits what is typed: the smaller, the better. */
-function fit(name: string, wanted: string): number | undefined {
+export function fit(name: string, wanted: string): number | undefined {
   const own = plain(name);
   if (own === wanted) return 0;
   if (own.startsWith(wanted)) return 1;

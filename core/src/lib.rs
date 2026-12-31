@@ -40,6 +40,7 @@ pub use copy::Filed;
 pub use defaults::{category_id, relation_id, template_id};
 pub use draft::{Draft, DraftLink, DraftRecord};
 pub use drive::{Connection, DriveTransport, Request, Response};
+pub use index::in_words;
 pub use model::{
     Body, CampaignMode, CardKind, Certainty, Change, Condition, Content, Date, FieldKind, Home,
     Hour, Id, Item, Month, Part, Period, Progress, Standing, Truth, Visibility, Week, When,
@@ -64,7 +65,7 @@ pub use words::{Chosen, MOST_PASSAGES, Passage, Wanted};
 
 /// Version of the stored and synchronized data. A computer that meets a higher
 /// number stops writing until the application is updated.
-pub const DATA_VERSION: u32 = 23;
+pub const DATA_VERSION: u32 = 24;
 
 pub const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 /// Record history and extra backups are kept this long.

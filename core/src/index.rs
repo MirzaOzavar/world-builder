@@ -167,17 +167,19 @@ fn identity(target: &str) -> (&str, &str) {
 
 /// Records mentioned in a text with `[Name](record:identity)`.
 pub(crate) fn mentions(body: &Body) -> Vec<Id> {
+    let of = |text: &str| -> Vec<Id> {
+        text.split(LINK)
+            .skip(1)
+            .filter_map(|part| Some(identity(part.split_once(')')?.0).0.to_string()))
+            .collect()
+    };
     match body {
         Body::Section {
             content: Content::Text(text),
             ..
         }
-        | Body::Note { text, .. }
-        | Body::Step { text, .. } => text
-            .split(LINK)
-            .skip(1)
-            .filter_map(|part| Some(identity(part.split_once(')')?.0).0.to_string()))
-            .collect(),
+        | Body::Note { text, .. } => of(text),
+        Body::Step { name, text, .. } => [of(name), of(text)].concat(),
         Body::Difference {
             change: Change::Instead(body),
             ..
@@ -275,6 +277,44 @@ pub(crate) fn with_addresses(text: &str, address_of: impl Fn(&str) -> Option<Str
     result
 }
 
+/// A name in which records can be linked, such as that of a step, in its parts: the words
+/// as they are read, and the record they lead to. All but the links is plain text.
+pub(crate) fn linked_parts(text: &str) -> Vec<(String, Option<Id>)> {
+    let mut parts = text.split(LINK);
+    let mut found = vec![];
+    let mut rest = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        match (part.split_once(')'), opening_bracket(&rest)) {
+            (Some((target, after)), Some(start)) => {
+                let mut words = String::new();
+                let mut letters = rest[start + 1..].chars();
+                while let Some(c) = letters.next() {
+                    words.extend(if c == '\\' { letters.next() } else { Some(c) });
+                }
+                rest.truncate(start);
+                found.push((std::mem::take(&mut rest), None));
+                found.push((words, Some(identity(target).0.into())));
+                rest.push_str(after);
+            }
+            _ => {
+                rest.push_str(LINK);
+                rest.push_str(part);
+            }
+        }
+    }
+    found.push((rest, None));
+    found.retain(|(words, _)| !words.is_empty());
+    found
+}
+
+/// A name in which records can be linked, as it is read.
+pub fn in_words(text: &str) -> String {
+    linked_parts(text)
+        .into_iter()
+        .map(|(words, _)| words)
+        .collect()
+}
+
 /// The last `[` that is not written as `\[`.
 pub(crate) fn opening_bracket(text: &str) -> Option<usize> {
     text.rmatch_indices('[').map(|(i, _)| i).find(|i| {
@@ -331,9 +371,26 @@ mod tests {
     }
 
     #[test]
+    fn a_name_with_links_is_read_in_words() {
+        let name = r"[a] \ to [New \[name\]](record:known), by [it](record:other#written)";
+        assert_eq!(in_words(name), r"[a] \ to New [name], by it");
+        let part = |words: &str, id: Option<&str>| (words.to_string(), id.map(String::from));
+        assert_eq!(
+            linked_parts(name),
+            [
+                part(r"[a] \ to ", None),
+                part("New [name]", Some("known")),
+                part(", by ", None),
+                part("it", Some("other")),
+            ]
+        );
+    }
+
+    #[test]
     fn odd_text_stays_as_it_is() {
         for text in ["", "](record:known)", "[x](record:known", "plain [text]"] {
             assert_eq!(renamed(text), text);
+            assert_eq!(in_words(text), text);
         }
     }
 }

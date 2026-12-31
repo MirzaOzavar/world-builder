@@ -19,6 +19,8 @@ nav .plan > select { flex: none; width: 100%; padding: 2px 4px; border-color: tr
 .steps-of-plan .played .tick::before { border-color: var(--session); background: var(--session); }
 .steps-of-plan .played .tick::after { content: ""; position: absolute; left: 12.5px; top: 11px; width: 4px; height: 7px; border: solid var(--on-accent); border-width: 0 2px 2px 0; transform: rotate(42deg); }
 .steps-of-plan .name { display: block; flex: 1; min-width: 0; padding: 5px 4px; border: 0; background: none; text-align: left; line-height: 1.3; color: var(--text); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.steps-of-plan .name .link { color: var(--topic); cursor: pointer; }
+.steps-of-plan .name .link:hover { text-decoration: underline; }
 .steps-of-plan li:not(.open).played .name { color: var(--soft); }
 .steps-of-plan .open .name { font-weight: 600; }
 /* They need no room until the pointer or the cursor is there. */
@@ -45,6 +47,8 @@ body[data-session] #cast:has(> .lines) { display: flex; }
 #page .step-page .where { margin: 0 80px 2px 0; font-size: 14px; color: var(--soft); }
 #page .step-page .head { margin-bottom: 14px; }
 #page .step-page .head h1 { font-size: 32px; color: var(--text); }
+.step-page .head h1 .leads { display: inline; padding: 0; border: 0; background: none; text-align: left; font: inherit; letter-spacing: inherit; color: var(--topic); overflow-wrap: anywhere; }
+.step-page .head h1 .leads:hover { text-decoration: underline; }
 .step-page .played { display: flex; flex: none; gap: 5px; align-items: center; margin-top: 7px; padding: 3px 11px 3px 8px; font-size: 14px; color: var(--soft); }
 .step-page .played[aria-pressed="true"] { border-color: var(--session); background: color-mix(in srgb, var(--session) 24%, transparent); color: var(--text); }
 .step-page > article > h2 { font: 500 13px/1.6 var(--interface); color: var(--soft); }

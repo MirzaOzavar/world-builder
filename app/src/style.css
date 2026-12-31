@@ -704,7 +704,9 @@ article:not(:hover, :focus-within) > .aside > button:not(.bin) { opacity: 0; }
   border-radius: 6px;
   box-shadow: 0 4px 16px rgb(0 0 0 / 20%);
 }
-.suggestions li { padding: 4px 8px; border-radius: 4px; cursor: pointer; }
+.suggestions li { display: flex; gap: 7px; align-items: center; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
+.suggestions .icon { flex: none; width: 15px; height: 15px; color: var(--topic); }
+.suggestions .chosen .icon { color: inherit; }
 .suggestions .chosen { background: var(--accent); color: var(--on-accent); }
 .link-chooser { position: fixed; z-index: 2000; box-sizing: border-box; width: 290px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); box-shadow: 0 10px 30px rgb(2 6 16 / 60%); font: 14px/1.45 var(--interface); }
 .link-chooser p { margin: 4px 6px; color: var(--soft); }

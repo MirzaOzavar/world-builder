@@ -10,7 +10,7 @@ use world_builder_core::{
     BackupKind, Body, Change, Content, FieldKind, GapKind, Home, Id, Item, Mark, Match, MatchKind,
     Month, Near, Page, PartyPlace, Passage, PinRow, PlacePage, Question, Related, Result, RoadRow,
     Scope, Shown, Side, Standing, Store, Through, Tie, Today, View, Viewer, Visibility, Week,
-    Writing,
+    Writing, in_words,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -1370,8 +1370,8 @@ pub fn name_of(body: &Body) -> String {
         | Body::Creature { name, .. }
         | Body::Combat { name, .. }
         | Body::Fighter { name, .. }
-        | Body::Step { name, .. }
         | Body::Card { name, .. } => name.clone(),
+        Body::Step { name, .. } => in_words(name),
         Body::Happening { text, .. } => text.chars().take(80).collect(),
         Body::Section { title, .. } | Body::Pin { title, .. } => title.clone(),
         Body::Picture { caption, .. } => caption.clone(),

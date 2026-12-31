@@ -1,6 +1,7 @@
 // The plan of a session and playing it: its steps on the left, the open one on the page,
 // and what happened on the right. All of it belongs to the session alone. A name that
 // exists is linked, and any other is a card that no record knows.
+import { AtNames, type AtOptions } from "./at-names";
 import { linkNamesButton } from "./linking";
 import { backend, smallImageUrl, type CardKind, type CombatRow, type Happening, type Overview, type Plan, type PlanAct, type PlanCard, type PlanStep, type Progress } from "./backend";
 import "./session.css";
@@ -10,8 +11,9 @@ import { recordChoices, type FieldsOptions } from "./fields";
 import { plainText } from "./history";
 import { icon, lookOf, paint, type Look } from "./look";
 import { enlarge } from "./pictures";
-import { roman, stepsIn } from "./plan-text";
+import { roman, stepsIn, type NewStep } from "./plan-text";
 import { leads } from "./preview";
+import { partsOf } from "./record-links";
 import { wordsIn } from "./results";
 import { secretsOfSession } from "./secrets";
 import { texts } from "./texts";
@@ -132,8 +134,9 @@ export class Table {
     add.placeholder = texts.addStep;
     add.title = texts.addStepHelp;
     add.setAttribute("aria-label", texts.addStep);
+    const at = new AtNames(add, this.linking);
     const addAll = (text: string, atEnd = true) => {
-      const steps = stepsIn(text);
+      const steps = stepsIn(text).map(([name, level]): NewStep => [at.written(name), level]);
       if (!steps.length) return;
       // A single line with a dash goes under the last one.
       if (atEnd && steps.length === 1 && /^\s*[-–—]\s/.test(text)) steps[0][1] = Math.max(1, this.plan.steps.at(-1)?.level ?? 0);
@@ -146,7 +149,7 @@ export class Table {
     form.onsubmit = (event) => {
       event.preventDefault();
       addAll(add.value);
-      add.value = "";
+      at.clear();
     };
     add.onpaste = (event) => {
       const text = event.clipboardData?.getData("text/plain") ?? "";
@@ -179,6 +182,11 @@ export class Table {
       });
     };
     this.right = [write, this.at, this.lines];
+  }
+
+  private get linking(): AtOptions {
+    const { tell } = this;
+    return { records: () => tell.overview().records, recordAdded: () => tell.change(async () => {}), onError: tell.onError };
   }
 
   /** The record of the session. */
@@ -361,19 +369,33 @@ export class Table {
       const played = button(texts.played, () => this.tick(open), "played");
       played.prepend(icon("check"));
       played.setAttribute("aria-pressed", String(open.progress === "happened"));
-      const rename = () => askName(texts.newNameFor(open.name), texts.rename, open.name, (to) => this.act({ do: "change_step", step: open.id, change: { what: "name", to } }));
-      const under = () =>
-        askName(texts.addStepUnder, texts.add, "", (name) => {
-          const [step] = stepsIn(name);
-          this.act({ do: "add_steps", after: open.id, steps: [[step?.[0] ?? name, Math.min(open.level + 1, DEEPEST)]] });
+      const rename = () => {
+        const input = askName(texts.newNameFor(open.name), texts.rename, "", (name) => {
+          const to = names.written(name);
+          if (to !== open.written) this.act({ do: "change_step", step: open.id, change: { what: "name", to } });
         });
+        const names = new AtNames(input, this.linking);
+        names.show(open.written);
+        input.select();
+      };
+      const under = () => {
+        const input = askName(texts.addStepUnder, texts.add, "", (name) => {
+          const [step] = stepsIn(name);
+          this.act({ do: "add_steps", after: open.id, steps: [[names.written(step?.[0] ?? name), Math.min(open.level + 1, DEEPEST)]] });
+        });
+        const names = new AtNames(input, this.linking);
+      };
       const at = this.plan.steps.indexOf(open);
       const deeper = button(texts.stepUnder, () => this.setLevel(open.id, open.level + 1));
       deeper.disabled = !this.mayStand(at, open.level + 1);
       const out = button(texts.stepOut, () => this.setLevel(open.id, open.level - 1));
       out.disabled = !open.level;
+      const heading = make("h1");
+      heading.append(
+        ...this.nameOfStep(open, (record, words) => button(words, () => tell.openRecord(record), "leads")),
+      );
       this.head.replaceChildren(
-        make("h1", open.name),
+        heading,
         played,
         bin(texts.deleteThis(open.name), () => this.remove(open)),
         menu([button(texts.rename, rename), button(texts.addStepUnder, under), deeper, out, button(texts.delete, () => this.remove(open))]),
@@ -483,6 +505,15 @@ export class Table {
     if (record) return paint(leads(record, button(text, () => this.tell.openRecord(record), "leads")), lookOf(record));
     if (combat) return paint(button(text, () => this.tell.openCombat(combat.id), "leads"), LOOKS.encounter);
     return make("span", text, "light");
+  }
+
+  /** The name of a step, with what leads to the records in it. Of one that was deleted
+   * only the words are left. */
+  nameOfStep(step: PlanStep, link: (record: string, words: string) => HTMLElement): (Node | string)[] {
+    const known = new Set(this.tell.overview().records.map((r) => r.id));
+    return partsOf(step.written).map(({ words, record }) =>
+      record && known.has(record) ? paint(leads(record, link(record, words)), lookOf(record)) : words,
+    );
   }
 
   // ---- steps ----------------------------------------------------------------------------
@@ -709,7 +740,7 @@ function arrange(area: HTMLElement, elements: HTMLElement[]) {
 class Row {
   readonly element = make("li");
   private readonly tick = button("", () => this.table.tick(this.step), "tick");
-  private readonly name = button("", () => tellStep(this.table, this.step.id), "name");
+  private readonly name = button("", () => {}, "name");
   private readonly handle = button("", () => {}, "handle");
   private readonly out = bin("", () => this.table.remove(this.step));
 
@@ -717,7 +748,13 @@ class Row {
     private step: PlanStep,
     private readonly table: Table,
   ) {
-    const { handle } = this;
+    const { handle, name } = this;
+    // A button in a button is not allowed, so a link in it is told by where the click is.
+    name.onclick = (event) => {
+      const record = (event.target as HTMLElement).closest<HTMLElement>("[data-leads]")?.dataset.leads;
+      if (record) table.tell.openRecord(record);
+      else tellStep(table, this.step.id);
+    };
     this.tick.setAttribute("role", "checkbox");
     handle.append(icon("more"));
     handle.onpointerdown = (event) => {
@@ -750,8 +787,12 @@ class Row {
     tick.setAttribute("aria-checked", String(step.progress === "happened"));
     tick.title = texts.tickStep(step.name);
     tick.setAttribute("aria-label", tick.title);
-    name.textContent = number ? `${number}. ${step.name}` : step.name;
-    name.title = name.textContent;
+    const now = make("span");
+    now.append(number ? `${number}. ` : "", ...this.table.nameOfStep(step, (_, words) => make("span", words, "link")));
+    // A link that is the same stays, or its preview would come back after the click.
+    if (now.innerHTML !== name.innerHTML) name.replaceChildren(...now.childNodes);
+    // On a link its preview appears.
+    name.title = name.querySelector(".link") ? "" : name.textContent!;
     name.setAttribute("aria-current", String(open));
     handle.title = texts.dragStep(step.name);
     handle.setAttribute("aria-label", handle.title);

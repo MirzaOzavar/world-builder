@@ -194,7 +194,7 @@ impl View<'_> {
             let mut texts = vec![(record.clone(), name, vec![])];
             for step in plan.steps {
                 if let Body::Step { name, text, .. } = step.body {
-                    texts.push((step.id, name, vec![text]));
+                    texts.push((step.id, index::in_words(&name), vec![text]));
                 }
             }
             for item in plan.cards.into_iter().chain(plan.happenings) {

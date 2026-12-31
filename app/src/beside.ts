@@ -1,11 +1,12 @@
 // A click that opens a link beside the page and not in its place: with the middle
 // button of the mouse, or with Ctrl (⌘ on a Mac) held.
 
+import { recordOf } from "./record-links";
+
 let open: ((record: string) => void) | undefined;
 
-const RECORD = "record:";
 /** What leads to a record: buttons, links in texts, and the lists on the left. */
-const LINKS = `[data-leads], [data-record], a[href^="${RECORD}"]`;
+const LINKS = `[data-leads], [data-record], a[href^="record:"]`;
 
 export const wantsBeside = (event: MouseEvent) => event.button === 1 || event.ctrlKey || event.metaKey;
 export const openBeside = (record: string) => open?.(record);
@@ -14,7 +15,7 @@ const recordAt = (event: Event) => {
   const link = (event.target as Element).closest<HTMLElement>(LINKS);
   // Players see one page at a time.
   if (!link || link.closest("#players")) return undefined;
-  return link.dataset.leads ?? link.dataset.record ?? link.getAttribute("href")!.slice(RECORD.length);
+  return link.dataset.leads ?? link.dataset.record ?? recordOf(link.getAttribute("href")!);
 };
 
 export function setUpBeside(show: (record: string) => void) {

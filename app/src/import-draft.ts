@@ -3,6 +3,7 @@
 import type { Draft } from "./backend";
 import { about, ALSO_CALLED, factOf, guess, hasField, isPart, listed, listedIn, LISTED_INSIDE, saidBy, statusOf, type RecordKind } from "./import-kinds";
 import { plainName, type Piece } from "./import-read";
+import { linkTo } from "./record-links";
 import { texts } from "./texts";
 
 export type FoundPart = { title: string; /** Places in the pieces. */ pieces: number[] };
@@ -265,6 +266,7 @@ const LETTER = /[\p{L}\p{N}]/u;
 /** Finds the full names of records in a text, the longest first. */
 export class Names {
   private readonly byStart = new Map<string, { name: string; id: string; whole: boolean }[]>();
+  private readonly names = new Map<string, string>();
   /** Parts of names that belong to one record only, such as a first name. */
   private readonly byWord = new Map<string, string | undefined>();
 
@@ -276,6 +278,7 @@ export class Names {
       else this.byStart.set(start, [{ name, id, whole }]);
     };
     for (const { id, name, otherNames, before } of records) {
+      this.names.set(id, name.trim());
       for (const one of [name, ...(otherNames ?? []), ...(before ?? [])]) {
         if (one.length < 3 || !/\p{Lu}/u.test(one)) continue;
         put(one, id, true);
@@ -290,6 +293,10 @@ export class Names {
       }
     }
     for (const list of this.byStart.values()) list.sort((a, b) => b.name.length - a.name.length);
+  }
+
+  nameOf(id: string): string {
+    return this.names.get(id) ?? "";
   }
 
   in(text: string): Mention[] {
@@ -421,7 +428,7 @@ export function written(found: Found, pieces: number[], names?: Names, own?: str
         return m.whole && !inLink && !linked.has(m.id) && !!linked.add(m.id);
       });
       for (const { id, at, length } of mentions.reverse()) {
-        markdown = `${markdown.slice(0, at)}[${markdown.slice(at, at + length)}](record:${id})${markdown.slice(at + length)}`;
+        markdown = `${markdown.slice(0, at)}[${markdown.slice(at, at + length)}](${linkTo({ id, name: names.nameOf(id) }, markdown.slice(at, at + length))})${markdown.slice(at + length)}`;
       }
     }
     if (piece.level) markdown = `**${markdown}**`;

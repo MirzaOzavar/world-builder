@@ -50,7 +50,7 @@ export function recordMenu(record: Named, from: string | undefined, tell: Tell):
         ...(showPin ? [{ text: texts.showOnMap, sign: "map", run: showPin } as const] : []),
       ],
       [
-        { text: texts.linkTo, sign: "link", run: () => tell.link(record) },
+        { text: texts.linkToOther, sign: "link", run: () => tell.link(record) },
         ...(others.length && leaves ? [{ text: texts.moveToCategory, sign: "folder", inside: into(leaves.id) } as const] : []),
         ...(others.length ? [{ text: texts.addToCategory.replace("…", ""), sign: "plus", inside: into(undefined) } as const] : []),
         ...(leaves ? [{ text: texts.takeOut(leaves.name), sign: "close", run: () => tell.arrange([{ ...record, from: leaves.id }], undefined) } as const] : []),

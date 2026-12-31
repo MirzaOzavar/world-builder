@@ -50,7 +50,15 @@
     <div id="list-edge" role="separator" aria-orientation="vertical" tabindex="0"></div>
     <main>
       <section id="map-area">
-        <div id="map-bar"><select id="maps" hidden></select><select id="pin-filter" hidden></select><span id="map-mark"></span><span id="delete-map"></span><button id="map-clean" hidden></button><select id="political" hidden></select><button id="paint-map" hidden></button><button id="pin-icons" hidden></button><button id="map-3d" hidden></button><button id="shape" hidden></button><button id="environment" hidden></button><button id="add-road" hidden></button><button id="automize" hidden></button><button id="name-pins" hidden></button><button id="measure" hidden></button><button id="journey" hidden></button><span id="party" hidden></span><button id="add-map"></button><button id="show-cast" hidden></button><i class="line-end"></i><div id="today" hidden></div></div>
+        <div id="map-bar">
+          <div id="map-row">
+            <button id="maps" hidden></button><button id="add-map"></button><select id="pin-filter" hidden></select><button id="layers" hidden></button>
+            <i class="between"></i>
+            <div id="map-3d" role="group" hidden></div><button id="measure" hidden></button><button id="journey" hidden></button><span id="party" hidden></span><button id="show-cast" hidden></button><button id="edit-map" hidden></button>
+          </div>
+          <div id="map-tools" role="toolbar" hidden><button id="shape"></button><button id="environment"></button><button id="paint-map"></button><i></i><button id="add-road"></button><button id="automize"></button><i></i><button id="pin-icons"></button><button id="name-pins"></button></div>
+          <div id="today" hidden></div>
+        </div>
         <div id="map"></div>
         <div id="shaping" hidden></div>
         <div id="measured" hidden></div>

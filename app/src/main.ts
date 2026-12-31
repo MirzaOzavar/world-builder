@@ -1,5 +1,6 @@
 import "./theme.css";
 import "./style.css";
+import "./second.css";
 import {
   backend,
   inPlace,
@@ -23,6 +24,9 @@ import { showEnvironment, type Environment } from "./environment";
 import type { ReliefMap } from "./relief";
 import { showForester, type Forester } from "./forester";
 import { Coast, drawBridges } from "./coast-map";
+import { setUpBeside } from "./beside";
+import { askCopy } from "./copy";
+import { Second } from "./second";
 import { showCorrecting } from "./coast-tools";
 import { combatsPage, Tracker } from "./combats";
 import { newCampaign, proposalsPage, sessionLine, sessionsPage, showBeside, showCast, showMapBeside, standingLine } from "./campaigns";
@@ -56,6 +60,8 @@ import { rememberOpened, setUpRecent } from "./recent";
 import { Roads } from "./roads";
 import { setUpOptions } from "./options";
 import { covered, narrowPage, setUpPanel, showPanel } from "./panel";
+import { linkNames, linkNamesButton } from "./linking";
+import { prepare, replacePage } from "./replace";
 import { showPlayerView, stepInPlayerView } from "./players";
 import { sections } from "./sections";
 import { chooseSession, noSession, Table } from "./session";
@@ -132,6 +138,8 @@ let party: Party;
 let today: TodayBox;
 let measure: Measure;
 let network: Network;
+/** The page that is read beside the open one. */
+let second: Second;
 /** The clean map of the map that is shown, also while its picture is shown. */
 let coast: { map: string; now: Coast } | undefined;
 /** The political map that lies over it. */
@@ -628,6 +636,7 @@ async function showOverview() {
   );
   showStatus();
   today.draw();
+  second.refresh();
   setHour(overview.today?.hour ?? null);
   await Promise.all([showMap(), network.refresh(), ...(table && (navigation.playing || inSession()) ? [table.receive()] : [])]);
 }
@@ -691,6 +700,7 @@ async function closePage() {
 }
 
 function hidePage() {
+  second.close();
   showTracker(undefined);
   openPage = shownPage = undefined;
   shownOwn = "";
@@ -704,6 +714,8 @@ function hidePage() {
 /** It needs more room than a page of text. */
 function showTracker(now: Tracker | undefined) {
   if (tracker !== now) tracker?.leave();
+  // A fight needs all the room.
+  if (now) second.close();
   tracker = now;
   document.body.toggleAttribute("data-tracker", !!now);
 }
@@ -742,6 +754,7 @@ function mapsLine(record: string): HTMLElement[] {
 /** Shows a pin on its map, whatever is over the map now. */
 async function showPinOn(id: string, pin: string) {
   network.close();
+  second.close();
   showMapBeside();
   narrowPage();
   // One that is filtered out would not be seen.
@@ -794,6 +807,7 @@ export async function open(record: string) {
     records: () => overview.records,
     openRecord: (id) => run(open(id)),
     recordAdded: () => run(refresh()),
+    own: page.id,
     onState: (state) => {
       if (state === "saving") return showStatus(state);
       saves++;
@@ -839,6 +853,7 @@ export async function open(record: string) {
     free.add,
     addPictureButton(page, options),
     otherLinks(page, options),
+    linkNamesButton(() => findNames(editors, page.id)),
     ...(page.event || page.session ? [] : [eventLine(page, options)]),
   );
   const bottom = [adds];
@@ -872,10 +887,26 @@ export async function open(record: string) {
   lookAgain(back, map, drawnMap);
 }
 
+/** Shows the names of records in some texts that could be links. */
+const findNames = (some: SectionEditor[], own?: string) =>
+  run(
+    linkNames(some.map((e) => e.editor), {
+      own,
+      records: () => overview.records,
+      people: () => {
+        const ofPeople = overview.templates.filter((t) => t.key === "character" || t.key === "deity").map((t) => t.id);
+        return new Set(overview.records.filter((r) => r.template && ofPeople.includes(r.template)).map((r) => r.id));
+      },
+      recordAdded: () => run(refresh()),
+      onError: showError,
+    }),
+  );
+
 /** A campaign's first own words make a text differ from the world, and private.
  * The marks beside it follow without taking the cursor away. */
 async function saved(id: string, options: FieldsOptions) {
   await refreshStatus("saved");
+  if (second.record === id) second.refresh();
   if (!overview.campaign || openPage !== id) return;
   const before = shownPage;
   const page = await backend.page(id);
@@ -911,9 +942,17 @@ function pageHead(page: Page) {
     await saveAll();
     await backend.renameRecord(page.id, name);
     await open(page.id);
+    await offerToReplace(page.name, name);
   };
   const rare = [
     button(texts.rename, () => askName(texts.newNameFor(page.name), texts.rename, page.name, (name) => run(rename(name)))),
+    ...(page.session
+      ? []
+      : [
+          button(texts.makeCopyOf, () =>
+            askCopy(page, overview, (work) => run(saveAll().then(work).then(open))),
+          ),
+        ]),
     button(texts.history, () =>
       run(saveAll().then(() => showHistory(page, overview, (work) => run(changePage(page.id, work))))),
     ),
@@ -925,6 +964,20 @@ function pageHead(page: Page) {
   const star = starButton(page, overview.starred.includes(page.id), (work) => run(changePage(page.id, work)));
   head.append(make("h1", page.name), star, bin(texts.deleteThis(page.name), () => deleteRecord(page)), menu(rare));
   return head;
+}
+
+/** Links show a new name by themselves. Where the former one was only written, it can be
+ * replaced. */
+async function offerToReplace(before: string, now: string) {
+  // "Ada" in "Ada the Old" is still right.
+  if (now.includes(before)) return;
+  const { passages } = await backend.findWords({ words: before, whole: true, any_case: false });
+  if (!passages.length) return;
+  const show = () => {
+    prepare(before, now);
+    run(showReplace());
+  };
+  offerUndo(texts.replacing.still(before, passages.length), show, texts.replacing.showThem);
 }
 
 /** Without a question, since it can be undone, unless a map disappears too. */
@@ -954,6 +1007,41 @@ function deleteRecord(record: Named) {
     button(texts.cancel, () => dialog.close()),
   ]);
 }
+
+/** Several at once. The question names them, since one click can choose very many. */
+function deleteRecords(records: Named[], done: () => void) {
+  const dialog = $<HTMLDialogElement>("ask");
+  const ids = records.map((r) => r.id);
+  const remove = async () => {
+    dialog.close();
+    const shown = openPage && ids.includes(openPage) ? openPage : undefined;
+    await saveAll();
+    await backend.removeRecords(ids);
+    done();
+    const said = texts.severalInTrash(ids.length);
+    if (shown) {
+      opening++;
+      steps.leave();
+      // What is written is saved already.
+      await closeEditors();
+      openPage = shownPage = undefined;
+      fillPage(make("p", said));
+      await refresh();
+    } else await showAgain();
+    offerUndo(said, () =>
+      run(backend.bringBackRecords(ids).then(() => (shown && !openPage ? open(shown) : showAgain()))),
+    );
+  };
+  const maps = overview.maps.filter((m) => ids.includes(m.record)).map((m) => m.name);
+  const names = records.map((r) => r.name);
+  ask(texts.deleteSeveral(ids.length), texts.andMore(names.slice(0, MOST_NAMED), Math.max(0, names.length - MOST_NAMED)), [
+    make("p", [maps.length ? texts.mapsGoToo(maps.join(", ")) : "", texts.canComeBack].filter(Boolean).join(" ")),
+    button(texts.delete, () => run(remove())),
+    button(texts.cancel, () => dialog.close()),
+  ]);
+}
+/** In the question before several are deleted. */
+const MOST_NAMED = 12;
 
 async function bringBack(record: string) {
   await backend.bringBack(record);
@@ -1034,6 +1122,17 @@ const showTemplates = (): Promise<void> =>
   );
 const showSimilar = (): Promise<void> =>
   showOwn("similar", () => similarPage({ overview: () => overview, openRecord, change: (work) => run(join(work)) }));
+const showReplace = (): Promise<void> =>
+  showOwn("replace", () =>
+    replacePage({ overview: () => overview, openRecord, change: (work) => run(saveAll().then(work).finally(showReplace)) }),
+  );
+/** With the selected words as those that are looked for. */
+async function openReplace() {
+  const selected = String(getSelection() ?? "").trim();
+  if (selected && selected.length < 100 && !selected.includes("\n")) prepare(selected, "");
+  await showReplace();
+  $<HTMLInputElement>(selected ? "new-words" : "words").focus();
+}
 const join = async (work: () => Promise<unknown>) => {
   await saveAll();
   await work();
@@ -1105,6 +1204,7 @@ async function showSession(wanted?: string, step?: string): Promise<void> {
         saves++;
         run(refreshStatus("saved"));
       },
+      linkNames: (some) => findNames(some),
       onError: showError,
     });
   }
@@ -1162,6 +1262,7 @@ async function showAgain(): Promise<void> {
 const ownPages: Record<string, () => Promise<void>> = {
   templates: showTemplates,
   similar: showSimilar,
+  replace: showReplace,
   gaps: showGaps,
   timeline: showTimeline,
   sessions: showSessions,
@@ -2163,6 +2264,7 @@ function setUp() {
         })(),
       ),
     deleteRecord,
+    deleteRecords,
     campaigns: () => worlds.find((w) => w.id === worldHere())?.campaigns ?? [],
     enter: (id) => run(enter(id)),
     play: (campaign) => run(play(campaign)),
@@ -2261,19 +2363,48 @@ function setUp() {
       map?.cover(covered());
     },
   });
+  second = new Second({
+    overview: () => overview,
+    openPage: () => openPage,
+    write: open,
+    changed: () => {
+      const beside = $("read-beside");
+      beside.setAttribute("aria-pressed", String(second.isOpen));
+      beside.title = second.isOpen ? texts.closeSecond : texts.readBeside;
+      beside.setAttribute("aria-label", beside.title);
+      if (second.isOpen) network.close();
+      map?.cover(covered());
+    },
+    onError: showError,
+  });
+  $("read-beside").append(icon("columns"));
+  $("read-beside").title = texts.readBeside;
+  $("read-beside").setAttribute("aria-label", texts.readBeside);
+  $("read-beside").onclick = () => (second.isOpen ? second.close() : second.choose());
+  setUpBeside((id) => {
+    if (document.querySelector("dialog[open]")) return;
+    // With nothing to stand beside, it opens as usual.
+    if ($("panel").hidden || tracker) run(open(id));
+    else second.show(id);
+  });
   $("add-map").textContent = texts.addMap;
   $("new-name").setAttribute("aria-label", texts.newRecord);
   $("world").onclick = showWorlds;
   setUpTools({
     notes: openNotes,
     timeline: () => run(showTimeline()),
-    network: () => (network.isOpen ? network.close() : run(network.open())),
+    network: () => {
+      if (network.isOpen) return network.close();
+      second.close();
+      run(network.open());
+    },
     templates: () => run(showTemplates()),
     sessions: () => run(showSessions()),
     knowledge: () => run(showKnowledge()),
     combats: () => run(showCombats()),
     "for-the-world": () => run(showProposals()),
     similar: () => run(showSimilar()),
+    replace: () => run(openReplace()),
     gaps: () => run(showGaps()),
     trash: () => run(showTrash()),
   });
@@ -2283,6 +2414,11 @@ function setUp() {
     dropUndo();
     run(saveAll().then(() => showPlayerView(overview.name, showError, afterPlayerView)));
   };
+  document.addEventListener("keydown", (event) => {
+    if (!event.shiftKey || !(event.ctrlKey || event.metaKey) || event.code !== "KeyH") return;
+    event.preventDefault();
+    if (!document.querySelector("dialog[open]") && $("players").hidden && place) run(openReplace());
+  });
   document.addEventListener("keydown", (event) => {
     if (!event.shiftKey || !(event.ctrlKey || event.metaKey) || event.code !== "KeyN") return;
     event.preventDefault();
@@ -2365,7 +2501,7 @@ async function start() {
   return now.self_test;
 }
 
-export const state = () => ({ worlds, overview, editors, map, coast, political, sync, page: openPage, network, environment });
+export const state = () => ({ worlds, overview, editors, map, coast, political, sync, page: openPage, network, environment, second });
 
 // A file that is dropped beside the place for it would open instead of the application.
 for (const type of ["dragover", "drop"] as const) {

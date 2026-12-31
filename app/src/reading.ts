@@ -8,6 +8,7 @@ import { asText } from "./fields";
 import { lookOf, paint } from "./look";
 import { readOnlyGallery } from "./pictures";
 import { leads } from "./preview";
+import { recordOf } from "./record-links";
 import { texts } from "./texts";
 
 /** What there is around the page. Links lead only to these records. */
@@ -78,4 +79,4 @@ export class Reading {
 
 /** Not even that a page exists is told, so its link becomes plain text. */
 const withoutLinksTo = (text: string, hidden: (id: string) => boolean) =>
-  text.replace(/\[((?:\\.|[^\]\\])*)\]\(record:([^)]*)\)/g, (link, name, id) => (hidden(id) ? name : link));
+  text.replace(/\[((?:\\.|[^\]\\])*)\]\((record:[^)]*)\)/g, (link, name, to) => (hidden(recordOf(to)!) ? name : link));

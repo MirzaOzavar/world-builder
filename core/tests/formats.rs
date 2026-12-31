@@ -316,3 +316,21 @@ fn a_calendar_has_weekdays_since_the_twenty_first_version() {
         assert_eq!(today.is_some(), version >= 21);
     }
 }
+
+#[test]
+fn a_link_can_keep_its_words_since_the_twenty_third_version() {
+    for version in 1..=DATA_VERSION {
+        let s = setup();
+        let dir = s.dir.path().join("old");
+        copy_folder(&sample(version).join("backup"), &dir);
+        let store = Store::open(&dir, "PC", s.pc_clock.clone()).unwrap();
+        let sections = store.all("section").unwrap();
+        let has = |words: &str| {
+            sections.iter().any(|s| {
+                matches!(&s.body, Body::Section { content: Content::Text(t), .. } if t.contains(words))
+            })
+        };
+        assert!(has("[Akçakale](record:"));
+        assert_eq!(has("#written)"), version >= 23);
+    }
+}

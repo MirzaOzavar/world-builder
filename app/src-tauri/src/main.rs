@@ -36,10 +36,10 @@ use tauri::{
 use update::{Check, Updates};
 use view::{Found, Named, Overview, PageView, Sent, TieView};
 use world_builder_core::{
-    Body, CampaignMode, Choice, Content, Draft, DriveTransport, Error, FieldKind, FolderTransport,
-    Home, Id, Joined, Month, NewRoad, Outcome, Period, PinOpens, Progress, Recovered, RoadChanges,
-    Scope, Store, SystemClock, Today, Transport, Truth, Viewer, Visibility, Week, When, Writing,
-    new_section,
+    Body, CampaignMode, Choice, Chosen, Content, Draft, DriveTransport, Error, FieldKind, Filed,
+    FolderTransport, Home, Id, Joined, Month, NewRoad, Outcome, Period, PinOpens, Progress,
+    Recovered, RoadChanges, Scope, Store, SystemClock, Today, Transport, Truth, Viewer, Visibility,
+    Wanted, Week, When, Writing, new_section,
 };
 
 type Answer<T> = Result<T, String>;
@@ -52,6 +52,8 @@ struct App {
     data: Data,
     /// The last two records that were made one, for undoing it.
     joined: Mutex<Option<Joined>>,
+    /// What the last replacing of words changed, for undoing it.
+    replaced: Mutex<Option<Joined>>,
     background: Background,
     google: Arc<Google>,
     updates: Updates,
@@ -131,6 +133,7 @@ impl App {
             recovered,
             data: Data::new(store, open()?)?,
             joined: Mutex::new(None),
+            replaced: Mutex::new(None),
             background,
             google,
             closing: AtomicBool::new(false),
@@ -933,6 +936,30 @@ fn separate_records(app: State<App>) -> Answer<()> {
     }
 }
 
+/// Every place in the world and its campaigns where the words stand.
+#[tauri::command(async)]
+fn find_words(app: State<App>, place: Id, wanted: Wanted) -> Answer<view::WordsFound> {
+    read(&app, |s| Ok(s.find_words(&place, &wanted)?.into()))
+}
+
+/// Puts `to` in the chosen places.
+#[tauri::command(async)]
+fn replace_words(app: State<App>, wanted: Wanted, to: String, chosen: Vec<Chosen>) -> Answer<()> {
+    let replaced = write(&app, |s| s.replace_words(&wanted, &to, &chosen))?;
+    *app.replaced.lock().map_err(|e| e.to_string())? = Some(replaced);
+    Ok(())
+}
+
+/// Undoes the last replacing. What was written in the same texts since then stays.
+#[tauri::command(async)]
+fn put_words_back(app: State<App>) -> Answer<()> {
+    let replaced = app.replaced.lock().map_err(|e| e.to_string())?.take();
+    match replaced {
+        Some(replaced) => write(&app, |s| s.separate(&replaced)),
+        None => Ok(()),
+    }
+}
+
 #[tauri::command(async)]
 fn gaps(app: State<App>, place: Id) -> Answer<Vec<view::GapView>> {
     read(&app, |s| {
@@ -1272,7 +1299,20 @@ fn set_category(app: State<App>, place: Id, record: Id, category: Id, member: bo
     write(&app, |s| set_member(s, &place, &record, &category, member))
 }
 
-/// A campaign puts the world's records in its own categories only.
+/// Puts several records in categories and takes them out, all or none. The answer is
+/// what to send to have it as before.
+#[tauri::command(async)]
+fn file_records(app: State<App>, place: Id, wanted: Vec<Filed>) -> Answer<Vec<Filed>> {
+    write(&app, |s| {
+        s.atomically(|s| {
+            for one in &wanted {
+                may_file(s, &place, &one.record, &one.category)?;
+            }
+            s.file_records(&wanted)
+        })
+    })
+}
+
 fn set_member(
     s: &mut Store,
     place: &str,
@@ -1280,6 +1320,12 @@ fn set_member(
     category: &str,
     member: bool,
 ) -> Result<(), Error> {
+    may_file(s, place, record, category)?;
+    s.set_category(record, category, member)
+}
+
+/// A campaign puts the world's records in its own categories only.
+fn may_file(s: &Store, place: &str, record: &str, category: &str) -> Result<(), Error> {
     let of_world = matches!(s.get(category)?.body, Body::Category { campaign: None, .. });
     let allowed = {
         let view = s.view(s.scope_of(place)?, Viewer::Owner)?;
@@ -1291,7 +1337,7 @@ fn set_member(
             "the structure of the world is changed in the world".into(),
         ));
     }
-    s.set_category(record, category, member)
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -1361,6 +1407,33 @@ fn rename_record(app: State<App>, place: Id, record: Id, name: String) -> Answer
 #[tauri::command(async)]
 fn delete_record(app: State<App>, place: Id, record: Id) -> Answer<()> {
     write(&app, |s| s.remove(s.scope_of(&place)?, &record))
+}
+
+/// Several at once, all or none.
+#[tauri::command(async)]
+fn remove_records(app: State<App>, place: Id, records: Vec<Id>) -> Answer<()> {
+    write(&app, |s| s.remove_all(s.scope_of(&place)?, &records))
+}
+
+/// After [`remove_records`].
+#[tauri::command(async)]
+fn bring_back_records(app: State<App>, place: Id, records: Vec<Id>) -> Answer<()> {
+    write(&app, |s| s.bring_back_all(s.scope_of(&place)?, &records))
+}
+
+/// Makes a record like another one, with those of its links that are wanted.
+#[tauri::command(async)]
+fn copy_record(
+    app: State<App>,
+    place: Id,
+    record: Id,
+    name: String,
+    links: Vec<Id>,
+    pictures: bool,
+) -> Answer<Id> {
+    write(&app, |s| {
+        s.copy_record(s.scope_of(&place)?, &record, &name, &links, pictures)
+    })
 }
 
 #[tauri::command(async)]
@@ -2282,6 +2355,9 @@ fn main() {
             similar,
             join_records,
             separate_records,
+            find_words,
+            replace_words,
+            put_words_back,
             gaps,
             page,
             save_text,
@@ -2306,6 +2382,10 @@ fn main() {
             add_picture,
             set_caption,
             set_category,
+            file_records,
+            remove_records,
+            bring_back_records,
+            copy_record,
             add_category,
             rename_category,
             move_category,

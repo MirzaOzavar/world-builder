@@ -231,7 +231,7 @@ fn fill(s: &mut Store) -> Result<()> {
     let fate = section(
         None,
         Content::Text(format!(
-            "**Alive**, seen in [Akçakale](record:{town}).\n\n- ğüşıöç İ"
+            "**Alive**, seen in [Akçakale](record:{town}) and near [the white town](record:{town}#written).\n\n- ğüşıöç İ"
         )),
         Truth::True,
         Writing::Finished,

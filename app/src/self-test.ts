@@ -1245,6 +1245,7 @@ async function steps() {
     await until("both closed", () => area.hidden && !pageShown());
     await backend.removeRecords([lamp]);
     await openRecord("Yelda");
+  });
 
   await check("one row of buttons on the map, lists under them, and a strip of tools", async () => {
     const at = (id: string) => document.getElementById(id)!;

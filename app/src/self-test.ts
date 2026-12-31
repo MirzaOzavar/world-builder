@@ -332,19 +332,37 @@ async function steps() {
     equal(await stored("The Grey Heron"), "IŞIK, ışık, İğde, çöğür ve şimşek.\n\nA ship.", "text");
   });
 
-  await check("bold, heading and list buttons, and undo", async () => {
+  const formatBar = () => document.querySelector<HTMLElement>(".format-bar");
+  await check("the bar over selected text: bold, heading and list, and undo", async () => {
     await openRecord("Işık Limanı");
     const editor = atEnd();
-    const press = (label: string) =>
-      [...document.querySelectorAll<HTMLButtonElement>(".toolbar button")].find((b) => b.textContent === label)!.click();
+    const press = async (format: string) => (await until("the bar", formatBar)).querySelector<HTMLElement>(`[data-format="${format}"]`)!.click();
+    /** The word that ends the text. */
+    const selectLast = (word: string) => {
+      const end = editor.state.doc.content.size - 1;
+      editor.commands.setTextSelection({ from: end - word.length, to: end });
+    };
     await type("A harbour.");
+    equal(!!formatBar(), false, "a bar without a selection");
     editor.commands.setTextSelection({ from: 3, to: 10 });
-    press(texts.bold);
+    const { top, left, right, height } = (await until("the bar", formatBar)).getBoundingClientRect();
+    const word = editor.view.coordsAtPos(3);
+    const beside = top + height <= word.top || top >= word.bottom;
+    if (!beside || !height || left < 0 || right > innerWidth) throw new Error(`the bar is at ${[left, top, right]}, the text at ${word.top}`);
+    await press("bold");
+    equal(formatBar()!.querySelector("[data-format=bold]")!.getAttribute("aria-pressed"), "true", "bold is marked");
+    editor.view.dom.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    equal(!!formatBar(), false, "a bar after Esc");
     atEnd();
     await type("\nFener");
-    press(texts.heading);
+    selectLast("Fener");
+    await press("heading");
+    atEnd();
+    equal(!!formatBar(), false, "a bar after the selection");
     await type("\nbirinci");
-    press(texts.list);
+    selectLast("birinci");
+    await press("bulletList");
+    editor.commands.setTextSelection(editor.state.doc.content.size - 3);
     await type("\nikinci");
     await saved();
     const text = "A **harbour**.\n\n### Fener\n\n- birinci\n- ikinci";
@@ -3420,6 +3438,50 @@ async function steps() {
     click(".about .chip button");
     await until("taken out", () => listed(".record").length === 1);
     if (color() === ofPlaces) throw new Error("the page keeps the color of a place");
+  });
+
+  await check("what a page is stands in one line, and opens for changing", async () => {
+    await openRecord("Akçakale");
+    const line = () => document.getElementById("about-line")!;
+    const shown = () => !!document.getElementById("template")!.getClientRects().length;
+    equal([shown(), line().getAttribute("aria-expanded")], [false, "false"], "open at first");
+    if (!line().textContent!.includes("Economy & Technology")) throw new Error(`the line says ${line().textContent}`);
+    if (line().getBoundingClientRect().height > 40) throw new Error("more than one line");
+    line().click();
+    equal(shown(), true, "after a click");
+    // It stays so on the next page.
+    await openRecord("Eski Liman");
+    equal(shown(), true, "on another page");
+    line().click();
+    equal(shown(), false, "closed again");
+  });
+
+  await check("sections fold, stay folded, and open for what is found", async () => {
+    await openRecord("Akçakale");
+    click("#add-section");
+    fill("#ask input", "Kilerler");
+    submit("#ask form");
+    await until("the section", () => titled("Kilerler"));
+    atEnd();
+    await type("Zeytinyağı küpleri.");
+    await saved();
+    const seen = (title: string) => !!titled(title)!.getClientRects().length;
+    const arrow = () => titled("Kilerler")!.closest("article")!.querySelector<HTMLElement>(".fold")!;
+    arrow().click();
+    equal([seen("Kilerler"), arrow().getAttribute("aria-expanded")], [false, "false"], "folded");
+    await openRecord("Eski Liman");
+    await openRecord("Akçakale");
+    equal(seen("Kilerler"), false, "still folded");
+    fill("#search", "zeytinyağı");
+    (await until("the result", () => document.querySelector<HTMLElement>(".results button"))).click();
+    await until("the page", () => titled("Kilerler") && seen("Kilerler"));
+    click("#page .menu button", texts.foldAll);
+    const texted = () => [...document.querySelectorAll<HTMLElement>("#page article[data-section] .tiptap")].filter((e) => e.getClientRects().length).length;
+    equal(texted(), 0, "texts when all are folded");
+    click("#page .menu button", texts.unfoldAll);
+    if (texted() < 2) throw new Error("not all are unfolded");
+    click(`#page [aria-label="${texts.deleteThis("Kilerler")}"]`);
+    await until("deleted", () => !titled("Kilerler"));
   });
 
   await check("own categories: adding, renaming, moving, deleting and bringing back", async () => {

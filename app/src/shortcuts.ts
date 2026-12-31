@@ -34,7 +34,10 @@ const LIST: [string, [Ways, string][]][] = [
     words.writing,
     [
       [[["@"]], words.link],
+      [[[words.selectText]], words.formats],
       [[[ctrl, "B"], [ctrl, "I"]], words.bold],
+      [[["-", words.space]], words.startList],
+      [[["###", words.space]], words.startHeading],
       [[[ctrl, "Z"], [ctrl, shift, "Z"]], words.undo],
       [[[ctrl, "Enter"]], words.keepNote],
     ],

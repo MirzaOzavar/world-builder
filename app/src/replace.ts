@@ -76,7 +76,7 @@ function found(passages: Passage[], more: boolean, asked: Wanted, to: HTMLInputE
   const boxes = new Map<Passage, HTMLInputElement>();
   /** The boxes of whole pages. */
   const pages: { box: HTMLInputElement; of: Passage[] }[] = [];
-  const everything = tick(texts.selectAll, true);
+  const everything = tick(texts.tickAll, true);
   pages.push({ box: everything.box, of: passages });
   const status = make("span", "", "counts");
   status.setAttribute("role", "status");

@@ -400,7 +400,7 @@ export async function linkNames(editors: Editor[], options: LinkNamesOptions) {
     label.append(box, make("span", text));
     return { box, label };
   };
-  const { box: every, label: everything } = tick(texts.selectAll);
+  const { box: every, label: everything } = tick(texts.tickAll);
   const { box: first, label: onlyFirst } = tick(texts.onlyFirst);
   const boxes: HTMLInputElement[] = [];
   const makeThem = button("", () => {

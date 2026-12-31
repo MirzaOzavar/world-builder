@@ -36,7 +36,7 @@ use tauri::{
 use update::{Check, Updates};
 use view::{Found, Named, Overview, PageView, Sent, TieView};
 use world_builder_core::{
-    Body, CampaignMode, Choice, Chosen, Content, Draft, DriveTransport, Error, FieldKind,
+    Body, CampaignMode, Choice, Chosen, Content, Draft, DriveTransport, Error, FieldKind, Filed,
     FolderTransport, Home, Id, Joined, Month, NewRoad, Outcome, Period, PinOpens, Progress,
     Recovered, RoadChanges, Scope, Store, SystemClock, Today, Transport, Truth, Viewer, Visibility,
     Wanted, Week, When, Writing, new_section,
@@ -1299,7 +1299,20 @@ fn set_category(app: State<App>, place: Id, record: Id, category: Id, member: bo
     write(&app, |s| set_member(s, &place, &record, &category, member))
 }
 
-/// A campaign puts the world's records in its own categories only.
+/// Puts several records in categories and takes them out, all or none. The answer is
+/// what to send to have it as before.
+#[tauri::command(async)]
+fn file_records(app: State<App>, place: Id, wanted: Vec<Filed>) -> Answer<Vec<Filed>> {
+    write(&app, |s| {
+        s.atomically(|s| {
+            for one in &wanted {
+                may_file(s, &place, &one.record, &one.category)?;
+            }
+            s.file_records(&wanted)
+        })
+    })
+}
+
 fn set_member(
     s: &mut Store,
     place: &str,
@@ -1307,6 +1320,12 @@ fn set_member(
     category: &str,
     member: bool,
 ) -> Result<(), Error> {
+    may_file(s, place, record, category)?;
+    s.set_category(record, category, member)
+}
+
+/// A campaign puts the world's records in its own categories only.
+fn may_file(s: &Store, place: &str, record: &str, category: &str) -> Result<(), Error> {
     let of_world = matches!(s.get(category)?.body, Body::Category { campaign: None, .. });
     let allowed = {
         let view = s.view(s.scope_of(place)?, Viewer::Owner)?;
@@ -1318,7 +1337,7 @@ fn set_member(
             "the structure of the world is changed in the world".into(),
         ));
     }
-    s.set_category(record, category, member)
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -1388,6 +1407,33 @@ fn rename_record(app: State<App>, place: Id, record: Id, name: String) -> Answer
 #[tauri::command(async)]
 fn delete_record(app: State<App>, place: Id, record: Id) -> Answer<()> {
     write(&app, |s| s.remove(s.scope_of(&place)?, &record))
+}
+
+/// Several at once, all or none.
+#[tauri::command(async)]
+fn remove_records(app: State<App>, place: Id, records: Vec<Id>) -> Answer<()> {
+    write(&app, |s| s.remove_all(s.scope_of(&place)?, &records))
+}
+
+/// After [`remove_records`].
+#[tauri::command(async)]
+fn bring_back_records(app: State<App>, place: Id, records: Vec<Id>) -> Answer<()> {
+    write(&app, |s| s.bring_back_all(s.scope_of(&place)?, &records))
+}
+
+/// Makes a record like another one, with those of its links that are wanted.
+#[tauri::command(async)]
+fn copy_record(
+    app: State<App>,
+    place: Id,
+    record: Id,
+    name: String,
+    links: Vec<Id>,
+    pictures: bool,
+) -> Answer<Id> {
+    write(&app, |s| {
+        s.copy_record(s.scope_of(&place)?, &record, &name, &links, pictures)
+    })
 }
 
 #[tauri::command(async)]
@@ -2334,6 +2380,10 @@ fn main() {
             add_picture,
             set_caption,
             set_category,
+            file_records,
+            remove_records,
+            bring_back_records,
+            copy_record,
             add_category,
             rename_category,
             move_category,

@@ -359,7 +359,7 @@ async function steps() {
   await check("the tools stand in the top bar, with their names as far as there is room", async () => {
     const header = document.querySelector<HTMLElement>("header")!;
     const shown = () => [...document.querySelectorAll<HTMLElement>("#tools button")].filter((b) => !b.hidden);
-    equal(shown().map((b) => b.id), ["notes", "timeline", "network", "templates", "similar", "gaps", "trash"], "tools of a world");
+    equal(shown().map((b) => b.id), ["notes", "timeline", "network", "templates", "similar", "replace", "gaps", "trash"], "tools of a world");
     const fits = () => {
       const edges = [...header.children].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
       edges.forEach((r, i) => {
@@ -377,7 +377,7 @@ async function steps() {
         fits();
         const place = header.dataset.names!;
         if (places.at(-1) !== place) places.push(place);
-        equal(named(), place === "none" ? 0 : 7, `names in ${width} pixels`);
+        equal(named(), place === "none" ? 0 : 8, `names in ${width} pixels`);
       }
       // The widest it can become: a question from the other computer as well.
       attention.hidden = false;
@@ -5750,6 +5750,7 @@ async function steps() {
   const sample = state().worlds.find((w) => w.name === "Sample World")!.id;
   await network();
   await charts();
+  await linking();
   await openWorld(sample);
   await speed();
 }
@@ -6183,6 +6184,20 @@ async function speed() {
       });
     }
   });
+  await check("names and words of it", async () => {
+    await timed("finding the names in a page", 1500, async () => {
+      click("#page .link-names");
+      await until("the names", () => dialog("ask").open);
+      await drawn();
+    });
+    dialog("ask").close();
+    const { name } = state().overview.records[1500];
+    await timed("finding words everywhere", 1500, () =>
+      backend.findWords({ words: name, whole: true, any_case: false }));
+    // More than are ever shown.
+    await timed("finding a letter everywhere", 3000, () =>
+      backend.findWords({ words: "e", whole: false, any_case: true }));
+  });
   await check("its categories as boxes", async () => {
     click("#by-category");
     click(`#views [aria-label="${texts.asBoxes}"]`);
@@ -6253,5 +6268,171 @@ async function speed() {
     });
     fill("#search", "");
     await opened("First place");
+  });
+}
+
+/** Links made from words that are written already, and words replaced everywhere. */
+async function linking() {
+  const press = (target: Element, key: string, how: KeyboardEventInit = {}) =>
+    target.dispatchEvent(new KeyboardEvent("keydown", { key, code: `Key${key.toUpperCase()}`, bubbles: true, cancelable: true, ...how }));
+  const mac = navigator.userAgent.includes("Mac");
+  const main = mac ? { metaKey: true } : { ctrlKey: true };
+  const text = async (record: string) => (await stored(record)) ?? "";
+  const chooser = () => document.querySelector<HTMLElement>(".link-chooser");
+  const field = () => chooser()!.querySelector("input")!;
+  const select = (words: string) => {
+    const { editor } = state().editors.at(-1)!;
+    let from = -1;
+    editor.state.doc.descendants((node, at) => {
+      const found = node.isText ? node.text!.indexOf(words) : -1;
+      if (found >= 0 && from < 0) from = at + found;
+    });
+    if (from < 0) throw new Error(`"${words}" is not in the text`);
+    editor.commands.setTextSelection({ from, to: from + words.length });
+    editor.view.focus();
+    return editor;
+  };
+  const link = (name: string, words = name) => `[${words}](record:${recordId(name)}${words === name ? "" : "#written"})`;
+  const row = (words: string) =>
+    [...document.querySelectorAll<HTMLElement>(".names-found li")].find((r) => r.querySelector("strong")!.textContent === words);
+  const ticked = (words: string) => row(words)!.querySelector<HTMLInputElement>("input")!.checked;
+
+  await check("records for links", async () => {
+    await openWorld(await backend.createWorld("World of names"));
+    for (const name of ["Dorun Halvek", "Kelvar Empire", "The Harvest", "Işıklı Köy", "Old Harbor"]) await addRecord(name);
+    const character = state().overview.templates.find((t) => t.key === "character")!.id;
+    await backend.setTemplate(recordId("Dorun Halvek"), character);
+    await backend.saveName(recordId("Kelvar Empire"), null, "Land of Silk", {
+      truth: "true", believed_by: "", from: null, to: null, note: "",
+    });
+    await addRecord("Old Harbor");
+    await addRecord("Stone Well");
+    atEnd();
+    await type("Stone Well lies in the Kelvar Empire. Dorun Halvek'in evi Işıklı Köy'de. Dorun came from the Land of Silk. The king of Kelvar Empire saw Old Harbor. Harvest is late, like every harvest.");
+    await saved();
+  });
+
+  await check("the selected words become a link and stay as they are", async () => {
+    const before = await text("Stone Well");
+    const editor = select("The king");
+    press(editor.view.dom, "l", main);
+    await until("the chooser", chooser);
+    equal(field().value, "The king", "what is looked for");
+    field().value = "kelvar";
+    field().dispatchEvent(new Event("input"));
+    equal(chooser()!.querySelector("li")!.textContent, "Kelvar Empire", "the first");
+    press(field(), "Enter");
+    await until("no chooser", () => !chooser());
+    await saved();
+    equal(await text("Stone Well"), before.replace("The king", link("Kelvar Empire", "The king")), "the link");
+    // The name of a record needs no more than Enter, and its ending stays outside.
+    select("Dorun Halvek'in");
+    press(editor.view.dom, "l", main);
+    await until("the chooser", chooser);
+    equal(field().value, "Dorun Halvek", "without its ending");
+    press(field(), "Enter");
+    await saved();
+    equal((await text("Stone Well")).includes(`${link("Dorun Halvek")}'in evi`), true, "a link with an ending");
+    // Reading it again changes nothing.
+    await openRecord("Kelvar Empire");
+    equal(document.querySelector(".backlinks button")?.textContent, "Stone Well", "linked from");
+    await openRecord("Stone Well");
+    const shown = () => [...document.querySelectorAll("#page .tiptap a")].map((a) => a.textContent);
+    equal(shown(), ["Dorun Halvek", "The king"], "links of the page");
+    document.querySelectorAll<HTMLElement>("#page .tiptap a")[1].dispatchEvent(new MouseEvent("pointerover"));
+    // From the button, with the cursor in the link, it is taken out again.
+    const again = state().editors.at(-1)!;
+    let inside = 0;
+    again.editor.state.doc.descendants((node, at) => {
+      if (node.isText && node.text === "The king") inside = at + 3;
+    });
+    again.editor.commands.setTextSelection(inside);
+    click("#page .toolbar button", texts.linkButton);
+    await until("the chooser", chooser);
+    const out = [...chooser()!.querySelectorAll("li")].find((l) => l.textContent === texts.removeFromText)!;
+    out.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    await saved();
+    equal(shown(), ["Dorun Halvek"], "one link is left");
+    press(again.editor.view.dom, "l", main);
+    await until("the chooser", chooser);
+    press(field(), "Escape");
+    equal([!!chooser(), document.activeElement === again.editor.view.dom], [false, true], "back in the text");
+  });
+
+  await check("names in a text become links, after a look at them", async () => {
+    const before = await text("Stone Well");
+    click("#page .link-names");
+    await until("the names", () => dialog("ask").open && document.querySelector(".names-found"));
+    equal(
+      [...document.querySelectorAll(".names-found strong")].map((s) => s.textContent),
+      ["Kelvar Empire", "Işıklı Köy", "Land of Silk", "Dorun", "Old Harbor", "Harvest"],
+      "the names",
+    );
+    equal(["Kelvar Empire", "Işıklı Köy", "Land of Silk", "Dorun", "Old Harbor", "Harvest"].map(ticked), [true, true, true, false, false, false], "sure ones");
+    equal(row("Old Harbor")!.querySelectorAll("option").length, 2, "two records with this name");
+    const count = () => document.querySelector("#ask .main")!.textContent;
+    equal(count(), texts.makeLinks(4), "how many");
+    click(".ticks .tick", texts.onlyFirst);
+    equal(count(), texts.makeLinks(2), "only the first of each");
+    click(".ticks .tick", texts.onlyFirst);
+    row("Dorun")!.querySelector("input")!.click();
+    click("#ask .main");
+    await saved();
+    const now = await text("Stone Well");
+    const parts = [link("Kelvar Empire"), `${link("Işıklı Köy")}'de`, link("Kelvar Empire", "Land of Silk"), `${link("Dorun Halvek", "Dorun")} came`];
+    for (const part of parts) if (!now.includes(part)) throw new Error(`no ${part} in ${now}`);
+    equal(now.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1"), before.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1"), "the words");
+    // Undone where they are, also after more was written.
+    atEnd();
+    await type(" More.");
+    click(".undone button", texts.undo);
+    await saved();
+    equal(await text("Stone Well"), `${before} More.`, "undone");
+  });
+
+  await check("a corrected name is corrected in the whole world", async () => {
+    await openRecord("Dorun Halvek");
+    click("#page .menu button");
+    click("#page .menu button", texts.rename);
+    fill("#ask input", "Dorun Halvick");
+    submit("#ask form");
+    await opened("Dorun Halvick");
+    // Its link follows by itself, so it is written nowhere.
+    await wait(300);
+    equal(document.querySelector(".undone"), null, "nothing to offer");
+    await openRecord("Işıklı Köy");
+    atEnd();
+    await type("Kelvar Empire, **x** and the kelvar empire. Kelvar Empire'ın köyü.");
+    await saved();
+    await openRecord("Kelvar Empire");
+    click("#page .menu button");
+    click("#page .menu button", texts.rename);
+    fill("#ask input", "Kelver Empire");
+    submit("#ask form");
+    await until("the offer", () => document.querySelector(".undone")?.textContent?.includes(texts.replacing.showThem));
+    click(".undone button", texts.replacing.showThem);
+    const list = () => [...document.querySelectorAll(".passages .passage")];
+    await until("the places", () => heading() === texts.replace && list().length);
+    equal([...document.querySelectorAll(".passages .name")].map((n) => n.textContent), ["Işıklı Köy", "Stone Well"], "the pages");
+    equal(list().length, 4, "the places");
+    // One stays as it is.
+    list()[1].querySelector("input")!.click();
+    equal(document.getElementById("replace-all")!.textContent, texts.replacing.replace(3), "how many");
+    click("#replace-all");
+    await until("only one is left", () => list().length === 1);
+    const village = await text("Işıklı Köy");
+    equal(village.startsWith("Kelver Empire, "), true, village);
+    equal(village.endsWith("Kelvar Empire'ın köyü."), true, village);
+    equal((await text("Stone Well")).split("Kelver Empire").length, 3, "both in the other text");
+    click(".undone button", texts.undo);
+    await until("all again", () => list().length === 4);
+    // With small letters too, from the keys.
+    press(document.body, "h", { ...main, shiftKey: true });
+    await until("the field", () => document.activeElement?.id === "words");
+    click(".replace-form .tick", texts.replacing.sameCase);
+    await until("the small ones", () => list().length === 5);
+    fill("#words", "zeppelin");
+    submit(".replace-form");
+    await until("nothing", () => document.querySelector("#page .calm")?.textContent === texts.replacing.nothing("zeppelin"));
   });
 }

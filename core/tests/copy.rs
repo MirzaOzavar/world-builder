@@ -49,6 +49,8 @@ fn inn(s: &mut Store) -> Inn {
     s.add_section(&inn, "Rooms", "Six small ones.").unwrap();
     let scope = Scope::World(&world);
     let near = relation_id(&world, "lives_in");
+    let bar = format!("[The house](record:{inn}#written) serves ale.");
+    s.add_section(&inn, "Bar", &bar).unwrap();
     let link = s.connect(scope, &inn, &near, &city).unwrap();
     let category = s.add_category(scope, None, "Inns").unwrap();
     s.set_category(&inn, &category, true).unwrap();
@@ -101,11 +103,13 @@ fn a_copy_has_the_texts_and_the_original_stays() {
     // What it says of itself is said of the copy.
     let (inn, city) = (&copy, &x.city);
     let first = format!("The [Red Inn](record:{inn}) of [Harbour Town](record:{city}).");
+    let bar = format!("[The house](record:{inn}#written) serves ale.");
     assert_eq!(
         texts(&new.sections),
         [
             ("Description".to_string(), first),
-            ("Rooms".to_string(), "Six small ones.".to_string())
+            ("Rooms".to_string(), "Six small ones.".to_string()),
+            ("Bar".to_string(), bar)
         ]
     );
     assert_eq!(new.categories, vec![x.category.clone()]);
@@ -160,10 +164,10 @@ fn a_copy_made_in_a_campaign_stays_there() {
     // What a campaign proposes to add to the inn is not in a copy made in the world.
     let addition = new_section(&x.inn, "Cellar", Content::Text("A tunnel.".into()));
     s.pc.create(scope, addition, false).unwrap();
-    assert_eq!(page(&s.pc, &x.world, &x.inn).sections.len(), 3);
+    assert_eq!(page(&s.pc, &x.world, &x.inn).sections.len(), 4);
     let copy =
         s.pc.copy_record(Scope::World(&x.world), &x.inn, "Blue Inn", &[], false);
-    assert_eq!(page(&s.pc, &x.world, &copy.unwrap()).sections.len(), 2);
+    assert_eq!(page(&s.pc, &x.world, &copy.unwrap()).sections.len(), 3);
 
     // What belongs to the campaign alone has a copy that does too, and a session none.
     let session = s.pc.create_session(&campaign, "First night").unwrap();

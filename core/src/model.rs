@@ -190,7 +190,8 @@ pub struct Condition {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "value", rename_all = "snake_case")]
 pub enum Content {
-    /// Markdown. A link to a record is `[Name](record:identity)`.
+    /// Markdown. A link to a record is `[Name](record:identity)` and shows its name, or
+    /// `[the king](record:identity#written)` and keeps its words.
     Text(String),
     /// Kept as written, so that nothing is rounded.
     Number(String),

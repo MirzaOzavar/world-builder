@@ -65,7 +65,7 @@ Whatever you delete can be brought back with ${b(texts.undo)} or from the trash,
 
 1. **Your world.** The name at the top left opens the list of worlds and campaigns. Beside it are back and forward. ${show("world")}
 2. **Search.** Finds pages, words in texts, combats, notes and more. ${show("search")}
-3. **Tools.** Quick note, timeline, network, templates, gaps, trash. In a campaign also sessions, combats and what the players know. In a small window you see only their signs; rest the pointer on one to read its name. ${show("tools")}
+3. **Tools.** Quick note, timeline, network, templates, find and replace, gaps, trash. In a campaign also sessions, combats and what the players know. In a small window you see only their signs; rest the pointer on one to read its name. ${show("tools")}
 4. **The rest at the top right.** Synchronization, the player view, ${b(texts.options)} and ${b(texts.helping.help)}. ${show("top-right")}
 5. **The list.** All records, or your categories. The tabs above it change between the world, its campaigns and the session you play. ${show("list")}
 6. **The page.** Opens over the map when you choose a record. The arrows at its corner make it wider, the cross closes it. ${show("page")}
@@ -130,7 +130,7 @@ ${b(texts.similar)} lists names that look alike. ${b(texts.join)} makes one reco
     id: "links",
     title: "Links",
     sign: "link",
-    words: "connect relation relationship mention @ at sign hyperlink reference backlink name in text",
+    words: "connect automatic colored relation relationship mention @ at sign hyperlink reference backlink name in text",
     text: `
 Links are what turns pages into a world. There are two kinds: a name inside a text, and a relation between two records.
 
@@ -141,10 +141,13 @@ Links are what turns pages into a world. There are two kinds: a name inside a te
 
 ! link | “@har” finds the records with these letters
 
-A name that you only type stays plain text. It is the \`@\` that makes the link.
+A name that you only type stays plain text. Links can be made of it later:
+
+- **Words that are there:** select them and press \`Ctrl+L\`, or choose ${b(texts.linkButton)} above the text. Then choose the record. Your words stay as they are.
+- **A whole page:** ${b(texts.linkNames)}, beside ${b(texts.newSection)}, finds the names of records in the texts of the page. Tick what you want and make all the links in one go. ${show("link-names")}
 
 - Click a link to open its page. Rest the pointer on it to read how that page begins.
-- When you rename a record, its links show the new name.
+- When you rename a record, links that show its name show the new one.
 
 ## Say how two records belong together
 1. Open the page of one of them.
@@ -217,7 +220,7 @@ Below the templates are the ${b(texts.kindsOfLinks)}. Each has a name from both 
     id: "find",
     title: "Find things and go back",
     sign: "search",
-    words: "search lookup back forward history recent star favorite bookmark shortcut",
+    words: "search replace spelling correct lookup back forward history recent star favorite bookmark shortcut",
     text: `
 ## Search
 1. Press \`Ctrl+K\`, or click the search box. Before you type, it shows what you opened last. ${show("search")}
@@ -225,6 +228,13 @@ Below the templates are the ${b(texts.kindsOfLinks)}. Each has a name from both 
 3. \`Enter\` opens the first result. The arrows choose another one.
 
 The search reads names, other names, all texts, combats, creatures, quick notes and categories. In a world it also finds what its campaigns say.
+
+## Correct a word everywhere
+1. Press \`Ctrl+Shift+H\`, or choose ${b(texts.replace)} at the top. ${show("replace")}
+2. Write what to find and what to put in its place.
+3. Look through the places. Untick those that should stay, then replace the rest.
+
+It goes through names, texts, notes, pins and combats of the world and all of its campaigns. After you rename a record, Eä offers to do the same with places where the old name still stands.
 
 ## Back and forward
 The two arrows beside the name of the world go back to what was open before, as in a browser. \`Alt+←\` and the side buttons of a mouse do the same. ${show("steps")}

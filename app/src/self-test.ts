@@ -827,6 +827,17 @@ async function steps() {
     click("#all-records");
   });
 
+  /** Closes what was opened in the list, as the later checks expect it. */
+  const foldAll = () => {
+    click("#by-category");
+    for (;;) {
+      const open = [...document.querySelectorAll<HTMLElement>('#records .category button[aria-expanded="true"]')].pop();
+      if (!open) break;
+      open.click();
+    }
+    click("#all-records");
+  };
+
   await check("a right-click opens a menu for records, categories and links, and leaves texts to the system", async () => {
     click("#all-records");
     const row = (name: string) =>
@@ -891,7 +902,7 @@ async function steps() {
     equal(state().overview.categories[0].records.includes(recordId("Passing guest")), true, "in the category");
     fromMenu(document.querySelector("#page h1")!, texts.delete);
     await until("it is gone", () => !state().overview.records.some((r) => r.name === "Passing guest"));
-    click("#all-records");
+    foldAll();
   });
 
   await check("a record is carried to another category, or into both, and back", async () => {
@@ -948,8 +959,8 @@ async function steps() {
     }
     await backend.setCategory(id, first.id, before[0]);
     await backend.setCategory(id, second.id, before[1]);
-    click("#all-records");
     await openRecord("The Grey Heron");
+    foldAll();
   });
 
   await check("chosen records are carried together, and the menu opens a page beside or copies it", async () => {
@@ -984,7 +995,7 @@ async function steps() {
     await until("both back", () => String(inside()) === "true,true");
     await backend.fileRecords(two.map((name) => ({ record: recordId(name), category: target.id, member: false })));
 
-    click("#all-records");
+    foldAll();
     fromMenu(row("Akçakale"), texts.openBeside);
     await until("the page beside", () => state().second.record === recordId("Akçakale"));
     equal(heading(), "The Grey Heron", "the page that was open");

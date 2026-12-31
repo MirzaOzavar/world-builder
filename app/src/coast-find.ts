@@ -70,7 +70,8 @@ export class Finder {
     const wet = waterBeside(red, yellow, w, h, (i) => isWater(red[i], yellow[i]));
     const land = opened(mask(count, (i) => !wet(i)), w, h, 1.5);
     const isMostlyLand = () => land.reduce((sum, l) => sum + l, 0) > 0.97 * count;
-    if (isMostlyLand()) seaAround(light, this.written, w, h)?.forEach((s, i) => s && (land[i] = 0));
+    const outside = isMostlyLand() ? seaAround(light, yellow, this.written, w, h) : undefined;
+    outside?.sea.forEach((s, i) => s && (land[i] = 0));
     // Without a sea there is nothing to be left out of it.
     const hasSea = !isMostlyLand();
 
@@ -108,10 +109,23 @@ export class Finder {
       if (area.length < 25 || (area.length < 1500 && (cool < 5 || roughness(area) > 30))) for (const i of area) land[i] = 1;
     });
 
-    // A river in the color of the sea was found before. Only a name can cut it.
-    const [broad, beside] = [opened(mask(count, (i) => !land[i]), w, h, 8), wider(this.written, w, h, 3)];
-    const cut = mask(count, (i) => !land[i] && !broad[i] && !!beside[i]);
+    // On parchment a river has not the color of water either.
+    outside?.rivers.forEach((r, i) => r && (land[i] = 0));
+    // A river in the color of the sea was found before. A name or a bridge can cut it.
+    const broad = opened(mask(count, (i) => !land[i]), w, h, 8);
+    const cut = mask(count, (i) => !land[i] && !broad[i]);
+    // Only what is long is a river, and no bay or strait.
+    areas(cut, w, 1, (area) => {
+      const long = this.lengthOf(area);
+      const beside = area.some((i) => this.written[i]);
+      if (!beside && (long < 60 || area.length > 24 * long)) for (const i of area) cut[i] = 0;
+    });
     const river = this.rivers(land, (i) => Math.sqrt(Math.max(0, square[i] - mean[i] ** 2)));
+    // Behind a name the coast is a guess, and has corners where there are none.
+    if (hasSea) {
+      const [sea, soft] = [wider(opened(mask(count, (i) => !land[i]), w, h, SEA_WIDTH), w, h, 14), blurred(Float32Array.from(land), w, h, 7)];
+      for (let i = 0; i < count; i++) if (this.written[i] && sea[i]) land[i] = Number(soft[i] > 0.5);
+    }
     for (let i = 0; i < count; i++) {
       if (river[i]) land[i] = 0;
       else river[i] = cut[i];
@@ -145,9 +159,12 @@ export class Finder {
     });
     if (count < 2) return;
     areas(mask(w * h, (i) => !!land[i] && !broad[i]), w, 1, (area) => {
-      if (area.length < 150 || area.length > 3500) return;
+      if (area.length < 150 || area.length > 9000) return;
       const joins = new Set<number>();
-      for (const i of area) for (const n of [i - 3, i + 3, i - 3 * w, i + 3 * w]) if (shores[n]) joins.add(shores[n]);
+      // It can end a little before the coast.
+      for (const i of area) {
+        for (let v = -12; v <= 12; v += 3) for (let u = -12; u <= 12; u += 3) if (Math.hypot(u, v) <= 13 && shores[i + v * w + u]) joins.add(shores[i + v * w + u]);
+      }
       if (joins.size > 1 && roughness(area) > 11 && this.away(this.colorOf(area), grounds) > 25) for (const i of area) land[i] = 0;
     });
   }
@@ -237,6 +254,19 @@ export class Finder {
         }
       }
     }
+    const inWater = distances((i) => !!land[i], w, h);
+    /** The middle of a river near a point at its edge, and half of its width there. */
+    const middle = (at: number) => {
+      const [x, y] = [at % w, Math.floor(at / w)];
+      let best = at;
+      for (let v = Math.max(0, y - 9); v <= Math.min(h - 1, y + 9); v++) {
+        for (let u = Math.max(0, x - 9); u <= Math.min(w - 1, x + 9); u++) {
+          const i = v * w + u;
+          if (parts[i] === parts[at] && inWater[i] > inWater[best]) best = i;
+        }
+      }
+      return inWater[best] < 12 ? { at: best, half: Math.max(2.5, inWater[best] - 0.5) } : { at, half: undefined };
+    };
     for (const { from, to, away } of gaps.values()) {
       const [x, y] = [from % w, Math.floor(from / w)];
       const [dx, dy] = [(to % w) - x, Math.floor(to / w) - y];
@@ -244,12 +274,15 @@ export class Finder {
       const on = Array.from({ length: steps + 1 }, (_, n) => Math.round(y + (dy * n) / steps) * w + Math.round(x + (dx * n) / steps));
       // On plain land the river really ends.
       if (away > 5 && on.filter(isDrawn).length < 0.75 * on.length) continue;
-      for (const i of on) {
-        for (let v = -2; v <= 2; v++) {
-          for (let u = -2; u <= 2; u++) {
-            const [px, py] = [(i % w) + u, Math.floor(i / w) + v];
-            if (Math.hypot(u, v) < 2.5 && px >= 0 && py >= 0 && px < w && py < h) land[py * w + px] = 0;
-          }
+      const [a, b] = [middle(from), middle(to)];
+      const half = [a.half ?? b.half ?? 2.5, b.half ?? a.half ?? 2.5];
+      const [ax, ay, bx, by] = [a.at % w, Math.floor(a.at / w), b.at % w, Math.floor(b.at / w)];
+      const long = Math.ceil(Math.hypot(bx - ax, by - ay));
+      for (let n = 0; n <= long; n++) {
+        const part = n / (long || 1);
+        const [cx, cy, wide] = [Math.round(ax + (bx - ax) * part), Math.round(ay + (by - ay) * part), half[0] + (half[1] - half[0]) * part];
+        for (let v = Math.max(0, cy - 12); v <= Math.min(h - 1, cy + 12); v++) {
+          for (let u = Math.max(0, cx - 12); u <= Math.min(w - 1, cx + 12); u++) if (Math.hypot(u - cx, v - cy) < wide) land[v * w + u] = 0;
         }
       }
     }

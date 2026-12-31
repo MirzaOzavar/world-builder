@@ -32,6 +32,7 @@ const LIST: [string, [Ways, string][]][] = [
     [
       [[["↑"], ["↓"]], words.choose],
       [[["Enter"]], words.openChosen],
+      [[[">"]], words.allCommands],
     ],
   ],
   [

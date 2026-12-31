@@ -39,7 +39,7 @@ export function bin(label: string, onclick: () => void): HTMLButtonElement {
 }
 
 /** What is needed now and then waits behind one button. A click anywhere closes it. */
-export function menu(entries: HTMLElement[]): HTMLElement {
+export function menu(entries: HTMLElement[], look: { sign: Sign; name: string } = { sign: "more", name: texts.more }): HTMLElement {
   const area = make("div", "", "menu");
   const list = make("div");
   list.append(...entries);
@@ -61,9 +61,9 @@ export function menu(entries: HTMLElement[]): HTMLElement {
       document.addEventListener("keydown", close);
     });
   });
-  opens.append(icon("more"));
-  opens.title = texts.more;
-  opens.setAttribute("aria-label", texts.more);
+  opens.append(icon(look.sign));
+  opens.title = look.name;
+  opens.setAttribute("aria-label", look.name);
   opens.setAttribute("aria-expanded", "false");
   area.append(opens, list);
   return area;

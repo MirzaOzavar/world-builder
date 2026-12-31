@@ -3,6 +3,7 @@ import { backend, type Page, type Section } from "./backend";
 import { $, ask, askName, bin, button, make, withIcon } from "./dom";
 import { detailsLine } from "./details";
 import { SectionEditor } from "./editor";
+import { foldable } from "./fold";
 import { marks } from "./marks";
 import { asText, type FieldsOptions } from "./fields";
 import { ownTabs, tabOf } from "./tabs";
@@ -26,6 +27,7 @@ export function sections(page: Page, options: FieldsOptions): {
       const editor = new SectionEditor({ id, title, text: content.value }, options);
       editor.element.prepend(aside);
       editor.element.querySelector("h2")!.after(...detailsLine(section, options.overview()));
+      foldable(id, title, editor.element);
       editors.push(editor);
       elements.set(id, editor.element);
       continue;

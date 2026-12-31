@@ -227,6 +227,12 @@ These features work across the applicable world and campaign workspaces.
 
 - **Cross-Referencing & Backlinks:** Link one record to another and show the records that reference it.
 
+- **The top of a page:** template, categories and other names stand in one line under the name of the record. A click opens them for changing, and they stay open or closed on every page until the next click.
+
+- **Folding:** the arrow beside the title of a section folds its text, and the menu of the page folds or unfolds all. What is folded is remembered on this computer and is no part of the world. A part that the search found opens by itself.
+
+- **The bar over selected text:** selecting words shows a small bar with bold, italic, heading, list and link above them. There are no other buttons for writing. A list or a heading also begins by typing “- ” or “### ”.
+
 - **Linking while typing:** typing @ and choosing a name links to that record. If the record does not exist, it can be created on the spot.
 
 - **Linking what is written already:** Ctrl+L (⌘L on a Mac) or "Link" turns the selected words into a link and leaves them as they are. "Link names" finds the names of records in the texts of a page, also with an ending such as 'ın after an apostrophe, and shows them. The ticked ones become links; less certain ones, such as a first name alone or a name that two records have, are not ticked at first. A link usually shows the present name of its record. From data version 23 on, a link can also keep its own words, and then a new name of the record does not change the text.
@@ -400,7 +406,9 @@ The dots arrange themselves on the user's computer and are not saved, so the dat
 
 **Commands in the search.** The search also finds what the application can do: “road” offers a new road, “night” the light of the night. Commands stand above the results in a box of their own, with one color, a sign, what they do and where their button is. What is in the world follows under its own heading. Enter opens the first thing of the world. A command runs only when it is clicked, or chosen with the arrows; where nothing else is found, the first Enter only chooses it. A command that cannot be used now is grey and says why. Every setting of the options is found as well. A single > lists all commands. None of them deletes anything, and the light can be undone. The player view has no commands. A new button gets its line in `commands.ts`.
 
-**Quick helps.** When the pointer rests on a link to a record, a small card shows its name, kind, picture and first sentences; in the player view it shows only what players may see. The empty search field offers the last ten records that were opened in this world or campaign on this computer. A star on a page keeps its record above the list on the left, in "All records" and in "Categories". A world and each of its campaigns have stars of their own, and they are synchronized (data version 12, a new kind of item; nothing earlier changes). F1, ? or the small keyboard at the bottom left opens a list of all shortcuts.
+**Quick helps.** When the pointer rests on a link to a record, a small card shows its name, kind, picture and first sentences; in the player view it shows only what players may see. The empty search field offers the last ten records that were opened in this world or campaign on this computer. A star on a page keeps its record above the list on the left, in "All records" and in "Categories". A world and each of its campaigns have stars of their own, and they are synchronized (data version 12, a new kind of item; nothing earlier changes). ? or the small keyboard at the bottom left opens a list of all shortcuts.
+
+**Help.** The question mark at the top right holds a user guide with pictures and a search, a tour of six steps, the shortcuts, the look for updates and the version. F1 opens the guide at what is on the screen, and "Show me" in it rings the place in the window. The tour starts by itself after the first world on a computer, once. See [user-guide.md](user-guide.md).
 
 **Several records at once.** The small tick beside "Categories" (or Ctrl/⌘ click and Shift click) chooses several records in the list. They can be put in one more category, moved to a category or deleted together. A move takes them out of the category they were chosen in; chosen among all records, they leave every category they were in. A question comes before deleting, and everything can be undone.
 

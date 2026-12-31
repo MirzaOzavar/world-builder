@@ -12,7 +12,7 @@ type Kind = "map" | "page";
 export const focusNow = () => document.body.dataset.focus as Kind | undefined;
 
 /** Escape first ends or closes one of these. */
-const FIRST = "dialog[open], .suggestions, .link-chooser, .context-menu, .menu > div:not([hidden]), body[data-measuring], body[data-placing]";
+const FIRST = "dialog[open], .pointing, .format-bar, .suggestions, .link-chooser, .context-menu, .menu > div:not([hidden]), body[data-measuring], body[data-placing]";
 
 let begin = () => {};
 let timer: number | undefined;

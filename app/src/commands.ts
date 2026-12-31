@@ -5,6 +5,7 @@
 // `texts.commands`. Nothing that deletes belongs here, since a command runs at once.
 import type { Overview } from "./backend";
 import { $ } from "./dom";
+import { openGuide, startTour } from "./help";
 import type { Sign } from "./look";
 import type { MapTool } from "./map-bar";
 import { MAP_TOOLS } from "./map-bar";
@@ -127,6 +128,8 @@ function allCommands(window: Window): Command[] {
     elsewhere("player-view", "eye", words.onTop, () => $("player-view").click()),
     elsewhere("focus", "focus", words.onTop, () => $("focus").click(), "F9"),
     elsewhere("sync", "sync", words.onTop, () => $("sync").click()),
+    elsewhere("guide", "book", `${words.onTop} › ${texts.helping.help}`, () => void openGuide(), "F1"),
+    elsewhere("tour", "flag", `${words.onTop} › ${texts.helping.help}`, () => void startTour()),
     elsewhere("options", "options", words.onTop, () => $("open-options").click(), `${ctrl} + ,`),
     ...settings,
   ];

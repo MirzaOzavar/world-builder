@@ -11,6 +11,10 @@ import { brushForest, plantForests, middleOf, takenBack, type Wanted } from "./f
 import { waysOf } from "./journey";
 import { daylight } from "./daylight";
 import { AS_CELL, BARE, CELL, cellsOf, CLEARED, FINEST, GROWN, isWood, PARTLY, PLANTED, SPARED, WOODS, woodAt, follow, fromFile, toFile, type Relief } from "./heights";
+import { TARGETS, type Target } from "./guide/targets";
+import { TOPICS } from "./guide/read";
+import { STOPS } from "./guide/tour";
+import { openGuide } from "./help";
 import { openWorld, state } from "./main";
 import type { WorldMap } from "./map";
 import { buildingOf } from "./buildings";
@@ -311,15 +315,71 @@ export async function run() {
   await backend.finishSelfTest(report, failed.length === 0);
 }
 
+const press = (key: string, at: Element = document.body) =>
+  at.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+
+/** Every "Show me" of the guide finds what it speaks of, where one of these is true. */
+async function showsAll(...needs: (typeof TARGETS)[Target][1][]) {
+  const lost: string[] = [];
+  for (const [target, [, needed]] of Object.entries(TARGETS)) {
+    if (!needs.includes(needed)) continue;
+    const topic = TOPICS.find((t) => t.text.includes(`[show](${target})`));
+    if (!topic) throw new Error(`the guide never shows ${target}`);
+    await openGuide(topic.id);
+    click(`#guide [data-target="${target}"]`);
+    if (dialog("guide").open) throw new Error("the guide still lies over it");
+    if (document.querySelector(".pointed span")?.textContent !== texts.helping.here) lost.push(target);
+    press("Escape");
+    if (document.querySelector(".pointed")) throw new Error("Escape does not end it");
+  }
+  equal(lost, [], "not to be seen");
+}
+
 async function steps() {
-  // A test that broke off may have left the categories as boxes.
+  // A test that broke off may have left the categories as boxes, and what a page is open.
   localStorage.removeItem("categories of worlds");
+  localStorage.removeItem("page details open");
+  // And the tour is only for somebody who has not seen it.
+  localStorage.removeItem("tour was shown");
   await check("a new world", async () => {
     await until("welcome", () => !document.getElementById("welcome")!.hidden);
     fill("#welcome input", "Sample World");
     submit("#welcome form");
     await until("world", () => document.getElementById("world")!.textContent === "Sample World");
     equal(document.getElementById("welcome")!.hidden, true, "welcome hidden");
+  });
+
+  await check("a tour shows somebody new around, once, and again from Help", async () => {
+    const card = () => document.querySelector<HTMLElement>(".pointed .tour");
+    const step = () => card()?.querySelector("strong")?.textContent;
+    const titles = texts.helping.tour.map((s) => s.title);
+    equal(titles.length, STOPS.length, "a text for each stop");
+    const inside = () => {
+      const all = card()!.parentElement!.getBoundingClientRect();
+      if (all.left < 0 || all.top < 0 || all.right > innerWidth || all.bottom > innerHeight) throw new Error(`${step()} is cut off`);
+      if (document.querySelector(".pointing.nowhere")) throw new Error(`${step()} points at nothing`);
+    };
+    await until("the tour", card);
+    for (const title of titles) {
+      equal(step(), title, "step");
+      inside();
+      // What lies below cannot be used meanwhile.
+      click("#timeline");
+      equal(pageShown(), false, "the tool is quiet");
+      click(".tour .main");
+    }
+    equal(card(), null, "it has ended");
+
+    click("#help button");
+    equal([...document.querySelectorAll("#help button")].slice(1, 3).map((b) => b.textContent), [texts.helping.guide, texts.helping.takeTour], "first in Help");
+    click("#help button", texts.helping.takeTour);
+    await until("the tour again", card);
+    press("ArrowRight");
+    press("ArrowRight");
+    press("ArrowLeft");
+    equal(step(), titles[1], "with the arrows");
+    click(".tour button", texts.helping.skip);
+    equal(card(), null, "skipped");
   });
 
   await check("without a token it says how updates are set up, and opens", async () => {
@@ -387,19 +447,38 @@ async function steps() {
     equal(await stored("The Grey Heron"), "IŞIK, ışık, İğde, çöğür ve şimşek.\n\nA ship.", "text");
   });
 
-  await check("bold, heading and list buttons, and undo", async () => {
+  const formatBar = () => document.querySelector<HTMLElement>(".format-bar");
+  await check("the bar over selected text: bold, heading and list, and undo", async () => {
     await openRecord("Işık Limanı");
     const editor = atEnd();
-    const press = (label: string) =>
-      [...document.querySelectorAll<HTMLButtonElement>(".toolbar button")].find((b) => b.textContent === label)!.click();
+    const press = async (format: string) => (await until("the bar", formatBar)).querySelector<HTMLElement>(`[data-format="${format}"]`)!.click();
+    /** A paragraph of one word. */
+    const selectWord = (word: string) => {
+      let from = 0;
+      editor.state.doc.descendants((node, at) => void (node.text === word && (from = at)));
+      editor.commands.setTextSelection({ from, to: from + word.length });
+    };
     await type("A harbour.");
+    equal(!!formatBar(), false, "a bar without a selection");
     editor.commands.setTextSelection({ from: 3, to: 10 });
-    press(texts.bold);
+    const { top, left, right, height } = (await until("the bar", formatBar)).getBoundingClientRect();
+    const word = editor.view.coordsAtPos(3);
+    const beside = top + height <= word.top || top >= word.bottom;
+    if (!beside || !height || left < 0 || right > innerWidth) throw new Error(`the bar is at ${[left, top, right]}, the text at ${word.top}`);
+    await press("bold");
+    equal(formatBar()!.querySelector("[data-format=bold]")!.getAttribute("aria-pressed"), "true", "bold is marked");
+    editor.view.dom.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    equal(!!formatBar(), false, "a bar after Esc");
     atEnd();
     await type("\nFener");
-    press(texts.heading);
+    selectWord("Fener");
+    await press("heading");
+    editor.commands.setTextSelection(editor.state.selection.to);
+    equal(!!formatBar(), false, "a bar after the selection");
     await type("\nbirinci");
-    press(texts.list);
+    selectWord("birinci");
+    await press("bulletList");
+    editor.commands.setTextSelection(editor.state.selection.to);
     await type("\nikinci");
     await saved();
     const text = "A **harbour**.\n\n### Fener\n\n- birinci\n- ikinci";
@@ -495,6 +574,47 @@ async function steps() {
     marker("Akçakale").click();
     await opened("Akçakale");
     equal(marker("Akçakale").classList.contains("marked"), true, "marked pin");
+  });
+
+  await check("the user guide is whole: every page, picture, link and place that it shows", async () => {
+    const guide = dialog("guide");
+    const content = () => guide.querySelector(".topic")!;
+    const headings = new Map<string, (string | null)[]>();
+    const links: string[] = [];
+    for (const { id, title } of TOPICS) {
+      await openGuide(id);
+      equal(content().querySelector("h2")?.textContent, title, "title");
+      if (/\*\*|`|\]\(|undefined/.test(content().textContent!)) throw new Error(`${title} shows signs that nobody should see`);
+      for (const image of content().querySelectorAll("img")) await until(`the picture ${image.alt}`, () => image.complete && image.naturalWidth);
+      if (content().scrollWidth > content().clientWidth) throw new Error(`${title} is wider than its window`);
+      headings.set(id, [...content().querySelectorAll("h3")].map((h) => h.textContent));
+      links.push(...[...content().querySelectorAll<HTMLElement>("[data-to]")].map((e) => e.dataset.to!));
+      for (const { dataset } of content().querySelectorAll<HTMLElement>("[data-target]")) {
+        if (!(dataset.target! in TARGETS)) throw new Error(`${title} shows ${dataset.target}`);
+      }
+    }
+    for (const link of links) {
+      const [id, heading] = link.split("#");
+      if (!headings.has(id) || (heading && !headings.get(id)!.includes(heading))) throw new Error(`a link leads nowhere: ${link}`);
+    }
+
+    // What new users ask first.
+    const first = () => content().querySelector(".hits small, .hits strong") && [...content().querySelectorAll(".hits button")][0].textContent!;
+    for (const [asked, topic] of [["link a pin to a record", "Pins"], ["how do names become links", "Links"], ["undo", ""], ["sync two computers", ""]]) {
+      fill("#guide input", asked);
+      if (!first()?.includes(topic)) throw new Error(`"${asked}" finds ${first()}`);
+    }
+    fill("#guide input", "zeppelin");
+    equal(content().querySelector("p")?.textContent, texts.helping.nothing, "nothing found");
+    guide.close();
+
+    // On the page of a record, over a map.
+    equal([heading(), pageShown()], ["Akçakale", true], "open page");
+    await showsAll("world", "inWorld", "map", "page");
+    if (!document.getElementById("map-tools")!.hidden) click("#edit-map");
+    press("F1");
+    await until("the guide about pages", () => guide.open && content().querySelector("h2")?.textContent === TOPICS.find((t) => t.id === "records")!.title);
+    guide.close();
   });
 
   await check("the page closes, widens, and the map moves to the pin of a record", async () => {
@@ -1057,17 +1177,12 @@ async function steps() {
   });
 
   await check("a list tells all shortcuts", async () => {
-    const press = (key: string, at: Element = document.body) =>
-      at.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
-    press("F1");
+    press("?");
     await until("the list", () => dialog("ask").open && document.querySelector(".shortcuts"));
     const inside = dialog("ask");
     if (inside.scrollWidth > inside.clientWidth) throw new Error("it is wider than its window");
     equal(document.querySelectorAll(".shortcuts section").length, 6, "groups");
     click("#ask button", texts.close);
-    press("?");
-    await until("it again", () => dialog("ask").open);
-    dialog("ask").close();
     click("#keys");
     equal(dialog("ask").open, true, "with the button");
     dialog("ask").close();
@@ -1924,6 +2039,8 @@ async function steps() {
     note("longest pause while the clean map is made", pause, 1500);
     equal(document.querySelector(".leaflet-image-layer.clean-map") === document.querySelector("canvas.clean-map"), true, "drawn");
     equal(document.querySelectorAll(".leaflet-marker-icon.pin").length, state().overview.maps[0].pins.length, "pins");
+    await showsAll("clean");
+    if (!document.getElementById("map-tools")!.hidden) click("#edit-map");
     const places: [number, number, number, string][] = [
       [0.03, 0.03, SEA, "the sea"],
       [0.47, 0.6, LAND, "the land under a name"],
@@ -4791,6 +4908,51 @@ async function steps() {
     await until("nothing said", () => !document.querySelector("#page article .details"));
   });
 
+  await check("what a page is stands in one line, and opens for changing", async () => {
+    await openRecord("Grey Inn");
+    const line = () => document.getElementById("about-line")!;
+    const shown = () => !!document.getElementById("template")!.getClientRects().length;
+    equal([shown(), line().getAttribute("aria-expanded")], [false, "false"], "open at first");
+    if (!line().textContent!.includes("The Drowned Rat")) throw new Error(`the line says ${line().textContent}`);
+    if (line().getBoundingClientRect().height > 40) throw new Error("more than one line");
+    line().click();
+    equal(shown(), true, "after a click");
+    // It stays so on the next page.
+    await openRecord("The Hooded Guest");
+    equal(shown(), true, "on another page");
+    line().click();
+    equal(shown(), false, "closed again");
+  });
+
+  await check("sections fold, stay folded, and open for what is found", async () => {
+    await openRecord("Grey Inn");
+    click("#add-section");
+    fill("#ask input", "Kilerler");
+    submit("#ask form");
+    await until("the section", () => titled("Kilerler"));
+    atEnd();
+    await type("Zeytinyağı küpleri.");
+    await saved();
+    const seen = (title: string) => !!titled(title)!.getClientRects().length;
+    const arrow = () => titled("Kilerler")!.closest("article")!.querySelector<HTMLElement>(".fold")!;
+    arrow().click();
+    equal([seen("Kilerler"), arrow().getAttribute("aria-expanded")], [false, "false"], "folded");
+    await openRecord("The Hooded Guest");
+    await openRecord("Grey Inn");
+    equal(seen("Kilerler"), false, "still folded");
+    fill("#search", "zeytinyağı");
+    (await until("the result", () => document.querySelector<HTMLElement>(".results button"))).click();
+    await until("the page", () => titled("Kilerler") && seen("Kilerler"));
+    click("#page .menu button", texts.foldAll);
+    const all = document.querySelectorAll("#page article[data-section]").length;
+    const closed = () => document.querySelectorAll("#page article[data-folded]").length;
+    equal(closed(), all, "folded together");
+    click("#page .menu button", texts.unfoldAll);
+    equal([closed(), seen("Kilerler")], [0, true], "unfolded together");
+    click(`#page [aria-label="${texts.deleteThis("Kilerler")}"]`);
+    await until("deleted", () => !titled("Kilerler"));
+  });
+
   await check("a template gets new fields, and what was written in a deleted one stays", async () => {
     const card = () => [...document.querySelectorAll(".template")].find((c) => c.textContent?.includes("Inn sign"));
     const names = () => [...(card()?.querySelectorAll("li > span") ?? [])].map((e) => e.firstChild!.textContent);
@@ -5290,6 +5452,7 @@ async function steps() {
     await openWorld(campaign);
     await until("the map", () => flat()?.markers.size && document.querySelector<HTMLImageElement>(".leaflet-image-layer")?.naturalWidth, 20);
     if (pageShown()) click("#close-page");
+    await showsAll("campaign", "differences");
     const now = () => state().overview.maps[0].party;
     const sign = () => document.querySelector<HTMLElement>("#map .party-sign");
     const foot = () => document.getElementById("map-foot")!.textContent!;
@@ -6755,14 +6918,15 @@ async function linking() {
     const shown = () => [...document.querySelectorAll("#page .tiptap a")].map((a) => a.textContent);
     equal(shown(), ["Dorun Halvek", "The king"], "links of the page");
     document.querySelectorAll<HTMLElement>("#page .tiptap a")[1].dispatchEvent(new MouseEvent("pointerover"));
-    // From the button, with the cursor in the link, it is taken out again.
+    // From the bar over the selected link it is taken out again.
     const again = state().editors.at(-1)!;
     let inside = 0;
     again.editor.state.doc.descendants((node, at) => {
-      if (node.isText && node.text === "The king") inside = at + 3;
+      if (node.isText && node.text === "The king") inside = at;
     });
-    again.editor.commands.setTextSelection(inside);
-    click("#page .toolbar button", texts.linkButton);
+    again.editor.commands.setTextSelection({ from: inside, to: inside + "The king".length });
+    again.editor.view.focus();
+    (await until("the bar", () => document.querySelector<HTMLElement>(".format-bar [data-format=link]"))).click();
     await until("the chooser", chooser);
     const out = [...chooser()!.querySelectorAll("li")].find((l) => l.textContent === texts.removeFromText)!;
     out.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));

@@ -68,6 +68,9 @@ header {
 header button { display: flex; gap: 7px; align-items: center; height: 34px; white-space: nowrap; border-color: transparent; }
 /* Rarely needed, so a sign is enough. */
 #sync, #drive.quiet, #focus, #open-options { padding: 0 9px; background: none; color: var(--soft); }
+#help .menu > button { height: 34px; margin: 0; background: none; }
+#help .menu > button .icon { stroke-width: 1.5; }
+#help .menu > div { z-index: 1300; }
 #sync span, #drive.quiet span, #open-options span { display: none; }
 [hidden] { display: none !important; }
 .attention { background: var(--attention); border-color: transparent; color: var(--on-accent); font-weight: 600; }
@@ -98,10 +101,10 @@ button.step:disabled { opacity: 0.3; }
 /* Two short lines say more than the start of a long one. */
 :is([data-names="below"], [data-names="none"]) #status { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 12px; line-height: 1.3; white-space: normal; }
 [data-names="below"] #tools .icon { width: 22px; height: 22px; padding: 3px; }
-header[data-names="none"] { gap: 7px; }
+header[data-names="none"] { gap: 5px; }
 [data-names="none"] #tools { gap: 3px; }
 [data-names="none"] #tools button { padding: 0 2px; }
-[data-names="none"] :is(#sync, #open-options) { padding: 0 6px; }
+[data-names="none"] :is(#sync, #open-options, #help .menu > button) { padding: 0 6px; }
 [data-names="none"] #tools span { display: none; }
 [data-names="none"] #world { flex: 0 1 auto; min-width: 90px; }
 [data-names="none"] #search { flex-shrink: 4; min-width: 90px; }
@@ -601,7 +604,17 @@ fieldset .choice small { display: block; }
 dialog ol { padding-left: 20px; }
 dialog li { margin: 6px 0; }
 .about, .links { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.meta { display: grid; gap: 4px; margin: 8px 0 20px; }
+.meta { margin: 8px 0 20px; }
+.meta-line { display: flex; gap: 12px; align-items: center; box-sizing: border-box; max-width: 100%; margin-left: -7px; padding: 3px 9px 3px 5px; border-color: transparent; background: none; font-size: 13.5px; color: var(--soft); white-space: nowrap; }
+.meta-line:hover { background: var(--field); }
+.meta-line .icon { flex: none; width: 14px; height: 14px; }
+.meta-line > .icon { margin-right: -7px; }
+[aria-expanded="true"]:is(.meta-line, .fold) > .icon { transform: rotate(90deg); }
+.meta-line > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.meta-line > .in { display: flex; gap: 5px; align-items: center; flex-shrink: 0.5; color: var(--topic, var(--text)); }
+.meta-line .in span { overflow: hidden; text-overflow: ellipsis; }
+.meta-line > .called { flex-shrink: 6; min-width: 60px; }
+.meta-parts:not([hidden]) { display: grid; gap: 4px; margin-top: 4px; padding-left: 13px; }
 .about select:first-child { margin-left: -5px; }
 .about select { max-width: 180px; field-sizing: content; padding: 2px 4px; border-color: transparent; background: none; font-size: 13.5px; color: var(--soft); }
 .about select:hover { border-color: var(--line); }
@@ -623,12 +636,17 @@ dialog li { margin: 6px 0; }
 .field input[type="checkbox"] { justify-self: start; margin-top: 8px; }
 #page > .field + article { margin-top: 20px; }
 article { margin-bottom: 20px; }
-/* The name, the buttons for writing, and what can be done with it, in one line. */
-article:has(> h2) { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 10px; align-items: center; }
+/* The name, and what can be done with it, in one line. */
+article:has(> h2) { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; align-items: center; }
 article > * { grid-column: 1 / -1; min-width: 0; }
 article > h2 { grid-area: 1 / 1; margin: 0; font: 600 20px/1.4 var(--writing); color: var(--topic, var(--text)); overflow-wrap: anywhere; }
-article > .toolbar { grid-area: 1 / 2; }
-article > .aside { grid-area: 1 / 3; }
+article > .aside { grid-area: 1 / 2; }
+/* The arrow stands in the margin, as in other programs, and stays while it is folded. */
+article > .fold { position: absolute; top: 2px; left: -27px; display: grid; place-content: center; width: 24px; height: 24px; padding: 0; border-color: transparent; background: none; color: var(--soft); }
+.fold .icon { width: 14px; height: 14px; }
+article:not(:hover, :focus-within, [data-folded]) > .fold { opacity: 0; }
+article[data-folded] > :not(h2, .fold, .aside) { display: none; }
+article[data-folded] { margin-bottom: 10px; }
 /* What players see is always shown, so it stands at the edge. */
 article > .aside > button { order: -1; }
 .aside { display: flex; gap: 6px; align-items: center; }
@@ -656,13 +674,7 @@ img.ProseMirror-separator { display: inline !important; width: 0 !important; hei
 .ProseMirror-focused .ProseMirror-gapcursor { display: block; }
 .ProseMirror-hideselection * { caret-color: transparent; }
 .ProseMirror-hideselection *::selection { background: transparent; }
-/* What is for writing stays out of the way while reading. */
-.toolbar { display: flex; }
-.toolbar button { padding: 1px 7px; border-color: transparent; background: none; font-size: 13px; color: var(--soft); }
-.toolbar button[aria-pressed="true"] { background: var(--line); color: var(--text); }
-article:not(:focus-within) > .toolbar { visibility: hidden; }
-/* Without room for both, the buttons for writing cover the end of the name. */
-@container (max-width: 640px) { article > .toolbar { grid-area: 1 / 1 / 2 / 3; justify-self: end; background: var(--paper); } }
+/* What is for changing stays out of the way while reading. */
 article > .aside > button { border-color: transparent; background: none; color: var(--soft); }
 :is(article, .value, .field):not(:hover, :focus-within) > :is(.aside, .marks) :is(.mark:not([aria-pressed="true"]), .aside > button:not(.bin)),
 article:not(:hover, :focus-within) > .aside > button:not(.bin) { opacity: 0; }
@@ -674,6 +686,13 @@ article:not(:hover, :focus-within) > .aside > button:not(.bin) { opacity: 0; }
 .tiptap li p { margin: 2px 0; }
 .tiptap a { color: var(--topic, var(--accent)); text-decoration: none; cursor: pointer; }
 .tiptap a:hover { text-decoration: underline; }
+/* Over the text that is selected. */
+.format-bar { position: fixed; z-index: 1900; display: flex; gap: 2px; padding: 4px; border-radius: 9px; background: var(--field); box-shadow: 0 0 0 1px var(--line), 0 6px 20px rgb(0 0 0 / 45%); white-space: nowrap; }
+.format-bar button { min-width: 30px; padding: 3px 9px; border-color: transparent; background: none; font-size: 13.5px; }
+.format-bar button:is(:hover, [aria-pressed="true"]) { background: var(--line); }
+.format-bar [aria-pressed="true"] { color: var(--accent); }
+.format-bar [data-format="bold"] { font-weight: 800; }
+.format-bar [data-format="italic"] { font-family: var(--writing); font-style: italic; }
 .suggestions {
   position: fixed;
   z-index: 2000;
@@ -984,6 +1003,7 @@ article:not(:hover, :focus-within) > .aside > button:not(.bin) { opacity: 0; }
   background: var(--back);
 }
 #welcome > div { max-width: 560px; margin: 0 auto; display: grid; gap: 20px; }
+#welcome .read-guide { display: flex; gap: 8px; align-items: center; justify-self: start; }
 #welcome h1 { margin: 0; font-size: 28px; }
 .details { margin: 2px 0 4px; font-size: 13px; color: var(--accent); overflow-wrap: anywhere; }
 .value { flex-wrap: wrap; }

@@ -1,10 +1,10 @@
-// The small bar over selected text: bold, italic, heading, list.
+// The small bar over selected text: bold, italic, heading, list, link.
 import type { Editor } from "@tiptap/core";
 import { $, button, make } from "./dom";
 import { isMac } from "./steps";
 import { texts } from "./texts";
 
-type Tool = { name: string; label: string; title: string; run: (editor: Editor) => unknown };
+type Tool = { name: string; label: string; title: string; run: (editor: Editor, link: () => void) => unknown };
 
 const key = (letter: string) => (isMac ? `⌘${letter}` : `Ctrl + ${letter}`);
 const TOOLS: Tool[] = [
@@ -12,14 +12,15 @@ const TOOLS: Tool[] = [
   { name: "italic", label: "I", title: `${texts.italic} (${key("I")})`, run: (e) => e.chain().focus().toggleItalic().run() },
   { name: "heading", label: texts.heading, title: texts.heading, run: (e) => e.chain().focus().toggleHeading({ level: 3 }).run() },
   { name: "bulletList", label: texts.list, title: texts.list, run: (e) => e.chain().focus().toggleBulletList().run() },
+  { name: "link", label: texts.linkButton, title: `${texts.shortcutWords.linkSelected} (${key("L")})`, run: (_, link) => link() },
 ];
 
 /** Between the bar and the text, and between it and the edge of the window. */
 const GAP = 7;
 
 /** Shows the bar while something in this text is selected. `short` is for the text of a
- * field, which has no headings. */
-export function formatBar(editor: Editor, short: boolean) {
+ * field, which has no headings. `link` asks for a record and links the selection to it. */
+export function formatBar(editor: Editor, short: boolean, link: () => void) {
   const { dom } = editor.view;
   const tools = TOOLS.filter((t) => !short || t.name !== "heading");
   let bar: HTMLElement | undefined;
@@ -43,7 +44,7 @@ export function formatBar(editor: Editor, short: boolean) {
     // Keeps the selection in the text while a button is pressed.
     element.addEventListener("mousedown", (event) => event.preventDefault());
     for (const { name, label, title, run } of tools) {
-      const one = button(label, () => run(editor));
+      const one = button(label, () => run(editor, link));
       one.dataset.format = name;
       one.title = title;
       one.setAttribute("aria-label", title);

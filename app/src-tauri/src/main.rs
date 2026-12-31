@@ -36,10 +36,10 @@ use tauri::{
 use update::{Check, Updates};
 use view::{Found, Named, Overview, PageView, Sent, TieView};
 use world_builder_core::{
-    Body, CampaignMode, Choice, Content, Draft, DriveTransport, Error, FieldKind, FolderTransport,
-    Home, Id, Joined, Month, NewRoad, Outcome, Period, PinOpens, Progress, Recovered, RoadChanges,
-    Scope, Store, SystemClock, Today, Transport, Truth, Viewer, Visibility, Week, When, Writing,
-    new_section,
+    Body, CampaignMode, Choice, Chosen, Content, Draft, DriveTransport, Error, FieldKind,
+    FolderTransport, Home, Id, Joined, Month, NewRoad, Outcome, Period, PinOpens, Progress,
+    Recovered, RoadChanges, Scope, Store, SystemClock, Today, Transport, Truth, Viewer, Visibility,
+    Wanted, Week, When, Writing, new_section,
 };
 
 type Answer<T> = Result<T, String>;
@@ -52,6 +52,8 @@ struct App {
     data: Data,
     /// The last two records that were made one, for undoing it.
     joined: Mutex<Option<Joined>>,
+    /// What the last replacing of words changed, for undoing it.
+    replaced: Mutex<Option<Joined>>,
     background: Background,
     google: Arc<Google>,
     updates: Updates,
@@ -131,6 +133,7 @@ impl App {
             recovered,
             data: Data::new(store, open()?)?,
             joined: Mutex::new(None),
+            replaced: Mutex::new(None),
             background,
             google,
             closing: AtomicBool::new(false),
@@ -929,6 +932,30 @@ fn separate_records(app: State<App>) -> Answer<()> {
     let joined = app.joined.lock().map_err(|e| e.to_string())?.take();
     match joined {
         Some(joined) => write(&app, |s| s.separate(&joined)),
+        None => Ok(()),
+    }
+}
+
+/// Every place in the world and its campaigns where the words stand.
+#[tauri::command(async)]
+fn find_words(app: State<App>, place: Id, wanted: Wanted) -> Answer<view::WordsFound> {
+    read(&app, |s| Ok(s.find_words(&place, &wanted)?.into()))
+}
+
+/// Puts `to` in the chosen places.
+#[tauri::command(async)]
+fn replace_words(app: State<App>, wanted: Wanted, to: String, chosen: Vec<Chosen>) -> Answer<()> {
+    let replaced = write(&app, |s| s.replace_words(&wanted, &to, &chosen))?;
+    *app.replaced.lock().map_err(|e| e.to_string())? = Some(replaced);
+    Ok(())
+}
+
+/// Undoes the last replacing. What was written in the same texts since then stays.
+#[tauri::command(async)]
+fn put_words_back(app: State<App>) -> Answer<()> {
+    let replaced = app.replaced.lock().map_err(|e| e.to_string())?.take();
+    match replaced {
+        Some(replaced) => write(&app, |s| s.separate(&replaced)),
         None => Ok(()),
     }
 }
@@ -2280,6 +2307,9 @@ fn main() {
             similar,
             join_records,
             separate_records,
+            find_words,
+            replace_words,
+            put_words_back,
             gaps,
             page,
             save_text,

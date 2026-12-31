@@ -11,7 +11,7 @@ use std::collections::{BTreeSet, HashMap};
 /// Shorter words are too often one letter apart by chance.
 const LONG_ENOUGH: usize = 5;
 
-/// What [`Store::join`] changed, for undoing it.
+/// What [`Store::join`] or [`Store::replace_words`] changed, for undoing it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Joined {
     /// Items as they were, and as joining left them.
@@ -172,7 +172,7 @@ impl Store {
         })
     }
 
-    /// Undoes [`Store::join`]. What was changed since then stays as it is.
+    /// Undoes [`Store::join`] or [`Store::replace_words`]. What was changed since then stays as it is.
     pub fn separate(&mut self, joined: &Joined) -> Result<()> {
         self.atomically(|s| {
             // The record comes back before what belongs to it.
@@ -366,7 +366,7 @@ impl Store {
         Ok(())
     }
 
-    fn join_change(
+    pub(crate) fn join_change(
         &mut self,
         joined: &mut Joined,
         id: &str,

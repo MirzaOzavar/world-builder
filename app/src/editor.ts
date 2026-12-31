@@ -7,6 +7,8 @@ import Suggestion, { type SuggestionProps } from "@tiptap/suggestion";
 import { backend, type Named } from "./backend";
 import { formatBar } from "./format-bar";
 import { lookOf, topic } from "./look";
+import { chooseRecord, plain } from "./linking";
+import { linkTo, recordOf } from "./record-links";
 import { texts } from "./texts";
 
 export type EditorOptions = {
@@ -14,6 +16,8 @@ export type EditorOptions = {
   openRecord: (id: string) => void;
   /** Called when a record was created from the editor. */
   recordAdded: () => void;
+  /** The record whose page it is. */
+  own?: string;
   onState: (state: "saving" | "saved") => void;
   onError: (error: unknown) => void;
 };
@@ -28,31 +32,30 @@ type Kind = {
   save?: (text: string) => Promise<string>;
 };
 
-const RECORD = "record:";
-
 type Entry = { id: string | null; name: string };
 
 /** A link to a record has the color of what that record is about. */
 const RecordLink = Link.extend({
   renderHTML({ HTMLAttributes, ...rest }) {
     const href = String(HTMLAttributes.href ?? "");
-    const style = href.startsWith(RECORD) ? `--topic: ${topic(lookOf(href.slice(RECORD.length)))}` : undefined;
+    const record = recordOf(href);
+    const style = record ? `--topic: ${topic(lookOf(record))}` : undefined;
     return this.parent!({ ...rest, HTMLAttributes: { ...HTMLAttributes, style } });
   },
 }).configure({
   openOnClick: false,
   autolink: false,
   protocols: ["record"],
-  isAllowedUri: (url, context) => url.startsWith(RECORD) || context.defaultValidate(url),
+  isAllowedUri: (url, context) => !!recordOf(url) || context.defaultValidate(url),
 });
 
 const withLinks = [StarterKit.configure({ link: false }), RecordLink];
 
 /** Opens the record whose link was clicked. */
 function followLink(event: MouseEvent, openRecord: (id: string) => void): boolean {
-  const target = (event.target as HTMLElement).closest("a")?.getAttribute("href") ?? "";
-  if (!target.startsWith(RECORD)) return false;
-  openRecord(target.slice(RECORD.length));
+  const record = recordOf((event.target as HTMLElement).closest("a")?.getAttribute("href") ?? "");
+  if (!record) return false;
+  openRecord(record);
   return true;
 }
 
@@ -111,6 +114,7 @@ export class SectionEditor {
         ...withLinks,
         Markdown,
         recordLinks(options),
+        linkKey(() => chooseRecord(this.editor, options)),
       ],
       content: section.text,
       contentType: "markdown",
@@ -125,7 +129,7 @@ export class SectionEditor {
       },
     });
 
-    formatBar(this.editor, !!kind.plain);
+    formatBar(this.editor, !!kind.plain, () => chooseRecord(this.editor, options));
   }
 
   /** Writes waiting changes now. */
@@ -178,6 +182,18 @@ export class SectionEditor {
     this.editor.destroy();
   }
 }
+
+/** The key that links the selected words. */
+const linkKey = (choose: () => void) =>
+  Extension.create({
+    name: "linkKey",
+    addKeyboardShortcuts: () => ({
+      "Mod-l": () => {
+        choose();
+        return true;
+      },
+    }),
+  });
 
 /** Typing @ offers records to link to, and creating one that does not exist. */
 function recordLinks(options: EditorOptions) {
@@ -238,7 +254,7 @@ function recordLinks(options: EditorOptions) {
                 .chain()
                 .focus()
                 .insertContentAt(range, [
-                  { type: "text", text: props.name, marks: [{ type: "link", attrs: { href: `record:${id}` } }] },
+                  { type: "text", text: props.name, marks: [{ type: "link", attrs: { href: linkTo({ id, name: props.name }, props.name) } }] },
                   { type: "text", text: " " },
                 ])
                 .unsetMark("link")
@@ -281,7 +297,3 @@ function recordLinks(options: EditorOptions) {
     },
   });
 }
-
-/** Same letters as the search in the core: no accents, one kind of i. */
-const plain = (text: string) =>
-  text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/\p{M}/gu, "").replaceAll("ı", "i");

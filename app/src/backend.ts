@@ -239,7 +239,24 @@ export type TemplateField = Named & { expects: FieldKind };
 export type Template = Named & { fields: TemplateField[]; used: number };
 export type Note = { id: string; text: string; at: number };
 export type Gap = { record: string; name: string; undecided: string[]; empty: string[]; only_a_name: boolean };
-export type Deleted = Named & { kind: "campaign" | "record" | "section" | "category" | "pin" | "note" | "template" | "field" | "relation" | "link" | "map" | "political_map" | "road" | "name" | "event" | "picture" | "combat" | "fighter" | "creature" | "step" | "card" | "happening"; at: number };
+/** Words to look for. `whole` are not inside a longer word; with `any_case` capital and
+ * small letters are the same. */
+export type Wanted = { words: string; whole: boolean; any_case: boolean };
+/** A place where they stand. `number` is its place in the item, `seen` how that was. */
+export type Passage = {
+  item: string;
+  number: number;
+  seen: string;
+  kind: Deleted["kind"];
+  is_name: boolean;
+  page: Named | null;
+  title: string;
+  campaign: Named | null;
+  before: string;
+  found: string;
+  after: string;
+};
+export type Deleted = Named & { kind: "campaign" | "record" | "section" | "category" | "pin" | "note" | "template" | "field" | "relation" | "link" | "map" | "political_map" | "road" | "name" | "event" | "picture" | "combat" | "fighter" | "creature" | "step" | "card" | "happening" | "world"; at: number };
 export type When = {
   from: { year: number; month: number | null; day: number | null } | null;
   to: When["from"];
@@ -466,6 +483,10 @@ export const backend = {
   gaps: () => call<Gap[]>("gaps"),
   similar: () => call<[Named, Named][]>("similar"),
   joinRecords: (keep: string, gone: string) => call<void>("join_records", { keep, gone }),
+  findWords: (wanted: Wanted) => call<{ passages: Passage[]; more: boolean }>("find_words", { wanted }),
+  replaceWords: (wanted: Wanted, to: string, chosen: { item: string; seen: string; numbers: number[] }[]) =>
+    invoke<void>("replace_words", { wanted, to, chosen }),
+  putWordsBack: () => invoke<void>("put_words_back"),
   separateRecords: () => call<void>("separate_records"),
   saveText: (section: string, text: string) => call<void>("save_text", { section, text }),
   addRecord: (name: string, template: string | null = null, category: string | null = null) =>

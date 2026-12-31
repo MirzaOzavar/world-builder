@@ -4,6 +4,7 @@ import type { Named, Overview } from "./backend";
 import { $, button, withIcon } from "./dom";
 import { paint, type Look } from "./look";
 import { onSetting, setting } from "./settings";
+import { replaceKeys } from "./shortcuts";
 import { texts } from "./texts";
 
 type Tool = Look & { text: string; help?: string };
@@ -19,6 +20,7 @@ const TOOLS = {
   combats: { color: "war", sign: "swords", text: texts.combats },
   "for-the-world": { color: "place", sign: "globe", text: texts.forTheWorld },
   similar: { color: "cosmos", sign: "same", text: texts.similar },
+  replace: { color: "nature", sign: "replace", text: texts.replace, help: replaceKeys },
   gaps: { color: "faith", sign: "gap", text: texts.gaps },
   trash: { color: "archive", sign: "trash", text: texts.trash },
 } satisfies Record<string, Tool>;

@@ -14,12 +14,13 @@ export function dropUndo() {
   line = undefined;
 }
 
-/** Says what is gone, and offers to undo it. */
-export function offerUndo(text: string, undo: () => void) {
+/** Says what is gone, and offers to undo it, or something else that is done now or not.
+ * Gives back what takes this offer away, but no later one. */
+export function offerUndo(text: string, undo: () => void, label = texts.undo): () => void {
   dropUndo();
-  line = make("div", "", "undone");
+  const mine = (line = make("div", "", "undone"));
   line.setAttribute("role", "status");
-  const back = button(texts.undo, () => {
+  const back = button(label, () => {
     dropUndo();
     undo();
   });
@@ -30,6 +31,9 @@ export function offerUndo(text: string, undo: () => void) {
   else timer = window.setTimeout(dropUndo, Number(stays) * 1000);
   // Behind an open dialog nothing can be clicked.
   (document.querySelector("dialog[open]") ?? document.body).append(line);
+  return () => {
+    if (line === mine) dropUndo();
+  };
 }
 
 /** Deletes an item without a question. `change` runs something and shows the result. */

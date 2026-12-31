@@ -29,6 +29,7 @@ pub mod transport;
 pub mod turkish;
 mod upgrade;
 pub mod view;
+mod words;
 
 pub use atlas::{MapPage, NewRoad, PinOpens, PinRow, PlacePage, RoadChanges, RoadRow};
 pub use backup::{Backup, BackupKind};
@@ -57,10 +58,11 @@ pub use transport::{FileKind, FolderTransport, Transport};
 pub use view::{
     Gap, GapKind, Mark, Named, Page, Related, Scope, Secret, Shown, Stop, Tie, View, Viewer,
 };
+pub use words::{Chosen, MOST_PASSAGES, Passage, Wanted};
 
 /// Version of the stored and synchronized data. A computer that meets a higher
 /// number stops writing until the application is updated.
-pub const DATA_VERSION: u32 = 22;
+pub const DATA_VERSION: u32 = 23;
 
 pub const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 /// Record history and extra backups are kept this long.

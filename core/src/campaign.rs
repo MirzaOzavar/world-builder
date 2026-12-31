@@ -45,7 +45,7 @@ fn body(fields: Fields) -> Result<Body> {
 }
 
 /// The parts of an item in which `version` departs from `base`.
-fn changed_fields(base: &Body, version: &Body) -> Result<Vec<String>> {
+pub(crate) fn changed_fields(base: &Body, version: &Body) -> Result<Vec<String>> {
     let (base, version) = (fields(base)?, fields(version)?);
     Ok(version
         .into_iter()
@@ -648,6 +648,51 @@ impl Store {
             Ok(_) | Err(Error::NotFound(_)) => None,
             Err(e) => return Err(e),
         })
+    }
+
+    /// A word was corrected in an item of the world, which was `old` before. What a
+    /// campaign says instead was written with that in sight and still is: nobody has to
+    /// look at it again.
+    pub(crate) fn follow_correction(
+        &mut self,
+        difference: &Item,
+        old: &Body,
+        new: &Body,
+        joined: &mut crate::Joined,
+    ) -> Result<()> {
+        let Body::Difference {
+            campaign,
+            item,
+            change: Change::Instead(instead),
+            world_version,
+        } = &difference.body
+        else {
+            return Ok(());
+        };
+        let (old, new) = (fields(old)?, fields(new)?);
+        let (mut base, mut own) = (fields(world_version)?, fields(instead)?);
+        for (key, corrected) in new {
+            if base.get(&key) != old.get(&key) || old.get(&key) == Some(&corrected) {
+                continue;
+            }
+            // What the campaign left as it was follows the world.
+            if own.get(&key) == base.get(&key) {
+                own.insert(key.clone(), corrected.clone());
+            }
+            base.insert(key, corrected);
+        }
+        let (base, own) = (body(base)?, body(own)?);
+        let same = changed_fields(&base, &own)?.is_empty();
+        let now = Body::Difference {
+            campaign: campaign.clone(),
+            item: item.clone(),
+            change: Change::Instead(Box::new(own)),
+            world_version: Box::new(base),
+        };
+        if same || now != difference.body {
+            self.join_change(joined, &difference.id, &now, same)?;
+        }
+        Ok(())
     }
 
     fn save_departure(

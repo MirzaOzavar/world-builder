@@ -8,6 +8,9 @@ const ctrl = isMac ? "⌘" : "Ctrl";
 const shift = isMac ? "⇧" : "Shift";
 const words = texts.shortcutWords;
 
+/** The keys for finding and replacing, as a button tells them. */
+export const replaceKeys = isMac ? "⇧⌘H" : "Ctrl+Shift+H";
+
 /** Keys that are pressed together, and other ways to the same. */
 type Ways = string[][];
 
@@ -19,6 +22,7 @@ const LIST: [string, [Ways, string][]][] = [
       [isMac ? [["⌘", "["], [words.sideButton]] : [["Alt", "←"], [words.sideButton]], words.back],
       [isMac ? [["⌘", "]"], [words.sideButton]] : [["Alt", "→"], [words.sideButton]], words.forward],
       [[[ctrl, shift, "N"]], words.note],
+      [[[ctrl, shift, "H"]], words.replace],
       [[[ctrl, ","]], words.options],
       [[["F9"]], words.focus],
       [[["F1"], ["?"]], words.list],
@@ -29,12 +33,22 @@ const LIST: [string, [Ways, string][]][] = [
     [
       [[["↑"], ["↓"]], words.choose],
       [[["Enter"]], words.openChosen],
+      [[[">"]], words.allCommands],
+    ],
+  ],
+  [
+    words.inList,
+    [
+      [[[ctrl, words.click]], words.selectOne],
+      [[[shift, words.click]], words.selectUpTo],
     ],
   ],
   [
     words.writing,
     [
+      [[[ctrl, words.click], [words.middleClick]], words.beside],
       [[["@"]], words.link],
+      [[[ctrl, "L"]], words.linkSelected],
       [[[ctrl, "B"], [ctrl, "I"]], words.bold],
       [[[ctrl, "Z"], [ctrl, shift, "Z"]], words.undo],
       [[[ctrl, "Enter"]], words.keepNote],

@@ -495,9 +495,21 @@ fn a_pin_whose_name_several_records_have_waits_for_the_users_choice() {
     let unchanged = x.s.pc.get(&place).unwrap().body;
     assert!(matches!(unchanged, Body::Pin { record: None, .. }));
 
-    x.s.pc.connect_pin(scope, &place, &second).unwrap();
+    x.s.pc.connect_pin(scope, &place, Some(&second)).unwrap();
     let opens = x.s.pc.open_pin(scope, &place).unwrap();
     assert_eq!(opens, PinOpens::Record(second));
+
+    // The choice can be changed, and taken back to none at all.
+    let label = |x: &Sample| x.owner().map(&x.map).unwrap().pins[0].label.clone();
+    let mill = x.s.pc.add_record(&world, "Windmill").unwrap();
+    x.s.pc.connect_pin(scope, &place, Some(&mill)).unwrap();
+    assert_eq!(label(&x), "Windmill");
+    let opens = x.s.pc.open_pin(scope, &place).unwrap();
+    assert_eq!(opens, PinOpens::Record(mill));
+    x.s.pc.connect_pin(scope, &place, None).unwrap();
+    assert_eq!(label(&x), "Akçakale");
+    let opens = x.s.pc.open_pin(scope, &place).unwrap();
+    assert!(matches!(opens, PinOpens::Choose(_)));
 }
 
 #[test]
@@ -750,7 +762,9 @@ fn a_copy_leaves_out_a_road_whose_pin_is_left_out() {
     let main = x.s.pc.create_campaign(&world, "Main", keep).unwrap();
     let mill = record(&world, "The mill");
     let mill = x.s.pc.create(Scope::Campaign(&main), mill, false).unwrap();
-    x.s.pc.connect_pin(Scope::World(&world), &b, &mill).unwrap();
+    x.s.pc
+        .connect_pin(Scope::World(&world), &b, Some(&mill))
+        .unwrap();
     let copy = CampaignMode::SeparateCopy;
     let copy = x.s.pc.create_campaign(&world, "Copy", copy).unwrap();
     let c = Scope::Campaign(&copy);

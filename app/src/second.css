@@ -1,0 +1,83 @@
+/* Several records of the list at once, copying one, and a page to read beside the
+ * open one. Colors are those of theme.css. */
+
+/* ---- choosing several records ---- */
+#select-records { display: grid; place-content: center; flex: none; width: 23px; height: 24px; padding: 0; border: 0; border-radius: 6px; }
+#select-records .icon { width: 15px; height: 15px; }
+#select-records[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+/* Beside the other two signs, or alone at the end of the line. */
+.views[hidden] + #select-records { margin-left: auto; }
+.lists .views:not([hidden]) + #select-records { margin-left: -8px; }
+.records.choosing .record { position: relative; }
+.records.choosing:not(.boxes) .record::before { content: ""; flex: none; }
+.records.choosing .record::before { box-sizing: border-box; width: 16px; height: 16px; border: 1.5px solid var(--soft); border-radius: 4px; background: var(--back); }
+.records.choosing.boxes .record::before { content: ""; position: absolute; top: 10px; left: 10px; width: 20px; height: 20px; }
+.records .record[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 22%, var(--paper)); color: var(--text); }
+.records.choosing .record[aria-pressed="true"]::before { border-color: var(--accent); background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23071020' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.500 8.500l3 3L12.500 5'/%3E%3C/svg%3E") center / contain no-repeat; }
+.records.boxes li > button.record[aria-pressed="true"]:first-child { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 20%, var(--sheet)); }
+/* One trash can for all of them is below. */
+.records.choosing li:has(> .record) > .bin { display: none; }
+.records.choosing li.pointed:has(> .record) small { visibility: visible; }
+.chosen { flex: none; display: grid; gap: 6px; margin: 6px 2px 2px; padding: 8px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 9px; background: var(--field); }
+.chosen > div { display: flex; gap: 6px; align-items: center; }
+.chosen strong { flex: 1; min-width: 0; padding-left: 2px; font-size: 14px; }
+.chosen button { padding: 3px 9px; border-color: var(--line); background: var(--paper); font-size: 13.5px; }
+.chosen button:hover:enabled { border-color: var(--accent); }
+.chosen > div:last-child > button:not(.bin) { flex: 1; min-width: 0; padding: 4px 6px; white-space: nowrap; }
+.chosen .close { display: grid; place-content: center; width: 26px; height: 26px; padding: 0; border-color: transparent; background: none; }
+.chosen .close .icon { width: 13px; height: 13px; }
+
+/* ---- a list to pick one from ---- */
+.pick { display: grid; gap: 1px; align-content: start; margin: 10px 0 14px; }
+#ask .pick { max-height: min(420px, 48vh); overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#ask .pick button, .pick button { display: flex; gap: 10px; align-items: center; width: 100%; margin: 0; padding: 5px 10px 5px calc(10px + var(--depth, 0) * 18px); border-color: transparent; background: none; text-align: left; }
+.pick button:hover:enabled { background: var(--field); }
+.pick .icon { color: var(--topic, var(--soft)); }
+.pick span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick small { margin-left: auto; color: var(--soft); }
+#ask:has(.pick) > input[type="search"] { width: 100%; height: 36px; }
+
+/* ---- copying a record ---- */
+.copying > label:not(.choice) { display: grid; gap: 4px; margin-bottom: 10px; }
+.copying .links-to-copy { max-height: min(300px, 38vh); margin: 0 0 8px 24px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.copying .links-to-copy .choice { padding: 2px 0; }
+.copying .links-to-copy small { flex: 0 0 104px; padding-top: 2px; }
+.copying .links-to-copy span { color: var(--topic); }
+.copying .buttons { margin-top: 12px; }
+
+/* ---- a page to read, beside the open one ---- */
+#second {
+  position: absolute;
+  z-index: 1100;
+  inset: var(--gap) var(--gap) var(--gap) auto;
+  width: var(--page);
+  container-type: inline-size;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  padding: 0 24px 24px;
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--line), 0 10px 40px rgb(2 6 16 / 60%);
+}
+#second[hidden] { display: none; }
+/* Both have the same room, and nothing of the map is left. */
+body[data-second][data-page] { --page: calc((100% - 3 * var(--gap)) / 2); --page-wide: var(--page); }
+body[data-second] #panel { width: var(--page); }
+body[data-second] :is(#map-bar, #map-foot, #shaping, #measured, #cast) { visibility: hidden; }
+body[data-second] #widen-page { display: none; }
+#read-beside[aria-pressed="true"] { background: var(--accent); }
+#second .head { position: sticky; z-index: 1; top: 0; flex-wrap: nowrap; margin: 0 -24px 6px; padding: 18px 16px 8px 24px; background: var(--paper); }
+#second .head h2 { flex: 1; min-width: 0; margin: 0; font: 600 25px/1.2 var(--writing); color: var(--topic, var(--text)); overflow-wrap: anywhere; }
+#second .head button { flex: none; display: grid; place-content: center; width: 32px; height: 32px; padding: 0; border-color: transparent; border-radius: 9px; background: var(--field); }
+#second .head button:hover:enabled { border-color: var(--accent); }
+#second > input { width: 100%; height: 38px; }
+#second article { margin-bottom: 14px; }
+#second .body h2 { margin: 0 0 4px; }
+/* The second page has the place of the button that widens this one. */
+body[data-second] #page > :is(h1, .head, p):first-child { padding-right: 80px; }
+/* A narrow page has no room for its name and all buttons in one line. */
+@container (max-width: 520px) {
+  #page .head:first-child, #page > .banner + .head { flex-wrap: wrap; }
+  #page .head h1 { flex: 1 0 100%; }
+}

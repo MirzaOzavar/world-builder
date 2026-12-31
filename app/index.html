@@ -21,6 +21,7 @@
         <button id="combats"></button>
         <button id="for-the-world"></button>
         <button id="similar"></button>
+        <button id="replace"></button>
         <button id="gaps"></button>
         <button id="trash"></button>
       </div>
@@ -38,11 +39,12 @@
       <div id="sheets">
         <div id="sheet" class="sheet">
           <button id="campaign-name" class="campaign-name" hidden></button>
-          <div id="lists" class="lists"><button id="all-records"></button><button id="by-category"></button><div id="views" class="views" role="group"></div></div>
+          <div id="lists" class="lists"><button id="all-records"></button><button id="by-category"></button><div id="views" class="views" role="group"></div><button id="select-records"></button></div>
           <ul id="starred" class="records" hidden></ul>
           <div id="path" class="path" hidden></div>
           <div id="plan" class="plan" hidden></div>
           <ul id="records" class="records"></ul>
+          <div id="chosen" class="chosen" hidden></div>
         </div>
       </div>
       <div id="foot"><button id="version"></button><button id="small-today" hidden></button><button id="keys"></button></div>
@@ -50,7 +52,15 @@
     <div id="list-edge" role="separator" aria-orientation="vertical" tabindex="0"></div>
     <main>
       <section id="map-area">
-        <div id="map-bar"><select id="maps" hidden></select><select id="pin-filter" hidden></select><span id="map-mark"></span><span id="delete-map"></span><button id="map-clean" hidden></button><select id="political" hidden></select><button id="paint-map" hidden></button><button id="pin-icons" hidden></button><button id="map-3d" hidden></button><button id="shape" hidden></button><button id="environment" hidden></button><button id="add-road" hidden></button><button id="automize" hidden></button><button id="name-pins" hidden></button><button id="measure" hidden></button><button id="journey" hidden></button><span id="party" hidden></span><button id="add-map"></button><button id="show-cast" hidden></button><i class="line-end"></i><div id="today" hidden></div></div>
+        <div id="map-bar">
+          <div id="map-row">
+            <button id="maps" hidden></button><button id="add-map"></button><select id="pin-filter" hidden></select><button id="layers" hidden></button>
+            <i class="between"></i>
+            <div id="map-3d" role="group" hidden></div><button id="measure" hidden></button><button id="journey" hidden></button><span id="party" hidden></span><button id="show-cast" hidden></button><button id="edit-map" hidden></button>
+          </div>
+          <div id="map-tools" role="toolbar" hidden><button id="shape"></button><button id="environment"></button><button id="paint-map"></button><i></i><button id="add-road"></button><button id="automize"></button><i></i><button id="pin-icons"></button><button id="name-pins"></button></div>
+          <div id="today" hidden></div>
+        </div>
         <div id="map"></div>
         <div id="shaping" hidden></div>
         <div id="measured" hidden></div>
@@ -65,9 +75,10 @@
       </section>
       <section id="panel" hidden>
         <div id="page-area"><div id="page"></div></div>
-        <div id="page-controls"><button id="widen-page"></button><button id="close-page"></button></div>
+        <div id="page-controls"><button id="read-beside"></button><button id="widen-page"></button><button id="close-page"></button></div>
       </section>
       <section id="beside" hidden></section>
+      <section id="second" hidden></section>
     </main>
     <section id="players" hidden></section>
     <section id="welcome" hidden></section>

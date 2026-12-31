@@ -8,8 +8,9 @@ use std::collections::{BTreeMap, HashMap};
 use world_builder_core::model::id_for;
 use world_builder_core::{
     BackupKind, Body, Change, Content, FieldKind, GapKind, Home, Id, Item, Mark, Match, MatchKind,
-    Month, Near, Page, PartyPlace, PinRow, PlacePage, Question, Related, Result, RoadRow, Scope,
-    Shown, Side, Standing, Store, Through, Tie, Today, View, Viewer, Visibility, Week, Writing,
+    Month, Near, Page, PartyPlace, Passage, PinRow, PlacePage, Question, Related, Result, RoadRow,
+    Scope, Shown, Side, Standing, Store, Through, Tie, Today, View, Viewer, Visibility, Week,
+    Writing,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -288,6 +289,51 @@ pub struct PinView {
     pub style: Option<String>,
     pub x: u32,
     pub y: u32,
+}
+
+/// The places where words stand that may be replaced.
+#[derive(Debug, Serialize)]
+pub struct WordsFound {
+    pub passages: Vec<PassageView>,
+    /// There are more than these.
+    pub more: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PassageView {
+    pub item: Id,
+    pub number: usize,
+    pub seen: String,
+    pub kind: &'static str,
+    pub is_name: bool,
+    pub page: Option<Named>,
+    pub title: String,
+    pub campaign: Option<Named>,
+    pub before: String,
+    pub found: String,
+    pub after: String,
+}
+
+impl From<(Vec<Passage>, bool)> for WordsFound {
+    fn from((passages, more): (Vec<Passage>, bool)) -> WordsFound {
+        let passages = passages.into_iter().map(|p| PassageView {
+            item: p.item,
+            number: p.number,
+            seen: p.seen,
+            kind: p.kind,
+            is_name: p.is_name,
+            page: p.page.map(Named::from),
+            title: p.title,
+            campaign: p.campaign.map(Named::from),
+            before: p.before,
+            found: p.found,
+            after: p.after,
+        });
+        WordsFound {
+            passages: passages.collect(),
+            more,
+        }
+    }
 }
 
 /// Something in the trash.

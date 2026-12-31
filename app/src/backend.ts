@@ -239,7 +239,24 @@ export type TemplateField = Named & { expects: FieldKind };
 export type Template = Named & { fields: TemplateField[]; used: number };
 export type Note = { id: string; text: string; at: number };
 export type Gap = { record: string; name: string; undecided: string[]; empty: string[]; only_a_name: boolean };
-export type Deleted = Named & { kind: "campaign" | "record" | "section" | "category" | "pin" | "note" | "template" | "field" | "relation" | "link" | "map" | "political_map" | "road" | "name" | "event" | "picture" | "combat" | "fighter" | "creature" | "step" | "card" | "happening"; at: number };
+/** Words to look for. `whole` are not inside a longer word; with `any_case` capital and
+ * small letters are the same. */
+export type Wanted = { words: string; whole: boolean; any_case: boolean };
+/** A place where they stand. `number` is its place in the item, `seen` how that was. */
+export type Passage = {
+  item: string;
+  number: number;
+  seen: string;
+  kind: Deleted["kind"];
+  is_name: boolean;
+  page: Named | null;
+  title: string;
+  campaign: Named | null;
+  before: string;
+  found: string;
+  after: string;
+};
+export type Deleted = Named & { kind: "campaign" | "record" | "section" | "category" | "pin" | "note" | "template" | "field" | "relation" | "link" | "map" | "political_map" | "road" | "name" | "event" | "picture" | "combat" | "fighter" | "creature" | "step" | "card" | "happening" | "world"; at: number };
 export type When = {
   from: { year: number; month: number | null; day: number | null } | null;
   to: When["from"];
@@ -259,6 +276,8 @@ export type Section = Marks & { id: string; tab: string; title: string; content:
 /** An earlier text. `here` means it was written on this computer. */
 export type Version = { section: string; title: string; content: Content; at: number; here: boolean };
 export type Backup = { name: string; kind: "full" | "this_computer" | "other_computer" | "before_return"; at: number };
+/** Whether a record is in a category, or shall be. */
+export type Filed = { record: string; category: string; member: boolean };
 export type LinkRow = Named & Marks & { label: string; record: string };
 export type Field = Named & {
   expects: { type: "text" | "number" | "yes_no" | "date" | "records" } | { type: "choice"; options: string[] };
@@ -466,6 +485,10 @@ export const backend = {
   gaps: () => call<Gap[]>("gaps"),
   similar: () => call<[Named, Named][]>("similar"),
   joinRecords: (keep: string, gone: string) => call<void>("join_records", { keep, gone }),
+  findWords: (wanted: Wanted) => call<{ passages: Passage[]; more: boolean }>("find_words", { wanted }),
+  replaceWords: (wanted: Wanted, to: string, chosen: { item: string; seen: string; numbers: number[] }[]) =>
+    invoke<void>("replace_words", { wanted, to, chosen }),
+  putWordsBack: () => invoke<void>("put_words_back"),
   separateRecords: () => call<void>("separate_records"),
   saveText: (section: string, text: string) => call<void>("save_text", { section, text }),
   addRecord: (name: string, template: string | null = null, category: string | null = null) =>
@@ -501,6 +524,13 @@ export const backend = {
   moveCategory: (category: string, after: string | null) => call<void>("move_category", { category, after }),
   deleteCategory: (category: string) => call<void>("delete_category", { category }),
   renameRecord: (record: string, name: string) => call<void>("rename_record", { record, name }),
+  /** The answer is what to send to have it as before. */
+  fileRecords: (wanted: Filed[]) => call<Filed[]>("file_records", { wanted }),
+  /** Out of the open world or campaign, all or none. */
+  removeRecords: (records: string[]) => call<void>("remove_records", { records }),
+  bringBackRecords: (records: string[]) => call<void>("bring_back_records", { records }),
+  copyRecord: (record: string, name: string, links: string[], pictures: boolean) =>
+    call<string>("copy_record", { record, name, links, pictures }),
   deleteRecord: (record: string) => call<void>("delete_record", { record }),
   trash: () => call<Deleted[]>("trash"),
   search: (query: string, forPlayers = false) => call<Found[]>("search", { query, forPlayers }),
@@ -526,7 +556,8 @@ export const backend = {
   addPin: (map: string, title: string, x: number, y: number) =>
     call<{ pin: string; opens: Opens }>("add_pin", { map, title, x, y }),
   openPin: (pin: string) => call<Opens>("open_pin", { pin }),
-  connectPin: (pin: string, record: string) => call<void>("connect_pin", { pin, record }),
+  /** Without a record it stands alone again. */
+  connectPin: (pin: string, record: string | null) => call<void>("connect_pin", { pin, record }),
   createRecordForPin: (pin: string) => call<string>("create_record_for_pin", { pin }),
   movePin: (pin: string, x: number, y: number) => call<void>("move_pin", { pin, x, y }),
   /** Gives back where it was, for `setParty` to undo it. */

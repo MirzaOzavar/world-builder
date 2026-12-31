@@ -8,6 +8,9 @@ const WIDE = "wide page";
 const panel = () => $("panel");
 const isWide = () => localStorage.getItem(WIDE) === "yes";
 
+/** Lets the map be seen beside the page. */
+export let narrowPage: () => void = () => {};
+
 /** Tells how much of the map is behind the page, whenever that changes. */
 export function setUpPanel(close: () => void, covers: () => void) {
   const closing = $("close-page");
@@ -15,11 +18,13 @@ export function setUpPanel(close: () => void, covers: () => void) {
   closing.title = texts.closePage;
   closing.setAttribute("aria-label", texts.closePage);
   closing.onclick = close;
-  $("widen-page").onclick = () => {
-    localStorage.setItem(WIDE, isWide() ? "no" : "yes");
+  const widen = (wide: boolean) => {
+    localStorage.setItem(WIDE, wide ? "yes" : "no");
     draw();
     covers();
   };
+  $("widen-page").onclick = () => widen(!isWide());
+  narrowPage = () => isWide() && widen(false);
   draw();
 }
 

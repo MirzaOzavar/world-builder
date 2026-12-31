@@ -74,6 +74,26 @@ const click = (selector: string, text?: string) => {
   target.click();
 };
 
+/** Clicks a tool of the strip that "Edit map" opens. */
+const useTool = (id: string) => {
+  if (document.getElementById("map-tools")!.hidden) click("#edit-map");
+  const it = document.getElementById(id) as HTMLButtonElement;
+  if (it.disabled || !it.checkVisibility()) throw new Error(`${id} cannot be clicked`);
+  it.click();
+};
+/** Chooses a line of the list that a button of the map opens. */
+const fromList = (start: "maps" | "layers", text: string) => {
+  click(`#${start}`);
+  click(`#${start} + div button`, text);
+};
+/** Shows the map in the other way: flat or in 3D. */
+const turnMap = () => click('#map-3d [aria-pressed="false"]');
+/** Shows the clean map in place of the picture, or the picture again. */
+const otherDrawing = () => {
+  click("#layers");
+  click(`#layers + div [aria-pressed="false"]`);
+};
+
 /** The same heights with lakes and forest, as versions 0.13 to 0.49 kept them. Never changed. */
 const SECOND_RELIEF = "V0JSMhEACQBVAHicU6jIaPeImG6x/bjGcY7nHM9fzOjPD8jvD8gPANP9Afkc/TAAEuzPD2hHlg3o7+8/gSwL0iuBLAsC5ciyIL3syLIgtkY/mr3MrALCakyKEtwMXJIKzOwyMoqMBroGjLoGumCaUdeAnREGQIKMBrrCyLK6jIyMDMiyIL2iyLIgwIosC9KrgCwLYiszotnLyMDAwDAoCUYA+wpT9g==";
 
@@ -126,6 +146,7 @@ const openRecord = async (name: string) => {
   await until(`page ${name}`, () => state().editors !== before);
   await opened(name);
 };
+const second = () => state().second;
 const pageShown = () => !document.getElementById("panel")!.hidden;
 /** The names in the list on the left, without their signs and counts. */
 const listed = (rows: string) =>
@@ -190,6 +211,8 @@ async function withSetting<S extends Setting>(name: S, to: Value<S>, work: () =>
   await work().finally(() => reset(name));
 }
 const world = () => document.getElementById("world")!.textContent!;
+/** The line that offers it comes after what was changed is seen. */
+const undoChange = async () => (await until("the offer to undo", () => document.querySelector<HTMLElement>(".undone button"))).click();
 const dialog = (id: string) => document.getElementById(id) as HTMLDialogElement;
 
 /** A drawing of the size of a real map, made on the spot. */
@@ -279,7 +302,7 @@ async function steps() {
   await check("the tools stand in the top bar, with their names as far as there is room", async () => {
     const header = document.querySelector<HTMLElement>("header")!;
     const shown = () => [...document.querySelectorAll<HTMLElement>("#tools button")].filter((b) => !b.hidden);
-    equal(shown().map((b) => b.id), ["notes", "timeline", "network", "templates", "similar", "gaps", "trash"], "tools of a world");
+    equal(shown().map((b) => b.id), ["notes", "timeline", "network", "templates", "similar", "replace", "gaps", "trash"], "tools of a world");
     const fits = () => {
       const edges = [...header.children].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
       edges.forEach((r, i) => {
@@ -297,7 +320,7 @@ async function steps() {
         fits();
         const place = header.dataset.names!;
         if (places.at(-1) !== place) places.push(place);
-        equal(named(), place === "none" ? 0 : 7, `names in ${width} pixels`);
+        equal(named(), place === "none" ? 0 : 8, `names in ${width} pixels`);
       }
       // The widest it can become: a question from the other computer as well.
       attention.hidden = false;
@@ -407,9 +430,8 @@ async function steps() {
     press("ArrowDown");
     const second = names()[1]!;
     equal(document.querySelector(".results .chosen strong")?.textContent, second, "chosen");
-    press("ArrowUp");
     press("Enter");
-    await opened("The Grey Heron");
+    await opened(second);
     fill("#search", "heron");
     await until("results", () => names().length);
     fill("#search", "");
@@ -781,7 +803,7 @@ async function steps() {
     await until("the list", () => dialog("ask").open && document.querySelector(".shortcuts"));
     const inside = dialog("ask");
     if (inside.scrollWidth > inside.clientWidth) throw new Error("it is wider than its window");
-    equal(document.querySelectorAll(".shortcuts section").length, 5, "groups");
+    equal(document.querySelectorAll(".shortcuts section").length, 6, "groups");
     click("#ask button", texts.close);
     press("?");
     await until("it again", () => dialog("ask").open);
@@ -922,6 +944,69 @@ async function steps() {
     equal(heading(), "Eski Kule", "page");
   });
 
+  await check("a pin shows its record, which can be changed, and the page leads to the pin", async () => {
+    const line = () => document.querySelector("#map-foot .its-record")?.textContent;
+    const choose = async (name: string) => {
+      fill("#ask input", name);
+      submit("#ask form");
+      await opened(name);
+      await until("its line", () => line() === name);
+    };
+    marker("Karanlık Koru").click();
+    await opened("Karanlık Koru");
+    await until("its record", () => line() === "Karanlık Koru");
+    const { id } = pinNamed("Karanlık Koru")!;
+    const now = () => pins().find((p) => p.id === id)!;
+    click("#map-foot button", texts.changeRecord);
+    await choose("Yelda");
+    equal([now().label, now().record], ["Yelda", recordId("Yelda")], "the pin");
+    await undoChange();
+    await opened("Karanlık Koru");
+    equal(now().label, "Karanlık Koru", "taken back");
+
+    // From the page to the pin, also when the page hides the map.
+    click("#close-page");
+    await until("no page", () => !pageShown());
+    await openRecord("Karanlık Koru");
+    const { map } = flat()!;
+    const view: [ReturnType<typeof map.getCenter>, number] = [map.getCenter(), map.getZoom()];
+    map.setZoom(map.getZoom() + 3, { animate: false });
+    map.panBy([-4000, -4000], { animate: false });
+    click("#widen-page");
+    equal(document.body.hasAttribute("data-wide"), true, "a wide page");
+    const lead = document.querySelector<HTMLElement>("#page .on-maps button")!;
+    equal(lead.textContent, state().overview.maps[0].name, "the map on the page");
+    lead.click();
+    await until("the pin", () => {
+      const [pin, whole] = [marker("Karanlık Koru"), document.getElementById("map")!].map((e) => e.getBoundingClientRect());
+      return pin.left > document.getElementById("panel")!.getBoundingClientRect().right && pin.right < whole.right && pin.top > whole.top && pin.bottom < whole.bottom;
+    });
+    equal(document.body.hasAttribute("data-wide"), false, "the map is seen");
+    equal(marker("Karanlık Koru").classList.contains("marked"), true, "marked");
+    await wait(500);
+    map.setView(...view, { animate: false, reset: true } as object);
+
+    // One that has no record gets any that is there, whatever its name.
+    await addPin(0.2, 0.2, "Lost Place");
+    marker("Lost Place").click();
+    await until("offer", () => dialog("ask").open);
+    equal(document.getElementById("map-foot")!.textContent!.includes(texts.notLinked), true, "said under the map");
+    click("#ask button", texts.linkRecord);
+    await choose("Yelda");
+    // Also to the record whose page is open already.
+    await undoChange();
+    await until("alone", () => document.getElementById("map-foot")!.textContent!.includes(texts.notLinked));
+    click("#map-foot button", texts.linkRecord);
+    await choose("Yelda");
+    equal(document.querySelector("#page .on-maps")?.textContent?.includes(state().overview.maps[0].name), true, "on its page");
+    await undoChange();
+    await until("alone again", () => pinNamed("Lost Place") && document.getElementById("map-foot")!.textContent!.includes(texts.notLinked));
+    equal(pinNamed("Lost Place")!.record, null, "no record");
+    await until("nothing on the page", () => !document.querySelector("#page .on-maps"));
+    click("#map-foot button", texts.removePin);
+    await until("gone", () => !pinNamed("Lost Place"));
+  });
+
   await check("a pin can be removed and brought back; its record stays", async () => {
     const before = pins().length;
     marker("Akçakale").click();
@@ -999,7 +1084,7 @@ async function steps() {
     const icons = () => two.map((name) => pinNamed(name)!.icon);
     const before = icons();
     const drawn = () => two.map((name) => marker(name).querySelector("path")?.getAttribute("d"));
-    click("#pin-icons");
+    useTool("pin-icons");
     await until("the list", () => document.querySelectorAll('#shaping [name="pin-icon"]').length > 55);
     // Whatever was marked before is let go of.
     for (const pin of document.querySelectorAll<HTMLElement>(".pin.marked")) pin.click();
@@ -1071,11 +1156,373 @@ async function steps() {
     await until("pin", () => document.querySelectorAll(".pin").length === shown);
   });
 
+  await check("several records are chosen, put in a category, moved and deleted together", async () => {
+    const list = document.getElementById("records")!;
+    const entry = (name: string) => {
+      const found = [...list.querySelectorAll<HTMLElement>(".record")].find((e) => e.querySelector("span")!.textContent === name);
+      if (!found) throw new Error(`no record ${name} in the list`);
+      return found;
+    };
+    const press = (name: string, keys: MouseEventInit = {}) =>
+      entry(name).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...keys }));
+    const chosen = () => [...list.querySelectorAll('.record[aria-pressed="true"] span')].map((e) => e.textContent);
+    const bar = document.getElementById("chosen")!;
+    const within = (id: string) => state().overview.categories.find((c) => c.id === id)!.records.length;
+    const pick = (name: string) => {
+      const found = [...document.querySelectorAll<HTMLButtonElement>("#ask .pick button")].find((b) => b.querySelector("span")!.textContent === name);
+      if (!found) throw new Error(`no category ${name}`);
+      return found;
+    };
+    const top = await backend.addCategory(null, "Lanterns");
+    const below = await backend.addCategory(top, "Old lanterns");
+    const names = ["Lantern one", "Lantern two", "Lantern three"];
+    for (const name of names) await backend.addRecord(name);
+    await openRecord("Akçakale");
+    await until("the new ones", () => listed(".record").includes("Lantern two"));
+    const all = state().overview.records.length;
+
+    // The button begins, and then a click chooses.
+    equal(bar.hidden, true, "the bar before");
+    click("#select-records");
+    equal(bar.hidden, false, "the bar");
+    equal([...bar.querySelectorAll<HTMLButtonElement>(":scope > div:last-child button")].every((b) => b.disabled), true, "nothing to do yet");
+    press("Lantern one");
+    press("Lantern two");
+    press("Lantern two");
+    equal([chosen(), heading()], [["Lantern one"], "Akçakale"], "chosen, and the page stays");
+    // By name one stands before three, and two after them.
+    press("Lantern one");
+    press("Lantern one");
+    press("Lantern two", { shiftKey: true });
+    equal(chosen(), ["Lantern one", "Lantern three", "Lantern two"], "up to that one");
+    equal(bar.querySelector("strong")!.textContent, texts.chosen(3), "how many");
+    click("#chosen button", texts.addTo);
+    equal(document.querySelectorAll("#ask .pick button").length, state().overview.categories.length, "categories");
+    fill("#ask input", "old lan");
+    equal([...document.querySelectorAll("#ask .pick button:not([hidden]) span")].map((e) => e.textContent), ["Old lanterns"], "found");
+    fill("#ask input", "");
+    pick("Lanterns").click();
+    await until("in the category", () => within(top) === 3);
+    equal([bar.hidden, list.querySelectorAll("[aria-pressed]").length], [true, 0], "the bar afterwards");
+
+    // In a category: Ctrl chooses without the button, and moving takes out of that one.
+    await backend.setCategory(recordId("Lantern one"), below, true);
+    click("#by-category");
+    if (document.getElementById("views")!.querySelector('[aria-pressed="true"]')!.getAttribute("aria-label") !== texts.asList) throw new Error("no list");
+    await until("the category", () => listed(".category").includes("Lanterns"));
+    toggle("Lanterns");
+    press("Lantern two", { ctrlKey: true });
+    press("Lantern three", { ctrlKey: true });
+    equal(chosen(), ["Lantern three", "Lantern two"], "chosen with Ctrl");
+    click("#chosen button", texts.moveTo);
+    equal(document.querySelector("#ask p")!.textContent, texts.moveLeaves(["Lanterns"]), "what they leave");
+    equal(pick("Lanterns").disabled, true, "where they are");
+    pick("Old lanterns").click();
+    await until("moved", () => within(below) === 3 && within(top) === 1);
+    click(".undone button", texts.undo);
+    await until("moved back", () => within(below) === 1 && within(top) === 3);
+
+    // As boxes too, and all of them at once.
+    click(`#views [aria-label="${texts.asBoxes}"]`);
+    click("#select-records");
+    click("#chosen button", texts.selectAll);
+    equal(chosen().length, 3, "all boxes");
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    equal(bar.hidden, true, "after Escape");
+    press("Lantern one", { ctrlKey: true });
+    press("Lantern two", { ctrlKey: true });
+    const remove = async () => {
+      click("#chosen .bin");
+      equal(document.querySelector("#ask h2")!.textContent, texts.deleteSeveral(2), "the question");
+      click("#ask button", texts.delete);
+      await until("gone", () => state().overview.records.length === all - 2);
+    };
+    await remove();
+    equal(heading(), "Akçakale", "the open page");
+    click(".undone button", texts.undo);
+    await until("all again", () => state().overview.records.length === all && within(top) === 3);
+    // One of them is open.
+    entry("Lantern one").click();
+    await opened("Lantern one");
+    press("Lantern one", { ctrlKey: true });
+    press("Lantern two", { ctrlKey: true });
+    await remove();
+    await until("no page", () => !heading());
+    click(".undone button", texts.undo);
+    await opened("Lantern one");
+    click(`#views [aria-label="${texts.asList}"]`);
+    click("#all-records");
+    await openRecord("Akçakale");
+    await backend.removeRecords(names.map(recordId));
+    await backend.deleteCategory(below);
+    await backend.deleteCategory(top);
+    await openRecord("Yelda");
+  });
+
+  await check("a record is copied with what is wanted, and the original stays", async () => {
+    await addRecord("Taşkale");
+    atEnd();
+    await type("Stone, with four towers.");
+    await saved();
+    const before = JSON.stringify(await backend.page(recordId("Taşkale")));
+    const text = titled("Description")!.textContent!;
+    click(".head .menu button", texts.makeCopyOf);
+    const name = document.querySelector<HTMLInputElement>("#ask .copying input")!;
+    equal(name.value, texts.copyOf("Taşkale"), "its name");
+    name.value = "Bozkale";
+    submit("#ask form");
+    await opened("Bozkale");
+    equal([text, titled("Description")!.textContent], ["Stone, with four towers.", text], "its text");
+    atEnd();
+    await type(" New.");
+    await saved();
+    equal(JSON.stringify(await backend.page(recordId("Taşkale"))), before, "the original");
+
+    // Links are chosen one by one.
+    const [relation] = state().overview.relations.filter((r) => r.name !== r.inverse);
+    await backend.addLink(recordId("Bozkale"), relation.id, false, recordId("Yelda"));
+    await backend.addLink(recordId("Bozkale"), relation.id, true, recordId("The Grey Heron"));
+    await openRecord("Taşkale");
+    await openRecord("Bozkale");
+    click(".head .menu button", texts.makeCopyOf);
+    const boxes = [...document.querySelectorAll<HTMLInputElement>("#ask .links-to-copy input")];
+    equal(boxes.map((b) => b.checked).sort(), [false, true], "its own link, and not that of the other");
+    submit("#ask form");
+    await opened(texts.copyOf("Bozkale"));
+    const { links } = await backend.page(recordId(texts.copyOf("Bozkale")));
+    equal(links.map((l) => l.name), ["Yelda"], "links of the copy");
+    await backend.removeRecords([recordId("Taşkale"), recordId("Bozkale"), recordId(texts.copyOf("Bozkale"))]);
+    await openRecord("Yelda");
+  });
+
+  await check("a second page is read beside the one that is written", async () => {
+    const area = document.getElementById("second")!;
+    const name = () => area.querySelector("h2")?.textContent;
+    const does = (label: string) => area.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
+    const lamp = await backend.addRecord("Taşkale");
+    const [{ id: section }] = (await backend.page(lamp)).sections;
+    await backend.saveText(section, `Seen from [Yelda](record:${recordId("Yelda")}).`);
+    await openRecord("Yelda");
+    click("#read-beside");
+    equal(area.hidden, false, "it opens");
+    fill("#second input", "taşk");
+    click("#second .pick button", "Taşkale");
+    await until("the page to read", () => name() === "Taşkale" && area.querySelector("article"));
+    const [left, right] = [document.getElementById("panel")!.getBoundingClientRect(), area.getBoundingClientRect()];
+    if (left.right > right.left || right.right > innerWidth || Math.abs(left.width - right.width) > 2) {
+      throw new Error(`they stand at ${left.left}-${left.right} and ${right.left}-${right.right}`);
+    }
+    if (area.scrollWidth > area.clientWidth) throw new Error("the page to read is wider than its place");
+    equal(area.querySelector("[contenteditable=true]"), null, "only for reading");
+    // Its links open in it, and it has a way back.
+    equal(area.querySelectorAll('a[href^="record:"]').length, 1, "links in the text");
+    second().show(recordId("The Grey Heron"));
+    await until("the next", () => name() === "The Grey Heron");
+    equal(heading(), "Yelda", "the page that is written");
+    does(texts.stepBack()).click();
+    await until("the one before", () => name() === "Taşkale");
+    equal(does(texts.stepBack()).disabled, true, "no step further back");
+
+    // They change places, with what was just written.
+    atEnd();
+    await type(" Beside.");
+    const written = titled("Description")!.textContent!;
+    does(texts.writeHere("Taşkale")).click();
+    await until("changed places", () => heading() === "Taşkale" && name() === "Yelda");
+    if (!area.textContent!.includes(written)) throw new Error("the last words are missing");
+    // The same page on both sides follows the writing.
+    second().show(recordId("Taşkale"));
+    await until("the same", () => name() === "Taşkale");
+    atEnd();
+    await type(" Both.");
+    await until("the new words on the other side", () => area.textContent!.includes("Both."));
+
+    // The middle button of the mouse, on the list and on links.
+    const other = [...document.querySelectorAll<HTMLElement>("#records .record")].find((e) => e.textContent!.includes("Yelda"))!;
+    other.dispatchEvent(new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }));
+    await until("the other from the list", () => name() === "Yelda");
+    equal(heading(), "Taşkale", "the open page");
+    // It goes when its record does.
+    const gone = await backend.addRecord("Only for now");
+    second().show(gone);
+    await until("a short one", () => name() === "Only for now");
+    equal(area.querySelector(".hint")?.textContent, texts.nothingWritten, "an empty page");
+    await backend.removeRecords([gone]);
+    await openRecord("Yelda");
+    await until("the one before it", () => name() === "Yelda");
+    does(texts.closeSecond).click();
+    equal([area.hidden, document.body.hasAttribute("data-second")], [true, false], "closed");
+    second().show(recordId("Taşkale"));
+    await until("open again", () => !area.hidden);
+    click("#close-page");
+    await until("both closed", () => area.hidden && !pageShown());
+    await backend.removeRecords([lamp]);
+    await openRecord("Yelda");
+  });
+
+  await check("one row of buttons on the map, lists under them, and a strip of tools", async () => {
+    const at = (id: string) => document.getElementById(id)!;
+    const box = (id: string) => at(id).getBoundingClientRect();
+    const seen = (id: string) => at(id).checkVisibility();
+    const inUse = () => [...document.querySelectorAll('#map-tools [aria-pressed="true"]')].map((e) => e.id);
+    const press = (key: string) => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    if (pageShown()) click("#close-page");
+    if (seen("map-tools")) click("#edit-map");
+    equal([seen("add-map"), seen("maps"), seen("map-tools")], [false, true, false], "a map can be added from the list");
+    if (box("map-row").width > 820) equal(box("map-row").height, 36, "height of the row");
+
+    // The lists: by the keys, one at a time, and away with Escape or a click elsewhere.
+    const lines = (start: string) => [...document.querySelectorAll(`#${start} + div button`)].map((e) => e.textContent);
+    click("#maps");
+    equal(lines("maps"), [...state().overview.maps.map((m) => m.name), texts.addMap, texts.seenByPlayers, texts.deleteThisMap], "under the name of the map");
+    press("ArrowDown");
+    press("ArrowUp");
+    equal(document.activeElement!.textContent, texts.deleteThisMap, "from the first line up to the last");
+    press("Escape");
+    equal([lines("maps"), document.activeElement!.id], [[], "maps"], "closed by Escape");
+    click("#maps");
+    click("#layers");
+    equal([lines("maps"), lines("layers")], [[], [texts.picture2d, texts.cleanMap]], "one list at a time");
+    document.body.click();
+    equal(lines("layers"), [], "closed by a click elsewhere");
+
+    // The strip stays, whichever tool is in use.
+    click("#edit-map");
+    equal([seen("map-tools"), inUse()], [true, []], "the strip");
+    equal([...document.querySelectorAll("#map-tools :disabled")].map((e) => e.id), ["shape", "paint-map"], "what needs the clean map or 3D");
+    const free = () => Math.min(box("shaping").top, seen("today") ? box("today").top : Infinity) - box("map-tools").bottom;
+    useTool("pin-icons");
+    equal(inUse(), ["pin-icons"], "the first tool");
+    await until("the panel under the strip", () => free() > 0);
+    useTool("automize");
+    equal([inUse(), at("shaping").hidden], [["automize"], false], "another with one click");
+    useTool("add-road");
+    equal([inUse(), at("shaping").hidden], [["add-road"], true], "and one without a panel");
+    useTool("pin-icons");
+    click("#shaping button", texts.shapeDone);
+    equal([seen("map-tools"), inUse()], [true, []], "the strip stays when a tool is done");
+    useTool("name-pins");
+    equal(inUse(), ["name-pins"], "before it is closed");
+    click("#edit-map");
+    equal([seen("map-tools"), inUse(), at("shaping").hidden], [false, [], true], "closing it puts the tool away");
+
+    // Beside a page there is less room, and nothing leaves the window.
+    await openRecord("Akçakale");
+    click("#edit-map");
+    useTool("pin-icons");
+    await until("room for all", () => free() > 0);
+    const area = box("map-area");
+    for (const id of ["map-row", "map-tools", "shaping", "edit-map"]) {
+      const { left, right } = box(id);
+      if (left < document.getElementById("panel")!.getBoundingClientRect().right || right > area.right) throw new Error(`${id} has no room: ${left} to ${right}`);
+    }
+    if (box("shaping").bottom > area.bottom) throw new Error("the panel is higher than the window");
+    click("#edit-map");
+    click("#close-page");
+  });
+
+  await check("the search finds commands, apart from the world, and runs none that was not chosen", async () => {
+    const field = document.querySelector<HTMLInputElement>("#search")!;
+    const press = (key: string, repeat = false) => field.dispatchEvent(new KeyboardEvent("keydown", { key, repeat, bubbles: true, cancelable: true }));
+    const all = () => [...document.querySelectorAll<HTMLButtonElement>(".commands [data-command]")];
+    const names = () => all().map((e) => e.querySelector("strong")!.textContent);
+    const command = (id: string) => all().find((e) => e.dataset.command === id);
+    const chosen = () => document.querySelector<HTMLElement>("#page .chosen");
+    const find = async (words: string, id: string) => {
+      fill("#search", words);
+      return until(`the command ${id}`, () => heading() === (words[0] === ">" ? texts.commands.title : texts.results(words)) && command(id));
+    };
+    const roadInUse = () => document.getElementById("add-road")!.getAttribute("aria-pressed") === "true";
+    const { tools } = texts.commands;
+    if (pageShown()) click("#close-page");
+    await until("no page", () => !pageShown());
+
+    // Apart from the world, with what it is, where it is, and only a few at first.
+    await find("road", "add-road");
+    equal(names().slice(0, 2), [tools["add-road"].name, tools.automize.name], "the commands about roads");
+    equal(document.querySelector(".commands h2")!.textContent, texts.commands.title, "their heading");
+    equal([document.querySelector(".results .commands"), document.querySelector(".commands .results")], [null, null], "in a box of their own");
+
+    // Without a record, Enter only chooses, also when it is held down. The next one runs it.
+    await find("automizer", "automize");
+    equal(document.querySelectorAll(".results button").length, 0, "no record");
+    press("Enter");
+    await until("chosen", () => chosen()?.dataset.command === "automize");
+    press("Enter", true);
+    await wait(200);
+    equal([pageShown(), document.getElementById("shaping")!.hidden], [true, true], "nothing runs yet");
+    press("Enter");
+    await until("the panel", () => document.getElementById("automize")!.getAttribute("aria-pressed") === "true");
+    equal([field.value, pageShown(), document.getElementById("map-tools")!.hidden], ["", false, false], "on the whole map, with its strip open");
+
+    // One in use stays in use. What is grey says why, and the keys pass over it.
+    (await find("automizer", "automize")).click();
+    await until("the map again", () => !pageShown());
+    await wait(200);
+    equal(document.getElementById("automize")!.getAttribute("aria-pressed"), "true", "still in use");
+    const paint = await find("paint", "paint-map");
+    equal([paint.disabled, paint.textContent!.includes(texts.onlyClean)], [true, true], "it needs the clean map");
+    click("#edit-map");
+
+    // Where the world has something of this name, Enter opens that, and the arrows lead up to the commands.
+    fill("#search", "");
+    await until("nothing", () => !pageShown());
+    await addRecord("New road to the harbour");
+    await find("new road", "add-road");
+    press("Enter");
+    await opened("New road to the harbour");
+    equal(roadInUse(), false, "no command");
+    await find("new road", "add-road");
+    press("ArrowUp");
+    equal(chosen()?.dataset.command, all().at(-1)!.dataset.command, "the nearest command");
+    while (chosen()!.dataset.command !== "add-road") press("ArrowUp");
+    press("Enter");
+    await until("the tool", roadInUse);
+    equal(heading(), "New road to the harbour", "beside the page that was open before");
+    click("#edit-map");
+
+    // A name of several words brings no command only because of one of them.
+    fill("#search", "road harbour");
+    await until("the record", () => document.querySelector(".results button") && heading() === texts.results("road harbour"));
+    equal(names(), [], "no command");
+
+    // All of them: each has words of its own, and every setting is there.
+    await find(">", "add-road");
+    equal(new Set(all().map((e) => e.dataset.command)).size, all().length, "each once");
+    equal(all().filter((e) => e.querySelector("div > span")!.textContent!.length < 5).length, 0, "each says what it does");
+    equal(SETTING_NAMES.filter((name) => !command(`option ${name}`)), [], "settings");
+    equal(chosen()?.dataset.command, all().find((e) => !e.disabled)!.dataset.command, "the first is chosen");
+    (await find("> fps", "option fps")).click();
+    const options = document.querySelector<HTMLDialogElement>("#options")!;
+    await until("the options", () => options.open && options.contains(document.activeElement));
+    equal(document.activeElement!.closest<HTMLElement>("[data-setting]")?.dataset.setting, "fps", "at the setting");
+    options.close();
+
+    click("#close-page");
+    await until("no page", () => !pageShown());
+    await backend.deleteRecord(recordId("New road to the harbour"));
+  });
+
+  await check("the light of a map is changed from the search, and changed back", async () => {
+    if (!has3d) return;
+    if (pageShown()) click("#close-page");
+    await until("no page", () => !pageShown());
+    const before = setting("light");
+    fill("#search", "night");
+    (await until("the command", () => document.querySelector<HTMLElement>('[data-command="light night"]'))).click();
+    await until("the night in 3D", () => relief()?.light === "night", 25);
+    await undoChange();
+    await until("as before", () => relief()?.light === before);
+    fill("#search", "2d");
+    (await until("the way back", () => document.querySelector<HTMLElement>('[data-command="turn"]'))).click();
+    await until("the flat map", () => state().map && !relief()?.light && document.querySelectorAll(".pin").length);
+  }, 60);
+
   await check("a map goes to the trash and comes back with its record", async () => {
     const before = pins().length;
     await openRecord("Sample coast");
     // The trash can beside the name of the map asks the same as that of its page.
-    click("#delete-map .bin");
+    fromList("maps", texts.deleteThisMap);
     equal(dialog("ask").querySelector("h2")!.textContent, texts.deleteWithMap("Sample coast"), "question");
     click("#ask button", texts.delete);
     await until("no map", () => !state().overview.maps.length && !document.querySelector(".pin"));
@@ -1136,7 +1583,7 @@ async function steps() {
     };
     const kept = () => state().overview.maps[0].pin_size;
     const before = size()[0];
-    click("#pin-icons");
+    useTool("pin-icons");
     const slide = (percent: number, last = true) => {
       const slider = document.querySelector<HTMLInputElement>("#shaping .all-pins input")!;
       slider.value = String(percent);
@@ -1206,7 +1653,7 @@ async function steps() {
       return all[Math.floor(v * height) * width + Math.floor(u * width)];
     };
     const pause = await longestPause(async () => {
-      click("#map-clean");
+      otherDrawing();
       await until("the clean map", () => document.querySelector(".clean-map"), 20);
     });
     note("longest pause while the clean map is made", pause, 1500);
@@ -1236,7 +1683,7 @@ async function steps() {
       box.dispatchEvent(new PointerEvent(kind, { bubbles: true, button: 0, ...spot(u, v) }));
     const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((k, i) => k === b[i]);
     const before = kinds().kinds.slice();
-    click("#shape");
+    useTool("shape");
     click("#shaping .kinds button", texts.waterTools.sea[0]);
     const started = performance.now();
     pointer("pointerdown", 0.45, 0.5);
@@ -1263,14 +1710,14 @@ async function steps() {
       // The first map in 3D of the run: what draws it is loaded and prepared now, which
       // takes a busy computer longer. The steps after this one need it closed again.
       await timed("opening the first map in 3D", 20_000, async () => {
-        click("#map-3d");
+        turnMap();
         await until("the clean map in 3D", () => document.querySelector(".relief .pin"), 20);
       });
       equal(relief()!.heightAt(0.03, 0.03) < 0 && relief()!.heightAt(0.47, 0.6) > 0, true, "land above the sea");
-      click("#map-3d");
+      turnMap();
       await until("the flat map", () => document.querySelector(".clean-map"));
     }
-    click("#map-clean");
+    otherDrawing();
     await until("the picture", () => document.querySelector("img.leaflet-image-layer"));
   });
 
@@ -1349,9 +1796,9 @@ async function steps() {
     };
     const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((k, i) => k === b[i]);
     const tool = (name: keyof typeof texts.waterTools) => click("#shaping .brushes button", texts.waterTools[name][0]);
-    click("#map-clean");
+    otherDrawing();
     await until("the clean map", () => document.querySelector(".clean-map"));
-    click("#shape");
+    useTool("shape");
     const first = kinds().kinds.slice();
     const draw = (from: [number, number], to: [number, number]) => {
       const pointer = (kind: string, part: number) => {
@@ -1384,13 +1831,13 @@ async function steps() {
       click("#shaping button", texts.undoStroke);
     }
     click("#shaping button", texts.shapeDone);
-    click("#map-clean");
+    otherDrawing();
     await until("the picture", () => document.querySelector("img.leaflet-image-layer"));
     if (!has3d) return;
 
-    click("#map-3d");
+    turnMap();
     await until("the picture in 3D", () => document.querySelector(".relief .pin"), 20);
-    click("#shape");
+    useTool("shape");
     equal([...document.querySelectorAll<HTMLButtonElement>("#shaping .four button")].every((b) => b.disabled), true, "no water on the picture");
     click("#shaping button", texts.toCleanMap);
     await until("the tools on the clean map", () => document.querySelector("#shaping .four button:enabled"), 20);
@@ -1426,26 +1873,26 @@ async function steps() {
     equal(map.sound, true, "drawn without errors");
     click("#shaping button", texts.shapeDone);
     await until("it is kept", () => state().overview.maps[0].relief);
-    click("#map-3d");
+    turnMap();
     await until("the river in 2D", () => document.querySelector(".clean-map"));
     equal(same(kinds().kinds, kept[0]), true, "the same water in 2D");
-    click("#map-3d");
+    turnMap();
     await until("the map in 3D", () => document.querySelector(".relief .pin"), 20);
     const read = river.map(({ u, v }) => relief()!.heightAt(u, v));
     if (read.some((h, i) => Math.abs(h - kept[1][i]) > 0.001)) throw new Error(`kept ${kept[1].join(", ")}, read ${read.join(", ")}`);
     // As it was before, for the steps after this one.
-    click("#shape");
+    useTool("shape");
     click("#shaping button", texts.estimateAgain);
     await wait(1000);
     click("#shaping button", texts.shapeDone);
     await until("no saved heights", () => state().overview.maps[0].relief === null);
-    click("#map-3d");
+    turnMap();
     await until("the flat map", () => document.querySelector(".clean-map"));
-    click("#shape");
+    useTool("shape");
     click("#shaping button", texts.undoStroke);
     await until("the river is gone", () => same(kinds().kinds, before));
     click("#shaping button", texts.shapeDone);
-    click("#map-clean");
+    otherDrawing();
     await until("the picture again", () => document.querySelector("img.leaflet-image-layer"));
   });
 
@@ -1512,9 +1959,9 @@ async function steps() {
   await check("a river that was missed settles on the one in the picture", async () => {
     const kinds = () => state().coast!.now.kinds;
     const at = (u: number, v: number) => kinds().kinds[Math.floor(v * kinds().height) * kinds().width + Math.floor(u * kinds().width)];
-    click("#map-clean");
+    otherDrawing();
     await until("the clean map", () => document.querySelector(".clean-map"));
-    click("#shape");
+    useTool("shape");
     const first = kinds().kinds.slice();
     const same = () => kinds().kinds.every((k, i) => k === first[i]);
     const draw = (from: [number, number], to: [number, number]) => {
@@ -1547,7 +1994,7 @@ async function steps() {
     await until("as it was", same);
     click("#shaping button", texts.shapeDone);
     equal(document.querySelector("img.through"), null, "only the clean map");
-    click("#map-clean");
+    otherDrawing();
     await until("the picture", () => document.querySelector("img.leaflet-image-layer"));
   });
 
@@ -1568,9 +2015,9 @@ async function steps() {
     const way = (of: keyof typeof texts.paintWays) => click("#shaping .ways button", texts.paintWays[of][0]);
     const [red, blue] = [texts.realmColors["#b5483a"], texts.realmColors["#3f63a8"]];
 
-    click("#map-clean");
-    await until("the clean map", () => document.querySelector(".clean-map") && !document.getElementById("paint-map")!.hidden);
-    click("#paint-map");
+    otherDrawing();
+    await until("the clean map", () => document.querySelector(".clean-map") && !document.querySelector("#paint-map:disabled"));
+    useTool("paint-map");
     submit("#ask form");
     await until("the tools", () => document.querySelector("#shaping .colors"));
     equal(map().political.map((p) => [p.name, p.open]), [[texts.newPoliticalName, false]], "the new political map");
@@ -1613,10 +2060,10 @@ async function steps() {
     equal([read.palette, read.points.every((p, i) => p === kept.points[i])], [kept.palette, true], "read from its file");
 
     if (has3d) {
-      click("#map-3d");
+      turnMap();
       await until("the map in 3D", () => document.querySelector(".relief .pin"), 20);
-      await until("the colors in 3D", () => state().political && !document.getElementById("paint-map")!.hidden);
-      click("#paint-map");
+      await until("the colors in 3D", () => state().political && !document.querySelector("#paint-map:disabled"));
+      useTool("paint-map");
       await until("the tools", () => document.querySelector("#shaping .colors"));
       color(red);
       const area = relief()!.surface.getBoundingClientRect();
@@ -1629,19 +2076,21 @@ async function steps() {
       click("#shaping button", texts.undoStroke);
       equal(at(spot.u, spot.v), 2, "undone in 3D");
       click("#shaping button", texts.shapeDone);
-      click("#map-3d");
+      turnMap();
       await until("the flat map", () => document.querySelector(".political-map"));
     }
 
-    click("#paint-map");
+    useTool("paint-map");
     await until("the tools", () => document.querySelector("#shaping .colors"));
     click("#shaping button", texts.delete);
     await until("no political map", () => !map().political.length && !document.querySelector(".political-map"));
     click("#map-foot button", texts.undo);
     await until("it is back", () => document.querySelector(".political-map"));
-    click("#map-clean");
+    otherDrawing();
     await until("the picture", () => document.querySelector("img.leaflet-image-layer"));
-    equal(document.getElementById("political")!.hidden, true, "no political map over the picture");
+    click("#layers");
+    equal(document.querySelector("#layers + div")!.textContent!.includes(texts.political), false, "no political map over the picture");
+    click("#layers");
   });
 
   await check("a political map kept by version 0.16.0 is read unchanged", async () => {
@@ -1734,7 +2183,7 @@ async function steps() {
     await addPin(0.6, 0.66, "South Gate");
     await addPin(0.03, 0.05, "Lone Rock");
     const join = (a: string, b: string) => {
-      click("#add-road");
+      useTool("add-road");
       equal(foot().startsWith(texts.roadFrom), true, "what to click first");
       marker(a).click();
       equal(foot().startsWith(texts.roadTo(a)), true, "what to click next");
@@ -1745,15 +2194,15 @@ async function steps() {
     equal([roads()[0].from, roads()[0].to], [pinNamed("North Gate")!.id, pinNamed("South Gate")!.id], "its pins");
     if (!document.querySelector(".road-top.marked")) throw new Error("it is not marked");
     equal(dialog("ask").open, false, "no question about a record");
-    click("#add-road");
+    useTool("add-road");
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     equal(document.getElementById("add-road")!.getAttribute("aria-pressed"), "false", "given up");
     // One set of tools at a time.
-    click("#add-road");
-    click("#pin-icons");
+    useTool("add-road");
+    useTool("pin-icons");
     equal(document.getElementById("add-road")!.getAttribute("aria-pressed"), "false", "given up for the icons");
     equal(document.getElementById("shaping")!.hidden, false, "the list of icons");
-    click("#add-road");
+    useTool("add-road");
     equal(document.getElementById("shaping")!.hidden, true, "the list put away for the road");
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
 
@@ -1786,7 +2235,7 @@ async function steps() {
     }, 20);
 
     if (has3d) {
-      click("#map-3d");
+      turnMap();
       await until("the map in 3D", () => document.querySelector(".relief .pin"), 20);
       if (pageShown()) click("#close-page");
       await wait(1200);
@@ -1799,7 +2248,7 @@ async function steps() {
         box.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX, clientY }));
       }
       equal(foot().includes("The Salt Road"), true, "a click on the road in 3D");
-      click("#map-3d");
+      turnMap();
       await until("the flat map", () => lines() === 1);
     }
 
@@ -1821,7 +2270,7 @@ async function steps() {
     const [joints, betweens] = [() => handles(":not(.between)"), () => handles(".between")];
     await addPin(0.3, 0.4, "West Tower");
     await addPin(0.6, 0.4, "East Tower");
-    click("#add-road");
+    useTool("add-road");
     click(".road-kind button", texts.straightRoad);
     equal(document.querySelector<HTMLElement>(".road-use")!.hidden, true, "a straight road uses no other");
     marker("West Tower").click();
@@ -1877,7 +2326,7 @@ async function steps() {
     equal(roads()[0].joints, kept, "the joints");
 
     if (has3d) {
-      click("#map-3d");
+      turnMap();
       await until("the map in 3D", () => document.querySelector(".relief .pin"), 20);
       if (pageShown()) click("#close-page");
       await wait(1200);
@@ -1896,7 +2345,7 @@ async function steps() {
       await until("it is bent in 3D", () => roads()[0].joints![0][0] > before[0] && roads()[0].joints!.length === 1);
       click("#map-foot button", texts.undo);
       await until("undone in 3D", () => String(roads()[0].joints![0]) === String(before));
-      click("#map-3d");
+      turnMap();
       await until("the flat map", () => document.querySelector(".road-area"));
     }
     document.querySelector(".road-area")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -2032,7 +2481,7 @@ async function steps() {
     const chosen = () => panel().querySelector("[role=status]")!.textContent!;
     const tick = (text: string) => click("#shaping .check", text);
     const open = async () => {
-      click("#automize");
+      useTool("automize");
       await until("the panel", () => panel().querySelector(".kinds-of-pins"));
     };
     const automize = async () => {
@@ -2135,7 +2584,7 @@ async function steps() {
     if (has3d) {
       // It works in 3D too.
       click("#shaping button", texts.cancel);
-      click("#map-3d");
+      turnMap();
       await until("the map in 3D", () => document.querySelector(".relief .pin"), 20);
       await open();
       equal(chosen(), texts.automizePlaces(5), "still the same kind");
@@ -2144,7 +2593,7 @@ async function steps() {
       await until("the roads", () => map().roads.length === 3);
       undo();
       await until("undone in 3D", () => !map().roads.length);
-      click("#map-3d");
+      turnMap();
       await until("the flat map", () => document.querySelector("img.leaflet-image-layer"));
     } else click("#shaping button", texts.cancel);
 
@@ -2292,14 +2741,14 @@ async function steps() {
     marker("West Mill").click();
     await until("the ways again", () => row("air"), 20);
     if (has3d) {
-      click("#map-3d");
+      turnMap();
       await until("both places in 3D", () => document.querySelectorAll(".relief .measured-end").length === 2 && row("air"), 20);
-      click("#map-3d");
+      turnMap();
       await until("the flat map", () => document.querySelectorAll(".leaflet-marker-icon.measured-end").length === 2 && row("air"), 20);
     }
 
     // One set of tools at a time.
-    click("#pin-icons");
+    useTool("pin-icons");
     equal([panel().hidden, pressed(), line()], [true, "false", ""], "put away for the icons");
     click("#measure");
     equal([document.getElementById("shaping")!.hidden, panel().hidden], [true, false], "the icons put away");
@@ -2309,11 +2758,11 @@ async function steps() {
     await openWorld(state().worlds.find((w) => w.name === "Sample World")!.id);
   });
 
-  const button3d = () => click("#map-3d");
+  const button3d = () => turnMap();
   const isClean = () => !!relief()?.clean;
   /** The panel "Environment", which shows the map in 3D first. */
   const openEnvironment = async (tab: string) => {
-    if (!document.querySelector("#shaping .looks")) click("#environment");
+    if (!document.querySelector("#shaping .looks")) useTool("environment");
     await until("the panel Environment", () => document.querySelector("#shaping .looks"), 20);
     click(`#shaping [data-tab="${tab}"]`);
   };
@@ -2330,7 +2779,7 @@ async function steps() {
       HTMLCanvasElement.prototype.getContext = getContext;
     }
     await until("the flat map", () => document.querySelector(".leaflet-image-layer"));
-    equal(document.getElementById("map-3d")!.textContent, texts.show3d, "what the button offers");
+    equal(document.querySelector('#map-3d [aria-pressed="true"]')!.textContent, texts.show2d, "what is shown");
   });
 
   await check("heights kept by version 0.12.0 are read unchanged, and new ones with lakes and forest", async () => {
@@ -2496,7 +2945,7 @@ async function steps() {
       await choose("lighthouse", before.standing);
       await choose(before.sign, before.standing);
       // The same from the list above the map.
-      click("#pin-icons");
+      useTool("pin-icons");
       if (!pinIn3d("Akçakale").classList.contains("marked")) pinIn3d("Akçakale").click();
       click('#shaping [value="dot"]');
       await until("no building", () => pinNamed("Akçakale")!.icon === "dot" && relief()!.standing === before.standing - 1);
@@ -2654,7 +3103,7 @@ async function steps() {
       // A second click lets go of it, and the pointer turns the map again.
       brush(texts.brushes.clear);
       equal(relief()!.brush, undefined, "no brush");
-      click("#shape");
+      useTool("shape");
       equal(document.querySelector("#shaping .looks"), null, "one set of tools at a time");
       brush(texts.brushes.raise);
       // A smaller brush stays over a place for a shorter time.
@@ -2676,7 +3125,7 @@ async function steps() {
       await until("the map in 3D", () => document.querySelector(".relief .pin"));
       equal(trees(), planted, "trees read from the file");
       if (Math.abs(height() - kept) > 0.001) throw new Error(`kept ${kept}, read ${height()}`);
-      click("#shape");
+      useTool("shape");
       click("#shaping button", texts.estimateAgain);
       await until("the estimate", () => height() === at);
       click("#shaping button", texts.shapeDone);
@@ -2686,11 +3135,11 @@ async function steps() {
     await check("the brushes in 3D go by the same scale as Land and Sea, down to single trees", async () => {
       const slider = () => [...document.querySelectorAll<HTMLInputElement>('#shaping input[type="range"]')].find((e) => e.checkVisibility() && e.closest("label")?.textContent?.includes(texts.brushSize))!;
       const scale = () => [slider().max, slider().value, Number(slider().min) <= 5];
-      if (!document.querySelector("#shaping .brushes")) click("#shape");
+      if (!document.querySelector("#shaping .brushes")) useTool("shape");
       const map = relief()!;
       map.brushSize = USUAL_RADIUS;
       click("#shaping button", texts.shapeDone);
-      click("#shape");
+      useTool("shape");
       const heights = scale();
       equal(heights, ["28", "12", true], "Raise, Lower and Smooth");
       if (map.clean) {
@@ -2752,7 +3201,7 @@ async function steps() {
       }
       times.push(`   3D: trees cleared by the smallest brush ${cleared.join(" ")}, planted ${planted.join(" ")}`);
       map.brushSize = USUAL_RADIUS;
-      click("#shape");
+      useTool("shape");
       click("#shaping button", texts.estimateAgain);
       await until("the estimate", () => !map.wooded);
       click("#shaping button", texts.shapeDone);
@@ -2818,7 +3267,7 @@ async function steps() {
       click("#map-foot button", texts.undo);
       await until("undone", () => kept() !== now && cells() === added, 20);
       equal(trees(), planted, "trees after undoing");
-      click("#shape");
+      useTool("shape");
       click("#shaping button", texts.estimateAgain);
       await until("the estimate", () => trees() !== planted || cells() === before);
       click("#shaping button", texts.shapeDone);
@@ -2875,9 +3324,8 @@ async function steps() {
     }, 60);
 
     const choosePolitical = (id: string) => {
-      const select = document.querySelector<HTMLSelectElement>("#political")!;
-      select.value = id;
-      select.dispatchEvent(new Event("change"));
+      const chosen = state().overview.maps.flatMap((m) => m.political).find((p) => p.id === id);
+      fromList("layers", chosen?.name ?? texts.noPolitical);
     };
     await check("the look of a map in 3D is chosen for all maps, or for this one alone", async () => {
       const own = () => state().overview.maps[0].styles;
@@ -2887,7 +3335,7 @@ async function steps() {
         const panel = document.getElementById("shaping")!;
         if (panel.scrollWidth > panel.clientWidth) throw new Error("the panel is wider than its place");
       };
-      if (isClean()) click("#map-clean");
+      if (isClean()) otherDrawing();
       await until("the picture", () => relief() && !relief()!.clean);
       await openEnvironment("everything");
       equal(pressed(), "realistic", "at first");
@@ -3189,7 +3637,7 @@ async function steps() {
       relief()!.setQuality(usualDetail);
       choosePolitical(state().overview.maps[0].political[0].id);
       await until("the political map again", () => state().political);
-      click("#map-clean");
+      otherDrawing();
       await until("the picture again", () => relief() && !relief()!.clean, 20);
       await wait(300);
     });
@@ -4141,6 +4589,16 @@ async function steps() {
     equal((await described()).content, before, "the world");
 
     await openWorld(state().worlds.find((w) => w.id === table)!.campaigns[0].id);
+    // What is of the world goes in categories of the campaign only.
+    click("#select-records");
+    const row = [...document.querySelectorAll<HTMLElement>("#records .record")].find((e) => e.textContent!.includes("Grey Inn"));
+    if (!row) throw new Error("the inn is not in the list");
+    row.click();
+    click("#chosen button", texts.addTo);
+    const offered = document.querySelectorAll("#ask .pick button").length;
+    dialog("ask").close();
+    click("#select-records");
+    equal(offered, state().overview.categories.filter((c) => c.own).length, "categories for it");
     await addRecord("Mira the Smith");
     click("#for-the-world");
     await until("the proposals", () => document.querySelectorAll(".proposals > li").length === 2);
@@ -4432,14 +4890,25 @@ async function steps() {
     await openWorld(quay);
     await openRecord("Tern Rock");
     await until("both maps", () => state().overview.maps.length === 2);
-    const chosen = document.querySelector<HTMLSelectElement>("#maps")!;
-    equal(chosen.value, "file-map", "the map of its pin");
-    chosen.value = inland;
-    chosen.dispatchEvent(new Event("change"));
+    const chosen = () => document.getElementById("maps")!.dataset.map;
+    equal(chosen(), "file-map", "the map of its pin");
+    fromList("maps", "Inland");
     await until("the other map", () => state().map && !flat()!.markers.size);
     document.querySelector<HTMLButtonElement>("#steps button")!.click();
-    await until("the first map again", () => chosen.value === "file-map" && flat()?.markers.size === 2);
+    await until("the first map again", () => chosen() === "file-map" && flat()?.markers.size === 2);
     equal(heading(), "Tern Rock", "page");
+    // With a pin on both, its page leads to each.
+    const { pin: another } = await backend.addPin(inland, "Tern Rock", 500_000, 500_000);
+    await openWorld(quay);
+    await openRecord("Tern Rock");
+    const leads = () => [...document.querySelectorAll<HTMLElement>("#page .on-maps button")];
+    equal(leads().map((b) => b.textContent), state().overview.maps.map((m) => m.name), "its maps");
+    // A second page beside it would hide the map.
+    click("#read-beside");
+    equal(document.getElementById("second")!.hidden, false, "a second page");
+    leads()[state().overview.maps.findIndex((m) => m.id === inland)].click();
+    await until("its pin on the other map", () => chosen() === inland && flat()?.markers.get(another)?.getElement()?.classList.contains("marked"));
+    equal(document.getElementById("second")!.hidden, true, "the second page made room");
     await openWorld(table);
   });
 
@@ -4510,9 +4979,9 @@ async function steps() {
     await until("the whole map", () => !pageShown());
 
     if (has3d) {
-      click("#map-3d");
+      turnMap();
       await until("the party in 3D", () => document.querySelector(".relief .party:not([hidden])"), 20);
-      click("#map-3d");
+      turnMap();
       await until("the flat map", () => lines() === 1);
     }
     click("#journey");
@@ -4532,7 +5001,6 @@ async function steps() {
     const sign = () => document.querySelector<HTMLElement>("#map .party-sign");
     const foot = () => document.getElementById("map-foot")!.textContent!;
     const panel = () => document.getElementById("measured")!;
-    const undo = () => click(".undone button", texts.undo);
     const stopsNow = () => state().overview.campaign!.sessions[0].stops.map((s) => s.name).join(", ");
     const isAt = (x: number, y: number) => {
       const party = now();
@@ -4557,7 +5025,7 @@ async function steps() {
     const ferry = pinNamed("Old Ferry")!;
     await until("it is at the pin", () => now()?.x === ferry.x && now()?.y === ferry.y);
     equal([pageShown(), stopsNow()], [false, "Old Ferry, High Bridge"], "no page, and the journey stays");
-    undo();
+    await undoChange();
     await until("it is back", () => isAt(0.2, 0.3));
 
     // It is seen with every zoom and without pins, until it is hidden.
@@ -4598,7 +5066,7 @@ async function steps() {
     travel("1");
     await until("a day later", () => isAt(0.2 + 64 / 400, 0.3) && dayNow() === 11);
     await until("the rest of the way", () => air()?.textContent?.match(/13[5-7]/), 20);
-    undo();
+    await undoChange();
     await until("a day earlier", () => isAt(0.2, 0.3) && dayNow() === 10);
     await until("the whole way", () => air()?.textContent?.match(/(199|20[01])/), 20);
     travel("9");
@@ -4608,7 +5076,7 @@ async function steps() {
     equal(stopsNow(), "Old Ferry, High Bridge", "the journey is left alone");
 
     if (has3d) {
-      click("#map-3d");
+      turnMap();
       const inside = await until("the party in 3D", () => document.querySelector<HTMLElement>(".relief .party-now:not([hidden])"), 20);
       await until("where it stands", () => inside.style.transform);
       const { left, top } = inside.getBoundingClientRect();
@@ -4620,15 +5088,15 @@ async function steps() {
       drag("pointerup", -60);
       await until("it was dragged in 3D", () => now()!.x < 690_000);
       equal(dayNow(), 13, "no day passes when it is only put elsewhere");
-      undo();
+      await undoChange();
       await until("undone in 3D", () => isAt(0.7, 0.3));
-      click("#map-3d");
+      turnMap();
       await until("the flat map", () => flat()?.markers.size && sign());
     }
     if (!foot().includes("Put here on")) sign()!.click();
     click("#map-foot button", texts.removeParty);
     await until("it is gone", () => !now() && !sign());
-    undo();
+    await undoChange();
     await until("it is there again", () => isAt(0.7, 0.3) && sign());
     await backend.setToday(null);
     await backend.setOpen(map, false);
@@ -4642,7 +5110,6 @@ async function steps() {
     const box = () => document.getElementById("today")!;
     const now = () => state().overview.today;
     const at = () => now() && [now()!.date.year, now()!.date.month, now()!.date.day].join("/");
-    const undo = () => click(".undone button", texts.undo);
     // What was asked before stays in the closed dialog.
     const days = () => [...document.querySelectorAll<HTMLElement>("#ask[open] .days button")];
     await backend.addEvent("The lantern feast", { from: { year: 256, month: 4, day: 2 }, to: null, certainty: "exact", order: 0, words: "", elsewhere: "" });
@@ -4668,7 +5135,7 @@ async function steps() {
     click(".today .step:last-child");
     await until("the next day", () => at() === "256/4/1");
     equal(weekday(), week.days[(week.days.indexOf(before) + 1) % 7], "the next weekday");
-    undo();
+    await undoChange();
     await until("the day before", () => at() === `256/3/${last}`);
 
     // What is marked in the month leads to its page.
@@ -4711,7 +5178,7 @@ async function steps() {
     equal(daylight(), "dusk", "its light");
     if (has3d) {
       const own = state().overview.maps[0].styles;
-      click("#map-3d");
+      turnMap();
       // The flat map is there until the other takes its place.
       const shown = await until("the 3D map", () => document.querySelector(".relief") && relief(), 20);
       await shown.ready;
@@ -4723,7 +5190,7 @@ async function steps() {
       reset("hourLight");
       equal(shown.light, "night", "wanted again");
       equal(state().overview.maps[0].styles, own, "what is kept with the map");
-      click("#map-3d");
+      turnMap();
       await until("the flat map", () => !document.querySelector(".relief") && flat()?.markers.size);
     }
     click(`.today [aria-pressed="true"]`);
@@ -5133,7 +5600,7 @@ async function steps() {
       return until(`“${words}”`, () => row(name));
     };
     const tags = (entry: HTMLElement) => [...entry.querySelectorAll("small")].map((e) => e.textContent);
-    const screens = () => [...document.querySelectorAll(".screens button")].map((e) => e.textContent);
+    const screens = () => [...document.querySelectorAll(".commands [data-command] strong")].map((e) => e.textContent);
     const { campaigns } = state().worlds.find((w) => w.id === table)!;
     const road = campaigns.find((c) => c.name === "The Long Road")!;
 
@@ -5152,7 +5619,7 @@ async function steps() {
     fill("#search", "Combat");
     await until("the screen", () => screens().length);
     equal(screens(), [texts.combats], "screens");
-    click(".screens button");
+    click(".commands [data-command]");
     await until("the combats", () => heading() === texts.combats);
     // A category opens in the list.
     (await find("world atlas", "World Atlas")).click();
@@ -5161,7 +5628,7 @@ async function steps() {
     await openWorld(table);
     fill("#search", "Combat");
     await until("the screens of the campaigns", () => screens().includes(`${texts.combats} › ${road.name}`));
-    click(".screens button", road.name);
+    click(".commands [data-command]", road.name);
     await until("the combats", () => state().overview.name === road.name && heading() === texts.combats);
     await openWorld(table);
   });
@@ -5323,7 +5790,7 @@ async function steps() {
     await openRecord(state().overview.records.find((r) => r.id === shown.record)!.name);
     click('[role="tab"]', texts.tabs.map);
     click('[role="tabpanel"] button', texts.showItsMap(shown.name));
-    await until("the map", () => document.querySelector<HTMLSelectElement>("#maps")!.value === shown.id);
+    await until("the map", () => document.getElementById("maps")!.dataset.map === shown.id);
   });
 
   await check("players see the map first, and a page over it that tells no secret by its color", async () => {
@@ -5405,6 +5872,7 @@ async function steps() {
   const sample = state().worlds.find((w) => w.name === "Sample World")!.id;
   await network();
   await charts();
+  await linking();
   await openWorld(sample);
   await speed();
 }
@@ -5838,6 +6306,20 @@ async function speed() {
       });
     }
   });
+  await check("names and words of it", async () => {
+    await timed("finding the names in a page", 1500, async () => {
+      click("#page .link-names");
+      await until("the names", () => dialog("ask").open);
+      await drawn();
+    });
+    dialog("ask").close();
+    const { name } = state().overview.records[1500];
+    await timed("finding words everywhere", 1500, () =>
+      backend.findWords({ words: name, whole: true, any_case: false }));
+    // More than are ever shown.
+    await timed("finding a letter everywhere", 3000, () =>
+      backend.findWords({ words: "e", whole: false, any_case: true }));
+  });
   await check("its categories as boxes", async () => {
     click("#by-category");
     click(`#views [aria-label="${texts.asBoxes}"]`);
@@ -5908,5 +6390,171 @@ async function speed() {
     });
     fill("#search", "");
     await opened("First place");
+  });
+}
+
+/** Links made from words that are written already, and words replaced everywhere. */
+async function linking() {
+  const press = (target: Element, key: string, how: KeyboardEventInit = {}) =>
+    target.dispatchEvent(new KeyboardEvent("keydown", { key, code: `Key${key.toUpperCase()}`, bubbles: true, cancelable: true, ...how }));
+  const mac = navigator.userAgent.includes("Mac");
+  const main = mac ? { metaKey: true } : { ctrlKey: true };
+  const text = async (record: string) => (await stored(record)) ?? "";
+  const chooser = () => document.querySelector<HTMLElement>(".link-chooser");
+  const field = () => chooser()!.querySelector("input")!;
+  const select = (words: string) => {
+    const { editor } = state().editors.at(-1)!;
+    let from = -1;
+    editor.state.doc.descendants((node, at) => {
+      const found = node.isText ? node.text!.indexOf(words) : -1;
+      if (found >= 0 && from < 0) from = at + found;
+    });
+    if (from < 0) throw new Error(`"${words}" is not in the text`);
+    editor.commands.setTextSelection({ from, to: from + words.length });
+    editor.view.focus();
+    return editor;
+  };
+  const link = (name: string, words = name) => `[${words}](record:${recordId(name)}${words === name ? "" : "#written"})`;
+  const row = (words: string) =>
+    [...document.querySelectorAll<HTMLElement>(".names-found li")].find((r) => r.querySelector("strong")!.textContent === words);
+  const ticked = (words: string) => row(words)!.querySelector<HTMLInputElement>("input")!.checked;
+
+  await check("records for links", async () => {
+    await openWorld(await backend.createWorld("World of names"));
+    for (const name of ["Dorun Halvek", "Kelvar Empire", "The Harvest", "Işıklı Köy", "Old Harbor"]) await addRecord(name);
+    const character = state().overview.templates.find((t) => t.key === "character")!.id;
+    await backend.setTemplate(recordId("Dorun Halvek"), character);
+    await backend.saveName(recordId("Kelvar Empire"), null, "Land of Silk", {
+      truth: "true", believed_by: "", from: null, to: null, note: "",
+    });
+    await addRecord("Old Harbor");
+    await addRecord("Stone Well");
+    atEnd();
+    await type("Stone Well lies in the Kelvar Empire. Dorun Halvek'in evi Işıklı Köy'de. Dorun came from the Land of Silk. The king of Kelvar Empire saw Old Harbor. Harvest is late, like every harvest.");
+    await saved();
+  });
+
+  await check("the selected words become a link and stay as they are", async () => {
+    const before = await text("Stone Well");
+    const editor = select("The king");
+    press(editor.view.dom, "l", main);
+    await until("the chooser", chooser);
+    equal(field().value, "The king", "what is looked for");
+    field().value = "kelvar";
+    field().dispatchEvent(new Event("input"));
+    equal(chooser()!.querySelector("li")!.textContent, "Kelvar Empire", "the first");
+    press(field(), "Enter");
+    await until("no chooser", () => !chooser());
+    await saved();
+    equal(await text("Stone Well"), before.replace("The king", link("Kelvar Empire", "The king")), "the link");
+    // The name of a record needs no more than Enter, and its ending stays outside.
+    select("Dorun Halvek'in");
+    press(editor.view.dom, "l", main);
+    await until("the chooser", chooser);
+    equal(field().value, "Dorun Halvek", "without its ending");
+    press(field(), "Enter");
+    await saved();
+    equal((await text("Stone Well")).includes(`${link("Dorun Halvek")}'in evi`), true, "a link with an ending");
+    // Reading it again changes nothing.
+    await openRecord("Kelvar Empire");
+    equal(document.querySelector(".backlinks button")?.textContent, "Stone Well", "linked from");
+    await openRecord("Stone Well");
+    const shown = () => [...document.querySelectorAll("#page .tiptap a")].map((a) => a.textContent);
+    equal(shown(), ["Dorun Halvek", "The king"], "links of the page");
+    document.querySelectorAll<HTMLElement>("#page .tiptap a")[1].dispatchEvent(new MouseEvent("pointerover"));
+    // From the button, with the cursor in the link, it is taken out again.
+    const again = state().editors.at(-1)!;
+    let inside = 0;
+    again.editor.state.doc.descendants((node, at) => {
+      if (node.isText && node.text === "The king") inside = at + 3;
+    });
+    again.editor.commands.setTextSelection(inside);
+    click("#page .toolbar button", texts.linkButton);
+    await until("the chooser", chooser);
+    const out = [...chooser()!.querySelectorAll("li")].find((l) => l.textContent === texts.removeFromText)!;
+    out.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    await saved();
+    equal(shown(), ["Dorun Halvek"], "one link is left");
+    press(again.editor.view.dom, "l", main);
+    await until("the chooser", chooser);
+    press(field(), "Escape");
+    equal([!!chooser(), document.activeElement === again.editor.view.dom], [false, true], "back in the text");
+  });
+
+  await check("names in a text become links, after a look at them", async () => {
+    const before = await text("Stone Well");
+    click("#page .link-names");
+    await until("the names", () => dialog("ask").open && document.querySelector(".names-found"));
+    equal(
+      [...document.querySelectorAll(".names-found strong")].map((s) => s.textContent),
+      ["Kelvar Empire", "Işıklı Köy", "Land of Silk", "Dorun", "Old Harbor", "Harvest"],
+      "the names",
+    );
+    equal(["Kelvar Empire", "Işıklı Köy", "Land of Silk", "Dorun", "Old Harbor", "Harvest"].map(ticked), [true, true, true, false, false, false], "sure ones");
+    equal(row("Old Harbor")!.querySelectorAll("option").length, 2, "two records with this name");
+    const count = () => document.querySelector("#ask .main")!.textContent;
+    equal(count(), texts.makeLinks(4), "how many");
+    click(".ticks .tick", texts.onlyFirst);
+    equal(count(), texts.makeLinks(2), "only the first of each");
+    click(".ticks .tick", texts.onlyFirst);
+    row("Dorun")!.querySelector("input")!.click();
+    click("#ask .main");
+    await saved();
+    const now = await text("Stone Well");
+    const parts = [link("Kelvar Empire"), `${link("Işıklı Köy")}'de`, link("Kelvar Empire", "Land of Silk"), `${link("Dorun Halvek", "Dorun")} came`];
+    for (const part of parts) if (!now.includes(part)) throw new Error(`no ${part} in ${now}`);
+    equal(now.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1"), before.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1"), "the words");
+    // Undone where they are, also after more was written.
+    atEnd();
+    await type(" More.");
+    click(".undone button", texts.undo);
+    await saved();
+    equal(await text("Stone Well"), `${before} More.`, "undone");
+  });
+
+  await check("a corrected name is corrected in the whole world", async () => {
+    await openRecord("Dorun Halvek");
+    click("#page .menu button");
+    click("#page .menu button", texts.rename);
+    fill("#ask input", "Dorun Halvick");
+    submit("#ask form");
+    await opened("Dorun Halvick");
+    // Its link follows by itself, so it is written nowhere.
+    await wait(300);
+    equal(document.querySelector(".undone"), null, "nothing to offer");
+    await openRecord("Işıklı Köy");
+    atEnd();
+    await type("Kelvar Empire, **x** and the kelvar empire. Kelvar Empire'ın köyü.");
+    await saved();
+    await openRecord("Kelvar Empire");
+    click("#page .menu button");
+    click("#page .menu button", texts.rename);
+    fill("#ask input", "Kelver Empire");
+    submit("#ask form");
+    await until("the offer", () => document.querySelector(".undone")?.textContent?.includes(texts.replacing.showThem));
+    click(".undone button", texts.replacing.showThem);
+    const list = () => [...document.querySelectorAll(".passages .passage")];
+    await until("the places", () => heading() === texts.replace && list().length);
+    equal([...document.querySelectorAll(".passages .name")].map((n) => n.textContent), ["Işıklı Köy", "Stone Well"], "the pages");
+    equal(list().length, 4, "the places");
+    // One stays as it is.
+    list()[1].querySelector("input")!.click();
+    equal(document.getElementById("replace-all")!.textContent, texts.replacing.replace(3), "how many");
+    click("#replace-all");
+    await until("only one is left", () => list().length === 1);
+    const village = await text("Işıklı Köy");
+    equal(village.startsWith("Kelver Empire, "), true, village);
+    equal(village.endsWith("Kelvar Empire'ın köyü."), true, village);
+    equal((await text("Stone Well")).split("Kelver Empire").length, 3, "both in the other text");
+    click(".undone button", texts.undo);
+    await until("all again", () => list().length === 4);
+    // With small letters too, from the keys.
+    press(document.body, "h", { ...main, shiftKey: true });
+    await until("the field", () => document.activeElement?.id === "words");
+    click(".replace-form .tick", texts.replacing.sameCase);
+    await until("the small ones", () => list().length === 5);
+    fill("#words", "zeppelin");
+    submit(".replace-form");
+    await until("nothing", () => document.querySelector("#page .calm")?.textContent === texts.replacing.nothing("zeppelin"));
   });
 }

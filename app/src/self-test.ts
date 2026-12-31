@@ -822,12 +822,12 @@ async function steps() {
     rightClick(row("Akçakale"));
     const box = menu()!.getBoundingClientRect();
     equal([box.left >= 0, box.top >= 0, box.right <= innerWidth, box.bottom <= innerHeight], [true, true, true, true], "the menu is in the window");
-    equal(menuLines().slice(0, 2), [texts.open, texts.showOnMap], "the first lines");
+    equal(menuLines().slice(0, 3), [texts.open, texts.openBeside, texts.showOnMap], "the first lines");
     equal(menuLines().at(-1), texts.delete, "the last line");
     // With the keys only: down to the second line, and away.
     press("ArrowDown");
     press("ArrowDown");
-    equal(document.activeElement!.textContent, texts.showOnMap, "the chosen line");
+    equal(document.activeElement!.textContent, texts.openBeside, "the chosen line");
     press("Escape");
     equal([!!menu(), heading()], [false, "The Grey Heron"], "closed, and nothing happened");
     rightClick(row("Akçakale"));
@@ -970,6 +970,7 @@ async function steps() {
     equal(heading(), "The Grey Heron", "the page that was open");
     state().second.close();
     fromMenu(row("Yelda"), texts.makeCopyOf);
+    await until("the question", () => document.querySelector("#ask .copying input"));
     fill("#ask .copying input", "Yelda again");
     submit("#ask .copying");
     await opened("Yelda again");

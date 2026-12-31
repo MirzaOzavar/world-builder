@@ -84,7 +84,7 @@ const WRITING: Topic[] = [
     id: "records",
     title: "Records and pages",
     sign: "page",
-    words: "create add new character person place item rename delete remove image photo portrait section heading alias tab",
+    words: "create add new character person place item rename delete remove image photo portrait section heading alias tab copy duplicate side by side split two pages compare",
     text: `
 ## Make a record
 1. Type its name into ${b(texts.newRecord)} at the top left. ${show("new-record")}
@@ -115,6 +115,12 @@ Every text, link and date can carry these small marks:
 - ${b(texts.rename)} is behind the three dots at the top right of the page. Links to the record follow the new name.
 - The trash can beside the name deletes the record. ${b(texts.undo)} brings it back, and later the trash does.
 - The star keeps the record above the list, where you always see it.
+
+## Make a copy
+${b(texts.makeCopyOf)} is behind the three dots at the top right of the page too. It is handy for ten guards who are nearly the same. The copy gets the fields and texts, and you choose which links come along. It is hidden from players at first.
+
+## Read one page while you write another
+Choose the button with two pages at the corner of the page, or hold \`Ctrl\` and click a link. The other page opens beside yours, to read. The button with the two arrows lets them change places. ${show("read-beside")}
 
 ## The same thing twice?
 ${b(texts.similar)} lists names that look alike. ${b(texts.join)} makes one record out of two, with the texts, links and pins of both. ${show("similar")}
@@ -158,12 +164,12 @@ At the end of each page, ${b(texts.linkedFrom)} lists every page with a text tha
     id: "categories",
     title: "Categories",
     sign: "folder",
-    words: "folder organize sort group tree boxes list subcategory",
+    words: "folder organize sort group tree boxes list subcategory select several multiple bulk move records",
     text: `
 Categories keep your records in order. A new world starts with sixteen of them, from geography to beliefs. Rename, move or delete them as you like. ${show("list")}
 
 - The two small buttons above the list show the categories as a list or as boxes with pictures.
-- ${b(texts.allRecords)} shows every record from A to Z.
+- ${b(texts.allRecordsShort)} shows every record from A to Z.
 
 ## Put a record into a category
 - Open the category first, then make the record. It goes there by itself.
@@ -171,11 +177,18 @@ Categories keep your records in order. A new world starts with sixteen of them, 
 
 A record can be in several categories at once. To take it out of one, choose the small cross beside the name of that category on the page.
 
+## Many records at once
+1. Hold \`Ctrl\` and click the records in the list, or choose the button with the ticks above the list and then click them. A click with \`Shift\` takes all up to that one. ${show("select-records")}
+2. Below the list, choose ${b(texts.addTo)}, ${b(texts.moveTo)} or the trash can. Every one of these can be undone.
+3. The cross beside it, or \`Esc\`, ends the choosing.
+
+${b(texts.addTo)} leaves the records in the categories they are in. ${b(texts.moveTo)} takes them out of the category where you chose them.
+
 ## Change the categories
 1. In the list, choose the three dots on the row of a category.
 2. Rename it, move it up or down, add a ${b(texts.newSubcategory)}, or delete it.
 
-Deleting a category never deletes its records. They stay in ${b(texts.allRecords)} and, if they are nowhere else, in ${b(texts.withoutCategory)}.
+Deleting a category never deletes its records. They stay in ${b(texts.allRecordsShort)} and, if they are nowhere else, in ${b(texts.withoutCategory)}.
 `,
   },
   {

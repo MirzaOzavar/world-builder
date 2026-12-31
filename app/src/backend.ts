@@ -288,6 +288,9 @@ export type Field = Named & {
 /** Something that is written on a map. Its middle is measured like the place of a pin,
  * its size in millionths of the height of the picture. `sure` is from 0 to 1. */
 export type Written = { text: string; sure: number; x: number; y: number; length: number; height: number };
+/** Where something is written on a map, in parts of its width and height. `length` and
+ * `height` are parts of its height, and `along` is the direction of reading. */
+export type Writing = { x: number; y: number; along: [number, number]; length: number; height: number };
 export type Page = Named & {
   standing: Standing;
   /** Its places in campaigns. */
@@ -406,6 +409,7 @@ export const backend = {
     const end = await listen<number>("reading-names", (event) => tell(event.payload));
     return invoke<Written[]>("read_map_names", { image }).finally(end);
   },
+  mapWriting: (image: string) => invoke<Writing[]>("map_writing", { image }),
   otherNames: () => call<[record: string, name: string][]>("other_names"),
   stopReadingNames: () => invoke<void>("stop_reading_names"),
   /** Gives back the pins. The records of the draft are new. */

@@ -1,12 +1,16 @@
 // Estimates the heights of a drawn map from its picture. This takes a while, so it
 // runs beside the window and not in it.
-import { areas, blurred, closed, distances, mask, opened, seenColors, type Grid } from "./grids";
+import { buildingsOn, treesOn } from "./drawn";
+import { areas, blurred, closed, distances, mask, opened, seenColors, wider, type Grid } from "./grids";
 import { CELL, cellsOf, type Points, type Relief } from "./heights";
+import { filledIn, writtenOn } from "./writing";
 
-function estimate({ width, height, finer, data, places }: Points): Relief {
+function estimate({ width, height, finer, data, places, writing }: Points): Relief {
   const [w, h] = [width * finer, height * finer];
   /** Lengths below are in the 1600 points of the map with which this was tried. */
   const scale = Math.max(w, h) / 1600;
+  const written = writtenOn(writing, w, h);
+  filledIn(data, written, w, h);
   const [light, red0, yellow0] = seenColors(data);
   const [red, yellow] = [blurred(red0, w, h, 2 * scale), blurred(yellow0, w, h, 2 * scale)];
 
@@ -35,7 +39,17 @@ function estimate({ width, height, finer, data, places }: Points): Relief {
   const squares = light.map((l) => l * l);
   const [mean, meanSquare] = [blurred(light, w, h, 2.6 * scale), blurred(squares, w, h, 2.6 * scale)];
   const isForest = (i: number) => red[i] < -9 && yellow[i] > 6;
-  let drawn = mask(w * h, (i) => inland[i] > 4 * scale && !isForest(i) && meanSquare[i] - mean[i] ** 2 > 121);
+  const rough = (i: number) => meanSquare[i] - mean[i] ** 2;
+  // The dark line of a coast is no part of the ground.
+  const even = mask(w * h, (i) => inland[i] > 14 * scale && rough(i) < 60);
+  const trees = treesOn({ light, red: red0, yellow: yellow0 }, land, even, w, h, scale);
+  const wood = wider(trees, w, h, 5 * scale);
+  let drawn = mask(w * h, (i) => inland[i] > 4 * scale && !isForest(i) && !wood[i] && !written[i] && rough(i) > 121);
+  const buildings = wider(buildingsOn(light, drawn, writing, w, h, scale), w, h, 5 * scale);
+  for (let i = 0; i < drawn.length; i++) if (buildings[i]) drawn[i] = 0;
+  // Behind a name goes on what is around it.
+  const [here, seen] = [blurred(Float32Array.from(drawn), w, h, 14 * scale), blurred(Float32Array.from(written, (o) => 1 - o), w, h, 14 * scale)];
+  for (let i = 0; i < drawn.length; i++) if (written[i] && seen[i] > 0.05 && here[i] > 0.75 * seen[i]) drawn[i] = 1;
   // What stands at a pin is a town, a castle or a name.
   const around = 0.02 * Math.max(w, h);
   for (const place of places) {
@@ -132,7 +146,7 @@ function estimate({ width, height, finer, data, places }: Points): Relief {
       for (let y = y0; y < y0 + size; y += 2) {
         for (let x = x0; x < x0 + size; x += 2) {
           const i = Math.min(y, h - 1) * w + Math.min(x, w - 1);
-          if (land[i] && !mountain[i] && isForest(i) && mean[i] < usualLight - 12) has += 4;
+          if (land[i] && !mountain[i] && (trees[i] || (isForest(i) && mean[i] < usualLight - 12))) has += 4;
         }
       }
       if (has > 0.55 * size * size) forest[cell] = 1;

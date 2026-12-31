@@ -1671,6 +1671,12 @@ fn read_map_names(handle: AppHandle, app: State<App>, image: String) -> Answer<V
     written
 }
 
+/// Where something is written on the picture of a map.
+#[tauri::command(async)]
+fn map_writing(app: State<App>, image: String) -> Answer<Vec<map_names::Writing>> {
+    map_names::writing(&read(&app, |s| s.image(&image))?)
+}
+
 #[tauri::command]
 fn stop_reading_names(app: State<App>) {
     app.reading.store(false, Ordering::SeqCst);
@@ -2297,6 +2303,7 @@ fn main() {
             add_draft,
             delete_records,
             read_map_names,
+            map_writing,
             stop_reading_names,
             add_pins,
             other_names,

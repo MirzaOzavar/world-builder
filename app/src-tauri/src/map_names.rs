@@ -21,6 +21,9 @@ const STEP: u32 = 1200;
 const ENLARGED: f32 = 2.0;
 const LONGEST: f32 = 5600.0;
 
+/// Points along the longer side of the picture on which writing is only looked for.
+const LOOKED_AT: f32 = 1600.0;
+
 /// How sure the models have to be, measured on trial maps.
 const INK: f32 = 0.3;
 const IS_TEXT: f32 = 0.5;
@@ -95,6 +98,54 @@ pub fn read(image: &[u8], tell: impl Fn(f32) -> bool) -> Result<Vec<Written>, St
         height: millionths(line.height, height),
     });
     Ok(written.collect())
+}
+
+/// Where something is written on a map, whatever it says. Its middle is in parts of the
+/// width and height of the picture, its size in parts of the height.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Writing {
+    pub x: f32,
+    pub y: f32,
+    /// The direction of reading, of length 1.
+    pub along: (f32, f32),
+    pub length: f32,
+    pub height: f32,
+}
+
+/// Finds everything that is written. Rivers, islands and ships can look like writing, so
+/// it has to be readable, but not free of mistakes. That is much faster than `read`.
+pub fn writing(image: &[u8]) -> Result<Vec<Writing>, String> {
+    let picture = image::load_from_memory(image)
+        .map_err(|e| e.to_string())?
+        .to_rgb8();
+    let load = |model: &'static [u8]| Model::load_static_slice(model).map_err(|e| e.to_string());
+    let (find, reader) = (load(FIND)?, load(READ)?);
+    let letters: Vec<char> = LETTERS.chars().collect();
+    let (width, height) = picture.dimensions();
+    let scale = LOOKED_AT / width.max(height) as f32;
+    let size = |length: u32| ((length as f32 * scale) as u32).max(1);
+    let small = imageops::resize(&picture, size(width), size(height), imageops::CatmullRom);
+    let (wide, high) = (small.width() as f32, small.height() as f32);
+    let mut found = Vec::new();
+    for top in starts(small.height()) {
+        for left in starts(small.width()) {
+            let part = imageops::crop_imm(&small, left, top, TILE, TILE).to_image();
+            for line in lines_on(&find, &part)? {
+                let text = read_line(&reader, &letters, &part, &line)?;
+                if !text.is_some_and(|(text, _)| text.chars().any(char::is_alphabetic)) {
+                    continue;
+                }
+                found.push(Writing {
+                    x: (line.middle.0 + left as f32) / wide,
+                    y: (line.middle.1 + top as f32) / high,
+                    along: line.along,
+                    length: line.length / high,
+                    height: line.height / high,
+                });
+            }
+        }
+    }
+    Ok(found)
 }
 
 fn starts(length: u32) -> impl Iterator<Item = u32> {

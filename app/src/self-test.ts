@@ -277,8 +277,9 @@ export async function run() {
 }
 
 async function steps() {
-  // A test that broke off may have left the categories as boxes.
+  // A test that broke off may have left the categories as boxes, and what a page is open.
   localStorage.removeItem("categories of worlds");
+  localStorage.removeItem("page details open");
   await check("a new world", async () => {
     await until("welcome", () => !document.getElementById("welcome")!.hidden);
     fill("#welcome input", "Sample World");

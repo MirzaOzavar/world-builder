@@ -51,6 +51,7 @@ import { showPinIcons, type IconAndSize, type PinIcons } from "./pin-icons";
 import { askPinLook, filterOptions, passes } from "./pins";
 import { askCreature } from "./creatures";
 import { chooseByKeys, resultsPage } from "./results";
+import { commandsFor, wantsCommands, type Command } from "./commands";
 import { leads, setUpPreviews } from "./preview";
 import { rememberOpened, setUpRecent } from "./recent";
 import { Roads } from "./roads";
@@ -64,7 +65,8 @@ import { tabOf, tabs } from "./tabs";
 import { templatesPage } from "./templates";
 import { secretsOfSession, secretsPage } from "./secrets";
 import { asRelief, isClean, isIn3d, load3d, politicalOf, setClean, setIn3d, setPolitical, showScreen } from "./screens";
-import { onSetting, setting } from "./settings";
+import { onSetting, setSetting, setting, type Value } from "./settings";
+import { stylesOf, wearEverywhere } from "./styles";
 import { setUpShortcuts, showShortcuts } from "./shortcuts";
 import { setUpListEdge } from "./list-edge";
 import { listenForSteps, lookAgain, onlyFolderDiffers, Steps, type Step } from "./steps";
@@ -74,8 +76,8 @@ import { dropDown, nameTool, pressTool, setUpMapBar, showEditing, type Entry } f
 import { dropUndo, offerUndo } from "./undo";
 import { eventLine, timelinePage } from "./timeline";
 import { TodayBox } from "./today";
-import { setHour } from "./daylight";
-import { fitTools, setUpTools, showTools, toolsNamed, toolText, type ToolName } from "./tool-bar";
+import { daylight, setHour } from "./daylight";
+import { fitTools, setUpTools, showTools, toolText, type ToolName } from "./tool-bar";
 import { lookForUpdates, updateFirst } from "./updates";
 
 /** The choice screen does not open over somebody who is writing. */
@@ -1212,19 +1214,46 @@ async function search(query: string) {
   // What was just written should be found too, but saving it may have to wait
   // for a large synchronization, and then the search goes first.
   await Promise.race([closeEditors(), new Promise((done) => setTimeout(done, SAVED_BY_THEN))]);
-  const found = await backend.search(query);
+  const only = wantsCommands(query);
+  const found = only ? [] : await backend.search(query);
   if (turn !== opening) return;
   const campaigns = worlds.find((w) => w.id === place)?.campaigns ?? [];
-  const inCampaign = (campaign: string, then: () => void) => run(enter(campaign, {}).then(then));
-  const screens = toolsNamed(query, campaigns, inCampaign);
+  const commands = commandsFor(query, {
+    overview: () => overview,
+    map: () => {
+      const view = shownView();
+      return view && { in3d: isIn3d(view.id), clean: isClean(view.id) };
+    },
+    campaigns,
+    enter: (campaign, then) => run(enter(campaign, {}).then(then)),
+    drawClean,
+    light: (to) => run(changeLight(to)),
+    worlds: showWorlds,
+    newCampaign: addCampaign,
+    importWorld,
+    addMap: askMap,
+  });
   const back = steps.arrive({ search: query }, place!, texts.searchFor(query.trim()));
   $("page").style.removeProperty("--topic");
-  fillPage(...resultsPage(query, found, (one) => run(openFound(one)), screens));
+  fillPage(...resultsPage(query, found, (one) => run(openFound(one)), { found: commands, run: (one) => run(runCommand(one)), only }));
+  searched = query;
   $("page-area").scrollTop = back?.scroll ?? 0;
   if (!back) return;
   chosenMap = back.map ?? chosenMap;
   await showMap();
   lookAgain(back, map, drawnMap);
+}
+
+/** What the results on the page were searched for. */
+let searched = "";
+
+async function runCommand({ opens, run: does }: Command) {
+  const field = $<HTMLInputElement>("search");
+  field.value = "";
+  field.blur();
+  // What was open before the search is where the command is meant to work.
+  if (!opens) await search("");
+  does();
 }
 
 /** Opens something that was found, in the campaign where it is. */
@@ -1440,16 +1469,20 @@ function mapEntries(): Entry[] {
   ];
 }
 
+/** Shows the clean map, or the picture. */
+function drawClean(to: boolean) {
+  const view = shownView();
+  if (!view || to === isClean(view.id)) return;
+  setClean(view.id, to);
+  run(saveMap().then(refresh));
+}
+
 /** The list under "Layers": the picture or the clean map, and the political maps. */
 function layerEntries(): Entry[] {
   const view = shownView();
   if (!view) return [];
   const clean = isClean(view.id);
-  const draw = (to: boolean) => () => {
-    if (to === clean) return;
-    setClean(view.id, to);
-    run(saveMap().then(refresh));
-  };
+  const draw = (to: boolean) => () => drawClean(to);
   const lay = (id?: string) => () => id !== political?.id && run(choosePolitical(view, id));
   const colors: Entry[] = [
     "rule",
@@ -1768,16 +1801,40 @@ function offerEnvironment() {
   start.onclick = () => (environment || forester ? stopCorrecting() : run(startEnvironment()));
 }
 
+async function turnTo3d(view: MapView) {
+  if (asRelief(map)) return;
+  setIn3d(view.id, true);
+  await saveMap();
+  await refresh();
+}
+
+/** Gives the map that is shown another light, as the panel "Environment" does. */
+async function changeLight(light: Value<"light">) {
+  const view = shownView();
+  if (!view) return;
+  await turnTo3d(view);
+  const own = view.styles;
+  const before = stylesOf(own).light;
+  // The time of day in the calendar would hide what was chosen.
+  const byHour = !!daylight();
+  const wear = async (to: Value<"light">) => {
+    if (own) await backend.setStyles(view.id, { ...own, light: to }).then(refresh);
+    else wearEverywhere({ light: to });
+  };
+  if (byHour) setSetting("hourLight", "off");
+  await wear(light);
+  offerUndo(texts.commands.lightIs(texts.settings.light.values[light]), () => {
+    if (byHour) setSetting("hourLight", "on");
+    run(wear(before));
+  });
+}
+
 /** Only the map in 3D has these looks, so that is shown first. */
 async function startEnvironment() {
   const view = shownView();
   if (!view || !map) return;
   closeTools();
-  if (!asRelief(map)) {
-    setIn3d(view.id, true);
-    await saveMap();
-    await refresh();
-  }
+  await turnTo3d(view);
   const relief = asRelief(map);
   await relief?.ready;
   if (!relief || relief !== map || environment || shownView()?.id !== view.id) return;
@@ -2220,8 +2277,9 @@ function setUp() {
   $("pin-filter").onchange = () => run(showMap());
   let timer: number | undefined;
   input.title = texts.searchKeys;
-  chooseByKeys(input, () => $("page"), () => {
+  chooseByKeys(input, () => $("page"), () => searched === input.value, () => {
     clearTimeout(timer);
+    if (searched === input.value && $("page").querySelector(":is(.results, .commands)")) return Promise.resolve();
     return search(input.value).catch(showError);
   });
   input.oninput = () => {

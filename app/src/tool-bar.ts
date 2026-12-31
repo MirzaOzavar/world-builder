@@ -1,7 +1,8 @@
 // The buttons at the top that open something of the whole world or campaign, each
 // with a sign and a color of its own. What they open is decided in `main`.
 import type { Named, Overview } from "./backend";
-import { $, button, withIcon } from "./dom";
+import type { Command } from "./commands";
+import { $, withIcon } from "./dom";
 import { paint, type Look } from "./look";
 import { onSetting, setting } from "./settings";
 import { texts } from "./texts";
@@ -28,6 +29,8 @@ export const toolText = (id: string): string | undefined => (TOOLS as Record<str
 
 /** Only a campaign has these. */
 const inCampaigns: ToolName[] = ["sessions", "knowledge", "combats"];
+/** These do not take the place of what the search found. */
+const IN_WINDOWS: ToolName[] = ["notes", "network", "trash"];
 const all = Object.entries(TOOLS) as [ToolName, Tool][];
 
 function name(id: ToolName, text: string) {
@@ -61,22 +64,20 @@ export function showTools({ campaign, notes }: Overview, shown: (ToolName | unde
   fitTools();
 }
 
-/** Buttons for the tools that are called so. In a world, those that only its
- * campaigns have lead there: `enter` opens a campaign and then the tool. */
-export function toolsNamed(query: string, campaigns: Named[], enter: (campaign: string, open: () => void) => void) {
-  const letters = (text: string) => text.toLocaleLowerCase("en").trim();
-  const wanted = letters(query);
-  if (wanted.length < 3) return [];
-  const entry = (id: ToolName, text: string, onclick: () => void) =>
-    paint(withIcon(button("", onclick), TOOLS[id].sign, text), TOOLS[id]);
-  return all
-    .filter(([, { text }]) => letters(text).startsWith(wanted) || letters(text).includes(` ${wanted}`))
-    .flatMap(([id, { text }]) => {
-      const open = () => $(id).click();
-      if (!$(id).hidden) return [entry(id, text, open)];
-      if (!inCampaigns.includes(id)) return [];
-      return campaigns.map((c) => entry(id, `${text} › ${c.name}`, () => enter(c.id, open)));
-    });
+/** The same as commands for the search. In a world, those that only its campaigns have
+ * lead there: `enter` opens a campaign and then the tool. */
+export function toolCommands(campaigns: Named[], enter: (campaign: string, open: () => void) => void): Command[] {
+  return all.flatMap(([id, { text, sign }]): Command[] => {
+    const { help, words } = texts.commands.pages[id];
+    const command: Omit<Command, "run"> = { id, name: text, help, words, sign, where: texts.commands.onTop, opens: !IN_WINDOWS.includes(id) };
+    // The network stays when it is open already.
+    const open = () => {
+      if (id !== "network" || $(id).getAttribute("aria-current") !== "true") $(id).click();
+    };
+    if (!$(id).hidden) return [{ ...command, keys: id === "notes" ? texts.quickNoteKeys : undefined, run: open }];
+    if (!inCampaigns.includes(id)) return [];
+    return campaigns.map((c) => ({ ...command, id: `${id} ${c.id}`, name: `${text} › ${c.name}`, opens: true, run: () => enter(c.id, open) }));
+  });
 }
 
 /** What the bar held when it was measured. */

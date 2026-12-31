@@ -1,6 +1,7 @@
 // Where the party of a campaign is now: a sign of its own on each map. It is no pin, so
 // it stands anywhere, is always seen, and opens no page. The journey tells where it was.
 import { backend, type MapView, type PartyView, type Pin } from "./backend";
+import type { Menu } from "./context-menu";
 import { button, make, withIcon } from "./dom";
 import { PARTS, placeOf, type Place } from "./lines";
 import type { MapScreen } from "./map";
@@ -186,23 +187,43 @@ export class Party {
     if (!this.placing && !this.window.picked()) this.row();
   }
 
+  /** What a right-click on it offers. */
+  menu(): Menu {
+    const now = this.now!;
+    return {
+      title: texts.party,
+      groups: [
+        [
+          { text: texts.measureFromHere, run: () => this.window.measure() },
+          { text: texts.putElsewhere, run: () => this.place() },
+        ],
+        [
+          { text: now.open ? texts.hidePin : texts.showPin, sign: "eye", run: () => this.window.run(this.change({ ...now, open: !now.open })) },
+          { text: texts.hidePartyHere, help: texts.hidePartyHelp, run: () => this.toggle() },
+        ],
+        [{ text: texts.removeParty, sign: "trash", deletes: true, run: () => this.window.run(this.remove(now)) }],
+      ],
+    };
+  }
+
+  private async remove(now: PartyView) {
+    const map = this.window.view()!.id;
+    await this.change(null);
+    offerUndo(texts.partyRemoved, () => this.window.run(backend.setParty(map, now).then(() => this.window.refresh())));
+  }
+
   private row() {
     const { now } = this;
     if (!now || now.hidden) return this.window.foot();
     const name = make("strong", texts.party);
     name.dataset.party = "";
-    const remove = async () => {
-      const map = this.window.view()!.id;
-      await this.change(null);
-      offerUndo(texts.partyRemoved, () => this.window.run(backend.setParty(map, now).then(() => this.window.refresh())));
-    };
     this.window.foot(
       name,
       make("span", movedAt(now)),
       button(texts.measureFromHere, () => this.window.measure(), "main"),
       button(texts.putElsewhere, () => this.place()),
       eye(texts.party, now.open, (open) => this.window.run(this.change({ ...now, open }))),
-      withIcon(button("", () => this.window.run(remove()), "remove"), "trash", texts.removeParty),
+      withIcon(button("", () => this.window.run(this.remove(now)), "remove"), "trash", texts.removeParty),
     );
   }
 }

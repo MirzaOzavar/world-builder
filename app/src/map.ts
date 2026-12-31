@@ -85,10 +85,15 @@ export interface MapScreen extends Surface {
   showView(view: View): boolean;
   /** Lays a political map over the clean map, or takes it away. */
   lay(political: Political | undefined): void;
+  /** The place on the map under a point of the window, from 0 to 1 each way. */
+  under(at: { clientX: number; clientY: number }): { u: number; v: number } | undefined;
   /** Keeps what was changed on it, if that is not done at once. */
   save?(): Promise<void>;
   close(): void;
 }
+
+/** What was clicked: a pin, a road, the party, or only a place, which roads have too. */
+export type Clicked = { pin: string } | { party: true } | { road?: string; at: Place };
 
 export type Options = {
   openPin: (id: string) => void;
@@ -100,8 +105,8 @@ export type Options = {
   moveParty?: (to: Place) => void;
   /** A click on the map beside its pins. The answer is whether it was meant for something. */
   clickMap?: (x: number, y: number) => boolean;
-  /** A right-click on a pin. */
-  changePin?: (id: string) => void;
+  /** A right-click on the map, or on something on it. */
+  menu?: (on: Clicked, at: { x: number; y: number }) => void;
   /** A click on a road, and where it was. Without it roads are only looked at. */
   openRoad?: (id: string, at: Place) => void;
   /** The drawing to be shown instead of the picture. */
@@ -116,6 +121,8 @@ const WHEEL = { slow: 120, normal: 60, fast: 30 };
 const EDGE = 48;
 
 export const handleClass = ({ between, chosen }: Handle) => `road-joint${between ? " between" : ""}${chosen ? " chosen" : ""}`;
+
+const pointOf = ({ originalEvent: { clientX: x, clientY: y } }: L.LeafletMouseEvent) => ({ x, y });
 
 const noMenu = (e: Event) => e.preventDefault();
 
@@ -208,6 +215,12 @@ export class WorldMap implements MapScreen {
           const { x, y } = this.parts(e.latlng);
           options.addPin?.(x, y);
         });
+        this.map.on("contextmenu", (e) => {
+          e.originalEvent.preventDefault();
+          if (!bounds.contains(e.latlng)) return;
+          const { x, y } = this.parts(e.latlng);
+          options.menu?.({ at: [x / PARTS, y / PARTS] }, pointOf(e));
+        });
         this.map.on("click", (e) => {
           if (!bounds.contains(e.latlng)) return;
           const { x, y } = this.parts(e.latlng);
@@ -245,8 +258,8 @@ export class WorldMap implements MapScreen {
       });
       marker.on("click", () => this.options.openPin(pin.id));
       marker.on("contextmenu", (e) => {
-        e.originalEvent.preventDefault();
-        this.options.changePin?.(pin.id);
+        L.DomEvent.stop(e.originalEvent);
+        this.options.menu?.({ pin: pin.id }, pointOf(e));
       });
       this.markers.set(pin.id, marker);
     }
@@ -340,6 +353,11 @@ export class WorldMap implements MapScreen {
       roads.forEach(({ id, label }, i) => {
         const area = line(i, "road-area", 16, true).bindTooltip(label, { sticky: true });
         this.roads[i].lines.push(area);
+        area.on("contextmenu", (e) => {
+          L.DomEvent.stop(e.originalEvent);
+          const { x, y } = this.parts(e.latlng);
+          this.options.menu?.({ road: id, at: [x / PARTS, y / PARTS] }, pointOf(e));
+        });
         this.paving!.addLayer(
           area.on("click", (e) => {
             // The second click of a double-click is not meant for the road.
@@ -470,6 +488,10 @@ export class WorldMap implements MapScreen {
     const icon = L.divIcon({ className: "party-now", html: partySign(party.title), iconSize: [0, 0] });
     const marker = L.marker(this.places([party.at])[0], { icon, draggable: !!moveParty, interactive: !!openParty, keyboard: !!openParty, zIndexOffset: 20_000 });
     marker.on("click", () => openParty?.());
+    marker.on("contextmenu", (e) => {
+      L.DomEvent.stop(e.originalEvent);
+      this.options.menu?.({ party: true }, pointOf(e));
+    });
     marker.on("dragend", () => {
       const { x, y } = this.parts(marker.getLatLng());
       // It cannot leave the map.

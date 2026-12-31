@@ -81,6 +81,10 @@ function entry(found: Found, open: (found: Found) => void): HTMLElement {
   const tags = [kind === "record" || !name ? "" : texts.foundKinds[kind], campaign ? texts.inCampaign(campaign.name) : ""];
   head.append(...tags.filter(Boolean).map((tag) => make("small", tag)));
   element.append(head);
+  if (kind === "record") {
+    element.dataset.record = found.id;
+    element.dataset.found = found.id;
+  }
   const shown = excerpt(text, words);
   if (shown || title) {
     const line = marked(shown, words, "span");

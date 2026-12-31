@@ -3,6 +3,7 @@
 import { backend, type MapView, type Road } from "./backend";
 import { crossings } from "./bridges";
 import { kindsOf } from "./coast-map";
+import type { Menu } from "./context-menu";
 import { askName, button, make, withIcon } from "./dom";
 import { groundOf } from "./ground";
 import { asPlaces, asPoints, curve, jointsOf, nearest, pathOf, PIECES, placeOf, type Place } from "./lines";
@@ -210,6 +211,28 @@ export class Roads {
     this.showHandles();
     // Only the user's own shape can lead over a lake or the sea.
     if (now.joints) run(this.warn(id, warning));
+  }
+
+  /** What a right-click on it offers. */
+  menu(id: string): Menu | undefined {
+    const road = this.road(id);
+    if (!road) return undefined;
+    const { run } = this.window;
+    const again = (work: Promise<unknown>) => run(work.then(this.window.refresh).then(() => this.open(id)));
+    return {
+      title: road.label,
+      groups: [
+        [
+          { text: texts.openRoad, run: () => this.open(id) },
+          { text: texts.findWayAgain, run: () => run(this.findAgain(id)) },
+        ],
+        [
+          { text: texts.rename, sign: "text", run: () => askName(texts.newNameFor(road.label), texts.rename, road.label, (name) => again(backend.renameRoad(id, name))) },
+          { text: road.open ? texts.hidePin : texts.showPin, sign: "eye", run: () => again(backend.setOpen(id, !road.open)) },
+        ],
+        [{ text: texts.removeRoad, sign: "trash", deletes: true, run: () => run(this.remove(id)) }],
+      ],
+    };
   }
 
   private async warn(id: string, warning: HTMLElement) {

@@ -118,6 +118,8 @@ function point(target: Target) {
   const [selector, needs] = TARGETS[target];
   // The tools that change a map may be put away.
   if (document.querySelector("#map-tools[hidden]")?.querySelector(selector)) document.querySelector<HTMLElement>("#edit-map:not([hidden])")?.click();
+  // On a long page it may be further down.
+  document.querySelector(`#page :is(${selector})`)?.scrollIntoView({ block: "center" });
   const seen = seenOf(selector);
   const works = seen.length && !seen.every((e) => e.matches(":disabled"));
   const words = make("div", "", "line");

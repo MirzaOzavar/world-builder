@@ -76,7 +76,7 @@ export function toolCommands(campaigns: Named[], enter: (campaign: string, open:
     const open = () => {
       if (id !== "network" || $(id).getAttribute("aria-current") !== "true") $(id).click();
     };
-    if (!$(id).hidden) return [{ ...command, keys: id === "notes" ? texts.quickNoteKeys : undefined, run: open }];
+    if (!$(id).hidden) return [{ ...command, keys: (TOOLS[id] as Tool).help && id !== "network" ? (TOOLS[id] as Tool).help : undefined, run: open }];
     if (!inCampaigns.includes(id)) return [];
     return campaigns.map((c) => ({ ...command, id: `${id} ${c.id}`, name: `${text} › ${c.name}`, opens: true, run: () => enter(c.id, open) }));
   });

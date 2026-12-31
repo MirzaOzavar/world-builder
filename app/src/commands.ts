@@ -46,6 +46,7 @@ type Window = {
   worlds: () => void;
   newCampaign: () => void;
   importWorld: () => void;
+  linkNames: () => void;
   addMap: () => void;
 };
 
@@ -119,6 +120,7 @@ function allCommands(window: Window): Command[] {
     // The session on the left has no list of records.
     ...($("select-records").checkVisibility() ? [elsewhere("select", "tick", words.onLeft, () => use("select-records"))] : []),
     { ...elsewhere("beside", "columns", words.onPage, () => use("read-beside")), off: window.page() ? undefined : words.noPage },
+    { ...elsewhere("link-names", "link", words.onPage, window.linkNames), off: window.page() ? undefined : words.noPage },
     elsewhere("worlds", "globe", words.onTop, window.worlds),
     elsewhere("new-campaign", "book", words.onLeft, window.newCampaign),
     elsewhere("import", "page", words.onTop, window.importWorld),

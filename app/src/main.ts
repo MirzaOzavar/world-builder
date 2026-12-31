@@ -1365,6 +1365,7 @@ async function search(query: string) {
     worlds: showWorlds,
     newCampaign: addCampaign,
     importWorld,
+    linkNames: () => findNames(editors, openPage),
     addMap: askMap,
   });
   const back = steps.arrive({ search: query }, place!, texts.searchFor(query.trim()));

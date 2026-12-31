@@ -4,6 +4,7 @@ import { type Found } from "./backend";
 import type { Command } from "./commands";
 import { button, make } from "./dom";
 import { plainText } from "./history";
+import { together } from "./keys";
 import { icon, lookOf, lookOfCategory, paint, type Look } from "./look";
 import { texts } from "./texts";
 
@@ -106,7 +107,7 @@ function commandEntry(command: Command, run: (command: Command) => void): HTMLEl
   element.disabled = !!off;
   const head = make("div", "", "found-name");
   head.append(make("strong", name), make("small", where));
-  if (keys) head.append(make("kbd", keys));
+  if (keys) head.append(make("kbd", together(keys)));
   const about = make("div");
   about.append(head, make("span", off ?? help));
   element.append(icon(sign), about);

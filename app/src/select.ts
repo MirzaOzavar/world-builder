@@ -4,8 +4,10 @@ import { backend, type Category, type Filed, type Named, type Overview, type Rec
 import type { Carried } from "./carry";
 import type { Menu } from "./context-menu";
 import { $, ask, bin, button, make } from "./dom";
+import { ctrl, KEYS } from "./keys";
 import { icon, lookOfCategory, paint } from "./look";
 import { texts } from "./texts";
+import { tells } from "./tip";
 import { offerUndo } from "./undo";
 
 type Tell = {
@@ -39,8 +41,7 @@ export class Selection {
   constructor(private readonly tell: Tell) {
     const start = $("select-records");
     start.append(icon("tick"));
-    start.title = texts.selectSeveral;
-    start.setAttribute("aria-label", texts.selectSeveral);
+    tells(start, texts.selectSeveral, [ctrl, texts.shortcutWords.click]);
     start.onclick = () => (this.on ? this.stop() : this.start());
     const bar = $("chosen");
     bar.setAttribute("role", "toolbar");
@@ -48,8 +49,7 @@ export class Selection {
     this.count.setAttribute("role", "status");
     const close = button("", () => this.stop(), "close");
     close.append(icon("close"));
-    close.title = texts.stopSelecting;
-    close.setAttribute("aria-label", texts.stopSelecting);
+    tells(close, texts.stopSelecting, KEYS.stop);
     const add = button(texts.addTo, () => this.askWhere(false));
     const move = button(texts.moveTo, () => this.askWhere(true));
     const remove = bin(texts.deleteChosen, () => this.tell.remove(this.records(), () => this.stop()));

@@ -2,9 +2,11 @@
 import { backend, type Named } from "./backend";
 import { $, ask, bin, button, make } from "./dom";
 import { recordPicker } from "./fields";
+import { KEYS } from "./keys";
 import { lookOf, paint } from "./look";
 import { leads } from "./preview";
 import { texts } from "./texts";
+import { withKeys } from "./tip";
 import { offerUndo } from "./undo";
 
 type Tell = {
@@ -36,7 +38,7 @@ export async function showNotes(tell: Tell, typed = "") {
   text.value = typed;
   text.placeholder = texts.noteHelp;
   text.setAttribute("aria-label", texts.quickNote);
-  form.append(text, make("button", texts.keepNote, "main"));
+  form.append(text, withKeys(make("button", texts.keepNote, "main"), KEYS.keepNote));
   const keep = () => {
     if (text.value.trim()) then(() => backend.addNote(text.value));
   };

@@ -1,35 +1,30 @@
 // The list of all keys and other quick ways, so that nobody has to know them by heart.
 import { $, ask, button, make, withIcon } from "./dom";
-import { isMac } from "./steps";
+import { ctrl, isMac, KEYS, shift, type Keys } from "./keys";
 import { texts } from "./texts";
+import { tells } from "./tip";
 
-/** Keys as they are written on the keyboard of this system. */
-const ctrl = isMac ? "⌘" : "Ctrl";
-const shift = isMac ? "⇧" : "Shift";
 const words = texts.shortcutWords;
 
-/** The keys for finding and replacing, as a button tells them. */
-export const replaceKeys = isMac ? "⇧⌘H" : "Ctrl+Shift+H";
-
 /** Keys that are pressed together, and other ways to the same. */
-type Ways = string[][];
+type Ways = Keys[];
 
 const LIST: [string, [Ways, string][]][] = [
   [
     words.everywhere,
     [
-      [[[ctrl, "K"]], words.search],
-      [isMac ? [["⌘", "["], [words.sideButton]] : [["Alt", "←"], [words.sideButton]], words.back],
-      [isMac ? [["⌘", "]"], [words.sideButton]] : [["Alt", "→"], [words.sideButton]], words.forward],
-      [[[ctrl, shift, "N"]], words.note],
-      [[[ctrl, shift, "H"]], words.replace],
-      [[[ctrl, ","]], words.options],
-      [[["F9"]], words.focus],
+      [[KEYS.search], words.search],
+      [[KEYS.back, [words.sideButton]], words.back],
+      [[KEYS.forward, [words.sideButton]], words.forward],
+      [[KEYS.note], words.note],
+      [[KEYS.replace], words.replace],
+      [[KEYS.options], words.options],
+      [[KEYS.focus], words.focus],
       [isMac ? [[words.rightClick]] : [[words.rightClick], [shift, "F10"]], words.menu],
       [[[words.drag]], words.carry],
       [[[isMac ? "⌥" : ctrl, words.drag]], words.carryBoth],
-      [[["F1"]], words.guide],
-      [[["?"]], words.list],
+      [[KEYS.guide], words.guide],
+      [[KEYS.list], words.list],
     ],
   ],
   [
@@ -53,19 +48,19 @@ const LIST: [string, [Ways, string][]][] = [
       [[[ctrl, words.click], [words.middleClick]], words.beside],
       [[["@"]], words.link],
       [[[words.selectText]], words.formats],
-      [[[ctrl, "L"]], words.linkSelected],
-      [[[ctrl, "B"], [ctrl, "I"]], words.bold],
+      [[KEYS.link], words.linkSelected],
+      [[KEYS.bold, KEYS.italic], words.bold],
       [[["-", words.space]], words.startList],
       [[["###", words.space]], words.startHeading],
       [[[ctrl, "Z"], [ctrl, shift, "Z"]], words.undo],
-      [[[ctrl, "Enter"]], words.keepNote],
+      [[KEYS.keepNote], words.keepNote],
     ],
   ],
   [
     words.onMap,
     [
       [[[words.doubleClick]], words.addPin],
-      [[["Esc"]], words.stop],
+      [[KEYS.stop], words.stop],
     ],
   ],
   [
@@ -106,8 +101,7 @@ const isWriting = (at: Element | null) =>
 
 export function setUpShortcuts() {
   const opens = withIcon($("keys"), "keyboard", texts.shortcuts);
-  opens.title = `${texts.shortcuts} (?)`;
-  opens.setAttribute("aria-label", opens.title);
+  tells(opens, texts.shortcuts, KEYS.list);
   opens.onclick = showShortcuts;
   document.addEventListener("keydown", (event) => {
     if (event.key !== "?" || isWriting(document.activeElement) || event.ctrlKey || event.metaKey) return;

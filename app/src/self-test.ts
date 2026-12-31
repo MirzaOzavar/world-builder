@@ -29,7 +29,7 @@ import { USUAL_RADIUS } from "./strokes";
 import { texts } from "./texts";
 import { daysOf, distanceInWords, measure, milesOf, paceOf, placeAfter, sizeInWords, timeInWords, type Found, type Measured } from "./travel";
 import { findWay } from "./way";
-import { isMac } from "./steps";
+import { ctrl, isMac, KEYS } from "./keys";
 import { crossings } from "./bridges";
 import { PARTS as WHOLE, asPoints, curve, jointsOf, lengthOf, nearest } from "./lines";
 import { Land } from "./way-land";
@@ -774,6 +774,64 @@ async function steps() {
     rest(document.querySelector("#page h1")!);
     await wait(600);
     equal(card(), null, "on the way over the page");
+  });
+
+  await check("a button that the pointer rests on tells its name and its keys", async () => {
+    const tip = () => document.querySelector<HTMLElement>(".tip");
+    const pointer = (at: Element, type = "pointerover") =>
+      at.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: "mouse" }));
+    const away = () => pointer(document.querySelector("main")!);
+    const keys = () => [...tip()!.querySelectorAll("kbd")].map((k) => k.textContent);
+    const focus = document.getElementById("focus")!;
+    pointer(focus);
+    equal([tip(), focus.hasAttribute("title")], [null, false], "at once, without the box of the system");
+    // Over the sign in it, it is still the same button.
+    pointer(focus.querySelector("svg")!);
+    const seen = await until("the box", tip);
+    equal([seen.querySelector("span")!.textContent, keys()], [texts.focus, KEYS.focus], "name and keys");
+    const [box, it] = [seen.getBoundingClientRect(), focus.getBoundingClientRect()];
+    if (box.left < 0 || box.right > innerWidth || box.top < it.bottom) throw new Error("it is cut off, or over the button");
+    // Another name meanwhile.
+    focus.title = "Another";
+    await until("the other name", () => tip()?.textContent?.startsWith("Another"));
+    equal(focus.hasAttribute("title"), false, "still without the box of the system");
+    focus.title = texts.focus;
+    await until("its own name", () => tip()?.textContent?.startsWith(texts.focus));
+    pointer(focus, "pointerdown");
+    equal(tip(), null, "after a click");
+    away();
+    equal(focus.title, texts.focus, "the title is back");
+
+    // Those of the search, and of a window over the others.
+    for (const [id, expected] of [["search", KEYS.search], ["notes", KEYS.note], ["open-options", KEYS.options], ["select-records", [ctrl, texts.shortcutWords.click]]] as const) {
+      pointer(document.getElementById(id)!);
+      await until(`the box of ${id}`, tip);
+      equal(keys(), expected, id);
+      away();
+      equal(tip(), null, `after ${id}`);
+    }
+    click("#notes");
+    const keep = await until("the button", () => (dialog("ask").open && document.querySelector<HTMLElement>("#ask form:has(#note) button")) || undefined);
+    pointer(keep);
+    await until("the box in the window", () => dialog("ask").contains(tip()));
+    equal(keys(), KEYS.keepNote, "keys to keep a note");
+    dialog("ask").close();
+    away();
+
+    // Nothing new to tell: the name is in sight and there is no key. And nothing on the way.
+    const side = document.getElementById("world-side")!;
+    const help = side.title;
+    side.title = side.innerText.trim();
+    pointer(side);
+    await wait(1200);
+    equal(tip(), null, "a name that is in sight");
+    away();
+    side.title = help;
+    pointer(focus);
+    await wait(300);
+    away();
+    await wait(1000);
+    equal(tip(), null, "on the way");
   });
 
   await check("the empty search field offers what was opened last", async () => {
@@ -5424,9 +5482,9 @@ async function steps() {
     await opened("Smoke on the hill");
     const listedStops = () => [...document.querySelectorAll(".journey li > button:first-child")].map((b) => b.textContent);
     equal(listedStops(), ["Old Ferry", "High Bridge", "Salt Cave"], "on the page of the session");
-    click(`.journey li:last-child [title="${texts.stopEarlier}"]`);
+    click(`.journey li:last-child [aria-label="${texts.stopEarlier}"]`);
     await until("the new order", () => stops() === "Old Ferry, Salt Cave, High Bridge" && listedStops()[1] === "Salt Cave");
-    click(`.journey [title="${texts.removeStop("Salt Cave")}"]`);
+    click(`.journey [aria-label="${texts.removeStop("Salt Cave")}"]`);
     await until("one stop less", () => stops() === "Old Ferry, High Bridge" && listedStops().length === 2);
     await openRecord("Old Ferry");
     equal(document.querySelector("#page .visits")?.textContent?.includes(texts.session(session().number)), true, "the sessions of a place");

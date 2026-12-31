@@ -95,10 +95,18 @@ export function fitTools() {
   const held = JSON.stringify(parts.map((p) => !p.hidden && p.id !== "status" && [p.textContent, p.className]));
   if (held === measured) return;
   measured = held;
+  const fits = () => {
+    // The width of what is in it is rounded, and may hide that a part of a pixel is cut off.
+    const cut = bar.lastElementChild!.getBoundingClientRect().right > bar.getBoundingClientRect().right;
+    return bar.scrollWidth <= bar.clientWidth && !cut;
+  };
+  delete bar.dataset.tight;
   for (const names of setting("toolNames") === "never" ? ["none"] : ["beside", "below", "none"]) {
     bar.dataset.names = names;
-    if (bar.scrollWidth <= bar.clientWidth) return;
+    if (fits()) return;
   }
+  // Then what has a key too goes.
+  bar.dataset.tight = "";
 }
 
 function fitAgain() {

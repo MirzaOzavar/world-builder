@@ -1,9 +1,10 @@
 // The tools that correct the heights of a map in 3D, and make water on its clean map.
 import type { MapView } from "./backend";
 import { button, labelled, make } from "./dom";
+import { FINEST } from "./heights";
 import type { Brush, ReliefMap } from "./relief";
 import { setSetting, setting } from "./settings";
-import { paintOn } from "./strokes";
+import { brushSize, paintOn } from "./strokes";
 import { texts } from "./texts";
 import { inTheWater, reachSliders, usualReach, WATER_TOOLS, waterTool, type WaterTool } from "./water-tools";
 
@@ -76,7 +77,7 @@ export function showShaping(area: HTMLElement, map: ReliefMap, { run, view, toCl
     input.oninput = () => change(Number(input.value));
     return input;
   };
-  const size = labelled(texts.brushSize, slider(1, 12, map.brushSize * 100, (value) => (map.brushSize = value / 100)));
+  const size = labelled(texts.brushSize, brushSize(map.brushSize, (to) => (map.brushSize = to), FINEST));
   const strength = slider(0, 150, map.strength, (value) => (map.strength = value));
   const undo = button(texts.undoStroke, () => {
     wet.textContent = "";

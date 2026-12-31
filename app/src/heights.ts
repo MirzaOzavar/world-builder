@@ -32,12 +32,18 @@ export type Relief = {
   lakes: Uint8Array;
   /** What each cell of forest is, in rows. */
   forest: Uint8Array;
+  /** Where the user changed the forest inside of cells, for each point of the heights. */
+  trees: Uint8Array;
 };
 
 /** The cells of `forest`: nothing, a forest of the user or of the picture, one that was
- * planted automatically, and a place that the user keeps without forest. */
-export const [BARE, WOODS, PLANTED, SPARED] = [0, 1, 2, 3];
-export const isWood = (cell: number) => cell === WOODS || cell === PLANTED;
+ * planted automatically, a place that the user keeps without forest, and one where the
+ * user planted only the points that are `GROWN`. */
+export const [BARE, WOODS, PLANTED, SPARED, PARTLY] = [0, 1, 2, 3, 4];
+export const isWood = (cell: number) => cell === WOODS || cell === PLANTED || cell === PARTLY;
+/** The points of `trees`: as their cell is, without trees, and with trees in a cell that
+ * is only partly forest. */
+export const [AS_CELL, CLEARED, GROWN] = [0, 1, 2];
 
 /** So many points of the heights, in both directions, are one cell of forest. */
 export const CELL = 8;
@@ -45,6 +51,21 @@ export const cellsOf = ({ width, height }: { width: number; height: number }) =>
   across: Math.ceil((width - 1) / CELL),
   down: Math.ceil((height - 1) / CELL),
 });
+
+/** The cell of a point. */
+export function cellAt(size: { width: number; height: number }, x: number, y: number) {
+  const { across, down } = cellsOf(size);
+  return Math.min(Math.floor(y / CELL), down - 1) * across + Math.min(Math.floor(x / CELL), across - 1);
+}
+/** Whether there is forest at a point. */
+export function woodAt(relief: Pick<Relief, "width" | "height" | "forest" | "trees">, i: number) {
+  const { width, forest, trees } = relief;
+  const cell = forest[cellAt(relief, i % width, Math.floor(i / width))];
+  return cell === PARTLY ? trees[i] === GROWN : isWood(cell) && trees[i] !== CLEARED;
+}
+
+/** The smallest brush, as a part of the longer side: about two points of the heights. */
+export const FINEST = 0.0025;
 
 export const LOWEST = -0.2;
 export const HIGHEST = 1.6;
@@ -92,12 +113,12 @@ export function follow(relief: Relief, { width: w, height: h, kinds }: Kinds, { 
 
 // ---- the file ------------------------------------------------------------------------
 
-/** "WBR3", width, height and strength, and then compressed: the heights as
- * differences from their neighbors, lakes and forest. Numbers are little-endian and
- * have 16 bits. In "WBR2", until version 0.49, a cell has forest or not. "WBR1", from
- * version 0.12, ends after the heights. */
+/** "WBR4", width, height and strength, and then compressed: the heights as
+ * differences from their neighbors, lakes, forest and trees. Numbers are little-endian and
+ * have 16 bits. "WBR3", until version 0.62, ends after the forest. In "WBR2", until version
+ * 0.49, a cell has forest or not. "WBR1", from version 0.12, ends after the heights. */
 const NAME = [0x57, 0x42, 0x52];
-const [FIRST, NOW] = ["1", "3"].map((n) => n.charCodeAt(0));
+const [FIRST, NOW] = ["1", "4"].map((n) => n.charCodeAt(0));
 const HEAD = 10;
 const STEPS = 4000;
 
@@ -108,12 +129,13 @@ const through = (bytes: Uint8Array<ArrayBuffer>, by: CompressionStream | Decompr
 const expected = (n: Uint16Array, i: number, x: number, width: number) =>
   i < width ? (x ? n[i - 1] : 0) : x ? n[i - 1] + n[i - width] - n[i - width - 1] : n[i - width];
 
-export async function toFile({ width, height, strength, heights, lakes, forest }: Relief): Promise<ArrayBuffer> {
+export async function toFile({ width, height, strength, heights, lakes, forest, trees }: Relief): Promise<ArrayBuffer> {
   const steps = Uint16Array.from(heights, (h) => Math.round((Math.min(HIGHEST, Math.max(LOWEST, h)) - LOWEST) * STEPS));
   // High and low halves apart, because the high ones are nearly all the same.
-  const bytes = new Uint8Array(steps.length * 3 + forest.length);
+  const bytes = new Uint8Array(steps.length * 4 + forest.length);
   bytes.set(lakes, steps.length * 2);
   bytes.set(forest, steps.length * 3);
+  bytes.set(trees, steps.length * 3 + forest.length);
   for (let i = 0; i < steps.length; i++) {
     const difference = (steps[i] - expected(steps, i, i % width, width)) << 16 >> 16;
     // Small numbers of both signs become small ones.
@@ -142,17 +164,19 @@ export async function fromFile(file: ArrayBuffer, known: () => Promise<Relief>):
   const count = width * height;
   const { across, down } = cellsOf({ width, height });
   const old = version === FIRST;
-  if (width < 2 || height < 2 || bytes.length !== (old ? count * 2 : count * 3 + across * down)) throw damaged();
+  const cells = count * 3 + across * down;
+  if (width < 2 || height < 2 || bytes.length !== (old ? count * 2 : version < NOW ? cells : cells + count)) throw damaged();
   const steps = new Uint16Array(count);
   for (let i = 0; i < count; i++) {
     const folded = bytes[i] | (bytes[i + count] << 8);
     steps[i] = expected(steps, i, i % width, width) + ((folded >>> 1) ^ -(folded & 1));
   }
   const heights = Float32Array.from(steps, (n) => n / STEPS + LOWEST);
-  if (!old) return { width, height, strength, heights, lakes: bytes.slice(count * 2, count * 3), forest: bytes.slice(count * 3) };
+  const trees = version < NOW ? new Uint8Array(count) : bytes.slice(cells);
+  if (!old) return { width, height, strength, heights, lakes: bytes.slice(count * 2, count * 3), forest: bytes.slice(count * 3, cells), trees };
   const made = await known();
   if (made.lakes.length !== count) throw damaged();
-  return { width, height, strength, heights, lakes: made.lakes.slice(), forest: made.forest.slice() };
+  return { width, height, strength, heights, lakes: made.lakes.slice(), forest: made.forest.slice(), trees };
 }
 
 // ---- the estimate --------------------------------------------------------------------

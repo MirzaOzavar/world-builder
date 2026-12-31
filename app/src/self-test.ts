@@ -7,10 +7,10 @@ import { backend } from "./backend";
 import { type Asked, fromFile as coastFromFile, FRESH, LAND, LONGER_SIDE, SEA } from "./coast";
 import Finding from "./coast-find?worker";
 import { fromFile as colorsFromFile, toFile as colorsToFile, type Color } from "./colors";
-import { plantForests, middleOf, takenBack, type Wanted } from "./forests";
+import { brushForest, plantForests, middleOf, takenBack, type Wanted } from "./forests";
 import { waysOf } from "./journey";
 import { daylight } from "./daylight";
-import { BARE, CELL, cellsOf, isWood, PLANTED, SPARED, WOODS, follow, fromFile, toFile, type Relief } from "./heights";
+import { AS_CELL, BARE, CELL, cellsOf, CLEARED, FINEST, GROWN, isWood, PARTLY, PLANTED, SPARED, WOODS, woodAt, follow, fromFile, toFile, type Relief } from "./heights";
 import { openWorld, state } from "./main";
 import type { WorldMap } from "./map";
 import { buildingOf } from "./buildings";
@@ -21,6 +21,7 @@ import type { ReliefMap } from "./relief";
 import { pdfOf, wordOf } from "./sample-files";
 import { bringOver, isUsual, reset, setSetting, setting, SETTING_NAMES, type Setting, type Value, usualOf, valuesOf } from "./settings";
 import { PARTS, SETS, SET_NAMES, stylesOf, wearEverywhere, type Styles } from "./styles";
+import { USUAL_RADIUS } from "./strokes";
 import { texts } from "./texts";
 import { daysOf, distanceInWords, measure, milesOf, paceOf, placeAfter, sizeInWords, timeInWords, type Found, type Measured } from "./travel";
 import { findWay } from "./way";
@@ -75,6 +76,9 @@ const click = (selector: string, text?: string) => {
 
 /** The same heights with lakes and forest, as versions 0.13 to 0.49 kept them. Never changed. */
 const SECOND_RELIEF = "V0JSMhEACQBVAHicU6jIaPeImG6x/bjGcY7nHM9fzOjPD8jvD8gPANP9Afkc/TAAEuzPD2hHlg3o7+8/gSwL0iuBLAsC5ciyIL3syLIgtkY/mr3MrALCakyKEtwMXJIKzOwyMoqMBroGjLoGumCaUdeAnREGQIKMBrrCyLK6jIyMDMiyIL2iyLIgwIosC9KrgCwLYiszotnLyMDAwDAoCUYA+wpT9g==";
+
+/** The same heights as versions 0.50 to 0.62 kept them, with each kind of cell. Never changed. */
+const THIRD_RELIEF = "V0JSMxEACQBVAHicU6jIaPeImG6x/bjGcY7nHM9fzOjPD8jvD8gPANP9Afkc/TAAEuzPD2hHlg3o7+8/gSwL0iuBLAsC5ciyIL3syLIgtkY/mr3MrALCakyKEtwMXJIKzOwyMoqMBroGjLoGumCaUdeAnREGQIKMBrrCyLK6jIyMDMiyIL2iyLIgwIosC9KrgCwLYiszotnLyMDAwDAYCUYmAPsNU/g=";
 
 /** A small political map as the first version with them kept it. Never changed. */
 const FIRST_COLORS = "V0JQMQcABQACtUg6AQL/eJxjYGRkIIAAAbsAGA==";
@@ -239,6 +243,20 @@ async function addPin(x: number, y: number, name: string, label = name) {
 }
 
 export async function run() {
+  // Also what fails between two checks ends the test, instead of leaving it waiting.
+  await steps().catch((error) => results.push({ name: "the steps between the checks", error: String(error) }));
+
+  const failed = results.filter((r) => r.error);
+  const report = [
+    navigator.userAgent,
+    ...results.map((r) => (r.error ? `FAILED ${r.name}: ${r.error}` : `ok ${r.name}`)),
+    ...times,
+    `${failed.length} failed`,
+  ].join("\n");
+  await backend.finishSelfTest(report, failed.length === 0);
+}
+
+async function steps() {
   // A test that broke off may have left the categories as boxes.
   localStorage.removeItem("categories of worlds");
   await check("a new world", async () => {
@@ -1222,7 +1240,7 @@ export async function run() {
       return x < 20 ? -0.05 : 0.02 + x * 0.002 + 0.15 * Math.max(0, Math.sin(x / 9)) + 0.05 * Math.max(0, Math.sin(y / 7));
     });
     const { across, down } = cellsOf({ width, height });
-    const ground: Relief = { width, height, strength: 60, heights, lakes: new Uint8Array(count), forest: new Uint8Array(across * down) };
+    const ground: Relief = { width, height, strength: 60, heights, lakes: new Uint8Array(count), forest: new Uint8Array(across * down), trees: new Uint8Array(count) };
     const clean = (river: boolean, lake: boolean) => {
       const [w, h] = [501, 335];
       const kinds = Uint8Array.from({ length: w * h }, (_, i) => {
@@ -1596,6 +1614,7 @@ export async function run() {
         heights: Float32Array.from(each(at)),
         lakes: Uint8Array.from(each((x, y) => Number(wet(x, y)))),
         forest: new Uint8Array(across * down),
+        trees: new Uint8Array(width * height),
       };
     };
     const [from, to]: [number, number][] = [[0.1, 0.5], [0.9, 0.5]];
@@ -1847,7 +1866,7 @@ export async function run() {
     const [wide, deep] = [561, 361];
     const hills = Array.from({ length: 26 }, () => [random() * wide, random() * deep, 12 + random() * 45, random() < 0.65 ? 0.3 + random() * 1.1 : -0.35 - random() * 0.3]);
     const cells = cellsOf({ width: wide, height: deep });
-    const rough: Relief = { width: wide, height: deep, strength: 60, heights: new Float32Array(wide * deep), lakes: new Uint8Array(wide * deep), forest: new Uint8Array(cells.across * cells.down) };
+    const rough: Relief = { width: wide, height: deep, strength: 60, heights: new Float32Array(wide * deep), lakes: new Uint8Array(wide * deep), forest: new Uint8Array(cells.across * cells.down), trees: new Uint8Array(wide * deep) };
     for (const i of rough.forest.keys()) rough.forest[i] = random() < 0.2 ? 1 : 0;
     for (const i of rough.heights.keys()) rough.heights[i] = hills.reduce((sum, [x, y, size, high]) => sum + high * Math.exp(-(((i % wide) - x) ** 2 + (Math.floor(i / wide) - y) ** 2) / size ** 2), 0.15);
     for (let n = 0; n < 6; n++) {
@@ -1883,7 +1902,7 @@ export async function run() {
     const ground = (at: (x: number, y: number) => number): Relief => {
       const { across, down } = cellsOf({ width, height });
       const heights = Float32Array.from({ length: width * height }, (_, i) => at(i % width, Math.floor(i / width)));
-      return { width, height, strength: 60, heights, lakes: new Uint8Array(width * height), forest: new Uint8Array(across * down) };
+      return { width, height, strength: 60, heights, lakes: new Uint8Array(width * height), forest: new Uint8Array(across * down), trees: new Uint8Array(width * height) };
     };
     const land = ground(() => 0.1);
     const spots = (columns: number, rows: number) =>
@@ -1948,7 +1967,7 @@ export async function run() {
     const [large, wide] = [769, 513];
     const { across, down } = cellsOf({ width: large, height: wide });
     const hills = Float32Array.from({ length: large * wide }, (_, i) => 0.3 + 0.28 * Math.sin((i % large) / 23) * Math.cos(Math.floor(i / large) / 19));
-    const relief = { width: large, height: wide, strength: 60, heights: hills, lakes: new Uint8Array(large * wide), forest: new Uint8Array(across * down) };
+    const relief = { width: large, height: wide, strength: 60, heights: hills, lakes: new Uint8Array(large * wide), forest: new Uint8Array(across * down), trees: new Uint8Array(large * wide) };
     const started = performance.now();
     let steps = 0;
     const hundred = await findNet({ relief, places: places(spots(12, 10)), roads: [], much: "many" }, () => steps++).net;
@@ -2093,7 +2112,7 @@ export async function run() {
       const each = <T>(of: (x: number, y: number) => T) => Array.from({ length: width * height }, (_, i) => of(i % width, Math.floor(i / width)));
       const { across, down } = cellsOf({ width, height });
       const [heights, lakes] = [Float32Array.from(each(at)), Uint8Array.from(each((x, y) => Number(wet(x, y))))];
-      return { width, height, strength: 60, heights, lakes, forest: new Uint8Array(across * down) };
+      return { width, height, strength: 60, heights, lakes, forest: new Uint8Array(across * down), trees: new Uint8Array(width * height) };
     };
     const size: [number, number] = [400, 200];
     const [from, to]: [number, number][] = [[0.1, 0.3], [0.9, 0.7]];
@@ -2274,6 +2293,7 @@ export async function run() {
       heights: new Float32Array(width * height),
       lakes: Uint8Array.from({ length: width * height }, (_, i) => Number(i % 5 === 0)),
       forest: Uint8Array.from({ length: cellsOf({ width, height }).across * cellsOf({ width, height }).down }, (_, i) => i % 2),
+      trees: new Uint8Array(width * height),
     };
     const file = Uint8Array.from(atob(FIRST_RELIEF), (c) => c.charCodeAt(0)).buffer;
     const same = (a: Relief, what: string) => {
@@ -2281,7 +2301,7 @@ export async function run() {
       a.heights.forEach((h, i) => {
         if (Math.abs(h - (((i * i * 7) % 60) / 40 - 0.1)) > 0.0002) throw new Error(`${what}: point ${i} is ${h}`);
       });
-      equal([...a.lakes, ...a.forest], [...known.lakes, ...known.forest], `${what}: lakes and forest`);
+      equal([...a.lakes, ...a.forest, ...a.trees], [...known.lakes, ...known.forest, ...known.trees], `${what}: lakes and forest`);
     };
     const old = await fromFile(file, async () => known);
     same(old, "from 0.12.0");
@@ -2290,12 +2310,50 @@ export async function run() {
     const second = Uint8Array.from(atob(SECOND_RELIEF), (c) => c.charCodeAt(0)).buffer;
     same(await fromFile(second, never), "from 0.13.0 to 0.49.0");
     // What was planted automatically and what stays free are told apart since 0.50.0.
-    const forest = known.forest.map((_, i) => [BARE, WOODS, PLANTED, SPARED][i % 4]);
-    equal([...(await fromFile(await toFile({ ...old, forest }), never)).forest], [...forest], "every kind of cell");
+    const forest = known.forest.map((_, i) => [BARE, WOODS, PLANTED, SPARED, PARTLY][i % 5]);
+    const third = await fromFile(Uint8Array.from(atob(THIRD_RELIEF), (c) => c.charCodeAt(0)).buffer, never);
+    equal([...third.forest], [WOODS, PLANTED], "the cells from 0.50.0 to 0.62.0");
+    same({ ...third, forest: known.forest }, "from 0.50.0 to 0.62.0");
+    // Since 0.63.0 trees are planted and cleared inside of cells.
+    const trees = known.trees.map((_, i) => [AS_CELL, CLEARED, GROWN][i % 3]);
+    const now = await fromFile(await toFile({ ...old, forest, trees }), never);
+    equal([[...now.forest], [...now.trees]], [[...forest], [...trees]], "every kind of cell and point");
     const newer = new Uint8Array(await toFile(old));
     newer[3]++;
     const refused = await fromFile(newer.buffer, never).then(() => false, () => true);
     equal(refused, true, "a file of a later version is not misread");
+  });
+
+  await check("the forest brush changes the points in its circle and nothing else", async () => {
+    const [width, height] = [81, 65];
+    const { across, down } = cellsOf({ width, height });
+    const heights = Float32Array.from({ length: width * height }, (_, i) => (i % width < 16 ? -0.1 : 0.1));
+    const relief: Relief = { width, height, strength: 60, heights, lakes: new Uint8Array(width * height), forest: new Uint8Array(across * down), trees: new Uint8Array(width * height) };
+    const wood = () => Array.from(heights, (_, i) => woodAt(relief, i));
+    const at = (x: number, y: number) => ({ u: x / (width - 1), v: y / (height - 1) });
+    const inside = (i: number, x: number, y: number, radius: number) => Math.hypot((i % width) - x, Math.floor(i / width) - y) <= radius;
+    const brush = (x: number, y: number, radius: number, plant: boolean) => {
+      const before = wood();
+      brushForest(relief, at(x, y), at(x, y), radius, plant);
+      const wrong = wood().findIndex((has, i) => has !== (inside(i, x, y, radius) && (!plant || i % width >= 16) ? plant : before[i]));
+      equal(wrong, -1, `a point after ${plant ? "planting" : "clearing"} at ${x}, ${y}`);
+    };
+    brush(40, 32, 2, true);
+    equal(relief.forest.filter((c) => c === PARTLY).length > 0, true, "cells that are partly forest");
+    brush(40, 32, 1, false);
+    brush(20, 30, 14, true);
+    equal(relief.forest.includes(WOODS), true, "whole cells become usual forest");
+    relief.forest.fill(PLANTED, 0, across);
+    relief.trees.fill(AS_CELL, 0, width * CELL);
+    brush(45, 4, 2.5, false);
+    brush(45, 4, 1, true);
+    brush(30, 20, 20, false);
+    equal(relief.forest.includes(SPARED), true, "whole cells are kept free");
+    brush(40, 32, 200, false);
+    equal([...new Set(relief.forest)], [SPARED], "all cells are kept free");
+    // From one place to another there is no gap.
+    brushForest(relief, at(20, 10), at(76, 50), 1.5, true);
+    for (let n = 0; n <= 56; n++) equal(woodAt(relief, Math.round(10 + (40 * n) / 56) * width + 20 + n), true, `the line at ${n}`);
   });
 
   await check("forests cover the chosen part of the land, and leave settlements, roads, water and summits free", async () => {
@@ -2313,7 +2371,7 @@ export async function run() {
     const [own, spared, road] = [cellAt(240, 240), cellAt(260, 240), cellAt(300, 240)];
     forest[own] = WOODS;
     forest[spared] = SPARED;
-    const relief: Relief = { width, height, strength: 60, heights, lakes, forest };
+    const relief: Relief = { width, height, strength: 60, heights, lakes, forest, trees: new Uint8Array(width * height) };
     const wanted: Wanted = {
       relief, share: 0.4, patches: "medium", seed: 5, distance: 0.05, grows: (cell) => cell !== road,
       places: [{ at: [120 / 400, 160 / 320], room: 1 }, { at: [240 / 400, 80 / 320], room: 2 }],
@@ -2550,6 +2608,8 @@ export async function run() {
       click("#shape");
       equal(document.querySelector("#shaping .looks"), null, "one set of tools at a time");
       brush(texts.brushes.raise);
+      // A smaller brush stays over a place for a shorter time.
+      relief()!.brushSize = 0.04;
       await paint(60);
       const raised = height();
       if (raised < at + 0.03) throw new Error(`raised only from ${at} to ${raised}`);
@@ -2570,6 +2630,82 @@ export async function run() {
       click("#shape");
       click("#shaping button", texts.estimateAgain);
       await until("the estimate", () => height() === at);
+      click("#shaping button", texts.shapeDone);
+      await until("no saved heights", () => state().overview.maps[0].relief === null);
+    });
+
+    await check("the brushes in 3D go by the same scale as Land and Sea, down to single trees", async () => {
+      const slider = () => [...document.querySelectorAll<HTMLInputElement>('#shaping input[type="range"]')].find((e) => e.checkVisibility() && e.closest("label")?.textContent?.includes(texts.brushSize))!;
+      const scale = () => [slider().max, slider().value, Number(slider().min) <= 5];
+      if (!document.querySelector("#shaping .brushes")) click("#shape");
+      const map = relief()!;
+      map.brushSize = USUAL_RADIUS;
+      click("#shaping button", texts.shapeDone);
+      click("#shape");
+      const heights = scale();
+      equal(heights, ["28", "12", true], "Raise, Lower and Smooth");
+      if (map.clean) {
+        click("#shaping .brushes button", texts.waterTools.land[0]);
+        equal(scale(), heights, "Land");
+      }
+      slider().value = slider().min;
+      click("#shaping .brushes button", texts.brushes.raise);
+      slider().value = slider().min;
+      slider().dispatchEvent(new Event("input", { bubbles: true }));
+      equal(Math.abs(map.brushSize - FINEST) < 1e-9, true, "the smallest brush");
+      await openEnvironment("forest");
+      click("#shaping .brushes button", texts.brushes.plant);
+      equal(slider().value, "5", "the forest brush has the same size");
+
+      const { relief: ground, grows } = map.soil;
+      // Few enough cells that a slow computer does not leave any out.
+      const within = (cell: number) => middleOf(ground, cell).every((part) => Math.abs(part - 0.5) < 0.08);
+      const back = map.forest(plantForests({ relief: ground, grows, share: 1, patches: "medium", seed: 1, places: [], distance: 0, within }).forest);
+      const box = document.querySelector<HTMLElement>(".relief")!;
+      box.setPointerCapture = () => {};
+      const area = box.getBoundingClientRect();
+      const press = async (x: number, y: number) => {
+        for (const kind of ["pointerdown", "pointerup"]) box.dispatchEvent(new PointerEvent(kind, { bubbles: true, button: 0, clientX: x, clientY: y }));
+        await wait(30);
+      };
+      const all = () => map.treesNear(0.5, 0.5, 100);
+      const REACH = FINEST * 16;
+      // The map may still be coming nearer, and then other places are under the pointer.
+      const middle = () => JSON.stringify(map.under({ clientX: area.left + area.width / 2, clientY: area.top + area.height / 2 }));
+      let seen = "";
+      await until("a map that stands still", () => seen === (seen = middle()), 20);
+      const spots = Array.from({ length: 900 }, (_, n) => [area.left + area.width * (0.2 + 0.02 * (n % 30)), area.top + area.height * (0.2 + 0.02 * Math.floor(n / 30))])
+        .map(([x, y]) => ({ x, y, at: map.under({ clientX: x, clientY: y })! }))
+        .filter(({ at }) => at && map.treesNear(at.u, at.v, 2 * REACH) > 5)
+        .filter((_, n, { length }) => n % Math.ceil(length / 14) === 0);
+      if (spots.length < 5) throw new Error(`only ${spots.length} places in the forest`);
+      const cleared: number[] = [];
+      click("#shaping .brushes button", texts.brushes.clear);
+      for (const { x, y, at } of spots) {
+        const [had, near] = [all(), map.treesNear(at.u, at.v, 1.5 * REACH)];
+        await press(x, y);
+        const gone = had - all();
+        // A tree belongs to the nearest point of the heights, so near the edge it may go either way.
+        equal(map.treesNear(at.u, at.v, 0.6 * REACH), 0, "trees left in the circle");
+        equal(near - map.treesNear(at.u, at.v, 1.5 * REACH), gone, "trees cleared elsewhere");
+        cleared.push(gone);
+      }
+      for (const _ of spots) if (map.canUndoLook) await map.undo();
+      back();
+      const planted: number[] = [];
+      for (const cell of ground.forest.keys()) if (isWood(map.soil.relief.forest[cell])) throw new Error("forest is left");
+      click("#shaping .brushes button", texts.brushes.plant);
+      for (const { x, y, at } of spots) {
+        const had = all();
+        await press(x, y);
+        planted.push(all() - had);
+        equal(map.treesNear(at.u, at.v, 1.5 * REACH) >= all() - had, true, "trees planted elsewhere");
+      }
+      times.push(`   3D: trees cleared by the smallest brush ${cleared.join(" ")}, planted ${planted.join(" ")}`);
+      map.brushSize = USUAL_RADIUS;
+      click("#shape");
+      click("#shaping button", texts.estimateAgain);
+      await until("the estimate", () => !map.wooded);
       click("#shaping button", texts.shapeDone);
       await until("no saved heights", () => state().overview.maps[0].relief === null);
     });
@@ -2993,7 +3129,7 @@ export async function run() {
       times.push(`   3D: five looks on one map, detail ${map.detail}: ${several.toFixed(1)} ms, one look ${once.toFixed(1)} ms`);
       for (const _ of all) await map.undo();
       equal(map.hasLooks, false, "all undone");
-      map.brushSize = 0.04;
+      map.brushSize = USUAL_RADIUS;
       map.setQuality(usualDetail);
       if (several > 2 * once + 8) throw new Error(`it takes ${several.toFixed(1)} ms, and one look ${once.toFixed(1)}`);
     });
@@ -5222,15 +5358,6 @@ export async function run() {
   await charts();
   await openWorld(sample);
   await speed();
-
-  const failed = results.filter((r) => r.error);
-  const report = [
-    navigator.userAgent,
-    ...results.map((r) => (r.error ? `FAILED ${r.name}: ${r.error}` : `ok ${r.name}`)),
-    ...times,
-    `${failed.length} failed`,
-  ].join("\n");
-  await backend.finishSelfTest(report, failed.length === 0);
 }
 
 // ---- speed ---------------------------------------------------------------------

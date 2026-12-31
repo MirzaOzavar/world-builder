@@ -2,7 +2,7 @@
 // and the file that keeps it.
 import { backend } from "./backend";
 import type { Part } from "./coast-draw";
-import { CELL, cellsOf, isWood, type Relief } from "./heights";
+import { woodAt, type Relief } from "./heights";
 import { Painted, type Keeping, type Points, type Spot } from "./painted";
 import { valuesOf } from "./settings";
 import type { Styles } from "./styles";
@@ -170,8 +170,7 @@ export class Regions extends Painted {
     const kinds = kindsOf(relief);
     const isWater = kinds[at] !== LAND;
     if (isWater ? !parts.includes("water") : parts.every((part) => part === "water")) return false;
-    const { across } = cellsOf(relief);
-    const wood = (i: number) => isWood(relief.forest[Math.min(relief.forest.length - 1, Math.floor(i / width / CELL) * across + Math.min(across - 1, Math.floor((i % width) / CELL)))]);
+    const wood = (i: number) => woodAt(relief, i);
     const only = parts.length === 1 && parts[0] === "forest" && wood(at);
     const look = [0, ...this.mixes.map((_, n) => n + 1)].map((n) => parts.map((part) => this.mixes[n - 1]?.[part] ?? "").join());
     const found = new Uint8Array(points.length);

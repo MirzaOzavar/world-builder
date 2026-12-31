@@ -9,11 +9,12 @@ import { fromFile, type Colors } from "./colors";
 import { button, labelled, make } from "./dom";
 import { colorButtons, politicalChoice } from "./land-choice";
 import { PAINTABLE, type Paint } from "./regions";
+import { FINEST } from "./heights";
 import type { Brush, ReliefMap } from "./relief";
 import { daylight, onDaylight } from "./daylight";
 import { onSetting, setSetting, setting, valuesOf } from "./settings";
 import { signOf } from "./pins";
-import { choice, paintOn } from "./strokes";
+import { brushSize, choice, paintOn } from "./strokes";
 import { PARTS, SETS, setIn, SET_NAMES, setWith, stylesOf, wearEverywhere, type Part, type Styles } from "./styles";
 import pictures from "./styles.webp";
 import { texts } from "./texts";
@@ -306,20 +307,14 @@ export function showEnvironment(area: HTMLElement, map: ReliefMap, window: Windo
 
   const trees = make("div", "", "trees");
   const brushes = make("div", "", "brushes two");
-  const newSize = () => {
-    const size = labelled(texts.brushSize, make("input"));
-    const input = size.querySelector("input")!;
-    Object.assign(input, { type: "range", min: "1", max: "12", value: String(map.brushSize * 100) });
-    input.oninput = () => (map.brushSize = Number(input.value) / 100);
-    return size;
-  };
+  const newSize = () => labelled(texts.brushSize, brushSize(map.brushSize, (to) => (map.brushSize = to), FINEST));
   const [size, ofLooks] = [newSize(), newSize()];
   const help = make("small", texts.brushHelp);
   const drawBrushes = () => {
     for (const one of brushes.children) one.setAttribute("aria-pressed", String((one as HTMLElement).dataset.brush === map.brush));
     size.hidden = help.hidden = !map.brush;
     ofLooks.hidden = place() !== "brush" || !!map.brush;
-    for (const each of [size, ofLooks]) each.querySelector("input")!.value = String(map.brushSize * 100);
+    for (const each of [size, ofLooks]) each.querySelector("input")!.value = String(Math.sqrt(map.brushSize) * 100);
   };
   for (const brush of TREES) {
     const one = button(texts.brushes[brush], () => {

@@ -1,6 +1,6 @@
 // What stands on a map in 3D: buildings at its pins, and forests.
 import * as THREE from "three";
-import { CELL, cellsOf, isWood, type Relief } from "./heights";
+import { CELL, cellsOf, CLEARED, isWood, PARTLY, woodAt, type Relief } from "./heights";
 import type { Building } from "./buildings";
 import { building, sizeOf, YARDS } from "./models";
 import type { Styles } from "./styles";
@@ -37,6 +37,7 @@ type Copies = THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material>;
 /** `from` is the zoom, in percent, from which it is shown. `gone` has a bit for each tree of
  * a group that is missing. */
 type Copy = { spot: Spot; turn: number; size: number; from?: number; hidden?: boolean; gone?: number };
+type Woods = Pick<Relief, "width" | "height" | "forest" | "trees">;
 type Shapes = { near: THREE.BufferGeometry; far: THREE.BufferGeometry; afar?: THREE.BufferGeometry; shadow: THREE.BufferGeometry };
 /** All copies of one thing. Those near the eye have more parts, trees very far from it
  * have few, those out of sight are not drawn at all, and a simple one throws the shadow of each. */
@@ -200,13 +201,19 @@ export class Scenery {
     return false;
   }
 
-  /** The trees of a group that would stand on a road or in water, as bits. */
-  private missing(copy: Copy, kind: number) {
+  /** The trees of a group that would stand on a road, in water or where the user wants
+   * none, as bits. */
+  private missing(copy: Copy, kind: number, relief: Woods, cell: number) {
+    const { width, height, forest, trees } = relief;
+    const isFree = (u: number, v: number) => {
+      const point = Math.round(v * (height - 1)) * width + Math.round(u * (width - 1));
+      return forest[cell] === PARTLY ? !woodAt(relief, point) : trees[point] === CLEARED;
+    };
     const { wide, deep } = this.size();
     let bits = 0;
     this.each(copy, kind, (x, z, n) => {
       const [u, v] = [x / wide + 0.5, z / deep + 0.5];
-      if (u < 0 || u > 1 || v < 0 || v > 1 || this.isWet(u, v) || this.isRoad(x, z)) bits += 2 ** n;
+      if (u < 0 || u > 1 || v < 0 || v > 1 || this.isWet(u, v) || isFree(u, v) || this.isRoad(x, z)) bits += 2 ** n;
     });
     return bits;
   }
@@ -219,7 +226,7 @@ export class Scenery {
   }
 
   /** `limit` is how many groups of trees this computer draws. `styleAt` tells how the trees look at a place. */
-  plant(relief: Pick<Relief, "width" | "height" | "forest">, limit: number, simple = false, styleAt = (_: Spot) => this.styles.forest) {
+  plant(relief: Woods, limit: number, simple = false, styleAt = (_: Spot) => this.styles.forest) {
     this.simple = simple;
     this.dressBuildings();
     let cells: number[] = [];
@@ -228,12 +235,14 @@ export class Scenery {
     if (cells.length > limit) cells = cells.sort((a, b) => chance(a) - chance(b)).slice(0, limit);
     const copies: Copy[] = cells.map((cell) => ({ spot: this.spotOf(relief, cell), turn: chance(cell) * 6, size: 0.85 + chance(cell + 0.5) * 0.35 }));
     this.free(this.groves);
-    copies.forEach((copy, i) => (copy.gone = this.missing(copy, i % GROVES)));
+    // By the cell, so that the other forests stay as they are when one changes.
+    const kinds = cells.map((cell) => Math.floor(chance(cell + 0.8) * GROVES));
+    copies.forEach((copy, i) => (copy.gone = this.missing(copy, kinds[i], relief, cells[i])));
     const styles = copies.map(({ spot }) => styleAt(spot));
     this.groves = [...new Set(styles)].flatMap((forest) => {
       const material = this.material(DRESS_OF[forest]);
       return Array.from({ length: GROVES }, (_, kind) =>
-        this.add(`${forest} ${kind}`, () => grove(kind, forest), copies.filter((_, i) => i % GROVES === kind && styles[i] === forest), material),
+        this.add(`${forest} ${kind}`, () => grove(kind, forest), copies.filter((_, i) => kinds[i] === kind && styles[i] === forest), material),
       );
     });
     this.settle();

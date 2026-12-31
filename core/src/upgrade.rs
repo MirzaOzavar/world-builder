@@ -122,6 +122,9 @@ const STEPS: &[Step] = &[
             body["week"] = serde_json::json!({ "days": days, "first": 0 });
         }
     },
+    // 22: the file with the heights of a map tells where the user planted or cleared parts
+    // of a forest. Older files are read as before, so nothing here changes.
+    |_| {},
 ];
 
 const _: () = assert!(STEPS.len() + 1 == DATA_VERSION as usize);

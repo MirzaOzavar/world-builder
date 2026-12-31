@@ -125,6 +125,9 @@ const STEPS: &[Step] = &[
     // 22: the file with the heights of a map tells where the user planted or cleared parts
     // of a forest. Older files are read as before, so nothing here changes.
     |_| {},
+    // 23: a link in a text can keep the words it was made from. Those that are there show
+    // the name of their record, as before.
+    |_| {},
 ];
 
 const _: () = assert!(STEPS.len() + 1 == DATA_VERSION as usize);

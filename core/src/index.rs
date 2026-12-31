@@ -153,7 +153,17 @@ fn searchable(body: &Body) -> Option<String> {
     })
 }
 
-const LINK: &str = "](record:";
+pub(crate) const LINK: &str = "](record:";
+/// Follows the identity in a link that keeps the words it was made from. Any other link
+/// shows the name its record has now.
+pub(crate) const WRITTEN: &str = "#written";
+
+/// Parts what a link leads to into the identity of its record, and [`WRITTEN`] if it is
+/// there.
+fn identity(target: &str) -> (&str, &str) {
+    let end = target.strip_suffix(WRITTEN).unwrap_or(target).len();
+    target.split_at(end)
+}
 
 /// Records mentioned in a text with `[Name](record:identity)`.
 pub(crate) fn mentions(body: &Body) -> Vec<Id> {
@@ -166,7 +176,7 @@ pub(crate) fn mentions(body: &Body) -> Vec<Id> {
         | Body::Step { text, .. } => text
             .split(LINK)
             .skip(1)
-            .filter_map(|part| Some(part.split_once(')')?.0.to_string()))
+            .filter_map(|part| Some(identity(part.split_once(')')?.0).0.to_string()))
             .collect(),
         Body::Difference {
             change: Change::Instead(body),
@@ -187,8 +197,8 @@ pub(crate) fn without_link_targets(text: &str) -> String {
     result
 }
 
-/// Rewrites the name in each link to a record. `name_of` gives the name to
-/// show, or nothing to leave it as it was written.
+/// Rewrites the name in each link to a record, but for those that keep their words.
+/// `name_of` gives the name to show, or nothing to leave it as it was written.
 pub(crate) fn with_names(
     text: &str,
     mut name_of: impl FnMut(&str) -> Result<Option<String>>,
@@ -197,8 +207,8 @@ pub(crate) fn with_names(
     let mut result = parts.next().unwrap_or_default().to_string();
     for part in parts {
         let name = match part.split_once(')') {
-            Some((id, _)) => name_of(id)?,
-            None => None,
+            Some((target, _)) if !target.ends_with(WRITTEN) => name_of(target)?,
+            _ => None,
         };
         if let Some(name) = name
             && let Some(start) = opening_bracket(&result)
@@ -224,8 +234,10 @@ pub(crate) fn with_targets(text: &str, target_of: impl Fn(&str) -> Option<Id>) -
     for part in parts {
         result.push_str(LINK);
         match part.split_once(')') {
-            Some((id, rest)) => {
+            Some((target, rest)) => {
+                let (id, written) = identity(target);
                 result.push_str(target_of(id).as_deref().unwrap_or(id));
+                result.push_str(written);
                 result.push(')');
                 result.push_str(rest);
             }
@@ -246,7 +258,7 @@ pub(crate) fn with_addresses(text: &str, address_of: impl Fn(&str) -> Option<Str
             result.push_str(part);
             continue;
         };
-        match address_of(id) {
+        match address_of(identity(id).0) {
             Some(address) => {
                 result.push_str("](");
                 result.push_str(&address);
@@ -264,7 +276,7 @@ pub(crate) fn with_addresses(text: &str, address_of: impl Fn(&str) -> Option<Str
 }
 
 /// The last `[` that is not written as `\[`.
-fn opening_bracket(text: &str) -> Option<usize> {
+pub(crate) fn opening_bracket(text: &str) -> Option<usize> {
     text.rmatch_indices('[').map(|(i, _)| i).find(|i| {
         let before = &text.as_bytes()[..*i];
         before.iter().rev().take_while(|b| **b == b'\\').count() % 2 == 0
@@ -292,6 +304,30 @@ mod tests {
             renamed(r"[a \[b\]](record:known)"),
             r"[New \[name\]](record:known)"
         );
+    }
+
+    #[test]
+    fn a_link_can_keep_its_words() {
+        let text = "[the old king](record:known#written) of [Old](record:known)";
+        assert_eq!(
+            renamed(text),
+            r"[the old king](record:known#written) of [New \[name\]](record:known)"
+        );
+        assert_eq!(
+            with_targets(text, |id| (id == "known").then(|| "copy".into())),
+            "[the old king](record:copy#written) of [Old](record:copy)"
+        );
+        assert_eq!(
+            with_addresses(text, |id| (id == "known").then(|| "k.md".into())),
+            "[the old king](k.md) of [Old](k.md)"
+        );
+        assert_eq!(with_addresses(text, |_| None), "the old king of Old");
+        let note = Body::Note {
+            world: None,
+            campaign: None,
+            text: text.into(),
+        };
+        assert_eq!(mentions(&note), ["known", "known"]);
     }
 
     #[test]

@@ -863,7 +863,8 @@ article:not(:hover, :focus-within) > .aside > button:not(.bin) { opacity: 0; }
 .pin.marked:not(.own-color) .icon { color: var(--on-accent); }
 .pin.own-color.marked { box-shadow: 0 0 0 1.5px #fff, 0 0 0 6px color-mix(in srgb, var(--topic) 55%, transparent), 0 2px 8px rgb(0 0 0 / 60%); }
 /* The same pins stand over a map in 3D. A line leads down to their place. */
-.relief { position: absolute; inset: 0; overflow: hidden; touch-action: none; cursor: grab; }
+/* What stands on the map stays below the pages and bars over the map, whatever its own order is. */
+.relief { position: absolute; isolation: isolate; inset: 0; overflow: hidden; touch-action: none; cursor: grab; }
 .relief:active { cursor: grabbing; }
 .relief.shaping { cursor: crosshair; }
 .relief canvas { display: block; }

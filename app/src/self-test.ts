@@ -5604,6 +5604,25 @@ async function steps() {
       equal(dayNow(), 13, "no day passes when it is only put elsewhere");
       await undoChange();
       await until("undone in 3D", () => isAt(0.7, 0.3));
+      // A page that takes the whole window also covers the party.
+      const party = () => document.querySelector<HTMLElement>(".relief .party-now:not([hidden])")!;
+      // It is held in the middle, where no bar of the map lies over it.
+      const onTop = () => {
+        const map = document.getElementById("map")!.getBoundingClientRect();
+        const [x, y] = [map.left + map.width / 2, map.top + map.height / 2];
+        party().style.translate = "none";
+        const sign = party().querySelector(".party-sign")!.getBoundingClientRect();
+        party().style.translate = `${x - sign.left - sign.width / 2}px ${y - sign.top - sign.height / 2}px`;
+        return !!document.elementFromPoint(x, y)?.closest(".party-now");
+      };
+      await until("the party in sight", onTop);
+      await openRecord("Old Ferry");
+      click("#focus");
+      equal([document.body.dataset.focus, onTop()], ["page", false], "the party over a page in focus");
+      click("#leave-focus");
+      click("#close-page");
+      await until("the party in sight again", onTop);
+      party().style.translate = "";
       turnMap();
       await until("the flat map", () => flat()?.markers.size && sign());
     }

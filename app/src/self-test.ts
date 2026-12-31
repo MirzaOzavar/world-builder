@@ -3214,7 +3214,11 @@ async function steps() {
     });
 
     await check("in 3D the menu of the right button opens too, unless the map was moved, and a record is carried there", async () => {
-      const at = middle(document.getElementById("map")!);
+      // The page covers a part of the map, and how much depends on the window.
+      const { left, top, right, bottom } = document.getElementById("map")!.getBoundingClientRect();
+      const free = [0.75, 0.7, 0.8, 0.65, 0.85].flatMap((x) => [0.5, 0.6, 0.4].map((y) => ({ clientX: left + (right - left) * x, clientY: top + (bottom - top) * y })));
+      const at = free.find((spot) => document.elementFromPoint(spot.clientX, spot.clientY)?.tagName === "CANVAS" && relief()!.under(spot));
+      if (!at) throw new Error("no free ground is seen");
       const target = document.elementFromPoint(at.clientX, at.clientY)!;
       const send = (type: string, x: number, buttons: number) =>
         target.dispatchEvent(new PointerEvent(type, { clientX: at.clientX + x, clientY: at.clientY, button: 2, buttons, pointerId: 78, pointerType: "mouse", bubbles: true, cancelable: true }));

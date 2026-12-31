@@ -31,8 +31,16 @@ const LIST: [string, [Ways, string][]][] = [
     ],
   ],
   [
+    words.inList,
+    [
+      [[[ctrl, words.click]], words.selectOne],
+      [[[shift, words.click]], words.selectUpTo],
+    ],
+  ],
+  [
     words.writing,
     [
+      [[[ctrl, words.click], [words.middleClick]], words.beside],
       [[["@"]], words.link],
       [[[ctrl, "B"], [ctrl, "I"]], words.bold],
       [[[ctrl, "Z"], [ctrl, shift, "Z"]], words.undo],

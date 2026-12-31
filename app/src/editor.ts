@@ -5,6 +5,7 @@ import { PluginKey } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import Suggestion, { type SuggestionProps } from "@tiptap/suggestion";
 import { backend, type Named } from "./backend";
+import { openBeside, wantsBeside } from "./beside";
 import { lookOf, topic } from "./look";
 import { texts } from "./texts";
 
@@ -51,7 +52,8 @@ const withLinks = [StarterKit.configure({ link: false }), RecordLink];
 function followLink(event: MouseEvent, openRecord: (id: string) => void): boolean {
   const target = (event.target as HTMLElement).closest("a")?.getAttribute("href") ?? "";
   if (!target.startsWith(RECORD)) return false;
-  openRecord(target.slice(RECORD.length));
+  const open = wantsBeside(event) && !(event.target as HTMLElement).closest("#players") ? openBeside : openRecord;
+  open(target.slice(RECORD.length));
   return true;
 }
 

@@ -1,5 +1,6 @@
 //! Starting a record from one that is like it, and doing one thing to many records.
 
+use crate::index::with_targets;
 use crate::model::{Body, Content, Home, Id, Standing, Visibility, id_for};
 use crate::store::Store;
 use crate::view::{Mark, Scope, Shown, Viewer};
@@ -87,8 +88,7 @@ impl Store {
                     } => {
                         *of = new.clone();
                         if let Content::Text(text) = content {
-                            let link = |id: &str| format!("](record:{id})");
-                            *text = text.replace(&link(record), &link(&new));
+                            *text = with_targets(text, |id| (id == record).then(|| new.clone()));
                         }
                     }
                     Body::Picture { record: of, .. } => *of = new.clone(),

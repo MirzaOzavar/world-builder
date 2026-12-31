@@ -229,6 +229,10 @@ These features work across the applicable world and campaign workspaces.
 
 - **Linking while typing:** typing @ and choosing a name links to that record. If the record does not exist, it can be created on the spot.
 
+- **Linking what is written already:** Ctrl+L (⌘L on a Mac) or "Link" turns the selected words into a link and leaves them as they are. "Link names" finds the names of records in the texts of a page, also with an ending such as 'ın after an apostrophe, and shows them. The ticked ones become links; less certain ones, such as a first name alone or a name that two records have, are not ticked at first. A link usually shows the present name of its record. From data version 23 on, a link can also keep its own words, and then a new name of the record does not change the text.
+
+- **Finding and replacing:** corrects words in the whole world and in all of its campaigns: in names, texts, fields, notes, pins and combats. Every place is shown with the text around it before anything changes, single places can be left out, and one Undo takes all of it back. After a record gets a new name, the application offers to correct the places where the former one was only written.
+
 - **Ready templates:** starting fields for characters, settlements, organizations, deities and encounters. The user can change them. A new world also starts with a set of relationship types, such as governs, member of and parent of. The user reviews both sets once they can be seen on screen.
 
 - **Tools at the top:** quick note, timeline, the network, sessions, what the players know, combats, the list of gaps, the trash and the like are buttons in the bar at the top, each with a small picture and a color that fits what it opens. In a narrow window their names stand below the pictures or, without room for that, appear when the pointer rests on them.

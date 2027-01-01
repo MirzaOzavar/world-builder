@@ -62,6 +62,7 @@ import { KEYS } from "./keys";
 import { eye, marks, markState } from "./marks";
 import { Navigation, starButton } from "./nav";
 import { Network } from "./network";
+import { newsAfterUpdate } from "./news";
 import { gapsPage, showNotes } from "./notes";
 import { addPictureButton, gallery } from "./pictures";
 import { showPinIcons, type IconAndSize, type PinIcons } from "./pin-icons";
@@ -3063,6 +3064,8 @@ async function start() {
   if (sync.question) showChoice(sync.question);
   if (now.recovered) showRecovered(now.recovered);
   else if (!sync.question && worlds.length && setting("start") === "worlds") showWorlds();
+  // Not awaited: it waits for what is asked here.
+  run(newsAfterUpdate(now.version, worlds.length > 0));
   return now.self_test;
 }
 

@@ -40,6 +40,7 @@ const SETTINGS = {
   previews: { values: yesNo, usual: "on" },
   undoStays: { values: ["12", "30", "always"], usual: "12" },
   start: { values: ["last", "worlds"], usual: "last" },
+  news: { values: yesNo, usual: "on" },
 
   // What is written on the timeline by itself.
   tellTravels: { values: yesNo, usual: "on" },

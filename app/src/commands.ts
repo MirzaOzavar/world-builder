@@ -9,6 +9,7 @@ import { openGuide, startTour } from "./help";
 import type { Sign } from "./look";
 import type { MapTool } from "./map-bar";
 import { MAP_TOOLS } from "./map-bar";
+import { openNews } from "./news";
 import { optionPlaces } from "./options";
 import { valuesOf, type Value } from "./settings";
 import { KEYS, type Keys } from "./keys";
@@ -142,6 +143,7 @@ function allCommands(window: Window): Command[] {
     elsewhere("sync", "sync", words.onTop, () => $("sync").click()),
     elsewhere("guide", "book", `${words.onTop} › ${texts.helping.help}`, () => void openGuide(), KEYS.guide),
     elsewhere("tour", "flag", `${words.onTop} › ${texts.helping.help}`, () => void startTour()),
+    elsewhere("news", "star", `${words.onTop} › ${texts.helping.help}`, () => void openNews()),
     elsewhere("options", "options", words.onTop, () => $("open-options").click(), KEYS.options),
     ...settings,
   ];

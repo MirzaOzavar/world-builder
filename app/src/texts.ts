@@ -124,6 +124,7 @@ export const texts = {
     previews: { name: "Preview card on links", help: "Shows the beginning of a page while the pointer rests on a link to it." },
     undoStays: { name: "Undo line stays for", help: "After something was deleted. The trash keeps it longer.", values: { "12": "12 seconds", "30": "30 seconds", always: "Until I close it" } },
     start: { name: "At the start, open", help: "The list lies over the world that was open last.", values: { last: "The last world", worlds: "The list of worlds" } },
+    news: { name: "Tell what is new", help: "After an update, a window with short notes opens once. Help has them too." },
     tellTravels: { name: "Travels go on the timeline", help: "When the party arrives somewhere with “Travel”, on the day it arrives." },
     tellCombats: { name: "Combats go on the timeline", help: "When the last enemy falls, on the day it is in the campaign." },
     tellDays: { name: "Planned events happen on their day", help: "When the date comes to the day of a planned event, its state becomes “Happened”." },
@@ -200,9 +201,17 @@ export const texts = {
   focus: "Only the map, or only the text",
   leaveFocus: "Show everything",
   // Help and the user guide. What the guide says is in `guide/text.ts`.
+  news: {
+    title: "What's new in Eä",
+    versionOf: (version: string, day: string) => `${version}, ${day}`,
+    several: (versions: number) => `${versions} versions since you last opened Eä on this computer.`,
+    earlier: "Earlier versions",
+    parts: { added: "New", changed: "Changed", fixed: "Fixed", removed: "Removed" },
+  },
   helping: {
     help: "Help",
     guide: "User guide",
+    news: "What's new",
     updates: "Look for updates",
     about: "About Eä",
     aboutText: "A place to build worlds: people, places, maps, history and the stories that are played there. Everything is kept on this computer.",
@@ -614,6 +623,7 @@ export const texts = {
       sync: { name: "Synchronize now", help: "Exchange the latest changes with your other computer", words: "google drive cloud save" },
       guide: { name: "User guide", help: "What is where, and how to use it", words: "help manual how learn explain" },
       tour: { name: "Take the tour", help: "A short walk through the window", words: "help introduction beginning learn show" },
+      news: { name: "What's new", help: "What was added and changed in each version", words: "patch notes changelog release update version history help" },
       options: { name: "Options", help: "How Eä looks and works on this computer", words: "settings preferences configuration" },
     },
     /** Of single settings, by the names in `settings` and `optionActions`. */

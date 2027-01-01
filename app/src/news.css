@@ -1,0 +1,27 @@
+/* What is new in each version. */
+#news { width: min(640px, 100vw - 40px); max-width: none; max-height: min(720px, 100vh - 40px); padding: 0; overflow: hidden; }
+#news[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+#news h2 { margin: 0; padding: 22px 28px 14px; font: 600 25px/1.25 var(--writing); border-bottom: 1px solid var(--line); }
+#news > .main { justify-self: end; margin: 12px 24px 16px; }
+#news .versions { padding: 6px 28px 16px; overflow: auto; outline: none; line-height: 1.5; border-bottom: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#news .versions > p { margin: 10px 0 2px; color: var(--soft); }
+#news h3 { margin: 22px 0 4px; font: 600 13px var(--interface); color: var(--soft); }
+#news details { border-top: 1px solid var(--line); }
+#news .versions > details:first-child, #news :is(p, h3) + details { border-top: 0; }
+#news summary { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; justify-content: space-between; padding: 11px 4px; border-radius: 6px; cursor: pointer; list-style: none; }
+#news summary::-webkit-details-marker { display: none; }
+#news summary:hover { background: var(--field); }
+#news summary strong { font: 600 16px/1.35 var(--writing); }
+#news details[open] summary strong { font-size: 19px; }
+#news summary small { color: var(--soft); white-space: nowrap; }
+#news h4 { display: inline-block; margin: 2px 4px 0; padding: 1px 10px; border-radius: 20px; background: color-mix(in srgb, var(--part) 20%, var(--back)); color: var(--part); font: 600 12.5px/1.6 var(--interface); }
+#news .added { --part: var(--known); }
+#news .changed { --part: var(--accent); }
+#news .fixed { --part: var(--attention); }
+#news .removed { --part: var(--error); }
+#news ul { margin: 6px 0 12px; padding-left: 26px; }
+#news li { margin: 4px 0; }
+#news li::marker { color: var(--soft); }
+/* Shows that a line opens. */
+#news summary strong::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 11px 2px 2px; border: solid var(--soft); border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+#news details[open] summary strong::before { margin-bottom: 4px; transform: rotate(45deg); }

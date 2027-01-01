@@ -1,7 +1,7 @@
 # Help, the user guide and the tour
 
-The **Help** menu at the top right holds the user guide, a tour of six steps, the shortcuts, the look for updates and
-the version. `F1` opens the guide at what is on the screen. The tour starts by itself after the first world on a
+The **Help** menu at the top right holds the user guide, a tour of six steps, the shortcuts, what is new in each
+version, the look for updates and the version. `F1` opens the guide at what is on the screen. The tour starts by itself after the first world on a
 computer, once, and again from the menu.
 
 **Whoever changes a screen changes its topic in the guide in the same pull request.**

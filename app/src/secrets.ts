@@ -89,12 +89,12 @@ function askLearned(name: string, secret: Secret, overview: Overview, change: Ma
     ...sessionsOf(overview).map((s) => choice(`${texts.session(s.number)}: ${s.name}`, true, s.record)),
   );
   // Who it is comes first, since a click on the session ends the question.
-  const who = whoList(players, to, (chosen) => {
+  const who = whoList(players ?? [], to, (chosen) => {
     to = chosen;
     later.forEach((b) => (b.disabled = !isSeen(to)));
   });
   ask(texts.whenLearned(name), texts.whenLearnedText, [
-    ...(players.length ? [who.element] : []),
+    ...(players ? [who.element] : []),
     list,
     button(texts.noSecret, then(() => backend.forgetSecret(secret.section))),
     button(texts.cancel, () => dialog.close()),

@@ -443,6 +443,8 @@ export const backend = {
   setOpen: (item: string, open: boolean, withPins = false) => call<void>("set_open", { item, open, withPins }),
   /** All or none. */
   showParts: (parts: [id: string, to: Seen][]) => call<void>("show_parts", { parts }),
+  /** Makes a page the character of a player of the open campaign. */
+  addPlayer: (record: string) => call<void>("add_player", { record }),
   /** Gives back the text that the passage is in now, and what it said before, if it was there. */
   tellPlayers: (record: string, passage: string, to: Seen) =>
     call<[section: string, before: string | null]>("tell_players", { record, passage, to }),

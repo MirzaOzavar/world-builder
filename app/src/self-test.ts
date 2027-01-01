@@ -1286,11 +1286,21 @@ async function steps() {
     area.setPointerCapture = () => {};
     const before = now()!;
     const send = (type: string, x: number) => area.dispatchEvent(new PointerEvent(type, { clientX: spot.clientX + x, clientY: spot.clientY, button: 0, pointerId: 91, bubbles: true }));
+    /** How far its middle is from where the name was taken, and the map as it is seen. */
+    const off = () => Math.round(10 * (middle(drawn()!.querySelector(".name-area")!).clientX - spot.clientX)) / 10;
+    const place = () => `${off()} (${JSON.stringify(flat()!.viewNow())})`;
+    const steps = [place()];
     send("pointerdown", 0);
     send("pointermove", 40);
+    steps.push(place());
     send("pointerup", 40);
+    steps.push(place());
     await until("another place", () => now()!.dx > before.dx);
-    if (Math.abs(middle(drawn()!.querySelector(".name-area")!).clientX - spot.clientX - 40) > 2) throw new Error("it is not where it was let go");
+    steps.push(place());
+    if (Math.abs(off() - 40) > 2) {
+      await wait(1000);
+      throw new Error(`it is not where it was let go: ${[...steps, place()].join(", ")}`);
+    }
     document.querySelector<HTMLInputElement>('#shaping input[type="checkbox"]')!.click();
     await until("only the name", () => now()!.alone && !flat()!.map.hasLayer(flat()!.markers.get(pinNamed(name)!.id)!));
     click("#shaping button", texts.shapeDone);

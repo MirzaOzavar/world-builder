@@ -1271,6 +1271,97 @@ async function steps() {
     await openRecord("The Grey Heron");
   });
 
+  await check("the name of a pin is written large over the map, along a curve, and opens its record", async () => {
+    const name = "Akçakale";
+    const now = () => pinNamed(name)!.lettering;
+    const drawn = () => document.querySelector<SVGElement>(`.map-name[data-pin="${pinNamed(name)!.id}"]`);
+    const slide = (part: string, value: number, last = true) => {
+      const slider = document.querySelector<HTMLInputElement>(`#shaping [data-part="${part}"]`)!;
+      slider.value = String(value);
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+      if (last) slider.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const letters = () => [...drawn()!.querySelectorAll("g g:last-of-type text")].map((l) => l.textContent).join("");
+    const angles = () => [...drawn()!.querySelectorAll("g g:last-of-type text")].map((l) => Number(/rotate\((.+)\)/.exec(l.getAttribute("transform")!)![1]));
+    equal([now(), drawn()], [null, null], "before");
+    fromMenu(marker(name), texts.lettering.write);
+    // The name is on the map a moment before the panel opens.
+    await until("the name and its panel", () => now() && drawn() && document.querySelector("#shaping.lettering"));
+    equal(letters(), name, "what is written");
+    // A town stands there, which stays.
+    equal([now()!.alone, marker(name).classList.contains("written")], [false, true], "the pin stays, without its small name");
+    slide("curve", 60, false);
+    if (!(angles()[0] < -20 && angles().at(-1)! > 20)) throw new Error(`no curve: ${angles()}`);
+    equal(now()!.curve, 20, "what is kept while the slider moves");
+    slide("curve", 60);
+    await until("the curve", () => now()!.curve === 60);
+    slide("curve", 0);
+    await until("a straight line", () => now()!.curve === 0 && angles().every((a) => a === 0));
+    const wide = () => drawn()!.getBoundingClientRect().width;
+    const small = wide();
+    slide("size", 400);
+    await until("larger letters", () => now()!.size === 400 && wide() > 1.3 * small);
+    // The key does what the button of the panel does.
+    keyBack();
+    await until("the size before", () => now()!.size < 400);
+
+    // It is drawn to another place, while the change before that is still being kept, and
+    // does not jump back.
+    click("#shaping .kinds button", texts.lettering.kinds.water);
+    const area = drawn()!.querySelector(".name-area")!;
+    const spot = middle(area);
+    area.setPointerCapture = () => {};
+    const before = now()!;
+    const off = () => middle(drawn()!.querySelector(".name-area")!).clientX - spot.clientX;
+    // The map under it stays as it is. Leaflet takes these for touches of a finger on macOS, and
+    // one that an earlier check left behind for a second one.
+    const corner = () => flat()!.map.latLngToContainerPoint([0, 0]);
+    const [zoom, still] = [flat()!.map.getZoom(), corner()];
+    const send = (type: string, x: number) => area.dispatchEvent(new PointerEvent(type, { clientX: spot.clientX + x, clientY: spot.clientY, button: 0, pointerId: 91, bubbles: true }));
+    send("pointerdown", 0);
+    send("pointermove", -40);
+    send("pointerup", -40);
+    const seen: number[] = [];
+    for (let i = 0; i < 200 && !(now()!.dx < before.dx && i > 20); i++) {
+      seen.push(Math.round(off()));
+      await wait(10);
+    }
+    if (seen.some((x) => Math.abs(x + 40) > 2)) throw new Error(`it is not where it was let go: ${[...new Set(seen)]}`);
+    equal([now()!.dx < before.dx, now()!.kind], [true, "water"], "the place and the letters of water");
+    equal([flat()!.map.getZoom(), corner().distanceTo(still) < 2], [zoom, true], "the map stays as it was");
+    // Where the map says that it is, the pointer finds it, and not far beyond its end.
+    const finds = (u: number, v: number, x = 0) => {
+      const { map, bounds } = flat()! as unknown as { map: import("leaflet").Map; bounds: import("leaflet").LatLngBounds };
+      const at = map.latLngToContainerPoint([v * bounds.getSouth() + (1 - v) * bounds.getNorth(), u * bounds.getEast()]);
+      const { left, top } = map.getContainer().getBoundingClientRect();
+      return document.elementsFromPoint(left + at.x + x, top + at.y).includes(drawn()!.querySelector(".name-area")!);
+    };
+    const { x, y } = pinNamed(name)!;
+    const [u, v] = [(x + now()!.dx) / WHOLE, (y + now()!.dy) / WHOLE];
+    const long = drawn()!.querySelector<SVGPathElement>(".name-area")!.getTotalLength() * (parseFloat(drawn()!.style.width) / Number(drawn()!.getAttribute("viewBox")!.split(" ")[2]));
+    equal([finds(u, v), finds(u, v, -long / 2 - 20)], [true, false], `the pointer finds it there (${[-80, -40, 40, 80].filter((x) => finds(u, v, x))}; ${JSON.stringify(middle(drawn()!))})`);
+    document.querySelector<HTMLInputElement>('#shaping input[type="checkbox"]')!.click();
+    await until("only the name", () => now()!.alone && !flat()!.map.hasLayer(flat()!.markers.get(pinNamed(name)!.id)!));
+    click("#shaping button", texts.shapeDone);
+    await until("no panel", () => document.getElementById("shaping")!.hidden);
+
+    // One that is hidden by the filter or waits for a closer look goes as its pin does.
+    flat()!.filter(() => false);
+    equal(drawn(), null, "a name whose pin does not pass");
+    flat()!.filter(() => true);
+    drawn()!.querySelector(".name-area")!.dispatchEvent(new MouseEvent("click", { ...middle(drawn()!), detail: 1, bubbles: true, cancelable: true }));
+    await opened(name);
+    fromMenu(drawn()!.querySelector(".name-area")!, texts.lettering.change);
+    await until("the panel", () => document.querySelector("#shaping.lettering"));
+    click("#shaping button", texts.lettering.remove);
+    await until("no name", () => !now() && !drawn());
+    await undoChange();
+    await until("the name again", () => now() && drawn());
+    await backend.setLettering(pinNamed(name)!.id, null);
+    await openRecord("The Grey Heron");
+    await until("none at the end", () => !now() && !drawn() && flat()!.map.hasLayer(flat()!.markers.get(pinNamed(name)!.id)!));
+  });
+
   await check("a list tells all shortcuts", async () => {
     press("?");
     await until("the list", () => dialog("ask").open && document.querySelector(".shortcuts"));
@@ -3719,6 +3810,39 @@ async function steps() {
       const { target } = relief()!.viewNow() as { target: number[] };
       if (Math.abs(target[0]) > 0.01) throw new Error(`it looks at ${target}`);
       relief()!.showView(before);
+      await wait(200);
+    });
+
+    await check("in 3D a name lies over the land, and opens its record", async () => {
+      const name = "Akçakale";
+      const now = () => pinNamed(name)!.lettering;
+      const written = () => relief()!.written.find((w) => w.pin === pinNamed(name)!.id);
+      // Seeing the name from near moves the map.
+      const seen = relief()!.viewNow()!;
+      if (pageShown()) click("#close-page");
+      fromMenu(pinIn3d(name), texts.lettering.write);
+      // The name is on the map a moment before the panel opens.
+      await until("the name and its panel", () => now() && written()?.visible && document.querySelector("#shaping.lettering"));
+      const standing = relief()!.standing;
+      document.querySelector<HTMLInputElement>('#shaping input[type="checkbox"]')!.click();
+      await until("only the name, without the building", () => now()!.alone && relief()!.standing === standing - 1 && pinIn3d(name).hidden);
+      click("#shaping button", texts.shapeDone);
+      await until("no panel", () => document.getElementById("shaping")!.hidden);
+      relief()!.reveal(pinNamed(name)!.id, true);
+      await wait(1000);
+      const { clientX, clientY } = written()!;
+      const canvas = document.querySelector("#map canvas")!;
+      const send = (type: string) => canvas.dispatchEvent(new PointerEvent(type, { clientX, clientY, detail: 1, button: 0, pointerId: 78, pointerType: "mouse", bubbles: true, cancelable: true }));
+      send("pointerdown");
+      send("pointerup");
+      send("click");
+      await opened(name);
+      await backend.setLettering(pinNamed(name)!.id, null);
+      click("#close-page");
+      await openRecord("The Grey Heron");
+      await until("the building again", () => !now() && !written() && relief()!.standing === standing);
+      await wait(700);
+      relief()!.showView(seen);
       await wait(200);
     });
 

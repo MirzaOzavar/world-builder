@@ -136,6 +136,12 @@ const STEPS: &[Step] = &[
     |_| {},
     // 27: random tables are a new kind of item. Nothing that was there changes.
     |_| {},
+    // 28: the name of a pin can be written over the map.
+    |body| {
+        if body["kind"] == "pin" {
+            body["lettering"] = Value::Null;
+        }
+    },
 ];
 
 const _: () = assert!(STEPS.len() + 1 == DATA_VERSION as usize);

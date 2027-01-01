@@ -7,10 +7,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use world_builder_core::model::id_for;
 use world_builder_core::{
-    BackupKind, Body, Change, Content, FieldKind, GapKind, Heading, Home, Id, Item, Mark, Match,
-    MatchKind, Month, Moved, Near, Page, PartyPlace, Passage, PinRow, PlacePage, Question, Related,
-    Result, RoadRow, Scope, Shown, Side, Standing, Store, Through, Tie, Today, View, Viewer,
-    Visibility, Week, Writing, in_words,
+    BackupKind, Body, Change, Content, FieldKind, GapKind, Heading, Home, Id, Item, Lettering,
+    Mark, Match, MatchKind, Month, Moved, Near, Page, PartyPlace, Passage, PinRow, PlacePage,
+    Question, Related, Result, RoadRow, Scope, Shown, Side, Standing, Store, Through, Tie, Today,
+    View, Viewer, Visibility, Week, Writing, in_words,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -308,6 +308,8 @@ pub struct PinView {
     pub size: u32,
     /// How that looks in 3D, if not like the others.
     pub style: Option<String>,
+    /// How its name is written over the map, if it is.
+    pub lettering: Option<Lettering>,
     pub x: u32,
     pub y: u32,
 }
@@ -1120,6 +1122,7 @@ fn pin_view(row: PinRow) -> Option<PinView> {
         from_zoom,
         size,
         style,
+        lettering,
         ..
     } = row.pin.body
     else {
@@ -1137,6 +1140,7 @@ fn pin_view(row: PinRow) -> Option<PinView> {
         from_zoom,
         size,
         style,
+        lettering,
         x,
         y,
     })

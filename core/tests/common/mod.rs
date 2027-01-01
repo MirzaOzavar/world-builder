@@ -323,6 +323,10 @@ pub fn as_now(version: u32, body: &mut serde_json::Value) {
     if version < 18 && body["kind"] == "road" {
         body["joints"] = serde_json::Value::Null;
     }
+    // The name of a pin can be written over the map since version 28.
+    if version < 28 && body["kind"] == "pin" {
+        body["lettering"] = serde_json::Value::Null;
+    }
     // A calendar has weekdays since version 21. The samples have no Turkish months.
     if version < 21 && body["kind"] == "calendar" {
         let days = [

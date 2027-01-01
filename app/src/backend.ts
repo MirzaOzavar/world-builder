@@ -189,6 +189,12 @@ export type Proposal = {
   world_changed_since: boolean;
   also_changes: Named[];
 };
+/** The name of a pin in large letters over the map. `size` is the height of the letters in
+ * ten-thousandths of the longer side of the map. `curve` goes from -100 to 100, a half circle
+ * with its ends or its middle up, `turn` is in degrees, and `spacing` in percent of `size`.
+ * `dx` and `dy` lead from the place of the pin to the middle of the name. With `alone` the
+ * pin itself is not shown. */
+export type Lettering = { size: number; curve: number; turn: number; spacing: number; kind: string; dx: number; dy: number; alone: boolean };
 /** `from_zoom` is the zoom, in percent of the fitted map, from which it is shown, and
  * `size` how large what stands there is, in percent of the usual size. */
 export type Pin = {
@@ -205,6 +211,7 @@ export type Pin = {
   from_zoom: number;
   size: number;
   style: string | null;
+  lettering: Lettering | null;
 };
 /** A road between two pins. `points` lead from one to the other, and are measured like
  * the place of a pin. An automatic one was made with a whole network, and the user has
@@ -703,6 +710,8 @@ export const backend = {
   travelBack: (map: string, before: Travelled) => call<void>("travel_back", { map, before }),
   setParty: (map: string, to: PartyView | null) => call<void>("set_party", { map, to }),
   changePin: (pin: string, look: PinLook) => call<void>("change_pin", { pin, look }),
+  /** Writes the name of a pin over the map, or takes it away again. */
+  setLettering: (pin: string, to: Lettering | null) => call<void>("set_lettering", { pin, to }),
   removePin: (pin: string) => call<void>("remove_pin", { pin }),
   /** With `joints` it is one that the user shapes. */
   addRoad: (map: string, from: string, to: string, points: Road["points"], joints: Road["points"] | null = null) =>

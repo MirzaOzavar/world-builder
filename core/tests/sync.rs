@@ -49,6 +49,7 @@ fn maps_and_images_travel_both_ways() {
         from_zoom: 0,
         size: 100,
         style: None,
+        lettering: None,
         visibility: Visibility::Private,
         home: Home::World,
     };

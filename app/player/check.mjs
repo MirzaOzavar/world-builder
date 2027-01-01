@@ -99,7 +99,13 @@ async function tryOn(device) {
     await page.locator("#close").tap();
     await wait(900);
     const pin = page.locator(".relief .pin", { hasText: "Kumru" });
-    const at = await pin.boundingBox();
+    // A slow computer is still on its way there.
+    let at = await pin.boundingBox();
+    for (let before; !before || Math.hypot(at.x - before.x, at.y - before.y) > 0.5; ) {
+      before = at;
+      await wait(300);
+      at = await pin.boundingBox();
+    }
     await page.touchscreen.tap(at.x + 13, at.y + 13);
     await wait(900);
     ok("a pin in 3D opens its record", (await title()) === "Kumru Limanı");

@@ -396,3 +396,22 @@ fn what_was_open_stays_open_to_every_player_since_the_twenty_fifth_version() {
         assert_eq!(told, usize::from(version >= 25));
     }
 }
+
+#[test]
+fn the_name_of_a_pin_can_be_written_over_the_map_since_the_twenty_eighth_version() {
+    for version in 1..=DATA_VERSION {
+        let s = setup();
+        let dir = s.dir.path().join("old");
+        copy_folder(&sample(version).join("backup"), &dir);
+        let store = Store::open(&dir, "PC", s.pc_clock.clone()).unwrap();
+        let pins = store.all("pin").unwrap();
+        assert_eq!(pins.len(), 2);
+        for pin in pins {
+            let Body::Pin { lettering, .. } = pin.body else {
+                unreachable!()
+            };
+            let curve = lettering.map(|l| l.curve);
+            assert_eq!(curve, (version >= 28).then_some(-40));
+        }
+    }
+}

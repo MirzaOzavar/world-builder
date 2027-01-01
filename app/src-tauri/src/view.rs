@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashMap};
 use world_builder_core::model::id_for;
 use world_builder_core::{
     BackupKind, Body, Change, Content, FieldKind, GapKind, Heading, Home, Id, Item, Mark, Match,
-    MatchKind, Month, Near, Page, PartyPlace, Passage, PinRow, PlacePage, Question, Related,
+    MatchKind, Month, Moved, Near, Page, PartyPlace, Passage, PinRow, PlacePage, Question, Related,
     Result, RoadRow, Scope, Shown, Side, Standing, Store, Through, Tie, Today, View, Viewer,
     Visibility, Week, Writing, in_words,
 };
@@ -713,6 +713,66 @@ pub fn trash(store: &Store, place: &str) -> Result<Vec<Deleted>> {
     }
     found.sort_by_key(|d| -d.at);
     Ok(found)
+}
+
+/// What was taken back or done again.
+#[derive(Debug, Serialize)]
+pub struct MovedView {
+    id: Id,
+    kind: &'static str,
+    name: String,
+    deleted: bool,
+    came_back: bool,
+    others: usize,
+    done: bool,
+    some_stays: bool,
+}
+
+pub fn moved(store: &Store, place: &str, moved: Moved) -> Result<MovedView> {
+    let Moved { id, body, .. } = moved;
+    // What a campaign says instead is about the same thing.
+    let (about_id, about) = match &body {
+        Body::Difference {
+            item,
+            world_version,
+            ..
+        } => (item.clone(), &**world_version),
+        body => (id, body),
+    };
+    let view = store.view(store.scope_of(place)?, Viewer::Owner)?;
+    let name = match name_in_trash(store, &view, about)? {
+        Some(name) => name,
+        None => name_by_owner(store, about)?,
+    };
+    Ok(MovedView {
+        done: moved.done,
+        id: about_id,
+        kind: about.kind(),
+        name,
+        deleted: moved.deleted,
+        came_back: moved.came_back,
+        others: moved.others,
+        some_stays: moved.some_stays,
+    })
+}
+
+/// The name of what the trash does not list: its own, or those of what it joins.
+fn name_by_owner(store: &Store, body: &Body) -> Result<String> {
+    let own = name_of(body);
+    if !own.is_empty() {
+        return Ok(own);
+    }
+    let mut names = vec![];
+    for (id, kind) in body.refs() {
+        if !matches!(kind, "record" | "category" | "section" | "map") {
+            continue;
+        }
+        if let Some(item) = store.get_any(id)? {
+            names.push(name_of(&item.body));
+        }
+    }
+    names.retain(|n| !n.is_empty());
+    Ok(names.join(" – "))
 }
 
 fn name_in_trash(store: &Store, view: &View, body: &Body) -> Result<Option<String>> {

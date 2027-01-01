@@ -5114,8 +5114,13 @@ name = "world-builder"
 version = "0.86.0"
 dependencies = [
  "base64 0.22.1",
+ "gtk",
  "image",
  "keyring",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "objc2-web-kit",
  "open",
  "rten",
  "rten-tensor",
@@ -5128,6 +5133,9 @@ dependencies = [
  "tempfile",
  "ureq",
  "uuid",
+ "webkit2gtk",
+ "webview2-com",
+ "windows",
  "world-builder-core",
 ]
 

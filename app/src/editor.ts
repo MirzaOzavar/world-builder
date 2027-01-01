@@ -1,6 +1,7 @@
 import { Editor, Extension } from "@tiptap/core";
 import Link from "@tiptap/extension-link";
 import { Markdown } from "@tiptap/markdown";
+import { DOMSerializer } from "@tiptap/pm/model";
 import { PluginKey } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import Suggestion, { type SuggestionProps } from "@tiptap/suggestion";
@@ -84,6 +85,29 @@ export class ReadOnlyText {
   close() {
     this.editor.destroy();
   }
+}
+
+let drawer: Editor | undefined;
+
+/** The same for paper, where nothing is clicked. A link to a record leads to the place
+ * that `placeOf` tells, and is plain text without one. Other links stay. */
+export function drawText(markdown: string, placeOf: (record: string) => string | undefined): DocumentFragment {
+  drawer ??= new Editor({ element: null, injectCSS: false, extensions: [...withLinks, Markdown] });
+  const { schema, markdown: reader } = drawer;
+  const { content } = schema.nodeFromJSON(reader!.parse(markdown));
+  const drawn = DOMSerializer.fromSchema(schema).serializeFragment(content) as DocumentFragment;
+  for (const link of drawn.querySelectorAll("a")) {
+    const record = recordOf(link.getAttribute("href") ?? "");
+    if (!record) continue;
+    const place = placeOf(record);
+    if (!place) {
+      link.replaceWith(...link.childNodes);
+      continue;
+    }
+    for (const { name } of [...link.attributes]) link.removeAttribute(name);
+    link.href = `#${place}`;
+  }
+  return drawn;
 }
 
 /** One section of a page: its title and the text. Saves by itself. */

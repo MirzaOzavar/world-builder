@@ -36,6 +36,8 @@ type Tell = {
   recordMenu: (record: Named, from?: string, select?: () => void) => Menu;
   /** Several. Asks first. */
   deleteRecords: (records: Named[], done: () => void) => void;
+  /** A category with what is below it, or some records. */
+  print: (what: Category | Named[]) => void;
   /** Asks first. */
   deleteCampaign: (campaign: Named) => void;
 };
@@ -94,6 +96,7 @@ export class Navigation {
       shown: () => [...$("records").querySelectorAll<HTMLElement>(".record[data-record]")],
       change: tell.change,
       remove: tell.deleteRecords,
+      print: tell.print,
     });
     const list = $("records");
     list.onpointerover = (event) => this.offerBin(event.target as Element);
@@ -677,10 +680,15 @@ export class Navigation {
     ];
   }
 
+  private printing(category: Category) {
+    const off = !countIn(this.overview!, category);
+    return { text: texts.printing.open, sign: "print", off, run: () => this.tell.print(category) } as const;
+  }
+
   private edit(category: Category) {
     const dialog = $<HTMLDialogElement>("ask");
     const buttons = make("div", "", "buttons");
-    const all = [...this.changes(category), { text: texts.delete, off: undefined, run: () => this.deleteCategory(category) }];
+    const all = [...this.changes(category), this.printing(category), { text: texts.delete, off: undefined, run: () => this.deleteCategory(category) }];
     for (const { text, off, run } of all) {
       const element = button(text, () => {
         // What it asks next is asked in the same dialog.
@@ -720,7 +728,10 @@ export class Navigation {
       title: name,
       groups: [
         shown && this.boxes ? [] : [{ text: shown ? texts.foldCategory : texts.open, sign: "folder", run: openIt }],
-        [{ text: texts.newRecordHere, sign: "plus", run: () => this.newRecordIn(id) }],
+        [
+          { text: texts.newRecordHere, sign: "plus", run: () => this.newRecordIn(id) },
+          this.printing(category),
+        ],
         may ? this.changes(category) : [],
         may ? [{ text: texts.delete, sign: "trash", deletes: true, run: () => this.deleteCategory(category) }] : [],
       ],

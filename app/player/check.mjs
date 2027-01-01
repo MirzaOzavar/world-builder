@@ -131,8 +131,8 @@ async function tryOn(device) {
 
     await page.goto("about:blank");
     await page.goto(`${site}#boran.${key("derin")}`);
-    // The copy has to come and to be tried first.
-    await page.locator("#wrong", { hasText: /./ }).waitFor();
+    // The code is tried after the page has loaded, which takes a slow machine a moment.
+    await page.locator("#wrong").waitFor();
     ok("the code of another player opens nothing", (await page.locator("#wrong").innerText()).includes("did not open"));
     await page.goto("about:blank");
     await page.goto(site);

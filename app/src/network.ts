@@ -9,6 +9,7 @@ import { $, make, withIcon } from "./dom";
 import { familyTree } from "./family";
 import { KEYS } from "./keys";
 import { icon, lookOf, plainLookOf } from "./look";
+import { onColors } from "./own-colors";
 import { colorOf, draw, KINDS, type Camera, type Dot, type Kind, type Line } from "./network-draw";
 import { organizationChart } from "./organizations";
 import type { Space } from "./network-3d";
@@ -126,6 +127,12 @@ export class Network {
     new ResizeObserver(() => this.wake()).observe(this.area);
     new ResizeObserver(() => this.measure()).observe(this.area.parentElement!);
     void document.fonts.ready.then(() => this.wake());
+    // A color that is being chosen changes many times in a second.
+    let timer: number | undefined;
+    onColors(() => {
+      clearTimeout(timer);
+      timer = window.setTimeout(() => this.isOpen && this.build(), 120);
+    });
   }
 
   get isOpen() {

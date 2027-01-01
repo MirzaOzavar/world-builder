@@ -2,7 +2,7 @@
 // between them.
 import { listIn, type Card, type Chart, type Point, type Stroke } from "./charts";
 import { signPath, type Look } from "./look";
-import { color, type Camera } from "./network-draw";
+import { color, colorOfLook, type Camera } from "./network-draw";
 
 export type ChartScene = {
   chart: Chart;
@@ -125,7 +125,7 @@ function lines(context: CanvasRenderingContext2D, strokes: Stroke[], zoom: numbe
 type Shown = { name: string; look: Look; note: string; chosen: boolean; over: boolean; weak: boolean; readable: boolean };
 
 function drawCard(context: CanvasRenderingContext2D, card: Card, { name, look, note, chosen, over, weak, readable }: Shown) {
-  const own = color(look.color);
+  const own = colorOfLook(look);
   const [left, top] = [card.x - card.width / 2, card.y - card.height / 2];
   const box = new Path2D();
   // One that belongs to the card above it touches it.

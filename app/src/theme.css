@@ -54,6 +54,9 @@
   --on-accent: #071020;
   --error: #ff9a8f;
   --attention: #f0b45c;
+  /* The tabs above the list. The user can choose others, and for most of what has a
+   * color below too: see own-colors.ts. */
+  --world: #6db6ff;
   --campaign: #d08a3a;
   --session: #3fb59b;
   /* A secret that the players know by now. */

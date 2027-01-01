@@ -109,8 +109,8 @@ function allCommands(window: Window): Command[] {
   const elsewhere = (id: keyof typeof words.others, sign: Sign, where: string, run: () => void, keys?: Keys): Command => ({
     id, ...words.others[id], sign, where, run, keys,
   });
-  const settings = optionPlaces().map(({ name, section, sign, open }): Command => ({
-    id: `option ${name}`, ...(name in texts.settings ? texts.settings[name as "sky"] : texts.optionActions[name as "drive"]),
+  const settings = optionPlaces().map(({ name, text, section, sign, open }): Command => ({
+    id: `option ${name}`, ...text,
     words: (words.optionWords as Record<string, string>)[name], sign, where: `${texts.options} › ${section}`, run: open,
   }));
   return [

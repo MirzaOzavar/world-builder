@@ -2,11 +2,13 @@
 import { backend } from "./backend";
 import { bringOver, onSetting, setting } from "./settings";
 import { calm } from "./screens";
+import { setUpColors } from "./own-colors";
 
 const READING = { small: "0.9", normal: "1", large: "1.2" };
 
 export function setUpAppearance(onError: (error: unknown) => void) {
   bringOver();
+  setUpColors();
   const reading = () => document.documentElement.style.setProperty("--reading", READING[setting("reading")]);
   const animations = () => document.body.toggleAttribute("data-calm", calm());
   // The window knows how much room there is, and does not enlarge more than fits.

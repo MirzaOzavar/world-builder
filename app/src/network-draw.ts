@@ -1,6 +1,7 @@
 // Draws the network: records as dots, links as lines.
 import type { Look } from "./look";
 import { signPath } from "./look";
+import { onColors } from "./own-colors";
 
 export const KINDS = ["ally", "enemy", "member", "other"] as const;
 export type Kind = (typeof KINDS)[number];
@@ -38,6 +39,18 @@ export function color(name: string): string {
   }
   return found;
 }
+/** The color of what something is about, which the user may have chosen. */
+export function colorOfLook({ color: usual, part }: Look): string {
+  if (!part) return color(usual);
+  let found = colors.get(part);
+  if (found === undefined) {
+    found = getComputedStyle(document.documentElement).getPropertyValue(`--${part}`).trim();
+    colors.set(part, found);
+  }
+  return found || color(usual);
+}
+onColors(() => colors.clear());
+
 export const colorOf: Record<Kind, string> = { ally: "ally", enemy: "enemy", member: "member", other: "other-link" };
 
 const shorten = (text: string, most: number) => (text.length > most ? `${text.slice(0, most - 1)}…` : text);
@@ -196,7 +209,7 @@ export function draw(context: CanvasRenderingContext2D, scene: Scene) {
   seen.sort((a, b) => a.rank - b.rank || a.dot.size - b.dot.size);
   for (const { dot, x, y, radius, rank } of seen) {
     context.globalAlpha = focus && !rank ? 0.28 : 1;
-    const own = color(dot.look.color);
+    const own = colorOfLook(dot.look);
     const kind = near.get(dot.id);
     const ring = kind && dot.id !== focus ? color(colorOf[kind]) : own;
     if (dot.id === focus) {

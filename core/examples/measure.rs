@@ -80,6 +80,9 @@ fn campaign(s: &mut Store, world: &str, mode: CampaignMode, records: usize) -> R
             timed(&format!("search {who}"), || view.search("kitap", 50))?;
             timed(&format!("network {who}"), || view.network())?;
             timed(&format!("gaps {who}"), || view.gaps())?;
+            timed(&format!("depends on {who}"), || {
+                Ok(view.depends_on(first).ok())
+            })?;
         }
     }
     let proposed = timed("what it proposes", || s.proposals(&id))?.len();

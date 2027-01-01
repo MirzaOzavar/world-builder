@@ -21,9 +21,14 @@ export type FieldsOptions = EditorOptions & {
   change: (work: () => Promise<unknown>) => void;
   /** The date of the page was changed, which others show too. */
   dated: () => void;
+  /** The status of a character was set to dead. */
+  died: () => void;
   /** The tab with this section opens with the page next time. */
   follow: (section: string) => void;
 };
+
+/** One of the statuses in the ready template of characters. */
+const DEAD = "Dead";
 
 export function categoriesAndTemplate(page: Page, options: FieldsOptions): HTMLElement {
   const { categories, templates } = options.overview();
@@ -141,7 +146,10 @@ function control(
     const select = make("select");
     const known = expects.options.includes(now) || !now ? expects.options : [now, ...expects.options];
     select.append(...["", ...known].map((o) => new Option(o || texts.notChosen, o, false, o === now)));
-    select.onchange = () => save({ type: "text", value: select.value });
+    select.onchange = () => {
+      save({ type: "text", value: select.value });
+      if (select.value === DEAD) options.died();
+    };
     return labelled(select, field.name);
   }
   if (expects.type === "yes_no") {

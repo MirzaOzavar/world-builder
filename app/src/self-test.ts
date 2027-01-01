@@ -6565,6 +6565,44 @@ async function steps() {
     equal(document.getElementById("combats")!.hidden, true, "in the world");
   });
 
+  await check("what depends on a record is listed, and Back returns to the list", async () => {
+    await openWorld(state().worlds.find((w) => w.id === table)!.campaigns.find((c) => c.name === "The Long Road")!.id);
+    const { overview } = state();
+    const marshal = await backend.addRecord("Old Marshal", overview.templates.find((t) => t.key === "character")!.id, null);
+    const watch = await backend.addRecord("Night Watch", overview.templates.find((t) => t.key === "organization")!.id, null);
+    const leader = (await backend.page(watch)).fields.find((f) => f.name === "Leader")!;
+    await backend.linkInField(watch, leader.id, marshal);
+    await openWorld(backend.openPlace()!);
+    const page = () => document.querySelector<HTMLElement>("#page .depends");
+    const line = () => page()?.querySelector<HTMLElement>('[data-group="heads"] li button');
+
+    await openRecord("Old Marshal");
+    const status = [...document.querySelectorAll<HTMLSelectElement>("#page .field select")].find((s) => s.getAttribute("aria-label") === "Status")!;
+    status.value = "Dead";
+    status.dispatchEvent(new Event("change"));
+    await until("the offer", () => undoLine() === texts.depends.died("Old Marshal"));
+    click(".undone button", texts.depends.title);
+    await until("the list", line);
+    equal(line()!.textContent, `Night Watch${texts.depends.lost.leader}`, "who is left without a leader");
+    equal(page()!.querySelectorAll("section, details").length, 1, "groups");
+    line()!.click();
+    await opened("Night Watch");
+    click("#steps .step");
+    await until("the list again", line);
+
+    click("#page .depends h1 button");
+    await opened("Old Marshal");
+    equal((await backend.page(marshal)).fields.find((f) => f.name === "Status")!.values.map((v) => v.content), [{ type: "text", value: "Dead" }], "it was saved");
+    click("#page .menu button", texts.depends.title);
+    await until("the list from the page", line);
+    fromMenu([...document.querySelectorAll<HTMLElement>("#records .record")].find((r) => r.textContent!.includes("Night Watch"))!, texts.depends.title);
+    await until("what depends on the watch", () => heading() === "Night Watch" && page());
+    equal(page()!.querySelector("details summary")?.textContent, texts.depends.others(1), "only linked");
+    await openRecord("Ulla");
+    for (const id of [marshal, watch]) await backend.deleteRecord(id);
+    await openWorld(table);
+  });
+
   await check("a pasted plan becomes steps, whatever its headings and bullets look like", async () => {
     const plan = "I — The harbour\r\n• Arrive late\n○ The light is out\nand nobody knows why\n• Talk to the keeper\n\nII — The way up";
     equal(

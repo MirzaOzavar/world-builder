@@ -99,7 +99,7 @@ const WRITING: Topic[] = [
     id: "records",
     title: "Records and pages",
     sign: "page",
-    words: "create add new character person place item rename delete remove image photo portrait section heading alias tab copy duplicate fold collapse format bold italic list print pdf paper printer document side by side split two pages compare",
+    words: "create add new character person place item rename delete remove image photo portrait section heading alias tab copy duplicate fold collapse format bold italic list print pdf paper printer document side by side split two pages compare depends die dead death kill destroy",
     text: `
 ## Make a record
 1. Type its name into ${b(texts.newRecord)} at the top left. ${show("new-record")}
@@ -142,6 +142,11 @@ Every text, link and date can carry these small marks:
 
 ## Make a copy
 ${b(texts.makeCopyOf)} is behind the three dots at the top right of the page too. It is handy for ten guards who are nearly the same. The copy gets the fields and texts, and you choose which links come along. It is hidden from players at first.
+
+## When somebody dies
+Right-click a record, or choose the three dots at the top right of its page, and then ${b(texts.depends.title)} It lists what is touched when this person, place or organization is gone, with the most urgent first: plans of sessions that are not played yet, who is left without a leader, secrets that the players do not know, quests, events to come and family. Pages that only mention it are folded at the end.
+
+Nothing is changed by it. It knows what you linked and where the name is written, so a guild is only “without a leader” if the leader is linked to it. When you set the ${b("Status")} of a character to “Dead”, a line at the bottom offers the same list.
 
 ## On paper, or as a PDF
 ${b(texts.printing.open)} is behind the three dots of a page, and in the menu of the right mouse button for a page, for several chosen ones and for a category. \`Ctrl+P\` opens it for the page or session you see.

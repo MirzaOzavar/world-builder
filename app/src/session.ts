@@ -23,6 +23,7 @@ type Tell = {
   overview: () => Overview;
   openRecord: (id: string) => void;
   openCombat: (id: string) => void;
+  print: (session: string) => void;
   /** Shows a session, or a step of it. */
   show: (session?: string, step?: string) => void;
   newSession: () => void;
@@ -361,7 +362,7 @@ export class Table {
       const session = this.session;
       const state = session ? [texts.session(session.number), texts.progress[session.progress]].join(" · ") : "";
       this.where.textContent = state;
-      this.head.replaceChildren(make("h1", this.name));
+      this.head.replaceChildren(make("h1", this.name), menu([this.printing()]));
     } else {
       this.editor?.receive(open.text);
       const top = this.topOf(open);
@@ -398,7 +399,7 @@ export class Table {
         heading,
         played,
         bin(texts.deleteThis(open.name), () => this.remove(open)),
-        menu([button(texts.rename, rename), button(texts.addStepUnder, under), deeper, out, button(texts.delete, () => this.remove(open))]),
+        menu([button(texts.rename, rename), button(texts.addStepUnder, under), deeper, out, this.printing(), button(texts.delete, () => this.remove(open))]),
       );
     }
     this.drawCards();
@@ -416,6 +417,8 @@ export class Table {
     const options = { overview: tell.overview, openRecord: tell.openRecord, change: tell.change } as FieldsOptions;
     this.secrets.replaceChildren(...secretsOfSession(this.id, linked, options));
   }
+
+  private printing = () => button(texts.printing.session, () => this.tell.print(this.id));
 
   private drawCards() {
     const { step } = this;

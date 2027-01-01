@@ -9,6 +9,7 @@ mod data;
 mod details;
 mod google;
 mod map_names;
+mod paper;
 mod player_pages;
 mod sample;
 mod sessions;
@@ -1330,7 +1331,7 @@ fn save_player_copy(
         Body::Record { name, .. } => Ok(name),
         _ => Err(Error::NotFound(player.clone())),
     })?;
-    let path = folder.join(format!("{} {time}.ea", file_name(&name)));
+    let path = folder.join(format!("{} {time}.ea", file_name(&name, "Player")));
     let made = File::create(&path)
         .map_err(|e| e.to_string())
         .and_then(|mut file| {
@@ -1349,15 +1350,49 @@ fn save_player_copy(
     })
 }
 
-/// A name that every system takes for a file.
-fn file_name(name: &str) -> String {
+/// Saves what is laid out for paper as a PDF in Documents, and opens it. Gives back where
+/// it is.
+#[tauri::command(async)]
+fn save_pdf(
+    app: State<App>,
+    handle: AppHandle,
+    window: WebviewWindow,
+    title: String,
+) -> Answer<String> {
+    let folder = documents(&app, &handle, "")?.join(format!("{NAME} PDF"));
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let path = paper::free_name(&folder, &file_name(&title, "Page"));
+    paper::save(&window, &path).inspect_err(|_| {
+        // Half of a file is of no use.
+        let _ = std::fs::remove_file(&path);
+    })?;
+    if app.self_test.is_none() {
+        let _ = open::that_detached(&path);
+    } else if let (Some(report), Some(name)) =
+        (std::env::var_os("SELF_TEST_REPORT"), path.file_name())
+    {
+        // To be looked at, since each system makes its own pages.
+        let beside = Path::new(&report).with_file_name(name);
+        std::fs::copy(&path, beside).map_err(|e| e.to_string())?;
+    }
+    Ok(path.display().to_string())
+}
+
+/// Opens the window of the system for printing.
+#[tauri::command(async)]
+fn print_paper(window: WebviewWindow) -> Answer<()> {
+    paper::print(&window)
+}
+
+/// A name that every system takes for a file, or `otherwise` if nothing is left of it.
+fn file_name(name: &str, otherwise: &str) -> String {
     let plain: String = name
         .chars()
         .map(|c| if c.is_alphanumeric() { c } else { ' ' })
         .take(60)
         .collect();
     match plain.split_whitespace().collect::<Vec<_>>().join(" ") {
-        name if name.is_empty() => "Player".into(),
+        name if name.is_empty() => otherwise.into(),
         name => name,
     }
 }
@@ -2607,6 +2642,8 @@ fn main() {
             export,
             open_player_page,
             save_player_copy,
+            save_pdf,
+            print_paper,
             add_section,
             rename_section,
             set_tab,

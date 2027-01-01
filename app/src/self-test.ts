@@ -7008,6 +7008,7 @@ async function steps() {
   await network();
   await charts();
   await linking();
+  await onPaper();
   await openWorld(sample);
   await speed();
 }
@@ -7561,6 +7562,122 @@ async function speed() {
     fill("#search", "");
     await opened("First place");
   });
+}
+
+/** Documents of an invented world. The files stay beside the report, to be looked at. */
+async function onPaper() {
+  const sheet = () => document.querySelector<HTMLElement>("#print .doc")!;
+  const save = () => document.querySelector<HTMLButtonElement>("#print .main")!;
+  const said = () => document.querySelector("#print .said")?.textContent ?? "";
+  const drawn = (what: string) => until(what, () => dialog("print").open && save() && !save().disabled, 20);
+  const choose = async (id: string, value: string) => {
+    const list = document.querySelector<HTMLSelectElement>(id)!;
+    list.value = value;
+    list.dispatchEvent(new Event("change"));
+    await drawn(`for ${value}`);
+  };
+  const saves = async (file: string) => {
+    save().click();
+    await until(`the file ${file}`, () => said() && said() !== texts.printing.saving, 40);
+    equal(said().endsWith(`${file}.pdf`), true, said());
+  };
+  const close = async () => {
+    click("#print button", texts.close);
+    await until("the window to be empty", () => !dialog("print").childElementCount);
+  };
+  const row = (name: string) => [...document.querySelectorAll<HTMLElement>("#records .category")].find((e) => e.textContent!.includes(name))!;
+  const names = () => [...sheet().querySelectorAll(".doc-record h2:not(.doc-chapter)")].map((e) => e.textContent);
+
+  await check("a page and a category become documents, and those for players tell no secret", async () => {
+    await openWorld(await backend.createWorld("World on paper"));
+    const towns = await backend.addCategory(null, "Towns");
+    const sunken = await backend.addCategory(towns, "Secretly sunken");
+    const ids: Record<string, string> = {};
+    for (const [name, category] of [["Amber Mill", towns], ["Brine", sunken], ["Cold Ford", sunken]] as const) ids[name] = await backend.addRecord(name, null, category);
+    // One that is in both comes once.
+    await backend.setCategory(ids["Amber Mill"], sunken, true);
+    const write = async (name: string, title: string, text: string, open: boolean) => {
+      const section = await backend.addSection(ids[name], title);
+      await backend.saveText(section, text);
+      if (open) await backend.setOpen(section, true);
+    };
+    const long = "The wheel has turned since the first harvest, and the miller counts every sack that comes over the bridge. ".repeat(6);
+    await write("Amber Mill", "What all know", `${long}\n\n- grain from [Brine](record:${ids.Brine})\n- flour\n\n> Nobody grinds at night.\n\n${long}`, true);
+    await write("Amber Mill", "Cellar", "The key lies under the stone.", false);
+    await write("Brine", "Salt", long, false);
+    await write("Cold Ford", "The water", long, true);
+    const canvas = document.createElement("canvas");
+    [canvas.width, canvas.height] = [600, 800];
+    const paint = canvas.getContext("2d")!;
+    [["#9fc4d8", 0, 800], ["#c9a86a", 420, 380]].forEach(([color, top, height]) => ((paint.fillStyle = color as string), paint.fillRect(0, top as number, 600, height as number)));
+    const photo = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg"));
+    await backend.addPicture(ids["Amber Mill"], "The mill from the south", await photo!.arrayBuffer());
+    await openWorld(state().worlds.find((w) => w.name === "World on paper")!.id);
+
+    await openRecord("Amber Mill");
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "p", code: "KeyP", bubbles: true, cancelable: true, ...(isMac ? { metaKey: true } : { ctrlKey: true }) }));
+    await drawn("the page on paper");
+    equal(sheet().querySelector("h1")?.textContent, "Amber Mill", "its name");
+    equal(sheet().textContent!.includes("under the stone"), true, "what is hidden, for the owner");
+    equal([sheet().querySelectorAll("img").length, sheet().querySelectorAll("a").length], [1, 0], "its picture, and links that lead nowhere");
+    await saves("Amber Mill");
+    // How large the window shows things does not change the paper.
+    setSetting("size", "125");
+    await wait(500);
+    await saves("Amber Mill 2").finally(() => setSetting("size", "100"));
+    await wait(500);
+    await choose("#print-for", "all");
+    equal([sheet().textContent!.includes("What all know"), sheet().textContent!.includes("under the stone")], [true, false], "for the players");
+    await close();
+    await until("nothing left behind", () => !document.getElementById("paper")!.childElementCount && document.title === "Eä the World Builder");
+
+    click("#by-category");
+    await until("the category", () => row("Towns"));
+    fromMenu(row("Towns"), texts.printing.open);
+    await drawn("the category on paper");
+    equal(names(), ["Amber Mill", "Brine", "Cold Ford"], "each record once");
+    equal([...sheet().querySelectorAll(".doc-chapter")].map((e) => e.textContent), ["Secretly sunken"], "the category below");
+    equal(sheet().querySelector(`.doc-text a`)?.getAttribute("href"), `#${[...sheet().querySelectorAll(".doc-record")][1].id}`, "a link within it");
+    await saves("Towns");
+    await choose("#print-for", "all");
+    equal(names(), ["Amber Mill", "Cold Ford"], "what players see");
+    equal(/Brine.*Salt|under the stone|sunken|Towns/s.test(sheet().textContent!), false, "no secret, and no name of a category");
+    equal(document.querySelector("#print .hint")?.textContent, texts.printing.left(1), "what is left out");
+    await saves("World on paper");
+    await close();
+  }, 90);
+
+  await check("the plan of a session becomes a document", async () => {
+    const world = state().worlds.find((w) => w.name === "World on paper")!.id;
+    await openWorld(await backend.createCampaign(world, "Paper Campaign", "keep_differences"));
+    const session = await backend.addSession("The mill at night");
+    const act = (act: Parameters<typeof backend.actInSession>[1]) => backend.actInSession(session, act);
+    const mill = recordId("Amber Mill");
+    const { ids } = await act({ do: "add_steps", after: null, steps: [["Over the bridge", 0], [`To [Amber Mill](record:${mill})`, 1], ["Home", 0]] });
+    await act({ do: "change_step", step: ids[0], change: { what: "text", to: "It **rains**." } });
+    await act({ do: "change_step", step: ids[0], change: { what: "progress", to: "happened" } });
+    const combat = await backend.addCombat("Rats");
+    await backend.stepCombat(combat, { do: "add_known", known: { creature: "", name: "Mill rat", armor: 11, hp: 7 }, count: 2 });
+    await act({ do: "add_card", step: ids[1], card: { add: "combat", to: combat } });
+    await act({ do: "add_happening", step: ids[0], text: "They lost the lamp." });
+    await openWorld(state().worlds.find((w) => w.id === world)?.campaigns[0]?.id ?? backend.openPlace());
+    click("#session-side");
+    await until("the plan", () => document.querySelectorAll(".steps-of-plan li").length === 3);
+    await until("the page of the session", () => [...document.querySelectorAll("#page .menu button")].some((b) => b.textContent === texts.printing.session));
+    click("#page .menu button", texts.printing.session);
+    await drawn("the plan on paper");
+    equal([...sheet().querySelectorAll(".doc-step :is(h2, h3)")].map((e) => e.textContent), ["I. Over the bridge", "To Amber Mill", "II. Home"], "steps");
+    equal(sheet().querySelectorAll(".doc-done").length, 1, "played steps");
+    equal([...sheet().querySelectorAll(".doc-fight tbody tr")].map((r) => [...r.children].map((c) => c.textContent)), [["", "Mill rat 1", "11", "7", ""], ["", "Mill rat 2", "11", "7", ""]], "the fight");
+    equal(sheet().textContent!.includes("They lost the lamp."), true, "what happened");
+    document.querySelector<HTMLInputElement>("#print [name=pages]")!.click();
+    await drawn("with the linked page");
+    equal(names(), ["Amber Mill"], "the linked page");
+    await saves("The mill at night");
+    document.querySelector<HTMLInputElement>("#print [name=pages]")!.click();
+    await drawn("as before");
+    await close();
+  }, 60);
 }
 
 /** Links made from words that are written already, and words replaced everywhere. */

@@ -17,6 +17,7 @@ export const KEYS = {
   note: [ctrl, shift, "N"],
   keepNote: [ctrl, "Enter"],
   replace: [ctrl, shift, "H"],
+  print: [ctrl, "P"],
   options: [ctrl, ","],
   focus: ["F9"],
   resetCamera: ["R"],

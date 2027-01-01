@@ -631,8 +631,9 @@ Without any chosen part the page is hidden again. Do it in a campaign, and only 
 A large page often says much more than the players know. Select the words they learned and click the eye in the small bar above them. Eä puts a copy under the tab **Players** of the page, in the text “${texts.showing.known}”. Players see that text and nothing else of the page. You can write in it as in any other.
 
 ## Show something to some players only
-In a campaign with pages under **Player Characters**, ${b(texts.showing.open)} and the eye above selected words also ask who sees it. So does a secret that was learned.
+In a campaign, ${b(texts.showing.open)} and the eye above selected words also ask who sees it. So does a secret that was learned.
 - **${texts.who.all}** is everybody, also those who join later.
+- The players are the pages in the category **Player Characters**. If one is missing, write the name of the page in the field below the list and choose ${b(texts.add)}.
 - Remove that tick and choose single players below it. The others do not hear of it: not in the lists, not in the search.
 - Beside a text, link, date, picture or map, click the eye with the right mouse button to choose. An eye with a number is open to that many players; a click on it shows who they are.
 

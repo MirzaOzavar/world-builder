@@ -109,14 +109,14 @@ impl View<'_> {
         Ok(found)
     }
 
-    /// The records in the campaign's category of player characters. A campaign
-    /// from before it had one can have made its own with this name.
-    pub fn player_characters(&self) -> Result<Vec<Named>> {
+    /// The campaign's category of player characters. A campaign from before it had one
+    /// can have made its own with this name.
+    fn player_category(&self) -> Result<Option<Id>> {
         let Some(campaign) = self.campaign() else {
-            return Ok(vec![]);
+            return Ok(None);
         };
         let usual = category_id(campaign, "player_characters");
-        let category = match self.item(&usual)? {
+        Ok(match self.item(&usual)? {
             Some(category) => Some(category.id),
             None => self
                 .categories()?
@@ -127,8 +127,12 @@ impl View<'_> {
                         if name.trim().eq_ignore_ascii_case("player characters"))
                 })
                 .map(|c| c.id),
-        };
-        let Some(category) = category else {
+        })
+    }
+
+    /// The characters of the players: what is in that category.
+    pub fn player_characters(&self) -> Result<Vec<Named>> {
+        let Some(category) = self.player_category()? else {
             return Ok(vec![]);
         };
         // Those below it hold their stories and goals, not other characters.
@@ -210,6 +214,23 @@ fn number_after(text: &str, label: &str) -> Option<i64> {
 }
 
 impl Store {
+    /// Makes a record the character of a player of the campaign.
+    pub fn add_player(&mut self, campaign: &str, record: &str) -> Result<()> {
+        self.atomically(|s| {
+            let here = Scope::Campaign(campaign);
+            let found = {
+                let view = s.view(here, Viewer::Owner)?;
+                view.need(record)?;
+                view.player_category()?
+            };
+            let category = match found {
+                Some(category) => category,
+                None => s.add_category(here, None, "Player Characters")?,
+            };
+            s.set_category(record, &category, true)
+        })
+    }
+
     pub fn add_combat(&mut self, campaign: &str, name: &str) -> Result<Id> {
         self.atomically(|s| {
             s.mode(campaign)?;

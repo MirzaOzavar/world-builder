@@ -96,7 +96,7 @@ import { TodayBox } from "./today";
 import { daylight, setHour } from "./daylight";
 import { fitTools, setUpTools, showTools, toolText, type ToolName } from "./tool-bar";
 import { lookForUpdates, updateFirst } from "./updates";
-import { EVERYONE, isSeen, NOBODY, playersOf, audienceOf, type Seen } from "./who";
+import { EVERYONE, isSeen, NOBODY, playersOf, audienceOf, setUpPlayers, type Seen } from "./who";
 
 /** The choice screen does not open over somebody who is writing. */
 const STILL_WRITING = 5000;
@@ -2738,6 +2738,11 @@ function setUp() {
     timer = window.setTimeout(() => run(search(input.value)), 150);
   };
   const linked = (target: Element) => recordWith(place && linkedRecord(target));
+  setUpPlayers({
+    records: () => overview.records.filter((r) => !overview.campaign?.sessions.some((s) => s.record === r.id)),
+    added: () => run(refresh()),
+    onError: showError,
+  });
   setUpMenus((target) => {
     const record = linked(target);
     return record && menuOf(record);

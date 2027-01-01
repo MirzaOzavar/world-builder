@@ -650,6 +650,10 @@ export const texts = {
     legend: "Who sees it",
     all: "All Players",
     later: "“All Players” also means those who join later. Single players are the pages under “Player Characters”.",
+    noPlayers: "This campaign has no player characters yet. Add the page of each one here, and then you can tick single players. They are put in the category “Player Characters”.",
+    add: "Add a player by the name of their page",
+    none: (name: string) => `There is no page called “${name}” that could be added.`,
+    several: (name: string) => `Several pages are called “${name}”. Put the right one in the category “Player Characters” from the list on the left.`,
     mixed: "What is ticked below is seen by different players. A choice here holds for all of it.",
     title: (what: string) => `Who sees “${what}”?`,
     passage: "Who sees these words?",
@@ -657,6 +661,7 @@ export const texts = {
     someSee: (what: string, names: string) => `Only ${names} can see “${what}”. Change it.`,
     rightClick: "Right-click to choose single players.",
     told: (names: string, page: string) => `Only ${names} can see these words of “${page}”. They are under the tab “Players”.`,
+    noEyes: "Single players can be chosen here once the campaign has player characters",
     eyes: "Through whose eyes: “All Players” shows only what every player sees",
   },
   showing: {
@@ -672,7 +677,7 @@ export const texts = {
     names: (names: string) => `Names in it whose pages are hidden: ${names}`,
     later: "What you add to a shown text later is seen at once.",
     world: (campaigns: number) =>
-      `This is the world, so the players of ${campaigns === 1 ? "its campaign" : `all ${campaigns} campaigns`} see it. Open the page in a campaign to show it there alone.`,
+      `This is the world, so the players of ${campaigns === 1 ? "its campaign" : `all ${campaigns} campaigns`} see it. Open the page in a campaign to show it there alone, or to choose single players.`,
     show: "Show to players",
     hide: "Hide everything",
     shown: (name: string) => `Players see what you chose of “${name}”.`,

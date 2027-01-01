@@ -755,6 +755,12 @@ fn set_open(app: State<App>, place: Id, item: Id, open: bool, with_pins: bool) -
     })
 }
 
+/// Makes a page the character of a player.
+#[tauri::command(async)]
+fn add_player(app: State<App>, place: Id, record: Id) -> Answer<()> {
+    write(&app, |s| s.add_player(&place, &record))
+}
+
 /// Shows parts of a page to players or hides them, all or none.
 #[tauri::command(async)]
 fn show_parts(app: State<App>, place: Id, parts: Vec<(Id, Seen)>) -> Answer<()> {
@@ -2421,6 +2427,7 @@ fn main() {
             sent,
             set_open,
             show_parts,
+            add_player,
             tell_players,
             set_undecided,
             set_details,

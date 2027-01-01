@@ -840,6 +840,11 @@ article:not(:hover, :focus-within) > .aside > button:not(.bin) { opacity: 0; }
 .who label { display: flex; gap: 9px; align-items: center; padding: 4px 0; color: var(--text); cursor: pointer; }
 .who .all { font-weight: 600; }
 .who .one { margin-left: 26px; }
+.who .add-player { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px 26px; }
+.who .add-player input { flex: 1; min-width: 0; }
+#ask .who .add-player button { margin: 0; }
+.who .add-player small { flex-basis: 100%; }
+.who .add-player small:empty { display: none; }
 .who input { flex: none; margin: 0; }
 .mark.some { display: inline-flex; gap: 3px; align-items: center; color: var(--known); }
 .mark.some small { font-size: 11px; }

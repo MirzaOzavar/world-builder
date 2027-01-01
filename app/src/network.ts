@@ -5,15 +5,18 @@ import { backend, type Overview, type Tie } from "./backend";
 import type { Chart, Said } from "./charts";
 import { drawChart } from "./charts-draw";
 import { detailsText } from "./details";
-import { $, make } from "./dom";
+import { $, make, withIcon } from "./dom";
 import { familyTree } from "./family";
+import { KEYS } from "./keys";
 import { icon, lookOf, plainLookOf } from "./look";
 import { onColors } from "./own-colors";
 import { colorOf, draw, KINDS, type Camera, type Dot, type Kind, type Line } from "./network-draw";
 import { organizationChart } from "./organizations";
 import type { Space } from "./network-3d";
+import { canReset } from "./reset-camera";
 import { calm } from "./screens";
 import { texts } from "./texts";
+import { withKeys } from "./tip";
 
 /** Of the ready types of links, by their keys, so that renaming one keeps its color. */
 const OF_KEY: Record<string, Kind> = { allied_with: "ally", enemy_of: "enemy", member_of: "member" };
@@ -103,9 +106,13 @@ export class Network {
     close.setAttribute("aria-label", texts.closeNetwork);
     close.onclick = () => this.close();
     const all = $("web-all");
-    all.textContent = texts.wholeNetwork;
-    all.title = texts.wholeNetworkHelp;
-    all.onclick = () => this.follow("all");
+    withKeys(withIcon(all, "camera", texts.resetCamera), KEYS.resetCamera);
+    all.onclick = () => {
+      this.reset();
+      // So that one can fly on at once.
+      this.space?.takeKeys();
+    };
+    canReset(this.area, () => this.reset());
     $("web-3d").onclick = () => {
       // After it failed, this is another try.
       this.inSpace = !this.wantsSpace;
@@ -439,6 +446,21 @@ export class Network {
     this.wake();
   }
 
+  /** Everything is seen again, as when it was opened without a page. */
+  private reset() {
+    if (this.space) this.space.reset();
+    else this.follow("all");
+  }
+
+  /** The user cannot move the camera away from everything and get lost. */
+  private stay() {
+    const all: { x: number; y: number }[] = this.chart?.cards ?? this.dots;
+    if (!all.length) return;
+    const within = (at: number, places: number[]) => Math.max(Math.min(...places), Math.min(Math.max(...places), at));
+    this.camera.x = within(this.camera.x, all.map((d) => d.x));
+    this.camera.y = within(this.camera.y, all.map((d) => d.y));
+  }
+
   /** Where the camera has to be for what it follows. */
   private goal(): Camera | undefined {
     const { chart } = this;
@@ -595,6 +617,7 @@ export class Network {
       } else {
         this.camera.x -= (x - held.x) / this.camera.zoom;
         this.camera.y -= (y - held.y) / this.camera.zoom;
+        this.stay();
         [held.x, held.y] = [x, y];
       }
       this.wake();
@@ -626,6 +649,7 @@ export class Network {
         const after = this.inWorld(event.offsetX, event.offsetY);
         this.camera.x += before.x - after.x;
         this.camera.y += before.y - after.y;
+        this.stay();
         this.wake();
       },
       { passive: false },

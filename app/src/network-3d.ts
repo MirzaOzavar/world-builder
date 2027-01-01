@@ -59,6 +59,8 @@ const KEYS: Record<string, [number, number, number]> = {
   KeyQ: [0, -1, 0],
 };
 
+const FIRST_TURN = 0.5;
+
 const V = THREE.Vector3;
 type Held = { found: number | undefined; x: number; y: number; moved: boolean; pan: boolean; around: THREE.Vector3 | undefined };
 
@@ -99,7 +101,7 @@ export class Space {
   /** The flight to what is followed: how fast the eye is, and where it looks. */
   private readonly flight = { speed: new V(), at: new V(), turning: new V() };
   /** From where all of it is seen. */
-  private turn = 0.5;
+  private turn = FIRST_TURN;
   private placed = false;
 
   private held: Held | undefined;
@@ -223,6 +225,12 @@ export class Space {
     }
     if (calm()) this.jump();
     this.wake();
+  }
+
+  /** All of it, from the side from which it was seen at first. */
+  reset() {
+    this.turn = FIRST_TURN;
+    this.follow("all");
   }
 
   /** What stands out, and what stands back. */

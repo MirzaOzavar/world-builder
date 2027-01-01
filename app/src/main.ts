@@ -1174,7 +1174,11 @@ const join = async (work: () => Promise<unknown>) => {
 };
 const showGaps = () => showOwn("gaps", () => gapsPage(openRecord));
 const showRandom = (): Promise<void> =>
-  showOwn("random", async () => (await import("./random/page")).randomPage(place!, { overview: () => overview, save: saveRandom }));
+  showOwn("random", async () => (await import("./random/page")).randomPage(place!, { overview: () => overview, save: saveRandom, run, show: showRandom }));
+async function showRandomTable(id: string) {
+  (await import("./random/page")).openTable(place!, id);
+  await showRandom();
+}
 function saveRandom(draft: Draft, again: () => void) {
   const into = place!;
   run(
@@ -1473,6 +1477,8 @@ async function openFound({ kind, id, name, item, campaign }: Found) {
     case "note":
       await (openPage ? open(openPage) : closePage());
       return openNotes();
+    case "random_table":
+      return showRandomTable(id);
     case "creature": {
       await (openPage ? open(openPage) : closePage());
       const creature = (await backend.creatures()).find((c) => c.id === id);

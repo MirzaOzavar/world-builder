@@ -111,6 +111,7 @@ header[data-names="none"] { gap: 5px; }
 [data-names="none"] #status { flex: 1 1 60px; }
 [data-names="none"] #player-view span { display: none; }
 [data-tight] #focus { display: none; }
+[data-tight] :is(#world, #search) { min-width: 72px; }
 /* Their words are cut before anything leaves the window. */
 [data-names="none"] :is(#drive, #attention) { flex: 0 1 auto; min-width: 36px; overflow: hidden; }
 

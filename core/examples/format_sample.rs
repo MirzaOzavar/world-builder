@@ -311,6 +311,13 @@ fn fill(s: &mut Store) -> Result<()> {
         challenge: "1/2".into(),
         text: "Speed 20 ft.\n\nActions\nRusty Halberd. It hits.".into(),
     })?;
+    s.add(Body::RandomTable {
+        world: world.clone(),
+        name: "Names of the Salt Folk".into(),
+        gives: "people".into(),
+        people: "Salt Folk".into(),
+        entries: "Mirra\n{Tam|Tem} Dune\nOne of {2d6} sisters".into(),
+    })?;
     let combat = s.add(Body::Combat {
         campaign: campaign.clone(),
         name: "At the old lighthouse".into(),

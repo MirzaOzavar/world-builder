@@ -18,6 +18,7 @@ const LOOKS: Record<Exclude<Found["kind"], "record" | "category">, Look> = {
   creature: { color: "life", sign: "leaf" },
   campaign: { color: "campaign", sign: "book" },
   note: { color: "nation", sign: "note" },
+  random_table: { color: "economy", sign: "die" },
   step: { color: "session", sign: "list" },
 };
 

@@ -297,7 +297,7 @@ ${b(texts.gaps)} lists what you marked with the question mark as not decided yet
     id: "random",
     title: "Random generator",
     sign: "die",
-    words: "dice roll chance generate invent npc character city town village tavern dungeon guild god item quest name",
+    words: "dice roll chance generate invent npc character city town village tavern dungeon guild god item quest name table loot rumor road event",
     text: `
 When you need somebody or something at once, ${b(texts.randomGenerator)} makes it by chance. ${show("random")}
 
@@ -319,6 +319,23 @@ When you need somebody or something at once, ${b(texts.randomGenerator)} makes i
 Nothing is added to your world before that. The texts are in English and come from lists inside Eä, so it also works without the internet.
 
 > In a campaign the record goes into the campaign, for example to the potential quests.
+
+## Random tables
+Below the kinds stand lists from which one entry comes at a time: names of people, places and taverns, rumors, loot, and what happens on the road. They are quick enough for the table.
+1. Choose a table, then ${b(texts.random.roll)}. The newest result stands at the top.
+2. ${b(texts.random.keep)} makes a record of a result you like. A long one gets a short name, and the whole text stands on its page.
+
+## Your own tables
+1. Choose ${b(texts.random.newTable)}, or open one that comes with Eä and choose ${b(texts.random.copy)}.
+2. Say what it holds. That decides where its records go.
+3. Write one entry on each line, and save the table.
+
+- \`{2d6}\` in an entry rolls dice, and \`{red|green|blue}\` chooses one of these.
+- \`{Loot}\` takes an entry from the table of that name, yours or one of Eä.
+- Names of people can belong to a people, such as **Elf** or one of your own world. Then you find it under ${b(texts.random.people)} in the generator as well.
+- Your rumors, tavern names and names of places also come up on the pages of the generator.
+
+Your tables belong to the world and are there in all its campaigns. Players do not see them. The search finds them by their name and by their entries.
 `,
   },
 ];

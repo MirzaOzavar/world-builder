@@ -9,6 +9,16 @@ import { personName, READY_PEOPLES, settlementName, strangeName, type Sex } from
 import { capital, withArticle, Writer, type Known } from "./write";
 
 type Options = { people?: string; sex?: Sex; ground?: string };
+/** What the user's own tables give to a page. Nothing leaves it to the lists of Eä. */
+export type FromUser = {
+  /** Peoples that have names of their own there. */
+  peoples: string[];
+  person: (people: string) => string | undefined;
+  place: () => string | undefined;
+  /** An entry instead of one from the list of this name. */
+  entry: (list: string) => string | undefined;
+};
+const nothing: FromUser = { peoples: [], person: () => undefined, place: () => undefined, entry: () => undefined };
 type Saved = { category: string; campaign: string };
 type Role = {
   /** The word for them in the texts. */
@@ -66,6 +76,7 @@ type Now = {
   thing: string;
   /** Whether a record is called so already. */
   taken: (name: string) => boolean;
+  user: FromUser;
   /** Words of its own. */
   own: Record<string, string>;
 };
@@ -96,7 +107,7 @@ export const KINDS: Kind[] = [
       sub("noble", "Noble", "crown"), sub("mage", "Mage", "mage"), sub("priest", "Priest", "temple"),
       sub("criminal", "Criminal", "key"), sub("adventurer", "Adventurer", "map"), sub("villain", "Villain", "skull", { saved: villain }),
     ],
-    called: (now) => personName(now.writer, now.people!, now.sex),
+    called: (now) => nameOfPerson(now, now.people!, now.sex),
     parts: [
       { title: "Species", field: "species", text: (now) => now.people! },
       { title: "Status", field: "status", text: () => "Alive" },
@@ -122,7 +133,7 @@ export const KINDS: Kind[] = [
       sub("fortress", "Fortress", "castle", { people: [400, 5000], grounds: ["mountains", "hills", "river", "coast", "desert"], role: ruler("soldier", "Commander", "Castellan", "Marshal") }),
       sub("camp", "Camp", "camp", { people: [40, 400], grounds: ["mountains", "forest", "hills", "marsh", "desert"], role: ruler("adventurer", "Foreman|Forewoman", "Camp boss", "Head of the traders") }),
     ],
-    called: ({ writer, ground, sub }) => settlementName(writer, ground, sub.id === "fortress"),
+    called: ({ writer, ground, sub, user }) => user.place() ?? settlementName(writer, ground, sub.id === "fortress"),
     parts: [
       { title: "Type", field: "type", text: "{sub:Type}" },
       { title: "Population", field: "population", number: true, text: population },
@@ -320,13 +331,15 @@ export const kindOf = (id: string) => KINDS.find((k) => k.id === id)!;
 export const subOf = (kind: string, id: string) => kindOf(kind).subs.find((s) => s.id === id)!;
 
 /** Most people are human where nobody says otherwise. */
-const anyPeople = (writer: Writer) => (writer.chance() < 0.5 ? "Human" : writer.one(READY_PEOPLES));
+const anyPeople = ({ writer, user }: Pick<Now, "writer" | "user">) =>
+  writer.chance() < 0.5 ? "Human" : writer.one([...new Set([...READY_PEOPLES, ...user.peoples])]);
+const nameOfPerson = ({ writer, user }: Now, people: string, sex: Sex) => user.person(people) ?? personName(writer, people, sex);
 const anySex = (writer: Writer): Sex => writer.one(["woman", "man"]);
-const anyPerson = (now: Now) => personName(now.writer, now.people ?? anyPeople(now.writer), anySex(now.writer));
+const anyPerson = (now: Now) => nameOfPerson(now, now.people ?? anyPeople(now), anySex(now.writer));
 
 /** The words that mean something on this page only. `{sub:Type}` is the list of its kind. */
 function wordsOf(now: Now): Known {
-  const { writer, sub, sex, ground, own } = now;
+  const { writer, sub, sex, ground, own, user } = now;
   return (word) => {
     const [of, list] = word.split(":");
     if (list) return writer.write(`{${of === "ground" ? ground : sub.id}${list}}`, wordsOf(now));
@@ -342,6 +355,8 @@ function wordsOf(now: Now): Known {
       case "lastName": return anyPerson(now).split(" ").at(-1)!;
       case "town": return settlementName(writer, writer.one(everywhere));
       case "strongTown": return settlementName(writer, ground, true);
+      case "rumor":
+      case "innName": return user.entry(word);
       case "inn": return titled("{innName}", now);
       case "land": return strangeName(writer);
       case "god":
@@ -364,31 +379,34 @@ function newName(kind: Kind, now: Now): string {
   return name;
 }
 
-function newPerson({ writer, sub, people, taken }: Now): Person | undefined {
+function newPerson(now: Now): Person | undefined {
+  const { writer, sub, people, taken } = now;
   if (!sub.role) return undefined;
   const sex = anySex(writer);
-  const theirs = people ?? anyPeople(writer);
+  const theirs = people ?? anyPeople(now);
   const [man, woman = man] = writer.one(sub.role.titles).split("|");
-  let name = personName(writer, theirs, sex);
-  for (let i = 0; i < 50 && taken(name); i++) name = personName(writer, theirs, sex);
+  let name = nameOfPerson(now, theirs, sex);
+  for (let i = 0; i < 50 && taken(name); i++) name = nameOfPerson(now, theirs, sex);
   return { ...sub.role, name, title: sex === "woman" ? woman : man, people: theirs, sex, save: false };
 }
 
-type Wanted = Options & { taken?: (name: string) => boolean; chance?: () => number };
+type Wanted = Options & { taken?: (name: string) => boolean; chance?: () => number; user?: FromUser };
 
 export function make(kindId: string, subId: string, wanted: Wanted = {}): Made {
   const kind = kindOf(kindId);
   const chosen = subOf(kindId, subId);
   const writer = new Writer(LISTS, wanted.chance);
+  const user = wanted.user ?? nothing;
   const now: Now = {
     writer,
     sub: chosen,
     // A character has to be somebody. Where many live there can be all kinds of people.
-    people: wanted.people ?? (kindId === "character" ? anyPeople(writer) : undefined),
+    people: wanted.people ?? (kindId === "character" ? anyPeople({ writer, user }) : undefined),
     sex: wanted.sex ?? anySex(writer),
     ground: wanted.ground ?? writer.one(chosen.grounds ?? everywhere),
     thing: kindId === "item" ? writer.from(`${subId}Thing`) : "",
     taken: wanted.taken ?? (() => false),
+    user,
     own: { name: "{name}", short: "{short}" },
   };
   if (chosen.role) now.own[chosen.role.role] = `{${chosen.role.role}}`;
@@ -428,7 +446,7 @@ const shortName = (name: string) => (name.split(" ").length === 2 ? name.split("
 /** So that a name somebody typed is not taken for signs of Markdown. */
 const plain = (name: string) => name.replace(/[\\[\]*_`<>]/g, "\\$&");
 
-type Place = {
+export type Place = {
   inCampaign: boolean;
   /** Whether a category, by its key, is still there. */
   has: (category: string) => boolean;
@@ -437,6 +455,9 @@ type Place = {
 /** Where it goes: the category that fits best, or else the one above it. */
 export function categoryOf({ kind, sub }: Pick<Made, "kind" | "sub">, { inCampaign, has }: Place): string | undefined {
   const saved = { ...kindOf(kind).saved, ...subOf(kind, sub).saved };
+  return bestPlace(saved, { inCampaign, has });
+}
+export function bestPlace(saved: Saved, { inCampaign, has }: Place): string | undefined {
   const key = inCampaign ? saved.campaign : saved.category;
   return [key, key.split("/")[0]].find(has);
 }
@@ -474,7 +495,7 @@ export function asDraft(made: Made, place: Place): Draft {
     links: place.where && kindOf(kind).where ? [{ from: id, relation: kindOf(kind).where!, to: place.where }] : [],
   };
   if (other) {
-    const page = make("character", other.as, { people: other.people, sex: other.sex, chance: made.now.writer.chance });
+    const page = make("character", other.as, { people: other.people, sex: other.sex, chance: made.now.writer.chance, user: made.now.user });
     page.name = other.name;
     const job = page.parts.find((p) => p.field === "title_or_occupation")!;
     if (other.role !== "giver") job.text = other.title;

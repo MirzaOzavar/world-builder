@@ -64,6 +64,7 @@ fn every_version_has_a_sample_with_every_kind_of_item() {
         // of a session with 19, the place of the party with 20, and the date of
         // today with 21. What only some players see came with 25,
         // and the headings under which they find records with 26.
+        // Random tables came with 27.
         let expected = match version {
             ..4 => 19,
             4 => 20,
@@ -77,7 +78,8 @@ fn every_version_has_a_sample_with_every_kind_of_item() {
             20 => 31,
             21..25 => 32,
             25 => 33,
-            _ => 34,
+            26 => 34,
+            _ => 35,
         };
         assert_eq!(kinds.len(), expected, "version {version}: {kinds:?}");
     }

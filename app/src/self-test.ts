@@ -24,6 +24,7 @@ import { chosenColor, contrast, READABLE, resetColors, setUpColors } from "./own
 import { lookOfCategory } from "./look";
 import { colorOfLook } from "./network-draw";
 import { roman, stepsIn } from "./plan-text";
+import { READY } from "./random/tables";
 import { asDraft, canChange, KINDS, make, makePart, readable } from "./random/kinds";
 import { fromFile as regionsOf, PAINTABLE, toFile as regionsToFile } from "./regions";
 import type { ReliefMap } from "./relief";
@@ -5193,7 +5194,7 @@ async function steps() {
     const t = texts.random;
     click("#random");
     await until("the kinds", () => heading() === texts.randomGenerator);
-    equal(document.querySelectorAll("#random .tiles button").length, KINDS.length, "kinds");
+    equal(document.querySelectorAll("#random .tiles:not(.tables) button").length, KINDS.length, "kinds");
     click("#random .tiles button", "Settlement");
     equal(heading(), "Settlement", "the chosen kind");
     const ground = document.querySelector<HTMLSelectElement>("#random .options select")!;
@@ -5233,6 +5234,87 @@ async function steps() {
     await until("the page that was made", () => document.querySelector("#random .name"));
     equal([named().value, state().overview.records.length], ["Lower [Mirefold]", before], "after undoing");
     click("#random .back button", t.start);
+    await openRecord("Grey Inn");
+  });
+
+  await check("a random table of one's own is written, rolled, found, kept as records and brought back", async () => {
+    const t = texts.random;
+    const before = state().overview.records.length;
+    const write = (key: string, value: string) => {
+      const field = document.querySelector<HTMLInputElement>(`#random form [data-key="${key}"]`)!;
+      field.value = value;
+      field.dispatchEvent(new Event("input"));
+    };
+    const message = () => document.querySelector("#random .message")!.textContent;
+    const gives = (what: string) => {
+      const list = document.querySelector<HTMLSelectElement>("#random form select")!;
+      list.value = what;
+      list.dispatchEvent(new Event("change"));
+    };
+    const results = () => [...document.querySelectorAll("#random .rolled li > div")].map((e) => e.textContent!);
+
+    click("#random");
+    await until("the kinds", () => heading() === texts.randomGenerator);
+    for (const { name } of READY) {
+      click("#random .tables button", name);
+      equal(heading(), name, "a ready table");
+      click("#random .main");
+      click("#random .main");
+      equal(results().length, 2, `results of ${name}`);
+      click("#random .back button", t.start);
+    }
+
+    click("#random .new");
+    submit("#random form");
+    equal(message(), t.needsName, "without a name");
+    write("name", "Finds of the moor");
+    submit("#random form");
+    equal(message(), t.needsEntries, "without entries");
+    gives("loot");
+    write("entries", "A zinc thimble, {1d1+4} of them\n\nA {blue|blue} zinc cup");
+    submit("#random form");
+    await until("the new table", () => heading() === "Finds of the moor");
+    equal(document.querySelectorAll("#random .entries li").length, 2, "entries");
+    click("#random .main");
+    click("#random .main");
+    equal(results().sort(), ["A blue zinc cup", "A zinc thimble, 5 of them"], "what was rolled");
+
+    fill("#search", "thimble");
+    await until("the table among the results", () => document.querySelector(".results button")?.textContent?.includes("Finds of the moor"));
+    click(".results button", "Finds of the moor");
+    await until("the table", () => heading() === "Finds of the moor");
+    const wanted = [...document.querySelectorAll("#random .rolled li")].find((e) => e.textContent!.includes("cup"))!;
+    wanted.querySelector("button")!.click();
+    await opened("A blue zinc cup");
+    const record = state().overview.records.find((r) => r.name === "A blue zinc cup")!;
+    equal(state().overview.categories.filter((c) => c.records.includes(record.id)).map((c) => c.key), ["world_systems_phenomena/special_materials_artifacts"], "where it went");
+    click(".undone button", texts.undo);
+    await until("the table again", () => heading() === "Finds of the moor");
+    equal(state().overview.records.length, before, "after undoing");
+
+    // Names of a people of one's own are used for the pages too.
+    click("#random button", t.edit);
+    gives("people");
+    write("people", "Moorfolk");
+    write("entries", "Pell Underreed");
+    submit("#random form");
+    await until("the names", () => document.querySelector("#random .entries")?.textContent === "Pell Underreed");
+    click("#random .back button", t.start);
+    click("#random .tiles button", "Character");
+    const people = document.querySelector<HTMLSelectElement>("#random .options select")!;
+    people.value = "Moorfolk";
+    people.dispatchEvent(new Event("change"));
+    click("#random .tiles button", "Mage");
+    equal(document.querySelector<HTMLInputElement>("#random .name")!.value, "Pell Underreed", "a name of one's own");
+    click("#random .back button", t.start);
+
+    click("#random .tables button", "Finds of the moor");
+    click(`#random [aria-label="${t.deleteTable("Finds of the moor")}"]`);
+    await until("the kinds", () => heading() === texts.randomGenerator);
+    equal((await backend.randomTables()).length, 0, "tables");
+    click(".undone button", texts.undo);
+    await until("the table that came back", () => heading() === "Finds of the moor");
+    await backend.deleteRandomTable((await backend.randomTables())[0].id);
     await openRecord("Grey Inn");
   });
 

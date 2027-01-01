@@ -730,6 +730,9 @@ fn name_in_trash(store: &Store, view: &View, body: &Body) -> Result<Option<Strin
         | Body::Creature {
             world: of, name, ..
         }
+        | Body::RandomTable {
+            world: of, name, ..
+        }
         | Body::Relation {
             world: of, name, ..
         }
@@ -1408,6 +1411,7 @@ pub fn name_of(body: &Body) -> String {
         | Body::Category { name, .. }
         | Body::Template { name, .. }
         | Body::Creature { name, .. }
+        | Body::RandomTable { name, .. }
         | Body::Combat { name, .. }
         | Body::Fighter { name, .. }
         | Body::Card { name, .. } => name.clone(),
@@ -1454,6 +1458,7 @@ impl From<Match> for Found {
                 MatchKind::Record => "record",
                 MatchKind::Combat => "combat",
                 MatchKind::Creature => "creature",
+                MatchKind::RandomTable => "random_table",
                 MatchKind::Category => "category",
                 MatchKind::Campaign => "campaign",
                 MatchKind::Note => "note",

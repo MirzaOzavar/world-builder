@@ -2,6 +2,58 @@
 import { lines } from "./write";
 
 export const THINGS = {
+  // ---- for the table, one at a time ----
+  loot: lines(`
+    {3d6} copper, {1d8} silver and half of a theater ticket
+    {2d6} silver in a sock
+    {2d8*5} gold, all of it new, all of it with the same date
+    {wonderSmall}
+    {wonderSmall}
+    {wonderSmall}
+    {a smallThing}, wrapped in a page of an old diary
+    {a smallThing} with a name on it: {person}
+    A key with a number, {1d100}
+    A map of a house, with one room marked in red
+    A letter that was never sent. It is addressed to {person}
+    A purse of {2d10} gold that belongs to somebody in the next town
+    A bottle of good wine, already poisoned
+    Dried meat, a whetstone and a love poem in clumsy letters
+    Three rings, one of them {silver|gold|bone}, {1d6*10} gold together
+    A list of names. {person} is crossed out
+    A gem the size of a {pea|cherry|walnut}, {1d6*25} gold to the right buyer
+    A seal of {a society}
+    {1d4+1} healing potions, of which one is only red water
+    A dagger with {a sign} on the handle, {2d6} gold
+    A debt note: {person} owes {3d6*10} gold
+    A tooth. Whose tooth, nobody wants to know
+    A small idol of {a beast}, strangely warm
+    A very good hat`),
+  road: lines(`
+    A cart has lost a wheel. {person} asks for help and hides what is under the blanket.
+    The bridge is gone. It was there yesterday, say those who wait.
+    {person} sells pies, in the middle of nowhere, and they are still hot.
+    {1d4+2} robbers ask for a toll, and are so polite that it hurts.
+    A funeral passes by. The coffin is empty, and everybody knows it.
+    {beasts} follow at a distance and do not attack.
+    A signpost points the same name in two directions.
+    Rain, {1d4+1} hours of it, and the only shelter is {a ruinPlace}.
+    A riderless horse comes towards the party, with a full saddlebag.
+    A child sits beside the road and says that its parents will be back soon. The grass around it has not been walked on.
+    {person} travels the same way and talks. And talks.
+    Soldiers look for somebody whose description fits one of the party.
+    An inn that is on no map. The beds are excellent, and the calendar on the wall is wrong by {2d10+10} years.
+    Fresh graves, {1d6+3} of them, and one is open.
+    Two travellers quarrel over {a smallThing}, and both ask the party to decide.
+    The road is blocked by sheep. The shepherd has been asleep for two days.
+    Smoke behind the hill. Somebody is burning papers.
+    {person} challenges the strongest of the party, for honor and for {2d6} gold.
+    A tree full of shoes, in pairs. One pair would fit.
+    Pilgrims invite the party to sing along. They are going to {town}, which burned down long ago.
+    Fog. Somebody walks beside the party who was not there before.
+    A merchant gives away everything. “I will not need it after tonight.”
+    A very large footprint, filled with rain. The next one is {2d6+10} steps away.
+    Nothing happens, and that is noticed by everybody.`),
+
   // ---- small words ----
   beast: lines(`
     raven

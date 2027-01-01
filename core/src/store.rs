@@ -434,6 +434,7 @@ impl Store {
             | Body::Name { name, .. }
             | Body::PoliticalMap { name, .. }
             | Body::Creature { name, .. }
+            | Body::RandomTable { name, .. }
             | Body::Combat { name, .. }
             | Body::Step { name, .. }
                 if name.trim().is_empty() =>

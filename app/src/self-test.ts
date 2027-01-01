@@ -546,7 +546,7 @@ async function steps() {
       "| Ware | Price |\n| --- | --- |\n| Oil \\| lamp | 2 silver<br>or a favor |\n| | |\n| Rope | |",
       "what is stored",
     );
-    await openRecord("Yelda");
+    await openRecord("Akçakale");
     await openRecord("Rope and Lamp");
     equal(cells(), [["Ware", "Price"], ["Oil | lamp", "2 silver\nor a favor"], ["", ""], ["Rope", ""]], "read again");
     equal(table()!.querySelectorAll("tr:first-child th").length, 2, "the heading");
@@ -556,6 +556,8 @@ async function steps() {
     editor.commands.setTextSelection(4);
     await use("row-delete");
     equal([...table()!.querySelectorAll("th")].map((c) => c.textContent), ["Oil | lamp", "2 silveror a favor"], "the next row is the heading");
+    // What is done at once is undone at once.
+    await wait(600);
     await use("delete");
     equal(table(), null, "no table");
     equal(bar(), null, "nor its bar");

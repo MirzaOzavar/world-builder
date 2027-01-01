@@ -1109,6 +1109,7 @@ dialog small { color: var(--soft); }
 .player-page .code { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 8px 0; }
 .player-page .code label { flex: 1; min-width: 220px; }
 .player-page .code input { width: 100%; font-family: ui-monospace, monospace; font-size: 13px; }
+#ask .player-page + .warning[hidden] + button, #ask .player-page + .warning[hidden] + button + button { margin-top: 16px; }
 #ask .warning { color: var(--attention); }
 h3 { margin: 16px 0 6px; font-size: 15px; color: var(--soft); }
 .message { color: var(--error); }

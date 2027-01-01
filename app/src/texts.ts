@@ -664,7 +664,9 @@ export const texts = {
     careful: "The file is encrypted. Whoever has the file and the code can read it. The code is not kept anywhere, so note it down.",
     holds: (records: number, maps: number, pictures: number) =>
       `It holds ${records} ${records === 1 ? "record" : "records"}, ${maps} ${maps === 1 ? "map" : "maps"} and ${pictures} ${pictures === 1 ? "picture" : "pictures"}.`,
-    missing: (files: number) => `${files} ${files === 1 ? "file is" : "files are"} missing in it, because this computer does not have them yet or cannot read them.`,
+    missing: (files: number) => files === 1
+        ? "1 file is missing in it, because this computer does not have it yet or cannot read it."
+        : `${files} files are missing in it, because this computer does not have them yet or cannot read them.`,
     named: (names: string) => `Texts that are open name pages that are still hidden: ${names}. The player can read those names, but not open the pages.`,
   },
   who: {

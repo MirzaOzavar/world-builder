@@ -12,6 +12,7 @@ import {
   type Found, Named,
   type Opens,
   type Overview,
+  type Lettering,
   type PinLook,
   type Page,
   type Question,
@@ -45,7 +46,7 @@ import { icon, lookOf, paint, readLooks, topic, type Sign } from "./look";
 import { setUpAppearance } from "./appearance";
 import type { Clicked, MapScreen } from "./map";
 import { recordMenu } from "./menus";
-import { PARTS, type Place } from "./lines";
+import { PARTS, placeOf, type Place } from "./lines";
 import { Measure } from "./measure";
 import { Political } from "./political";
 import { showPainting } from "./political-tools";
@@ -60,8 +61,12 @@ import { gapsPage, showNotes } from "./notes";
 import { addPictureButton, gallery } from "./pictures";
 import { showPinIcons, type IconAndSize, type PinIcons } from "./pin-icons";
 import { askPinLook } from "./pin-form";
-import { filterOptions, passes } from "./pins";
+import { filterOptions, passes, signOf } from "./pins";
 import { plainShown } from "./plain-tables";
+import { buildingOf } from "./buildings";
+import { firstLettering } from "./lettering";
+import { isWater } from "./coast";
+import { showNamesPanel, type NamesPanel } from "./names-panel";
 import { askCreature } from "./creatures";
 import { chooseByKeys, resultsPage } from "./results";
 import { commandsFor, wantsCommands, type Command } from "./commands";
@@ -148,6 +153,8 @@ let roads: Roads;
 /** While a network of roads is made. */
 let automizer: Automizer | undefined;
 let namePins: NamePins | undefined;
+/** The panel for the name of one pin over the map. */
+let naming: NamesPanel | undefined;
 let forester: Forester | undefined;
 let environment: Environment | undefined;
 let journey: Journey;
@@ -1521,7 +1528,7 @@ function putToolsAway() {
   endCorrecting?.();
   endCorrecting = undefined;
   painting = false;
-  icons = automizer = forester = environment = namePins = undefined;
+  icons = automizer = forester = environment = namePins = naming = undefined;
   offerAutomizer();
   offerNamePins();
   offerEnvironment();
@@ -1581,7 +1588,7 @@ function showMapTools(view: MapView | undefined) {
     nameTool("shape", texts.correct, clean ? texts.correctHelp : texts.onlyClean);
     shape.onclick = () => {
       measure.stop();
-      const correcting = !!endCorrecting && !painting && !icons && !automizer && !namePins && !forester && !environment;
+      const correcting = !!endCorrecting && !painting && !icons && !automizer && !namePins && !naming && !forester && !environment;
       if (endCorrecting) stopCorrecting();
       if (!correcting && map && coast) endCorrecting = showCorrecting($("shaping"), map, coast.now, shownView, run, stopCorrecting);
       pressTools();
@@ -1591,7 +1598,7 @@ function showMapTools(view: MapView | undefined) {
   nameTool("shape", texts.shape, texts.shapeHelp);
   shape.onclick = () => {
     measure.stop();
-    if (painting || icons || automizer || namePins || forester || environment) stopCorrecting();
+    if (painting || icons || automizer || namePins || naming || forester || environment) stopCorrecting();
     const end = () => {
       endShaping($("shaping"), relief);
       pressTools();
@@ -1612,7 +1619,7 @@ function showMapTools(view: MapView | undefined) {
 
 /** Marks the tool that is in use. The others tell it themselves. */
 function pressTools() {
-  const others = painting || icons || automizer || namePins || forester || environment;
+  const others = painting || icons || automizer || namePins || naming || forester || environment;
   pressTool("shape", !others && !$("shaping").hidden);
   pressTool("paint-map", painting);
   pressTool("pin-icons", !!icons);
@@ -1698,7 +1705,9 @@ async function showMap() {
   const key = view && view.id + view.image + (in3d ? " 3D" : "") + (clean ? " clean" : "");
   if (key !== shownMap) {
     // The list of icons is as useful on the other view of the same map.
-    const choosing = icons && !!shownMap?.startsWith(view?.id ?? " ");
+    const same = !!shownMap?.startsWith(view?.id ?? " ");
+    const choosing = icons && same;
+    const named = same ? naming?.pin : undefined;
     shownMap = key;
     putToolsAway();
     roads.stop();
@@ -1725,6 +1734,7 @@ async function showMap() {
       showMapTools(view);
       if (!in3d) showMapFoot();
       if (choosing) startIcons();
+      if (named) startNaming(named);
     }
     // A new one is kept at once, so that corrections and other computers start from it.
     if (clean && !view.coast && coast) run(coast.now.save().then(refresh));
@@ -1747,6 +1757,7 @@ async function showMap() {
   journey.draw();
   party.draw();
   measure.draw();
+  naming?.refresh();
   forester?.refresh();
   environment?.refresh();
 }
@@ -1893,6 +1904,45 @@ function startIcons() {
   };
   icons = showPinIcons($("shaping"), marked, { pinOf, all, mark: (pins) => map?.mark(...pins), change, grow, sizeOfAll, run, done: stopCorrecting });
   endCorrecting = icons.end;
+  pressTools();
+}
+
+/** Writes the name of a pin over the map, and opens the panel that changes how. */
+async function writeName(id: string) {
+  const pin = pinOf(id);
+  if (!pin) return;
+  const kinds = coast?.map === shownView()?.id ? coast?.now.kinds : undefined;
+  const sign = signOf(pin);
+  await backend.setLettering(id, firstLettering(pin, { sign, alone: !buildingOf(sign), isWet: !!kinds && isWater(kinds, placeOf(pin)) }));
+  await refresh();
+  startNaming(id);
+}
+
+function startNaming(id: string) {
+  const into = map;
+  if (!into || !pinOf(id)?.lettering) return;
+  closeTools();
+  const keep = async (to: Lettering | null) => {
+    await backend.setLettering(id, to);
+    await refresh();
+  };
+  const remove = async () => {
+    const before = pinOf(id)?.lettering;
+    putToolsAway();
+    await keep(null);
+    if (before) offerUndo(texts.lettering.removed(labelOf(id)), () => run(keep(before)));
+  };
+  naming = showNamesPanel($("shaping"), {
+    pin: () => pinOf(id),
+    show: (pin) => into.letter(pin),
+    hold: (held) => into.holdName(held),
+    keep,
+    remove: () => run(remove()),
+    run,
+    done: stopCorrecting,
+  });
+  endCorrecting = naming.end;
+  markPins();
   pressTools();
 }
 
@@ -2199,6 +2249,9 @@ function pinMenu(id: string): Menu | undefined {
         { text: record ? texts.changeRecord : texts.linkRecord, sign: "link", run: () => askRecordOf(id) }],
       [
         { text: texts.changePin, sign: "picture", run: () => changePin(id) },
+        pin.lettering
+          ? { text: texts.lettering.change, sign: "text", help: texts.lettering.changeHelp, run: () => startNaming(id) }
+          : { text: texts.lettering.write, sign: "text", help: texts.lettering.writeHelp, run: () => run(writeName(id)) },
         { text: pin.open ? texts.hidePin : texts.showPin, sign: "eye", run: () => run(see()) },
       ],
       [...waysFrom({ pin: id }, [pin.x / PARTS, pin.y / PARTS]), { text: texts.roadFromHere, run: () => roads.choose(id) }],

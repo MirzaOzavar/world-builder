@@ -200,7 +200,7 @@ export function showNamePins(area: HTMLElement, window: Window): NamePins {
       return !!pin;
     },
     shown: (pins) => {
-      const looks = { open: false, template: null, note: "", icon: "", from_zoom: 0, size: 100, style: null };
+      const looks = { open: false, template: null, note: "", icon: "", from_zoom: 0, size: 100, style: null, lettering: null };
       return [
         ...pins,
         ...(draft ?? []).map((p): Pin => ({ ...looks, id: p.id, label: p.name, x: p.x, y: p.y, record: p.record ?? null, color: !p.on ? GREY : p.sure ? BLUE : ORANGE })),

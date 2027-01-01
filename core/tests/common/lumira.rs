@@ -259,6 +259,7 @@ pub fn lumira(s: &mut Store) -> Lumira {
                     from_zoom: 0,
                     size: 100,
                     style: None,
+                    lettering: None,
                     visibility: Visibility::Private,
                     home: Home::World,
                 },

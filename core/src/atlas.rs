@@ -1,6 +1,6 @@
 //! Maps, their pins, and the page a pin opens (design document, 6.2).
 
-use crate::model::{Body, Id};
+use crate::model::{Body, Id, Lettering};
 use crate::party::PartyPlace;
 use crate::store::Store;
 use crate::structure::new_section;
@@ -534,6 +534,20 @@ impl Store {
             _ => return Err(Error::NotFound(format!("road or pin {item}"))),
         }
         self.edit(scope, item, &seen, &new)
+    }
+
+    /// Writes the name of a pin over its map, or takes it away again.
+    pub fn set_lettering(&mut self, scope: Scope, pin: &str, to: Option<Lettering>) -> Result<()> {
+        if to.as_ref().is_some_and(|l| l.size == 0) {
+            return Err(Error::NotAllowed("letters cannot be 0 high".into()));
+        }
+        let seen = self.view(scope, Viewer::Owner)?.need(pin)?.body;
+        let mut new = seen.clone();
+        let Body::Pin { lettering, .. } = &mut new else {
+            return Err(Error::NotFound(format!("pin {pin}")));
+        };
+        *lettering = to;
+        self.edit(scope, pin, &seen, &new)
     }
 
     /// Keeps the colors of a political map, relative to the image of its map. Gives

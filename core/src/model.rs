@@ -25,6 +25,29 @@ pub enum CampaignMode {
     SeparateCopy,
 }
 
+/// The name of a pin in large letters over the map, as countries and seas have them on
+/// printed maps. The window draws it, and keeps every number within what it can show.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Lettering {
+    /// How high the letters are, in ten-thousandths of the longer side of the map.
+    pub size: u32,
+    /// From -100 to 100: a half circle with its ends up, a straight line, and a half
+    /// circle with its middle up.
+    pub curve: i32,
+    /// How far it is turned clockwise, in degrees.
+    pub turn: i32,
+    /// What is added between two letters, in percent of their height.
+    pub spacing: u32,
+    /// The kind of letters, such as "land" or "water". The window knows the names, and
+    /// shows what it does not know like land.
+    pub kind: String,
+    /// How far its middle is from the place of the pin, measured like that.
+    pub dx: i32,
+    pub dy: i32,
+    /// It stands there instead of the pin, which is not shown.
+    pub alone: bool,
+}
+
 /// Who may see something. New content is private.
 #[derive(
     Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
@@ -546,6 +569,8 @@ pub enum Body {
         size: u32,
         /// How what stands there looks in 3D, if not like the other buildings of the map.
         style: Option<String>,
+        /// How its name is written over the map, if it is.
+        lettering: Option<Lettering>,
         visibility: Visibility,
         home: Home,
     },

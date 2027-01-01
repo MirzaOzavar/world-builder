@@ -48,8 +48,8 @@ pub use headings::{Found, Heading};
 pub use index::in_words;
 pub use model::{
     Body, CampaignMode, CardKind, Certainty, Change, Condition, Content, Date, FieldKind, Home,
-    Hour, Id, Item, Month, Part, Period, Progress, Standing, Truth, Visibility, Week, When,
-    Writing,
+    Hour, Id, Item, Lettering, Month, Part, Period, Progress, Standing, Truth, Visibility, Week,
+    When, Writing,
 };
 pub use party::PartyPlace;
 pub use plan::{CardChange, NewCard, Plan, StepChange};
@@ -72,7 +72,7 @@ pub use words::{Chosen, MOST_PASSAGES, Passage, Wanted};
 
 /// Version of the stored and synchronized data. A computer that meets a higher
 /// number stops writing until the application is updated.
-pub const DATA_VERSION: u32 = 27;
+pub const DATA_VERSION: u32 = 28;
 
 pub const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 /// Record history and extra backups are kept this long.

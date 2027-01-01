@@ -180,6 +180,7 @@ fn everything_of_the_joined_record_is_on_the_one_that_stays() {
             from_zoom: 100,
             size: 100,
             style: None,
+            lettering: None,
             visibility: Visibility::Private,
             home: Home::World,
         })

@@ -5,6 +5,8 @@ import { crossings } from "./bridges";
 import type { Kinds } from "./coast";
 import type { Coast } from "./coast-map";
 import { make } from "./dom";
+import { middleOf } from "./lettering";
+import { FlatLetters, type Held } from "./letters-flat";
 import { beginning, PARTS, pathOf, type Place } from "./lines";
 import { dress, partySign, partyToken, pinInside } from "./pins";
 import { withoutTables } from "./plain-tables";
@@ -48,6 +50,10 @@ export interface MapScreen extends Surface {
   mark(...pins: string[]): void;
   /** Shows what stands at these pins in this size, before it is kept. Only in 3D. */
   grow?(pins: string[], percent: number): void;
+  /** Shows the name of a pin over the map another way, before it is kept. */
+  letter(pin: Pin): void;
+  /** Lets the user draw the name of a pin to another place, and no longer without one. */
+  holdName(held: Held | undefined): void;
   /** Shows all pins, and what stands there, in this size. */
   sizePins(percent: number): void;
   /** Shows the map so near, in percent of the size at which the whole of it fits. */
@@ -144,6 +150,7 @@ export class WorldMap implements MapScreen {
   private trailRenderer: L.Renderer | undefined;
   private pins: Pin[] = [];
   private passes = (_: Pin) => true;
+  private readonly names: FlatLetters;
   /** The zoom at which the whole map just fits. */
   private fitted = 0;
   private size = { width: 1, height: 1 };
@@ -186,6 +193,16 @@ export class WorldMap implements MapScreen {
     this.forget = onSetting("wheel", () => (this.map.options.wheelPxPerZoomLevel = WHEEL[setting("wheel")]));
     this.bar = new ZoomBar(element, (percent) => this.zoomTo(percent), () => this.reset());
     this.sizePins(view.pin_size);
+    this.names = new FlatLetters(this.map, {
+      size: () => this.size,
+      isShown: (pin) => this.passes(pin) && this.percent * 1.01 >= pin.from_zoom,
+      open: (pin, e) => {
+        const { u, v } = this.under(e);
+        L.DomEvent.stop(e);
+        if (!options.clickMap?.(Math.round(u * PARTS), Math.round(v * PARTS)) && e.detail < 2) options.openPin(pin);
+      },
+      menu: (pin, at) => options.menu?.({ pin }, at),
+    });
     this.circle.hidden = true;
     element.append(this.circle);
     this.ready = new Promise((resolve, reject) => {
@@ -255,6 +272,7 @@ export class WorldMap implements MapScreen {
       // Its element is made anew each time it is put on the map.
       marker.on("add", () => {
         dress(marker.getElement()!, pin, this.marked.includes(pin.id));
+        marker.getElement()!.classList.toggle("written", !!this.pins.find((p) => p.id === pin.id)?.lettering);
       });
       marker.on("dragend", () => {
         const { x, y } = this.parts(marker.getLatLng());
@@ -268,7 +286,19 @@ export class WorldMap implements MapScreen {
       });
       this.markers.set(pin.id, marker);
     }
+    this.names.show(pins);
     this.choose();
+  }
+
+  letter(pin: Pin) {
+    this.pins = this.pins.map((p) => (p.id === pin.id ? pin : p));
+    this.names.change(pin);
+    this.markers.get(pin.id)?.getElement()?.classList.toggle("written", !!pin.lettering);
+    this.choose();
+  }
+
+  holdName(held: Held | undefined) {
+    this.names.hold(held);
   }
 
   /** Shows only the pins that pass. */
@@ -283,12 +313,13 @@ export class WorldMap implements MapScreen {
     for (const pin of this.pins) {
       const marker = this.markers.get(pin.id)!;
       // A little less counts too.
-      const shown = this.passes(pin) && percent * 1.01 >= pin.from_zoom;
+      const shown = !pin.lettering?.alone && this.passes(pin) && percent * 1.01 >= pin.from_zoom;
       if (shown !== this.map.hasLayer(marker)) {
         if (shown) marker.addTo(this.map);
         else marker.remove();
       }
     }
+    this.names.choose();
   }
 
   get percent() {
@@ -343,6 +374,7 @@ export class WorldMap implements MapScreen {
   mark(...pins: string[]) {
     this.marked = pins;
     for (const [id, marker] of this.markers) marker.getElement()?.classList.toggle("marked", pins.includes(id));
+    this.names.mark(pins);
   }
 
   /** Shows these roads under the pins. Where two meet, no edge lies over the other. */
@@ -550,7 +582,10 @@ export class WorldMap implements MapScreen {
    * as far as the map reaches. One that can be seen well already stays, unless `always`. */
   reveal(id: string, always: boolean) {
     const pin = this.pins.find((p) => p.id === id);
-    if (pin) this.bring(this.place(pin.x, pin.y), pin.from_zoom, always);
+    if (!pin) return;
+    // Without its pin only the name is there to be seen.
+    const at = pin.lettering?.alone ? middleOf(pin, pin.lettering) : { u: pin.x / PARTS, v: pin.y / PARTS };
+    this.bring(this.place(at.u * PARTS, at.v * PARTS), pin.from_zoom, always);
   }
 
   revealPlace(at: Place, always: boolean) {

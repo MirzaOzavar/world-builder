@@ -13,6 +13,9 @@ import { brushForest, takenBack } from "./forests";
 import { CELL, cellsOf, follow, HIGHEST, isWood, LOWEST, type Relief } from "./heights";
 import { Overlay } from "./overlay";
 import type { Political } from "./political";
+import { HELD, middleOf } from "./lettering";
+import { LandLetters } from "./letters-3d";
+import type { Held } from "./letters-flat";
 import { beginning, PARTS, pathOf, type Place } from "./lines";
 import { handleClass, type Handle, type MapScreen, type Options, type PartyStand, type Trail, type View } from "./map";
 import { buildingOf } from "./buildings";
@@ -175,6 +178,13 @@ export class ReliefMap implements MapScreen {
   private handles: { element: HTMLElement; spot: Place; ground: THREE.Vector3 }[] = [];
   private readonly way = new WayBands((u, v) => this.surfaceAt(u, v), (u, v) => this.isFresh(u, v));
   private readonly measured = new WayBands((u, v) => this.surfaceAt(u, v), (u, v) => this.isFresh(u, v));
+  private readonly names = new LandLetters({
+    height: (u, v) => this.surfaceAt(u, v),
+    size: () => ({ wide: this.wide, deep: this.deep }),
+    changed: () => this.wake(),
+  });
+  /** The name that the user can draw to another place. */
+  private held: Held | undefined;
   private ends: { element: HTMLElement; spot: Place; ground: THREE.Vector3 }[] = [];
   private readonly token = make("div", "", "party");
   private trail: Trail | undefined;
@@ -287,7 +297,7 @@ export class ReliefMap implements MapScreen {
     Object.assign(this.controls, { enableDamping: !calm(), dampingFactor: 0.14, zoomToCursor: true, maxPolarAngle: 1.45, minDistance: 0.5, zoomSpeed: WHEEL[setting("wheel")] });
     this.controls.addEventListener("change", () => this.wake());
     this.controls.addEventListener("start", () => (this.flight = undefined));
-    scene.add(this.sky, sun, sun.target, ground, this.base, this.sides, circle, this.scenery.group, this.roads.mesh, this.bent.mesh, this.way.mesh, this.way.hidden, this.measured.mesh, this.measured.hidden);
+    scene.add(this.sky, sun, sun.target, ground, this.base, this.sides, circle, this.scenery.group, this.roads.mesh, this.bent.mesh, this.way.mesh, this.way.hidden, this.measured.mesh, this.measured.hidden, this.names.group);
     this.token.append(partyToken());
     addGround(ground.material, this.look, () => this.blend.used);
     addWater(ground.material, this.clock, this.shore, this.day, this.sea, this.blend);
@@ -477,6 +487,7 @@ export class ReliefMap implements MapScreen {
     this.bent.settle();
     this.way.settle();
     this.measured.settle();
+    this.names.settle();
     for (const { spot, ground } of [...this.ends, ...this.handles, ...(this.stands ? [this.stands] : [])]) this.point(spot[0], spot[1], ground);
     this.travel(this.walked);
     this.renderer.shadowMap.needsUpdate = true;
@@ -588,11 +599,7 @@ export class ReliefMap implements MapScreen {
 
   /** Where on the map something in the window is. */
   under(at: { clientX: number; clientY: number }): { u: number; v: number } | undefined {
-    const box = this.box.getBoundingClientRect();
-    const spot = new THREE.Vector2(((at.clientX - box.left) / box.width) * 2 - 1, 1 - ((at.clientY - box.top) / box.height) * 2);
-    const ray = new THREE.Raycaster();
-    ray.setFromCamera(spot, this.camera);
-    const { origin, direction } = ray.ray;
+    const { origin, direction } = this.rayTo(at).ray;
     if (direction.y > -1e-4) return;
     const end = (LOWEST * this.high - 0.01 - origin.y) / direction.y;
     for (let t = Math.max(0, (HIGHEST * this.high - origin.y) / direction.y); t <= end; t += 0.01) {
@@ -669,9 +676,11 @@ export class ReliefMap implements MapScreen {
     });
     box.addEventListener("pointerup", end);
     box.addEventListener("pointercancel", end);
+    this.listenToNames();
     box.addEventListener("pointerleave", () => this.drawCircle(undefined));
     let pressed: PointerEvent | undefined;
     box.addEventListener("pointerdown", (e) => (pressed = e), true);
+    const nameAt = (e: MouseEvent) => (this.brush || box.classList.contains("shaping") ? undefined : this.nameAt(e));
     const roadAt = (e: MouseEvent) => {
       const spot = !this.brush && !box.classList.contains("shaping") && this.lines.length ? this.under(e) : undefined;
       if (!spot) return;
@@ -685,6 +694,8 @@ export class ReliefMap implements MapScreen {
       if (turned || (e.target as Element).closest(".pin")) return;
       const spot = options.clickMap && !box.classList.contains("shaping") && this.under(e);
       if (spot && options.clickMap!(Math.round(spot.u * PARTS), Math.round(spot.v * PARTS))) return;
+      const name = nameAt(e);
+      if (name) return void (name !== this.held?.pin && e.detail < 2 && options.openPin(name));
       const road = options.openRoad && roadAt(e);
       // The second click of a double-click is not meant for the road.
       const at = road && e.detail < 2 && this.under(e);
@@ -693,13 +704,95 @@ export class ReliefMap implements MapScreen {
     onRightClick(box, (e) => {
       // Pins and the party answer for themselves. With a brush this button turns the map.
       if (this.brush || box.classList.contains("shaping") || (e.target as Element).closest(".pin, .party-now, .road-joint, .zoom-bar")) return;
+      const name = nameAt(e);
+      if (name) return options.menu?.({ pin: name }, { x: e.clientX, y: e.clientY });
       const spot = this.under(e);
       if (spot) options.menu?.({ road: options.openRoad && roadAt(e), at: [spot.u, spot.v] }, { x: e.clientX, y: e.clientY });
     });
     box.addEventListener("dblclick", (e) => {
-      const spot = !box.classList.contains("shaping") && this.under(e);
+      const spot = !box.classList.contains("shaping") && !nameAt(e) && this.under(e);
       if (spot) options.addPin?.(Math.round(spot.u * PARTS), Math.round(spot.v * PARTS));
     });
+  }
+
+  private rayTo(at: { clientX: number; clientY: number }) {
+    const box = this.box.getBoundingClientRect();
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(((at.clientX - box.left) / box.width) * 2 - 1, 1 - ((at.clientY - box.top) / box.height) * 2), this.camera);
+    return ray;
+  }
+
+  /** The name over the map that is clicked there, unless a mountain is before it. */
+  private nameAt(at: { clientX: number; clientY: number }): string | undefined {
+    if (this.names.isEmpty) return;
+    const ray = this.rayTo(at);
+    const spot = this.under(at);
+    const far = spot ? this.point(spot.u, spot.v).distanceTo(this.camera.position) + 0.05 : Infinity;
+    return this.names.under(ray, far).find(({ pin, opacity }) => opacity >= HELD || pin === this.held?.pin)?.pin;
+  }
+
+  /** The pointer shows what is a name, and draws the one that is being changed. */
+  private listenToNames() {
+    const { box } = this;
+    let moving: { from: { u: number; v: number }; begin: { u: number; v: number }; to?: { u: number; v: number } } | undefined;
+    const isMap = (e: Event) => e.target === this.renderer.domElement;
+    box.addEventListener(
+      "pointerdown",
+      (e) => {
+        if (!this.held || e.button !== 0 || !isMap(e) || this.nameAt(e) !== this.held.pin) return;
+        const pin = this.markers.get(this.held.pin)?.pin;
+        const from = this.under(e);
+        if (!pin?.lettering || !from) return;
+        // Else the map would turn.
+        e.stopImmediatePropagation();
+        box.setPointerCapture(e.pointerId);
+        moving = { from, begin: middleOf(pin, pin.lettering) };
+      },
+      true,
+    );
+    box.addEventListener("pointermove", (e) => {
+      if (!moving) {
+        if (!e.buttons) box.classList.toggle("over-name", isMap(e) && !box.classList.contains("shaping") && !!this.nameAt(e));
+        return;
+      }
+      const spot = this.under(e);
+      if (!spot || !this.held) return;
+      const part = (n: number) => Math.min(1, Math.max(0, n));
+      moving.to = { u: part(moving.begin.u + spot.u - moving.from.u), v: part(moving.begin.v + spot.v - moving.from.v) };
+      this.names.move(this.held.pin, moving.to);
+    });
+    const end = () => {
+      const to = moving?.to;
+      moving = undefined;
+      if (to) this.held?.drag(to);
+    };
+    box.addEventListener("pointerup", end);
+    box.addEventListener("pointercancel", end);
+  }
+
+  /** The names over the map, for the self-test, and where each is seen in the window. */
+  get written() {
+    const box = this.box.getBoundingClientRect();
+    return this.names.now.map(({ middle, ...name }) => {
+      const spot = middle.clone().project(this.camera);
+      return { ...name, clientX: box.left + ((spot.x + 1) / 2) * box.width, clientY: box.top + ((1 - spot.y) / 2) * box.height };
+    });
+  }
+
+  letter(pin: Pin) {
+    const shown = this.markers.get(pin.id);
+    if (!shown) return;
+    const rebuild = !!shown.pin.lettering?.alone !== !!pin.lettering?.alone;
+    shown.pin = pin;
+    shown.element.classList.toggle("written", !!pin.lettering);
+    this.names.change(pin);
+    if (rebuild) this.build();
+  }
+
+  holdName(held: Held | undefined) {
+    this.held = held;
+    this.box.classList.toggle("holding-name", !!held);
+    this.names.hold(held?.pin);
   }
 
   private drawCircle(spot: { u: number; v: number } | undefined, size = this.brushSize) {
@@ -1075,7 +1168,11 @@ export class ReliefMap implements MapScreen {
 
   reveal(id: string, always: boolean) {
     const shown = this.markers.get(id);
-    if (shown) this.bring(shown.ground, shown.pin.from_zoom, always);
+    if (!shown) return;
+    const { lettering, from_zoom } = shown.pin;
+    // Without its pin only the name is there to be seen.
+    const name = lettering?.alone && middleOf(shown.pin, lettering);
+    this.bring(name ? this.point(name.u, name.v) : shown.ground, from_zoom, always);
   }
 
   revealPlace([u, v]: Place, always: boolean) {
@@ -1130,6 +1227,7 @@ export class ReliefMap implements MapScreen {
       element.title = [pin.label, withoutTables(pin.note)].filter(Boolean).join("\n");
       element.tabIndex = 0;
       element.setAttribute("role", "button");
+      element.classList.toggle("written", !!pin.lettering);
       dress(element, pin, this.marked.includes(pin.id));
       const spot = { u: pin.x / PARTS, v: pin.y / PARTS };
       const kind = buildingOf(signOf(pin));
@@ -1141,13 +1239,14 @@ export class ReliefMap implements MapScreen {
       this.labels.append(element);
     }
     for (const shown of this.markers.values()) shown.width = shown.element.querySelector("span")!.offsetWidth;
+    this.names.show(pins);
     this.build();
   }
 
   /** Puts the buildings at the pins, and the pins above them. */
   private build() {
     this.worked = true;
-    const all = [...this.markers.values()];
+    const all = [...this.markers.values()].filter(({ pin }) => !pin.lettering?.alone);
     for (const shown of all) {
       const { standing } = shown;
       shown.tall = standing ? tallOf(standing.kind) * sizeOf(standing.kind, this.sized(standing)) + 0.01 : 0;
@@ -1446,6 +1545,7 @@ export class ReliefMap implements MapScreen {
   mark(...pins: string[]) {
     this.marked = pins;
     for (const [id, shown] of this.markers) shown.element.classList.toggle("marked", pins.includes(id));
+    this.names.mark(pins);
     this.wake();
   }
 
@@ -1517,6 +1617,7 @@ export class ReliefMap implements MapScreen {
     const { camera } = this;
     const { width, height } = this.size();
     const { percent } = this;
+    this.names.look(camera, height, (pin) => this.passes(pin) && isNear(percent, pin.from_zoom));
     const spot = new THREE.Vector3();
     const near = [...this.markers.values()].map((shown) => ({ shown, away: shown.ground.distanceToSquared(camera.position) }));
     const first = (id: string) => (this.marked.includes(id) ? 1 : 0);
@@ -1532,7 +1633,7 @@ export class ReliefMap implements MapScreen {
       const half = this.halfOf(shown);
       const [x, y] = [((spot.x + 1) / 2) * width, ((1 - spot.y) / 2) * height - half - LINE];
       const inside = spot.z < 1 && x > -200 && x < width + 40 && y > -40 && y < height + 40;
-      element.hidden = !inside || !this.passes(pin) || !isNear(percent, pin.from_zoom);
+      element.hidden = !inside || !!pin.lettering?.alone || !this.passes(pin) || !isNear(percent, pin.from_zoom);
       if (element.hidden) return;
       element.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
       element.style.zIndex = String(near.length - i);
@@ -1948,6 +2049,7 @@ export class ReliefMap implements MapScreen {
     this.bent.close();
     this.way.close();
     this.measured.close();
+    this.names.close();
     this.bar.remove();
     this.controls.dispose();
     for (const thing of [this.ground, this.base, this.sides, this.circle]) {

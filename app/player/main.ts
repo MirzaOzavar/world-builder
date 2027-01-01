@@ -84,7 +84,7 @@ const asView = (m: PlayerMap): MapView => ({
   ...m,
   open: true,
   political: m.political.map((p) => ({ ...p, open: true })),
-  pins: m.pins.map((p) => ({ ...p, open: true, template: null })),
+  pins: m.pins.map((p) => ({ ...p, open: true, template: null, lettering: null })),
   roads: m.roads.map((r) => ({ ...r, open: true, automatic: false })),
   party: m.party && { x: m.party[0], y: m.party[1], moved: 0, hidden: false, open: true },
 });

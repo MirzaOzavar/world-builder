@@ -40,9 +40,9 @@ use update::{Check, Updates};
 use view::{Found, Named, Overview, PageView, Sent, TieView};
 use world_builder_core::{
     Audience, Body, CampaignMode, Choice, Chosen, Content, Draft, DriveTransport, Error, FieldKind,
-    Filed, FolderTransport, Heading, Home, Id, Joined, Month, NewRoad, Outcome, Period, PinOpens,
-    PlayerCopy, Progress, Recovered, RoadChanges, Scope, Store, SystemClock, Today, Transport,
-    Truth, Viewer, Visibility, Wanted, Week, When, Writing, new_section,
+    Filed, FolderTransport, Heading, Home, Id, Joined, Lettering, Month, NewRoad, Outcome, Period,
+    PinOpens, PlayerCopy, Progress, Recovered, RoadChanges, Scope, Store, SystemClock, Today,
+    Transport, Truth, Viewer, Visibility, Wanted, Week, When, Writing, new_section,
 };
 
 type Answer<T> = Result<T, String>;
@@ -1961,6 +1961,7 @@ fn new_pin(map: Id, record: Option<Id>, title: String, x: u32, y: u32) -> Body {
         from_zoom: 0,
         size: 100,
         style: None,
+        lettering: None,
         visibility: Visibility::Private,
         home: Home::World,
     }
@@ -2247,6 +2248,12 @@ fn change_pin(app: State<App>, place: Id, pin: Id, look: Look) -> Answer<()> {
             _ => false,
         })
     })
+}
+
+/// Writes the name of a pin over its map, or takes it away again.
+#[tauri::command(async)]
+fn set_lettering(app: State<App>, place: Id, pin: Id, to: Option<Lettering>) -> Answer<()> {
+    write(&app, |s| s.set_lettering(s.scope_of(&place)?, &pin, to))
 }
 
 /// Takes the pin off the map. Its record stays.
@@ -2651,6 +2658,7 @@ fn main() {
             travel_back,
             set_party,
             change_pin,
+            set_lettering,
             remove_pin,
             add_road,
             change_roads,

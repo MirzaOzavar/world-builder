@@ -24,6 +24,7 @@ fn pin(map: &str, record: Option<&Id>, title: &str) -> Body {
         from_zoom: 100,
         size: 100,
         style: None,
+        lettering: None,
         visibility: Visibility::Private,
         home: Home::World,
     }
@@ -907,4 +908,51 @@ fn a_road_that_was_shaped_by_hand_keeps_its_way() {
     done(x.s.pc.sync(&x.s.cloud));
     done(x.s.mac.sync(&x.s.cloud));
     assert_eq!(x.s.mac.get(&road).unwrap().body, shaped);
+}
+
+#[test]
+fn the_name_of_a_pin_can_be_written_over_the_map() {
+    let Roads { mut x, a, .. } = with_road();
+    let world = x.world.clone();
+    let w = Scope::World(&world);
+    let of = |s: &Store, scope: Scope| {
+        let page = s.view(scope, Viewer::Owner).unwrap().map(&x.map).unwrap();
+        let row = page.pins.into_iter().find(|p| p.pin.id == a).unwrap();
+        match row.pin.body {
+            Body::Pin { lettering, .. } => lettering,
+            _ => unreachable!(),
+        }
+    };
+    let large = Lettering {
+        size: 400,
+        curve: 30,
+        turn: -10,
+        spacing: 50,
+        kind: "land".into(),
+        dx: -1_000,
+        dy: 2_000,
+        alone: true,
+    };
+    let none = Lettering {
+        size: 0,
+        ..large.clone()
+    };
+    assert_eq!(of(&x.s.pc, w), None);
+    x.s.pc.set_lettering(w, &a, Some(large.clone())).unwrap();
+    assert!(x.s.pc.set_lettering(w, &a, Some(none)).is_err());
+    let map = x.map.clone();
+    let on_map = x.s.pc.set_lettering(w, &map, Some(large.clone()));
+    assert!(on_map.is_err());
+    let keep = CampaignMode::KeepDifferences;
+    let main = x.s.pc.create_campaign(&world, "Main", keep).unwrap();
+    let c = Scope::Campaign(&main);
+    assert_eq!(of(&x.s.pc, c), Some(large.clone()));
+    x.s.pc.set_lettering(c, &a, None).unwrap();
+    assert_eq!(of(&x.s.pc, w), Some(large.clone()));
+    // It is nothing to approve.
+    assert!(x.s.pc.proposals(&main).unwrap().is_empty());
+    done(x.s.pc.sync(&x.s.cloud));
+    done(x.s.mac.sync(&x.s.cloud));
+    assert_eq!(of(&x.s.mac, c), None);
+    assert_eq!(of(&x.s.mac, w), Some(large));
 }

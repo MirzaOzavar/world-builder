@@ -60,6 +60,7 @@ const LIST: [string, [Ways, string][]][] = [
     words.onMap,
     [
       [[[words.doubleClick]], words.addPin],
+      [[KEYS.resetCamera], words.resetCamera],
       [[KEYS.stop], words.stop],
     ],
   ],
@@ -96,7 +97,7 @@ export function showShortcuts() {
   ask(texts.shortcuts, "", [all, button(texts.close, () => dialog.close())]);
 }
 
-const isWriting = (at: Element | null) =>
+export const isWriting = (at: Element | null) =>
   !!at?.closest("input:not([type=checkbox], [type=radio], [type=range]), textarea, select, [contenteditable=true]");
 
 export function setUpShortcuts() {

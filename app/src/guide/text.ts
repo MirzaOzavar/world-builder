@@ -302,6 +302,7 @@ A world can have many maps: the whole world, a region, a town, the cellar of an 
 
 ## Move around
 - Scroll to zoom, or use the bar at the bottom right. Its percentage takes you back to the whole map.
+- Lost your way? The camera at the end of that bar, or the key \`R\`, shows the map again as it was when you opened it: **${texts.resetCamera}**.
 - Drag to move. In 3D, drag turns the map and the right button moves it.
 
 ## Two ways to look at it
@@ -518,6 +519,8 @@ It has three views, all made from your [links](links):
 - ${b(networkView.links.name)}: every link as dots and lines. Click ${b(texts.linkKinds.ally)}, ${b(texts.linkKinds.enemy)} or the others to show or hide them. ${b(texts.show3d)} lets you fly through it.
 - ${b(networkView.family.name)}: from “parent of”, “married to” and “sibling of”.
 - ${b(networkView.organizations.name)}: from “member of”, “leads”, “part of” and similar links.
+
+If you get lost, ${b(texts.resetCamera)} or the key \`R\` shows everything again, in 2D and in 3D. With the map beside it, \`R\` is for the one under the pointer.
 
 Click a dot or card to open its page. The network then moves to that record.
 

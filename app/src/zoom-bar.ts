@@ -1,7 +1,11 @@
 // The bar in the corner of a map: how near it is seen, from a quarter of the size at
 // which the whole of it fits to five times that. The mouse wheel goes further.
 import { button, make } from "./dom";
+import { KEYS } from "./keys";
+import { icon } from "./look";
+import { canReset } from "./reset-camera";
 import { texts } from "./texts";
+import { tells } from "./tip";
 
 export const [LEAST_ZOOM, MOST_ZOOM, WHOLE_MAP] = [25, 500, 100];
 /** Equal ways on the bar are equal factors, so it is as fine near one end as near the other. */
@@ -25,12 +29,15 @@ export class ZoomBar {
   private readonly shown = button("", () => this.change(WHOLE_MAP));
   private readonly less = button("−", () => this.change(nextZoom(this.percent, -1)));
   private readonly more = button("+", () => this.change(nextZoom(this.percent, 1)));
+  private readonly reset: HTMLButtonElement;
+  private readonly forget: () => void;
   private percent = 0;
 
-  /** `change` shows the map so near, and then calls `show`. */
+  /** `change` shows the map so near, and then calls `show`. `reset` shows it as at first. */
   constructor(
     element: HTMLElement,
     private readonly change: (percent: number) => void,
+    reset: () => void,
   ) {
     const { area, input, shown, less, more } = this;
     Object.assign(input, { type: "range", min: "0", max: String(PLACES), step: "1" });
@@ -43,7 +50,11 @@ export class ZoomBar {
       one.title = text;
       one.setAttribute("aria-label", text);
     }
-    area.append(less, input, more, shown);
+    this.reset = tells(button("", reset, "reset"), texts.resetCamera, KEYS.resetCamera);
+    this.reset.append(icon("camera"));
+    this.forget = canReset(element, reset);
+    shown.className = "shown";
+    area.append(less, input, more, shown, this.reset);
     // What is done here is not meant for the map below.
     for (const kind of ["pointerdown", "mousedown", "touchstart", "click", "dblclick", "contextmenu", "wheel"]) {
       area.addEventListener(kind, (event) => event.stopPropagation(), { passive: true });
@@ -67,6 +78,7 @@ export class ZoomBar {
   }
 
   remove() {
+    this.forget();
     this.area.remove();
   }
 }

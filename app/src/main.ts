@@ -1559,9 +1559,6 @@ function showMapTools(view: MapView | undefined) {
       run(saveMap().then(refresh));
     }),
   );
-  const seen = $("map-seen");
-  seen.hidden = !view;
-  if (view) seen.replaceChildren(eye(view.name, view.open, (to) => openMap(view, to)));
   $("layers").hidden = !view;
   nameTool("pin-icons", texts.pinIcons, texts.pinIconsHelp);
   $("pin-icons").onclick = () => (icons ? stopCorrecting() : startIcons());
@@ -1669,6 +1666,10 @@ async function showMap() {
   name.dataset.map = view?.id ?? "";
   $("add-map").hidden = !!view;
   if (view) withIcon(name, "map", view.name);
+  // Whoever shows the screen to players sees at once whether they know this map.
+  const seen = $("map-seen");
+  seen.hidden = !view;
+  if (view) seen.replaceChildren(eye(view.name, view.open, (to) => openMap(view, to)));
   const in3d = !!view && isIn3d(view.id);
   const clean = !!view && isClean(view.id);
   if (coast && coast.map !== view?.id) {

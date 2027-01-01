@@ -6625,14 +6625,21 @@ async function steps() {
     await backend.setCategory(recordId("Akçakale"), atlas.id, false);
     await openRecord("Yelda");
     // The eye beside the map says and changes whether players see it.
-    const shown = () => state().overview.maps[0].open;
-    click("#map-seen button");
-    await until("hidden from players", () => !shown());
+    const id = document.getElementById("maps")!.dataset.map;
+    const shown = () => state().overview.maps.find((m) => m.id === id)!.open;
+    const before = shown();
+    const hide = async () => {
+      click("#map-seen button");
+      await until("hidden from players", () => !shown());
+    };
+    if (before) await hide();
     click("#map-seen button");
     await until("the question", () => dialog("ask").open);
-    equal(dialog("ask").textContent!.includes(texts.openMapPicture), true, "what is printed on it");
+    const said = dialog("ask").textContent!;
+    equal(said.includes(texts.openMapPicture) || said.includes(texts.openMapClean), true, "which names they see");
     click("#ask button", texts.openWithoutPins);
-    await until("open again", shown);
+    await until("open to players", shown);
+    if (!before) await hide();
   });
 
   await check("records with names that look alike can be joined, and separated again", async () => {

@@ -18,6 +18,7 @@ type Tell = {
   change: (work: () => Promise<unknown>) => void;
   /** Asks first. `done` is called when they are gone. */
   remove: (records: Named[], done: () => void) => void;
+  print: (records: Named[]) => void;
 };
 
 /** Whether all of these records may be put in a category, and taken out of it. A campaign
@@ -53,7 +54,11 @@ export class Selection {
     const add = button(texts.addTo, () => this.askWhere(false));
     const move = button(texts.moveTo, () => this.askWhere(true));
     const remove = bin(texts.deleteChosen, () => this.tell.remove(this.records(), () => this.stop()));
-    this.needs = [add, move, remove];
+    const print = button("", () => this.tell.print(this.records()), "print");
+    print.append(icon("print"));
+    print.title = texts.printing.chosen;
+    print.setAttribute("aria-label", texts.printing.chosen);
+    this.needs = [add, move, print, remove];
     const head = make("div");
     head.append(this.count, button(texts.selectAll, () => this.all()), close);
     const does = make("div");
@@ -150,6 +155,7 @@ export class Selection {
         [
           { text: texts.moveTo, sign: "folder", run: () => this.askWhere(true) },
           { text: texts.addTo, sign: "plus", run: () => this.askWhere(false) },
+          { text: texts.printing.open, sign: "print", run: () => this.tell.print(this.records()) },
         ],
         [{ text: texts.stopSelecting, sign: "close", run: () => this.stop() }],
         [{ text: texts.deleteChosen, sign: "trash", deletes: true, run: () => this.tell.remove(this.records(), () => this.stop()) }],

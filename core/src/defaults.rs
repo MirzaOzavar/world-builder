@@ -107,16 +107,16 @@ type Fields = &'static [(&'static str, Kind)];
 #[rustfmt::skip]
 const TEMPLATES: [(&str, &str, Fields); 5] = [
     ("character", "Character", &[
-        ("Species", Text), ("Status", Choice(&["Alive", "Dead", "Missing"])), ("Title or occupation", Text),
+        ("Species", Text), ("Status", Choice(&["Alive", "Dead", "Missing"])), ("Born", Kind::Date), ("Died", Kind::Date), ("Title or occupation", Text),
         ("Appearance", Text), ("Personality", Text), ("Goals", Text), ("Home", To("lives_in")), ("Member of", To("member_of")),
     ]),
     ("settlement", "Settlement", &[
-        ("Type", Text), ("Population", Number), ("Region", To("located_in")), ("Ruler", From("governs")),
+        ("Type", Text), ("Population", Number), ("Founded", Kind::Date), ("Destroyed", Kind::Date), ("Region", To("located_in")), ("Ruler", From("governs")),
         ("Trade and resources", Text), ("Defenses", Text), ("Residents", From("lives_in")),
     ]),
     ("organization", "Organization", &[
         ("Type", Text), ("Purpose", Text), ("Leader", From("leads")), ("Headquarters", To("located_in")),
-        ("Founded", Kind::Date), ("Symbol", Text), ("Members", From("member_of")),
+        ("Founded", Kind::Date), ("Dissolved", Kind::Date), ("Symbol", Text), ("Members", From("member_of")),
     ]),
     ("deity", "Deity", &[
         ("Domains", Text), ("Symbol", Text), ("Realm", To("lives_in")), ("Teachings", Text), ("Holy days", Text),
@@ -127,6 +127,15 @@ const TEMPLATES: [(&str, &str, Fields); 5] = [
         ("Rewards", Text), ("Outcome", Text),
     ]),
 ];
+
+/// The ready templates with the keys and names of their dates.
+pub(crate) fn date_fields()
+-> impl Iterator<Item = (&'static str, impl Iterator<Item = (String, &'static str)>)> {
+    TEMPLATES.iter().map(|(template, _, fields)| {
+        let dates = fields.iter().filter(|(_, kind)| matches!(kind, Kind::Date));
+        (*template, dates.map(|(name, _)| (key_of(name), *name)))
+    })
+}
 
 /// `Settlements & Locations` becomes `settlements_locations`.
 pub(crate) fn key_of(name: &str) -> String {

@@ -29,6 +29,7 @@ import type { ReliefMap } from "./relief";
 import { showForester, type Forester } from "./forester";
 import { Coast, drawBridges } from "./coast-map";
 import { setUpBeside } from "./beside";
+import { contradictionsPage } from "./contradictions";
 import { askCopy } from "./copy";
 import { Second } from "./second";
 import { showCorrecting } from "./coast-tools";
@@ -1193,6 +1194,10 @@ const join = async (work: () => Promise<unknown>) => {
   await showSimilar();
 };
 const showGaps = () => showOwn("gaps", () => gapsPage(openRecord));
+const showContradictions = (): Promise<void> =>
+  showOwn("contradictions", () =>
+    contradictionsPage({ overview: () => overview, openRecord, change: (work) => run(work().then(showContradictions)) }),
+  );
 const showTimeline = (): Promise<void> =>
   showOwn("timeline", () => timelinePage(overview, openRecord, (work) => run(work().then(showTimeline)), () => today.choose()));
 const showSessions = () => showOwn("sessions", async () => sessionsPage(overview, openRecord, run, deleteRecord));
@@ -1360,6 +1365,7 @@ const ownPages: Record<string, () => Promise<void>> = {
   similar: showSimilar,
   replace: showReplace,
   gaps: showGaps,
+  contradictions: showContradictions,
   timeline: showTimeline,
   sessions: showSessions,
   knowledge: showKnowledge,
@@ -2839,6 +2845,7 @@ function setUp() {
     similar: () => run(showSimilar()),
     replace: () => run(openReplace()),
     gaps: () => run(showGaps()),
+    contradictions: () => run(showContradictions()),
     trash: () => run(showTrash()),
   });
   $("player-view").title = texts.playerViewHelp;

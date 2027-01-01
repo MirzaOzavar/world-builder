@@ -5,6 +5,7 @@
 //! (design document, 6.7). Lists, pages, search and maps all ask [`View`].
 
 use crate::campaign::overlay;
+use crate::contradictions::is_end;
 use crate::index;
 use crate::model::{
     Body, CampaignMode, Change, Content, FieldKind, Home, Id, Item, Standing, Truth, Visibility,
@@ -92,7 +93,7 @@ pub struct FieldRow {
     pub records: Vec<Related>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub struct Named {
     pub id: Id,
     pub name: String,
@@ -1143,7 +1144,9 @@ impl View<'_> {
                 _ => None,
             };
             for row in &page.fields {
-                if row.values.is_empty() && row.records.is_empty() {
+                let missing = row.values.is_empty() && row.records.is_empty();
+                // That somebody has not died is no gap.
+                if missing && !is_end(&row.name) {
                     add(GapKind::Empty, &row.name, None, Some(&row.field));
                 }
                 for value in &row.values {

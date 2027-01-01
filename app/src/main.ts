@@ -1772,7 +1772,7 @@ async function showMap() {
 /** Shows the pins of the map, with those of a draft. */
 function showPins() {
   const view = shownView();
-  const now = view && { ...view, pins: namePins?.shown(view.pins) ?? view.pins };
+  const now = view && { ...view, pins: (namePins ?? naming)?.shown(view.pins) ?? view.pins };
   const pins = drawnFrom(now);
   if (pins === shownPins) return;
   shownPins = pins;

@@ -410,6 +410,8 @@ ${b(texts.editMap)} opens a strip with the tools that change the map. ${show("ed
 - Paint [political maps](political)
 - Change its [look in 3D](look) and plant forests
 
+A campaign can have another version of a map than its world. [Match maps](campaigns) makes them the same again, and shows you the result first.
+
 ## Hide or delete a map
 The list behind the name of the map has ${b(texts.seenByPlayers)} and ${b(texts.deleteThisMap)}. The page of the map goes to the trash with it, and both can be brought back. ${show("maps")}
 `,
@@ -636,7 +638,7 @@ const PLAYING: Topic[] = [
     id: "campaigns",
     title: "Campaigns",
     sign: "book",
-    words: "game master dm gm story canon world changes mode copy approve",
+    words: "game master dm gm story canon world changes mode copy approve match same map equal transfer",
     text: `
 A campaign is a story played in your world. It has categories of its own and sees everything in the world.
 
@@ -655,6 +657,19 @@ This choice cannot be changed later.
 If your campaign keeps its differences, ${b(texts.forTheWorld)} lists what it added or says differently. Tick what should become part of the world. ${show("for-the-world")}
 
 A text that differs from the world has the mark ≠. Click it to follow the world again.
+
+## Make a map the same in both
+What you change on a map in a campaign stays in the campaign: mountains, forests, water, roads, pins. To have the same map in the world, or to go back to the map of the world:
+
+1. Open the map in the campaign or in the world, and choose ${b(texts.matching.open)} in the list behind its name. ${show("maps")}
+2. Choose which of the two maps changes. The other one stays as it is.
+3. Choose what to take over. Only what differs is listed.
+4. Compare ${b(texts.matching.before)} and ${b(texts.matching.after)}, in 2D or in 3D. Move one, and the other follows. Nothing is changed yet.
+5. ${b(texts.matching.act)}. Undo takes all of it back in one step.
+
+- Pins whose record is only in the campaign stay there, and roads to them too. Neither direction deletes them.
+- The party and its journeys are never touched, and players do not see more than before.
+- If other campaigns will see the new map as well, their names stand there before you decide.
 
 ## World or campaign?
 Write what is true for everybody in the world. Write what belongs to this group of players in the campaign.

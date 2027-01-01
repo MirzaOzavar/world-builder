@@ -571,6 +571,7 @@ export const texts = {
       measure: { help: "How far it is, and how long the way takes", words: "travel time miles km kilometers ruler far" },
       journey: { help: "Where the party went, session by session", words: "travel way route party" },
       party: { help: "Shows where the party is now, or lets you put it on the map", words: "players group position where" },
+      "match-maps": { help: "Makes the map of the world like that of a campaign, or the other way round", words: "sync synchronize equal same copy compare world campaign transfer" },
       "add-map": { help: "From a picture on this computer", words: "new picture image upload import" },
     },
     light: (light: string) => `Light: ${light}`,
@@ -1233,6 +1234,52 @@ export const texts = {
   noSuchRecord: (name: string) => `There is no other record called “${name}”.`,
 
   // What depends on a record
+  /** Making a map the same in a campaign and in its world. */
+  matching: {
+    open: "Match world and campaign…",
+    openHelp: "Makes this map the same in the world and in a campaign. You see it before.",
+    title: "Match maps",
+    nobody: "There is no map that the world and a campaign share. A campaign with a separate copy of the world has maps of its own, and one that changes the world directly always has the same.",
+    campaign: "Campaign",
+    map: "Map",
+    which: "Which map should change?",
+    toWorld: "The world map",
+    toCampaign: "The campaign map",
+    changes: (changed: string, like: string) => `“${changed}” becomes like “${like}”`,
+    what: "What to take over",
+    parts: {
+      heights: "Mountains and heights",
+      forests: "Forests",
+      water: "Sea, lakes and rivers",
+      roads: "Roads",
+      pins: "Pins",
+      political: "Political maps",
+      looks: "Look in 3D",
+      picture: "Picture and size of the map",
+    },
+    counts: ({ added, changed, removed, accepted }: { added: number; changed: number; removed: number; accepted: number }) =>
+      [
+        added && `${added} added`,
+        changed && `${changed} changed`,
+        removed && `${removed} removed`,
+        accepted && `${accepted} become part of the world`,
+      ].filter(Boolean).join(", "),
+    before: "Old map",
+    after: "New map",
+    drawing: "Drawing the map…",
+    comparing: "Comparing the two maps…",
+    same: "Both maps are the same already.",
+    others: (names: string[]) => `These campaigns will see the new map too: ${names.join(", ")}.`,
+    stay: (names: string[]) => {
+      const more = names.length - 6;
+      return `${names.length === 1 ? "This pin stays" : "These pins stay"} only in the campaign, because the record is not part of the world: ${names.slice(0, 6).join(", ")}${more > 0 ? ` and ${more} more` : ""}.`;
+    },
+    only3d: "Mountains, forests and the look can be seen in 3D.",
+    canUndo: "You can undo it in one step.",
+    act: "Match the maps",
+    done: (map: string, where: string) => `“${map}” was matched in “${where}”.`,
+    undoneLater: "Something else was changed since. Ctrl+Z takes the changes back one by one.",
+  },
   depends: {
     title: "What depends on this?",
     of: (name: string) => `What depends on ${name}`,

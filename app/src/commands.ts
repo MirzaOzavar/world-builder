@@ -52,6 +52,8 @@ type Window = {
   linkNames: () => void;
   playerPages: () => void;
   addMap: () => void;
+  /** Nothing if no campaign shares a map with its world. */
+  matchMaps: (() => void) | undefined;
   /** Nothing if there is nothing to print. */
   print: (() => void) | undefined;
 };
@@ -98,6 +100,7 @@ function allCommands(window: Window): Command[] {
     ...(campaign
       ? [onMap("journey", "map", words.journey, () => use("journey")), onMap("party", "people", words.party, () => $("party").querySelector("button")?.click())]
       : []),
+    ...(window.matchMaps ? [onMap("match-maps", "sync", texts.matching.title, window.matchMaps)] : []),
     onMap("add-map", "plus", texts.addMap, window.addMap, undefined),
   ];
   const lights = valuesOf("light").map((to): Command => ({

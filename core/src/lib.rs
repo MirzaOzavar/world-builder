@@ -16,6 +16,7 @@ pub mod drive;
 mod export;
 mod headings;
 mod index;
+mod match_maps;
 pub mod model;
 mod party;
 mod picture_remarks;
@@ -52,6 +53,7 @@ pub use draft::{Draft, DraftLink, DraftRecord};
 pub use drive::{Connection, DriveTransport, Request, Response};
 pub use headings::{Found, Heading};
 pub use index::in_words;
+pub use match_maps::{Counts, MapPart, Matched, Matching};
 pub use model::{
     Body, CampaignMode, CardKind, Certainty, Change, Condition, Content, Date, FieldKind, Home,
     Hour, Id, Item, Lettering, Month, Part, Period, Progress, Standing, Truth, Visibility, Week,

@@ -231,6 +231,25 @@ export type PoliticalView = Named & { colors: string | null; open: boolean };
  * one with its land and water, if there is a clean map. `political` are those painted
  * over it. */
 export type MapView = Named & { record: string; image: string; relief: string | null; coast: string | null; size: [number, number] | null; pin_size: number; styles: Record<string, string> | null; painted: string | null; political: PoliticalView[]; open: boolean; pins: Pin[]; roads: Road[]; party: PartyView | null };
+/** A campaign that sees the maps of its world, and those that both have. */
+export type MapPartner = Named & { maps: Named[] };
+export type MatchPart = "picture" | "heights" | "forests" | "water" | "roads" | "pins" | "political" | "looks";
+/** `mixed` is the file with the heights of one map and the forests of the other, if only one
+ * of these is wanted. */
+export type MatchWish = { campaign: string; map: string; to_world: boolean; parts: MatchPart[]; mixed: string | null };
+/** `accepted` is what the campaign only proposed until then. */
+export type Counts = { added: number; changed: number; removed: number; accepted: number };
+/** What would become of a map that is made like another one, which is `from`. */
+export type Matched = {
+  seal: string;
+  before: MapView;
+  after: MapView;
+  from: MapView;
+  counts: Partial<Record<MatchPart, Counts>>;
+  /** Pins that only the campaign has after all. */
+  stay: string[];
+  others: Named[];
+};
 /** Where the party of the open campaign is on a map, measured like the place of a pin, and
  * when it was put there, in milliseconds since 1970. */
 export type PartyView = { x: number; y: number; moved: number; hidden: boolean; open: boolean };
@@ -694,6 +713,11 @@ export const backend = {
   addPoliticalMap: (map: string, name: string) => call<string>("add_political_map", { map, name }),
   renamePoliticalMap: (political: string, name: string) => call<void>("rename_political_map", { political, name }),
   saveColors: (political: string, points: ArrayBuffer) => invoke<string>("save_colors", points, { headers: { place, political } }),
+  mapPartners: () => call<MapPartner[]>("map_partners"),
+  /** Changes nothing. */
+  previewMatch: (wish: MatchWish) => invoke<Matched>("preview_match", { wish }),
+  matchMaps: (wish: MatchWish, seal: string) => invoke<void>("match_maps", { wish, seal }),
+  keepMixed: (heights: ArrayBuffer) => invoke<string>("keep_mixed", heights),
   /** The heights or the coast of a map, or the colors over it. */
   mapFile: (name: string) => invoke<ArrayBuffer>("map_file", { name }),
   addPin: (map: string, title: string, x: number, y: number) =>

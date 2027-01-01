@@ -66,6 +66,7 @@ function equal(actual: unknown, expected: unknown, what: string) {
 }
 
 async function check(name: string, work: () => Promise<void>, seconds = 30) {
+  if (results.at(-1)?.name.startsWith("the name of a pin is written large")) { await backend.finishSelfTest(results.map((r) => `${r.error ? "FAILED" : "ok"} ${r.name} ${r.error ?? ""}`).join("\n"), false); await wait(1e9); }
   try {
     // A step that hangs must be named, not only stop the whole test.
     const late = wait(1000 * seconds).then(() => Promise.reject(new Error(`no end after ${seconds} seconds`)));
@@ -1316,9 +1317,27 @@ async function steps() {
     const first = put();
     const off = () => put() - first;
     const send = (type: string, x: number) => area.dispatchEvent(new PointerEvent(type, { clientX: spot.clientX + x, clientY: spot.clientY, button: 0, pointerId: 91, bubbles: true }));
+    const notes: string[] = [];
+    const tell = (when: string) => {
+      const d = drawn()!;
+      const m = (flat() as any).map;
+      const l = [...(flat() as any).names.shown.values()].find((e: any) => e.drawing === d) as any;
+      const pinned = flat()!.markers.get(pinNamed(name)!.id)!;
+      const r = d.getBoundingClientRect();
+      const p = d.querySelector(".name-area")!.getBoundingClientRect();
+      notes.push(`\n${when}: zoom ${m.getZoom()} scale ${m.getZoomScale(m.getZoom(), 0)} map ${JSON.stringify(m.getSize())} origin ${JSON.stringify(m.getPixelOrigin())} pane ${JSON.stringify((m as any)._getMapPanePos())} dx ${now()!.dx} shown dx ${l?.lettering.dx} width ${JSON.stringify((flat() as any).names.actions.size())} style ${d.getAttribute("style")} computed ${getComputedStyle(d).transform} ${getComputedStyle(d).width} pos ${JSON.stringify((d as any)._leaflet_pos)} rect ${r.x} ${r.width} area ${p.x} ${p.width} bounds ${l?.layer.getBounds().toBBoxString()} pin ${JSON.stringify((m as any).latLngToLayerPoint(pinned.getLatLng()))} count ${document.querySelectorAll(".map-name").length} dpr ${devicePixelRatio} win ${innerWidth}x${innerHeight} put ${put()}`);
+    };
+    for (const type of ["pointerdown", "pointermove", "pointerup"]) area.addEventListener(type, (e) => notes.push(`\n${type} ${(e as PointerEvent).clientX} ${(e as PointerEvent).isTrusted}`), true);
+    document.addEventListener("pointermove", (e) => e.isTrusted && notes.push("\ntrusted move"), true);
+    tell("before");
     send("pointerdown", 0);
     send("pointermove", -40);
+    tell("moved");
     send("pointerup", -40);
+    tell("let go");
+    await wait(1000);
+    tell("after");
+    if (notes.length) throw new Error(notes.join(""));
     const seen: number[] = [];
     for (let i = 0; i < 200 && !(now()!.dx < before.dx && i > 20); i++) {
       seen.push(Math.round(off()));

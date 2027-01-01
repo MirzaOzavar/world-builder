@@ -6,7 +6,7 @@ import { withoutCard } from "./drawer";
 import { make } from "./dom";
 import { Nerves, along, type Cell, type Detail, type Fiber } from "./nerves";
 import { chance, direction, Form } from "./network-form";
-import { color, KINDS, type Kind, type Line, Words } from "./network-draw";
+import { color, colorOfLook, KINDS, type Kind, type Line, Words } from "./network-draw";
 import { Fps } from "./fps";
 import { fixedLevel } from "./quality";
 import { calm, mayMove } from "./screens";
@@ -157,7 +157,7 @@ export class Space {
       Object.assign(before.get(id) ?? { x: NaN, y: 0, z: 0 }, {
         id,
         size: Math.min(MOST, NEAR + 3.8 * Math.sqrt(degree.get(id) ?? 0)),
-        color: color(look.color),
+        color: colorOfLook(look),
       }),
     );
     this.fibers = lines.map((line) => ({

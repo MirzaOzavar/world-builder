@@ -2762,7 +2762,7 @@ function setUp() {
     files: () => run(saveAll().then(saveAsFiles)),
     updates: () => run(lookForUpdates()),
     shortcuts: showShortcuts,
-  });
+  }, () => overview?.categories ?? []);
   setUpHelp({ updates: () => run(lookForUpdates()), about: () => run(showAbout()), run });
   setUpAppearance(showError);
   onSetting("distances", () => measure.show());

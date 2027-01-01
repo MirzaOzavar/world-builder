@@ -82,6 +82,8 @@ const SIGNS = {
   search: "M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10M10.700 10.700 14 14",
   folder: "M2 4.500V13h12V5H8L6.500 3H2z",
   // Of buttons.
+  palette: "M8 14A6 6 0 1 1 14 8c0 1.700-1.200 2.300-2.500 2.300H10a1.300 1.300 0 0 0-.9 2.200c.5.6.1 1.500-1.100 1.500M5 8.500h.01M6.300 5.300h.01M9.700 5.300h.01",
+  undo: "M5.500 3 2.500 6l3 3M2.500 6H10a3.500 3.500 0 0 1 0 7H6",
   calendar: "M2.500 3.500h11V14h-11zM2.500 6.500h11M5.500 2v3M10.500 2v3M5.500 9h.01M8 9h.01M10.500 9h.01M5.500 11.500h.01M8 11.500h.01",
   sunrise: "M1.500 13.500h13M4.500 11a3.500 3.500 0 0 1 7 0M8 2v3.500M6.300 3.600 8 2l1.700 1.600M2.800 6.800l1 .8M13.200 6.800l-1 .8M1.500 11h1M13.500 11h1",
   sun: "M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M8 1.500V3M8 13v1.500M1.500 8H3M13 8h1.500M3.400 3.400l1 1M11.600 11.600l1 1M3.400 12.600l1-1M11.600 4.400l1-1",
@@ -151,15 +153,21 @@ export function signPath(sign: Sign): Path2D {
 /** Another version may have written a sign that this one does not know. */
 export const isSign = (sign: string): sign is Sign => Object.hasOwn(SIGNS, sign);
 
-/** `color` is the name of one in `theme.css`. */
-export type Look = { color: string; sign: Sign };
+/** `color` is the name of one in `theme.css`. `part` is what the user may have chosen
+ * another for: see `own-colors.ts`. */
+export type Look = { color: string; sign: Sign; part?: string };
 const look = (color: string, sign: Sign): Look => ({ color, sign });
 
 const PLAIN = look("plain", "page");
 
+/** What the color of a main category is called. Ready ones have the same in all worlds. */
+const partOf = (category: string) => `category-${category}`;
+const named = (looks: Record<string, Look>) =>
+  Object.fromEntries(Object.entries(looks).map(([key, look]) => [key, { ...look, part: partOf(key) }]));
+
 /** The main categories of a new world and a new campaign. They keep their look
  * when the user gives them another name. */
-const CATEGORIES: Record<string, Look> = {
+const CATEGORIES: Record<string, Look> = named({
   world_overview: look("overview", "globe"),
   world_atlas: look("place", "map"),
   cosmology_universe: look("cosmos", "star"),
@@ -191,7 +199,7 @@ const CATEGORIES: Record<string, Look> = {
   table_house_rules: look("culture", "people"),
   dm_workshop: look("economy", "bolt"),
   campaign_archive: look("archive", "box"),
-};
+});
 
 /** The ready templates say more about a page than where it is filed. */
 const TEMPLATES: Record<string, Look> = {
@@ -212,7 +220,7 @@ const plainLooks = new Map<string, Look>();
 
 const ofOwn = ({ id }: Category) => {
   const sum = [...id].reduce((sum, c) => sum + c.charCodeAt(0), 0);
-  return look(OWN[sum % OWN.length], "folder");
+  return { ...look(OWN[sum % OWN.length], "folder"), part: partOf(id) };
 };
 
 /** Finds the looks of all that is in the open world or campaign. */
@@ -237,12 +245,14 @@ export function readLooks({
   const pins = new Map(maps.flatMap((m) => m.pins).map((p) => [p.record, p.icon]));
   const drawn = new Set(maps.map((m) => m.record));
   for (const { id, template } of records) {
-    const known = ready.get(template ?? "") ?? filed.get(id);
+    const own = ready.get(template ?? "");
+    // A color that was chosen for the category is that of all its records.
+    const known = own ? { ...own, part: filed.get(id)?.part } : filed.get(id);
     const pin = pins.get(id);
     const rest = pin !== undefined || drawn.has(id) ? look("place", drawn.has(id) ? "map" : "village") : PLAIN;
     const now = known ?? rest;
     plainLooks.set(id, now);
-    recordLooks.set(id, pin && isSign(pin) ? look(now.color, pin) : now);
+    recordLooks.set(id, pin && isSign(pin) ? { ...now, sign: pin } : now);
   }
 }
 
@@ -252,7 +262,7 @@ export const lookOf = (record: string | null | undefined) => recordLooks.get(rec
 export const plainLookOf = (record: string) => plainLooks.get(record) ?? PLAIN;
 
 /** What is inside draws with this color as `--topic`. */
-export const topic = ({ color }: Look) => `var(--${color})`;
+export const topic = ({ color, part }: Look) => (part ? `var(--${part}, var(--${color}))` : `var(--${color})`);
 export function paint<T extends HTMLElement>(element: T, look: Look): T {
   element.style.setProperty("--topic", topic(look));
   return element;

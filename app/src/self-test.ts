@@ -577,15 +577,15 @@ async function steps() {
 
     // Cells from a spreadsheet, of which one goes over two columns.
     const data = new DataTransfer();
-    data.setData("text/html", "<table><tr><td colspan=2>Day</td></tr><tr><td>1</td><td>2</td></tr></table>");
+    data.setData("text/html", "<table><tr><td rowspan=2>Day</td><td colspan=2>Hour</td></tr><tr><td>1</td><td>2</td></tr></table>");
     const paste = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true });
     // Some web views make the event without its data.
     if (paste.clipboardData?.getData("text/html")) {
       await type("\n");
       editor.view.dom.dispatchEvent(paste);
-      equal(cells(), [["Day", ""], ["1", "2"]], "pasted");
+      equal(cells(), [["Day", "Hour", ""], ["", "1", "2"]], "pasted");
       await saved();
-      equal(await stored("Rope and Lamp"), "Closed.\n\n| Day | |\n| --- | --- |\n| 1 | 2 |", "stored");
+      equal(await stored("Rope and Lamp"), "Closed.\n\n| Day | Hour | |\n| --- | --- | --- |\n| | 1 | 2 |", "stored");
     }
   });
 

@@ -4,6 +4,7 @@ import { button, labelled, make } from "./dom";
 import type { Political } from "./political";
 import { brushSize, choice, paintOn, type Surface } from "./strokes";
 import { texts } from "./texts";
+import { takesStroke } from "./undo";
 
 type Way = keyof typeof texts.paintWays;
 
@@ -68,7 +69,7 @@ export function showPainting(area: HTMLElement, map: Surface, political: Politic
     help.textContent = texts.paintWays[to][1];
   });
   ways.classList.add("ways");
-  const undo = button(texts.undoStroke, () => run(political.undo()));
+  const undo = takesStroke(button(texts.undoStroke, () => run(political.undo())));
   political.onChange = () => (undo.disabled = !political.canUndo);
   political.onChange();
   const line = (...parts: HTMLElement[]) => {

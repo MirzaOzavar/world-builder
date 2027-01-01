@@ -334,6 +334,27 @@ export async function run() {
   await backend.finishSelfTest(report, failed.length === 0);
 }
 
+/** Presses the key that takes back the last change, or the one that does it again.
+ * Says whether the window took it, and did not leave it to a field. */
+const keyBack = (again = false) =>
+  !(document.activeElement ?? document.body).dispatchEvent(
+    new KeyboardEvent("keydown", { key: again ? "Z" : "z", shiftKey: again, ctrlKey: !isMac, metaKey: isMac, bubbles: true, cancelable: true }),
+  );
+
+/** Drags a pin to the right with the mouse. */
+async function dragPin(icon: HTMLElement, by: number) {
+  const spot = icon.getBoundingClientRect();
+  const [x, y] = [spot.left + spot.width / 2, spot.top + spot.height / 2];
+  const pointer = (kind: string, dx: number) =>
+    icon.dispatchEvent(new MouseEvent(kind, { bubbles: true, cancelable: true, button: 0, buttons: 1, clientX: x + dx, clientY: y }));
+  pointer("mousedown", 0);
+  for (const part of [0.125, 0.5, 1]) {
+    pointer("mousemove", by * part);
+    await wait(30);
+  }
+  pointer("mouseup", by);
+}
+
 const press = (key: string, at: Element = document.body) =>
   at.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
 
@@ -2339,16 +2360,7 @@ async function steps() {
       y - (shown.top + (shown.height * before.y) / 1e6),
     );
     if (off > 2) throw new Error(`pin is ${off.toFixed(1)} pixels off`);
-    const pointer = (target: EventTarget, kind: string, dx: number) =>
-      target.dispatchEvent(
-        new MouseEvent(kind, { bubbles: true, cancelable: true, button: 0, buttons: 1, clientX: x + dx, clientY: y }),
-      );
-    pointer(icon, "mousedown", 0);
-    for (const dx of [5, 20, 40]) {
-      pointer(icon, "mousemove", dx);
-      await wait(30);
-    }
-    pointer(icon, "mouseup", 40);
+    await dragPin(icon, 40);
     await until("moved pin", () => pinNamed("Karanlık Koru")!.x > before.x);
   });
 
@@ -2399,7 +2411,7 @@ async function steps() {
     pointer("pointerup", 0.55, 0.5);
     note("a step of a stroke on the clean map", (performance.now() - started) / 11, 120);
     equal([at(0.45, 0.5), at(0.5, 0.5), at(0.55, 0.5)], [SEA, SEA, SEA], "painted");
-    click("#shaping button", texts.undoStroke);
+    keyBack();
     equal(same(kinds().kinds, before), true, "undone");
 
     click("#shaping button", texts.wholeArea);
@@ -2571,7 +2583,7 @@ async function steps() {
     tool("sea");
     const sea = paint(0, 0);
     equal([at(sea[0].u, sea[0].v), map.heightAt(sea[0].u, sea[0].v) < 0], [SEA, true], "sea at the height of the sea");
-    click("#shaping button", texts.undoStroke);
+    keyBack();
     click("#shaping button", texts.undoStroke);
     await until("undone in 3D", () => same(kinds().kinds, before));
     tool("river");
@@ -4862,6 +4874,79 @@ async function steps() {
     equal(listed(".record").length, state().overview.records.length, "all records");
   });
 
+  await check("the key takes back the last change, whatever it was, and does it again", async () => {
+    await openRecord("Akçakale");
+    (document.activeElement as HTMLElement | null)?.blur();
+    const said = (did: string) => until(did, () => document.querySelector(".undone")?.textContent?.startsWith(did));
+    const pinAt = () => pinNamed("Akçakale")!.x;
+    const chips = () => document.querySelectorAll(".about .chip").length;
+    const linked = () => [...document.querySelectorAll('#page .chip')].some((c) => c.textContent!.includes("Eski Liman"));
+    const [at, had] = [pinAt(), chips()];
+    const other = [...document.querySelector<HTMLSelectElement>("#add-category")!.options].at(-1)!.text.trim();
+
+    await dragPin(marker("Akçakale"), 40);
+    await until("the pin elsewhere", () => pinAt() > at);
+    const moved = pinAt();
+    await until("its page again", () => heading() === "Akçakale");
+    choose("#add-category", other);
+    await until("the category", () => chips() === had + 1);
+    click("#add-link");
+    choose('[data-field="links"] select', "home of");
+    field(texts.links).querySelector("input")!.value = "Eski Liman";
+    field(texts.links).querySelector("form")!.requestSubmit();
+    await until("the link", linked);
+
+    (document.activeElement as HTMLElement | null)?.blur();
+    keyBack();
+    await until("no link", () => !linked());
+    await said("Undone");
+    equal(chips(), had + 1, "the category before it");
+    keyBack();
+    await until("no category", () => chips() === had);
+    keyBack();
+    await until("the pin where it was", () => pinAt() === at);
+    keyBack(true);
+    await until("the pin moved again", () => pinAt() === moved);
+    await said("Done again");
+    keyBack(true);
+    await until("the category again", () => chips() === had + 1);
+    keyBack(true);
+    await until("the link again", linked);
+    keyBack(true);
+    await said(texts.steps.nothingAgain);
+    for (const gone of [() => !linked(), () => chips() === had, () => pinAt() === at]) {
+      keyBack();
+      await until("all as before", gone);
+    }
+
+    // What is taken back with a button is not taken back once more with the key.
+    choose("#add-category", other);
+    await until("the category", () => chips() === had + 1);
+    const records = state().overview.records.length;
+    point("Eski Liman");
+    click("#records .pointed .bin");
+    await until("deleted", () => state().overview.records.length === records - 1);
+    click(".undone button", texts.undo);
+    await until("back", () => state().overview.records.length === records);
+    await openRecord("Akçakale");
+    keyBack();
+    await until("the step before that", () => chips() === had);
+    equal(state().overview.records.length, records, "records");
+
+    // A field keeps the key for its own words.
+    const search = document.querySelector<HTMLInputElement>("#search")!;
+    search.focus();
+    search.value = "Ak";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    equal(keyBack(), false, "taken from the field");
+    search.value = "";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    press("Escape", search);
+    search.blur();
+    await wait(200);
+    equal([chips(), pinAt()], [had, at], "the world while a field is used");
+  });
+
   await check("a second world is apart from the first, and the first is as it was", async () => {
     const [records, first] = [state().overview.records.length, world()];
     click("#world");
@@ -6484,6 +6569,11 @@ async function steps() {
     await until("the damage", () => cell(0, "hp").value === "42" && cell(0, "temp_hp").value === "");
     count(0, "", ".heal");
     await until("one more", () => cell(0, "hp").value === "43");
+    (document.activeElement as HTMLElement | null)?.blur();
+    keyBack();
+    await until("the one is taken back", () => cell(0, "hp").value === "42");
+    keyBack(true);
+    await until("and given again", () => cell(0, "hp").value === "43");
     count(2, "9", ".hurt");
     await until("it falls", () => cell(2, "hp").value === "0" && rows()[2].classList.contains("fallen"));
     await next(3, 1);

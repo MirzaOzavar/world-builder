@@ -4,6 +4,7 @@ import type { Pin } from "./backend";
 import { button, make } from "./dom";
 import { allPercentOf, percentOf, signOf, signTiles, sizeSlider } from "./pins";
 import { texts } from "./texts";
+import { takesStroke, takingBack } from "./undo";
 
 export type PinIcons = {
   /** The pins that get the next icon. */
@@ -47,12 +48,13 @@ export function showPinIcons(area: HTMLElement, first: string[], { pinOf, all, m
     last = now.catch(() => {});
     run(now);
   };
-  const undo = button(texts.undo, () =>
+  const undo = takesStroke(button(texts.undo, () =>
     next(async () => {
-      await undos.pop()?.();
+      const last = undos.pop();
+      if (last) await takingBack(last);
       show();
     }),
-  );
+  ));
   const give = (look: Partial<IconAndSize>) => {
     const ids = chosen;
     next(async () => {

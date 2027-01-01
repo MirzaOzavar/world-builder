@@ -32,6 +32,7 @@ mod timeline;
 mod today;
 pub mod transport;
 pub mod turkish;
+mod undo;
 mod upgrade;
 pub mod view;
 mod words;
@@ -65,6 +66,7 @@ pub use things::{Match, MatchKind};
 pub use timeline::EventRow;
 pub use today::{Near, Today};
 pub use transport::{FileKind, FolderTransport, Transport};
+pub use undo::{Moved, Steps, Written};
 pub use view::{
     Gap, GapKind, Mark, Named, Page, Related, Scope, Secret, Shown, Stop, Tie, View, Viewer,
 };

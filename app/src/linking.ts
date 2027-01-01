@@ -409,7 +409,7 @@ export async function linkNames(editors: Editor[], options: LinkNamesOptions) {
     if (living().length !== docs.size || living().some((e) => !e.state.doc.eq(docs.get(e)!))) return void linkNames(editors, options).catch(options.onError);
     const places = chosen();
     const undo = [...docs.keys()].map((editor) => makeLinks(editor, places.filter((p) => p.editor === editor)));
-    const forget = offerUndo(texts.linked(places.length), () => undo.forEach((back) => back()));
+    const forget = offerUndo(texts.linked(places.length), () => undo.forEach((back) => back()), texts.undo, true);
     // With the page the texts go, and then nothing is left to undo here.
     for (const editor of docs.keys()) editor.on("destroy", forget);
   }, "main");

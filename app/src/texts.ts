@@ -1,5 +1,5 @@
 // Every text of the interface, in one place, so that Turkish can be added.
-import type { GoesWith, Heading } from "./backend";
+import type { GoesWith, Heading, Moved } from "./backend";
 import type { Setting, Value } from "./settings";
 
 const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -31,6 +31,12 @@ function inBrackets(goes: GoesWith): string {
 
 /** Each value of a setting has a name, unless it is a switch. */
 type SettingTexts = { [S in Setting]: { name: string; help: string } & (Value<S> extends "on" | "off" ? object : { values: Record<Value<S>, string> }) };
+
+function movedText(did: string, { kind, name, others, done, some_stays }: Moved, [one, many]: [string, string]): string {
+  const what = [texts.steps.kinds[kind], name && `“${name}”`, others && `and ${others} more`].filter(Boolean).join(" ");
+  if (!done) return `${what} was changed elsewhere since then, so it stays.`;
+  return `${did}: ${what} ${others ? many : one}.${some_stays ? " What was changed elsewhere since then stays." : ""}`;
+}
 
 export const texts = {
   search: "Search",
@@ -141,6 +147,8 @@ export const texts = {
     back: "Back to what was open before",
     forward: "Forward again",
     sideButton: "mouse side button",
+    undo: "Undo the last change, whatever it was. In a text, the last words",
+    redo: "Do it again",
     note: "Quick note",
     guide: "User guide, about what is on the screen",
     list: "This list",
@@ -167,7 +175,6 @@ export const texts = {
     space: "space",
     startList: "Start a list",
     startHeading: "Start a heading",
-    undo: "Undo, and do it again",
     keepNote: "Keep a quick note",
     onMap: "On the map",
     doubleClick: "double-click",
@@ -366,6 +373,20 @@ export const texts = {
   trashText: "Whatever you bring back returns with its text, links, pins and maps.",
   trashEmpty: "The trash is empty.",
   kinds: { campaign: "Campaign", record: "Record", section: "Section", category: "Category", pin: "Pin", note: "Note", template: "Template", field: "Field of a template", relation: "Kind of link", link: "Link", map: "Map", political_map: "Political map", road: "Road", combat: "Combat", fighter: "In a combat", creature: "Creature", step: "Step of a session", card: "Card of a session", happening: "What happened", world: "World", name: "Name", event: "Date", picture: "Picture" },
+  /** What Ctrl+Z says. */
+  steps: {
+    nothing: "There is nothing more to undo.",
+    nothingAgain: "There is nothing to do again.",
+    noStrokeAgain: "A stroke that was undone cannot be done again. Draw it once more.",
+    kinds: {
+      campaign: "Campaign", record: "Record", section: "Text", category: "Category", pin: "Pin", note: "Note", template: "Template", field: "Field", relation: "Kind of link",
+      link: "Link", map: "Map", political_map: "Political map", road: "Road", combat: "Combat", fighter: "In a combat:", creature: "Creature", step: "Step", card: "Card",
+      happening: "What happened:", world: "World", name: "Name", event: "Date of", picture: "Picture", calendar: "Calendar", session: "Session", stop: "Stop", secret: "Secret",
+      shown_to: "What players see of", heading: "Player view of", membership: "In a category:", star: "Star of", party: "Party on", today: "Today’s date", difference: "Campaign’s version",
+    },
+    back: (moved: Moved) => movedText("Undone", moved, moved.deleted ? ["is gone again", "are gone again"] : moved.came_back ? ["is back", "are back"] : ["is as before", "are as before"]),
+    again: (moved: Moved) => movedText("Done again", moved, moved.deleted ? ["is deleted", "are deleted"] : moved.came_back ? ["is there", "are there"] : ["is changed", "are changed"]),
+  },
   allRecords: "All records",
   allRecordsShort: "All",
 
@@ -516,6 +537,7 @@ export const texts = {
     more: (count: number) => `${count} more ${count === 1 ? "command" : "commands"}`,
     none: "No command is called so. A single > lists all of them.",
     onTop: "At the top",
+    everywhere: "Everywhere",
     onLeft: "On the left",
     onPage: "On the page",
     onMap: "On the map",
@@ -578,6 +600,8 @@ export const texts = {
       "player-view": { name: "Player view", help: "Show only what players may see", words: "present screen share" },
       "player-pages": { name: "Player pages", help: "A page of their own for each player, in the browser or as a file", words: "phone web copy encrypted share send party give" },
       focus: { name: "Focus", help: "Only the map, or only the text of the open page. F9 or Esc brings everything back", words: "full screen distraction free hide zen presentation only" },
+      undo: { name: "Undo", help: "Take back the last change, whatever it was", words: "back revert mistake ctrl z" },
+      redo: { name: "Redo", help: "Do again what was taken back", words: "again repeat" },
       sync: { name: "Synchronize now", help: "Exchange the latest changes with your other computer", words: "google drive cloud save" },
       guide: { name: "User guide", help: "What is where, and how to use it", words: "help manual how learn explain" },
       tour: { name: "Take the tour", help: "A short walk through the window", words: "help introduction beginning learn show" },
@@ -1684,6 +1708,7 @@ export const texts = {
   removePin: "Remove pin from map",
   pinRemoved: (name: string) => `The pin “${name}” is removed. Its record stays.`,
   undo: "Undo",
+  redo: "Redo",
   whichRecord: (name: string) => `Which “${name}” does this pin show?`,
   noRecord: (name: string) => `There is no record named “${name}” yet`,
   noRecordText: "Create it now, or link the pin to a record that you have already.",

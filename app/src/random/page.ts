@@ -6,7 +6,7 @@ import { bin, button, labelled, make as element, withIcon } from "../dom";
 import { icon, paint } from "../look";
 import { texts } from "../texts";
 import { offerUndo } from "../undo";
-import { asDraft, canChange, categoryOf, GROUNDS, kindOf, KINDS, make, makeName, makePart, makePerson, readable, subOf, type Made, type Part } from "./kinds";
+import { asDraft, canChange, categoryOf, GROUNDS, kindOf, KINDS, make, makeName, makePart, makePerson, readable, subOf, typePart, type Made, type Part } from "./kinds";
 import { READY_PEOPLES, type Sex } from "./names";
 import { lowered as lower } from "./same";
 import { entriesOf, GIVES, givesOf, Own, READY, recordOf, type Gives, type Ready } from "./tables";
@@ -320,33 +320,78 @@ class Page {
     const { name, color, sign } = kindOf(now.kind);
     const sub = subOf(now.kind, now.sub);
 
-    const called = element("input", "", "name");
-    called.value = now.name;
-    called.dataset.key = "name";
-    called.setAttribute("aria-label", t.name);
-    called.onchange = () => {
-      now.name = called.value.trim() || now.name;
-      this.draw();
+    // What was typed shows everywhere at once. Nothing is drawn anew for it, or the
+    // click that left the field would miss its button.
+    const shows: (() => void)[] = [];
+    const show = () => shows.forEach((one) => one());
+    const nameField = <K extends string>(label: string, key: string, of: Record<K, string>, what: K) => {
+      const input = element("input", "", "name");
+      input.dataset.key = key;
+      input.setAttribute("aria-label", label);
+      input.onchange = () => {
+        of[what] = (input.value.trim() || of[what]) as typeof of[K];
+        show();
+      };
+      input.onkeydown = ({ key }) => key === "Enter" && input.blur();
+      input.size = 1;
+      const fit = element("span", "", "fit");
+      input.oninput = () => (fit.dataset.value = input.value);
+      shows.push(() => (input.value = fit.dataset.value = of[what]));
+      fit.append(input);
+      return fit;
     };
     const head = element("div", "", "called");
-    head.append(called, this.again(t.name, () => makeName(now)));
+    head.append(nameField(t.name, "name", now, "name"), this.again(t.name, () => makeName(now)));
 
     const page = paint(element("div", "", "made"), { color, sign });
     page.append(head);
-    if (now.person) page.append(this.person(now));
+    if (now.person) page.append(this.person(
+        now,
+        nameField(t.nameOf(now.person.title), "person name", now.person, "name"),
+        // Who gives a quest has no office that is saved.
+        now.person.role === "giver" ? element("span", now.person.title) : nameField(t.office, "person title", now.person, "title"),
+      ));
     const fields = element("dl");
     for (const part of now.parts.filter((p) => p.field)) {
       const line = element("div");
-      line.append(element("dt", part.title), element("dd", this.textOf(part, now)));
+      const value = element("dd");
+      const text = growing(value, part.title);
+      text.dataset.key = `field ${part.title}`;
+      if (part.number) text.inputMode = "numeric";
+      text.onchange = () => {
+        typePart(now, part, text.value.replace(/\s*\n\s*/g, " "));
+        show();
+      };
+      text.onkeydown = (event) => {
+        if (event.key !== "Enter" || event.isComposing) return;
+        event.preventDefault();
+        text.blur();
+      };
+      shows.push(() => text.fill(this.textOf(part, now)));
+      line.append(element("dt", part.title), value);
       if (canChange(part)) line.append(this.again(part.title, () => makePart(now, part.title)));
       fields.append(line);
     }
     if (fields.childElementCount) page.append(fields);
     for (const part of now.parts.filter((p) => !p.field)) {
       const title = element("div", "", "title");
-      title.append(element("h2", part.title), this.again(part.title, () => makePart(now, part.title)));
-      page.append(title, ...written(this.textOf(part, now)));
+      const body = element("div", "", "text");
+      const write = () => this.writeIn(body, part, now, show);
+      const pencil = button("", write, "dice");
+      pencil.append(icon("pencil"));
+      pencil.title = t.write(part.title);
+      pencil.setAttribute("aria-label", pencil.title);
+      body.onclick = () => !body.querySelector("textarea") && !String(getSelection()) && write();
+      title.append(element("h2", part.title), this.again(part.title, () => makePart(now, part.title)), pencil);
+      // Not while it is being written.
+      shows.push(() => {
+        if (body.querySelector("textarea")) return;
+        const text = this.textOf(part, now);
+        body.replaceChildren(...(text ? written(text) : [element("p", t.noText, "goes-to")]));
+      });
+      page.append(title, body);
     }
+    show();
     return [
       this.path([t.start, () => this.go({})], [name, () => this.go({ kind: now.kind })]),
       element("h1", sub.name),
@@ -355,12 +400,35 @@ class Page {
     ];
   }
 
-  private textOf(part: Part, now: Made): string {
-    const text = readable(part.text, now);
-    return part.number ? Number(text).toLocaleString("en") : text;
+  /** Puts a field in place of a text until it is left. Esc leaves it as it was. */
+  private writeIn(body: HTMLElement, part: Part, now: Made, show: () => void) {
+    const area = element("div");
+    const text = growing(area, part.title);
+    const { shown: before, read } = withoutSigns(this.textOf(part, now));
+    text.fill(before);
+    text.onkeydown = (event) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      text.fill(before);
+      text.blur();
+    };
+    text.onblur = () => {
+      if (text.value !== before) typePart(now, part, read(text.value));
+      text.onblur = null;
+      body.replaceChildren();
+      show();
+    };
+    body.replaceChildren(area);
+    text.focus();
   }
 
-  private person(now: Made): HTMLElement {
+  private textOf(part: Part, now: Made): string {
+    const text = readable(part.text, now);
+    return part.number && text ? Number(text).toLocaleString("en") : text;
+  }
+
+  private person(now: Made, ...who: HTMLElement[]): HTMLElement {
     const person = now.person!;
     const line = element("div", "", "person");
     const box = element("input");
@@ -371,7 +439,7 @@ class Page {
     const label = element("label");
     label.title = t.personHelp;
     label.append(box, element("span", t.savePerson));
-    line.append(icon("person"), element("span", `${person.name}, ${person.title}`), this.again(person.title, () => makePerson(now)), label);
+    line.append(icon("person"), ...who, this.again(person.title, () => makePerson(now)), label);
     return line;
   }
 
@@ -434,14 +502,51 @@ class Page {
   }
 }
 
+/** A text as one writes it, without the signs of lists and bold names, and how they
+ * return: each line of a list is one of its points, and what was bold stays so. */
+function withoutSigns(text: string): { shown: string; read: (typed: string) => string } {
+  const list = text.startsWith("- ") && text.split("\n").every((line) => line.startsWith("- "));
+  const bold = [...text.matchAll(/\*\*(.+?)\*\*/g)].map(([, words]) => words);
+  const shown = (list ? text.replace(/^- /gm, "") : text).replace(/\*\*/g, "");
+  const read = (typed: string) => {
+    for (const words of new Set(bold)) typed = typed.replace(words, () => `**${words}**`);
+    const lines = typed.split("\n").filter((line) => line.trim());
+    return list ? lines.map((line) => `- ${line.trim().replace(/^[-•]\s*/, "")}`).join("\n") : typed;
+  };
+  return { shown, read };
+}
+
+/** A field as high as its text, which looks like the text until it is used. */
+function growing(into: HTMLElement, label: string) {
+  const text = Object.assign(element("textarea"), {
+    fill: (value: string) => {
+      text.value = into.dataset.value = value;
+    },
+  });
+  text.rows = 1;
+  text.setAttribute("aria-label", label);
+  text.addEventListener("input", () => (into.dataset.value = text.value));
+  into.classList.add("growing");
+  into.append(text);
+  return text;
+}
+
 /** Paragraphs and lists, with the names that are printed bold. */
 function written(text: string): HTMLElement[] {
   const bold = (into: HTMLElement, line: string) => {
     line.split("**").forEach((piece, i) => into.append(i % 2 ? element("strong", piece) : piece));
     return into;
   };
-  if (!text.startsWith("- ")) return [bold(element("p"), text)];
-  const list = element("ul");
-  list.append(...text.split("\n").map((line) => bold(element("li"), line.slice(2))));
-  return [list];
+  const blocks: HTMLElement[] = [];
+  for (const line of text.split("\n").filter((l) => l.trim())) {
+    if (!line.startsWith("- ")) {
+      blocks.push(bold(element("p"), line));
+      continue;
+    }
+    const last = blocks.at(-1);
+    const list = last instanceof HTMLUListElement ? last : element("ul");
+    if (list !== last) blocks.push(list);
+    list.append(bold(element("li"), line.slice(2)));
+  }
+  return blocks;
 }

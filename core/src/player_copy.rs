@@ -677,7 +677,8 @@ fn closed_names(owner: &View, known: &BTreeSet<Id>, contents: &Contents) -> Resu
     words_in(&serde_json::to_value(contents)?, &mut words);
     let words = turkish::plain(&words);
     let parts: BTreeSet<&str> = words.split(|c: char| !c.is_alphanumeric()).collect();
-    let mut open = BTreeSet::new();
+    // Everybody knows their own name, also while the page about them is closed.
+    let mut open = BTreeSet::from([turkish::plain(contents.player.name.trim())]);
     let mut closed = BTreeSet::new();
     for record in owner.records()? {
         let Body::Record { name, .. } = record.body else {

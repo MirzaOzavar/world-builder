@@ -518,3 +518,24 @@ fn copies_for_the_page() {
         std::fs::write(file("key"), copy.about.key).unwrap();
     }
 }
+
+#[test]
+fn a_player_whose_own_page_is_closed_gets_a_copy_without_a_warning() {
+    let mut made_in = setup();
+    let s = &mut made_in.pc;
+    let l = lumira(s);
+    let here = Scope::Campaign(&l.campaign);
+    let body = record(&l.world, "Mira Sol");
+    let mira = s.create(here, body, true).unwrap();
+    s.add_player(&l.campaign, &mira).unwrap();
+    let copy = made(s, &l.campaign, &mira);
+    assert_eq!(copy.copy.contents.player.name, "Mira Sol");
+    assert!(
+        copy.copy
+            .contents
+            .records
+            .iter()
+            .all(|r| r.name != "Mira Sol")
+    );
+    assert_eq!(copy.about.named, Vec::<String>::new());
+}

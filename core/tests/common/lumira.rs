@@ -6,6 +6,7 @@ use super::*;
 use Audience::{Everyone, Only};
 
 pub struct Lumira {
+    pub world: Id,
     pub campaign: Id,
     pub boran: Id,
     pub derin: Id,
@@ -341,6 +342,7 @@ pub fn lumira(s: &mut Store) -> Lumira {
     text(s, &gone, "Description", "silinmiş bir yazı", &all);
     s.delete(&gone).unwrap();
     Lumira {
+        world,
         campaign,
         boran,
         derin,

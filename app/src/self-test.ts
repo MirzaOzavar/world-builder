@@ -6037,7 +6037,7 @@ async function steps() {
     const said = (name: string) => pageOf(name).querySelector<HTMLElement>(".said")!;
     press("Mira", texts.playerPages.open);
     await until("the page of Mira", () => said("Mira").textContent!.includes(texts.playerPages.opened) || said("Mira").querySelector(".warning"));
-    equal(said("Mira").querySelector(".warning")?.textContent, undefined, "what is wrong with the page");
+    equal(said("Mira").querySelector(".warning")?.textContent, undefined, "what Eä warns of before the page is given away");
     press("Toren", texts.playerPages.save);
     await until("the file of Toren", () => said("Toren").querySelector(".code input") || said("Toren").querySelector(".warning"));
     equal(said("Toren").querySelector<HTMLInputElement>(".code input")?.value.length, 43, "the code of the file");

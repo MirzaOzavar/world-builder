@@ -65,7 +65,9 @@ import { Network } from "./network";
 import { gapsPage, showNotes } from "./notes";
 import { addPictureButton, gallery } from "./pictures";
 import { showPinIcons, type IconAndSize, type PinIcons } from "./pin-icons";
-import { askPinLook, filterOptions, passes, signOf } from "./pins";
+import { askPinLook } from "./pin-form";
+import { filterOptions, passes, signOf } from "./pins";
+import { plainShown } from "./plain-tables";
 import { buildingOf } from "./buildings";
 import { firstLettering } from "./lettering";
 import { isWater } from "./coast";
@@ -2516,6 +2518,12 @@ function changePin(pin: string) {
   askPinLook(now, (look) => run(save(look)));
 }
 
+function pinNote(note: string): HTMLElement {
+  const shown = make("div", "", "pin-note");
+  shown.append(...plainShown(note));
+  return shown;
+}
+
 function showPinFoot(pin: string) {
   const isOpen = pinOf(pin)?.open ?? false;
   const change = async () => {
@@ -2531,7 +2539,7 @@ function showPinFoot(pin: string) {
   showMapFoot(
     ...linked,
     ...(now ? [button(record ? texts.changeRecord : texts.linkRecord, () => askRecordOf(pin))] : []),
-    ...(now?.note ? [make("span", now.note, "pin-note")] : []),
+    ...(now?.note ? [pinNote(now.note)] : []),
     ...(now ? [button(texts.changePin, () => changePin(pin), "main")] : []),
     button(isOpen ? texts.hidePin : texts.showPin, () => run(change())),
     button(texts.roadFromHere, () => roads.choose(pin)),

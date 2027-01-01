@@ -73,10 +73,11 @@ article.plan-card.pictured { position: relative; min-height: 128px; padding-left
 .of-card .menu > button { width: 24px; height: 26px; margin: 0; }
 .of-card > .bin { width: 24px; height: 26px; }
 .plan-card p { margin: 0; padding-right: 8px; font-size: 14px; line-height: 1.45; color: var(--soft); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-.plan-card textarea { width: 100%; padding: 2px 6px 2px 0; border: 0; border-bottom: 1px solid transparent; background: none; font: calc(14.5px * var(--reading))/1.45 var(--interface); color: var(--text); resize: none; overflow: hidden; }
-.plan-card textarea:is(:hover, :focus) { border-bottom-color: var(--line); outline: none; }
-.plan-card textarea:focus { border-bottom-color: var(--accent); }
-.plan-card textarea::placeholder { color: color-mix(in srgb, var(--soft) 65%, transparent); }
+.plan-card .plain-area { border: 0; border-bottom: 1px solid transparent; border-radius: 0; background: none; }
+.plan-card .plain-area .tiptap { padding: 2px 6px 2px 0; font: calc(14.5px * var(--reading))/1.45 var(--interface); }
+.plan-card .plain-area:hover { border-bottom-color: var(--line); }
+.plan-card .plain-area:focus-within { border-bottom-color: var(--accent); }
+.plan-card .plain-area.empty::before { inset: 2px 6px auto 0; font: calc(14.5px * var(--reading))/1.45 var(--interface); color: color-mix(in srgb, var(--soft) 65%, transparent); }
 .add-card { display: flex; flex-wrap: wrap; gap: 6px; margin: 18px 0 20px; }
 .add-card input { flex: 1 1 420px; min-width: 0; height: 38px; padding: 0 12px; text-overflow: ellipsis; }
 .step-page .hint { color: var(--soft); }

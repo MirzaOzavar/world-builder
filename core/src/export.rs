@@ -885,9 +885,7 @@ impl Writer<'_> {
                     line!(out, "- {what} {}", plain(&number));
                 }
             }
-            for text in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
-                line!(out, "\n{}", plain(text));
-            }
+            lines_with_tables(out, text, "");
         }
         Ok(())
     }
@@ -937,15 +935,18 @@ impl Writer<'_> {
                     Some(record) => self.view.name(record)?.map(|name| self.link(record, &name)),
                     None => None,
                 };
+                let name = now.unwrap_or_else(|| plain(name));
+                if about.lines().any(is_row) {
+                    line!(out, "{indent}- {name}");
+                    lines_with_tables(out, about, &format!("{indent}  "));
+                    line!(out);
+                    continue;
+                }
                 let about = match about.trim() {
                     "" => String::new(),
                     about => format!(": {}", plain(about)),
                 };
-                line!(
-                    out,
-                    "{indent}- {}{about}",
-                    now.unwrap_or_else(|| plain(name))
-                );
+                line!(out, "{indent}- {name}{about}");
             }
             Ok(())
         };
@@ -975,11 +976,18 @@ impl Writer<'_> {
                 .collect();
             line!(out, "{indent}- {name}{more}");
             let indent = format!("{indent}  ");
-            for text in index::with_addresses(text, |id| self.files.get(id).map(|f| address(f)))
-                .lines()
-                .filter(|l| !l.trim().is_empty())
-            {
+            let text = index::with_addresses(text, |id| self.files.get(id).map(|f| address(f)));
+            let mut in_table = false;
+            for text in text.lines().filter(|l| !l.trim().is_empty()) {
+                // Without an empty line what follows would be one more row.
+                if is_row(text) != in_table {
+                    in_table = !in_table;
+                    line!(out);
+                }
                 line!(out, "{indent}{text}");
+            }
+            if in_table {
+                line!(out);
             }
             cards(out, Some(&step.id), &indent)?;
         }
@@ -1104,6 +1112,27 @@ fn progress_word(progress: Progress) -> &'static str {
         Progress::Planned => "planned",
         Progress::Happened => "",
         Progress::Cancelled => "cancelled",
+    }
+}
+
+/// A line of a table, as the editor writes it.
+fn is_row(line: &str) -> bool {
+    let line = line.trim();
+    line.len() > 1 && line.starts_with('|') && line.ends_with('|')
+}
+
+/// The lines of a text without other signs, each a paragraph, but for its tables.
+fn lines_with_tables(out: &mut String, text: &str, indent: &str) {
+    let mut in_table = false;
+    for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        if !(is_row(line) && in_table) {
+            line!(out);
+        }
+        in_table = is_row(line);
+        // The signs between the cells stay, and so do new lines in them.
+        let words = plain(&line.replace("\\|", "\0").replace("<br>", "\u{1}"));
+        let words = words.replace('\0', "\\|").replace('\u{1}', "<br>");
+        line!(out, "{indent}{words}");
     }
 }
 

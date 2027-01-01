@@ -26,6 +26,7 @@ export const KEYS = {
   bold: [ctrl, "B"],
   italic: [ctrl, "I"],
   link: [ctrl, "L"],
+  table: [ctrl, shift, "T"],
   stop: ["Esc"],
 } satisfies Record<string, Keys>;
 

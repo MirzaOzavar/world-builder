@@ -278,6 +278,25 @@ fn places_in(text: &Text, wanted: &Wanted) -> Vec<Range<usize>> {
     places(text.text, wanted, &closed)
 }
 
+/// The cells of a table as words in a row.
+fn without_table(text: &str) -> String {
+    if !text.contains('|') {
+        return text.into();
+    }
+    let is_rule = |line: &str| {
+        line.contains("--") && line.chars().all(|c| matches!(c, '|' | '-' | ':' | ' '))
+    };
+    let lines = text.split('\n').filter(|line| !is_rule(line));
+    let lines: Vec<_> = lines
+        .map(|line| {
+            let line = line.strip_prefix("| ").unwrap_or(line);
+            let line = line.strip_suffix(" |").unwrap_or(line);
+            line.replace(" | ", " · ").replace("<br>", " ")
+        })
+        .collect();
+    lines.join("\n")
+}
+
 /// Whether the words stand in something that the user wrote.
 pub(crate) fn has_words(body: &mut Body, wanted: &Wanted) -> bool {
     texts(body).iter().any(|t| !places_in(t, wanted).is_empty())
@@ -292,6 +311,7 @@ fn as_read(text: &str) -> String {
         rest = rest[at..].split_once(')').map_or("", |(_, after)| after);
     }
     result.push_str(rest);
+    let mut result = without_table(&result);
     result.retain(|c| !matches!(c, '[' | ']' | '*' | '#' | '\\'));
     result.replace(['\n', '\t'], " ")
 }
@@ -318,7 +338,7 @@ fn first_letters(text: &str) -> String {
 fn escaped(text: &str) -> String {
     let mut result = String::new();
     for c in text.chars() {
-        if matches!(c, '[' | ']' | '\\' | '*' | '_' | '`' | '~') {
+        if matches!(c, '[' | ']' | '\\' | '*' | '_' | '`' | '~' | '|') {
             result.push('\\');
         }
         result.push(c);

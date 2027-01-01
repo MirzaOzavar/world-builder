@@ -99,7 +99,7 @@ const WRITING: Topic[] = [
     id: "records",
     title: "Records and pages",
     sign: "page",
-    words: "create add new character person place item rename delete remove image photo portrait section heading alias tab copy duplicate fold collapse format bold italic list print pdf paper printer document side by side split two pages compare depends die dead death kill destroy",
+    words: "create add new character person place item rename delete remove image photo portrait section heading alias tab copy duplicate fold collapse format bold italic list table row column cell price print pdf paper printer document side by side split two pages compare depends die dead death kill destroy",
     text: `
 ## Make a record
 1. Type its name into ${b(texts.newRecord)} at the top left. ${show("new-record")}
@@ -118,13 +118,23 @@ ${b(texts.addName)} is there for titles, nicknames and former names. The search 
 ## Write
 The first text is there from the start. Everything is saved while you type.
 
-Select some words, and a small bar above them makes them bold or italic, a ${b(texts.heading)}, a ${b(texts.list)} or a ${b(texts.linkButton)}. A \`-\` and a space at the start of a line begin a list as well.
+Select some words, and a small bar above them makes them bold or italic, a ${b(texts.heading)}, a ${b(texts.list)}, a ${b(texts.linkButton)} or puts a ${b(texts.tables.button)} below them. A \`-\` and a space at the start of a line begin a list as well.
 
 - ${b(texts.newSection)} adds a text with a heading of its own, such as “History”.
 - ${b(texts.edit)} beside a section renames or moves it, or puts it under a tab of its own.
 - ${b(texts.addPicture)} adds pictures. The first one stands large above the name.
 - The arrow beside the title of a section folds it. With several sections, the three dots at the top right of the page have ${b(texts.foldAll)}.
 
+## Tables
+A table fits wherever you write a text, such as a price list: on a page, in a step of a session, in a quick note, in the text of a creature, in the note of a pin or on a card. Names and titles cannot hold one.
+
+1. Click an empty line and choose the small table at its right end, or press \`Ctrl+Shift+T\`. You can also type \`| Item | Price |\` and press \`Enter\`.
+2. Write in the cells. \`Tab\` goes to the next one, and in the last cell it adds a row. \`Enter\` begins a new line in the cell. The first row is the heading.
+3. The bar below the table adds and deletes rows and columns, and the trash can deletes the whole table. \`Ctrl+Z\` brings it back.
+
+You can also copy cells in Excel or Google Sheets and paste them. In the texts of a page and of a step, \`@\` links a record inside a cell too.
+
+## Show only some words
 Select some words and click the eye in the bar to show only these to players. See [What players see](players).
 
 ## The marks beside a text

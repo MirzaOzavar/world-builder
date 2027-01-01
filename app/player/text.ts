@@ -15,6 +15,7 @@ const underline = {
 };
 const marked = new Marked({ gfm: true, extensions: [underline] });
 const RECORD = "record:";
+const BREAK = /^<br\s*\/?>$/i;
 
 type Around = { knows: (record: string) => boolean; paint: (link: HTMLElement, record: string) => void };
 
@@ -85,6 +86,8 @@ function shown(tokens: Token[], around: Around): Node[] {
       case "escape":
         return token.type === "text" && token.tokens ? inside() : [document.createTextNode(unescaped(token.text))];
       case "html":
+        // The only way to begin a new line in a cell.
+        if (BREAK.test(token.raw)) return [make("br")];
         return [document.createTextNode(token.raw)];
       default:
         return PLAIN[token.type] ? element(PLAIN[token.type]) : [document.createTextNode(token.raw)];
@@ -106,7 +109,7 @@ export function wordsOf(text: string): string {
         if (t.type === "list") return t.items.map((i: Token) => words([i])).join(" ");
         if (t.type === "table") return [t.header, ...t.rows].flat().map((c: Tokens.TableCell) => words(c.tokens)).join(" ");
         const { tokens: inside, text = "" } = t as Tokens.Generic;
-        const own = inside ? words(inside) : t.type === "space" || t.type === "br" ? " " : unescaped(text);
+        const own = inside ? words(inside) : t.type === "space" || t.type === "br" || (t.type === "html" && BREAK.test(t.raw)) ? " " : unescaped(text);
         return ["paragraph", "heading", "list_item", "blockquote"].includes(t.type) ? `${own} ` : own;
       })
       .join("");

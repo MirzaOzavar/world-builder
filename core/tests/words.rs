@@ -356,3 +356,43 @@ fn a_link_keeps_its_words_when_its_record_gets_another_name() {
     let mentioned = view.page(&king).unwrap().mentioned_in;
     assert_eq!(mentioned.len(), 1);
 }
+
+#[test]
+fn a_table_is_read_as_words_and_stays_whole() {
+    let mut s = setup();
+    let pc = &mut s.pc;
+    let world = pc.create_world("Sample World").unwrap();
+    let inn = pc.add_record(&world, "The Grey Heron").unwrap();
+    let owner = pc.add_record(&world, "Old Kerem").unwrap();
+    let table = format!(
+        "| Ware | Price |\n| --- | --- |\n| Lamp oil<br>small | 2 silver |\n| [Old Kerem](record:{owner}) | free |"
+    );
+    let prices = pc.add_section(&inn, "Prices", &table).unwrap();
+    let passages = find(pc, &world, &wanted("silver"));
+    assert_eq!(passages[0].before, "Ware · Price Lamp oil small · 2 ");
+
+    // A sign that ends a cell is no such sign in what takes the place of a word.
+    replace(pc, &world, "silver", "gold|silver");
+    // Nor in the name of a record.
+    let mut renamed = pc.get(&owner).unwrap().body;
+    if let Body::Record { name, .. } = &mut renamed {
+        *name = "Kerem | the Old".into();
+    }
+    pc.put(&owner, &renamed).unwrap();
+    let view = pc.view(Scope::World(&world), Viewer::Owner).unwrap();
+    let page = view.page(&inn).unwrap();
+    let shown = page.sections.iter().find(|s| s.id == prices).unwrap();
+    let Body::Section {
+        content: Content::Text(text),
+        ..
+    } = &shown.body
+    else {
+        panic!("no text");
+    };
+    assert_eq!(
+        *text,
+        format!(
+            "| Ware | Price |\n| --- | --- |\n| Lamp oil<br>small | 2 gold\\|silver |\n| [Kerem \\| the Old](record:{owner}) | free |"
+        )
+    );
+}

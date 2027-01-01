@@ -3,6 +3,8 @@ import { backend, type Creature, type Known } from "./backend";
 import "./creatures.css";
 import { $, ask, bin, button, labelled, make, withIcon } from "./dom";
 import { icon } from "./look";
+import { PlainArea } from "./plain-area";
+import { plainParts, tableOf } from "./plain-tables";
 import { texts } from "./texts";
 
 /** In front of the identity of every ready one. */
@@ -97,10 +99,14 @@ function withTerms(text: string): (string | HTMLElement)[] {
 
 /** Text as it stands in a book, or as somebody typed it, with its parts told apart. */
 export function statBlock(text: string): HTMLElement[] {
+  return plainParts(text, blockLines, (rows) => [tableOf(rows)]).flat();
+}
+
+function blockLines(lines: string[]): HTMLElement[] {
   const shown: HTMLElement[] = [];
   let table: HTMLElement | undefined;
   let list: HTMLElement | undefined;
-  for (const raw of text.split("\n")) {
+  for (const raw of lines) {
     const line = raw.trim();
     // The heads of a table of abilities, which gets its own.
     if (!line || /^((mod|save)\s*)+$/i.test(line)) continue;
@@ -277,21 +283,19 @@ export function askCreature(title: string, of: string, now: Written, save: (crea
     challenge: field(texts.challenge, now.challenge, "1/4"),
   };
   fields.name.input.required = true;
-  const text = make("textarea");
-  text.rows = 12;
-  text.value = now.text;
-  text.placeholder = texts.creatureTextHelp;
+  const text = new PlainArea(now.text, texts.creatureText, { hint: texts.creatureTextHelp, lines: 9 });
   const all = { ...Object.fromEntries(Object.entries(fields).map(([key, f]) => [key, f.input])), text } as Record<
     keyof Written,
-    HTMLInputElement | HTMLTextAreaElement
+    HTMLInputElement | PlainArea
   >;
   if (left?.of === of) for (const [key, value] of Object.entries(left.values)) all[key as keyof Written].value = value;
   const remember = () => {
     left = { of, values: Object.fromEntries(Object.entries(all).map(([key, input]) => [key, input.value])) };
   };
   form.oninput = remember;
+  text.oninput = remember;
   // The first lines of a stat block fill what is still empty.
-  text.onpaste = () =>
+  text.element.addEventListener("paste", () =>
     setTimeout(() => {
       for (const [key, value] of Object.entries(readBlock(text.value))) {
         const input = all[key as keyof Written];
@@ -300,7 +304,8 @@ export function askCreature(title: string, of: string, now: Written, save: (crea
         }
       }
       remember();
-    });
+    }),
+  );
   const numbers = make("div", "", "numbers");
   numbers.append(fields.armor.label, fields.hp.label, fields.initiative.label, fields.challenge.label);
   const cancel = button(texts.cancel, () => {
@@ -309,7 +314,7 @@ export function askCreature(title: string, of: string, now: Written, save: (crea
   });
   const buttons = make("div", "", "buttons");
   buttons.append(make("button", texts.saveCreature, "main"), cancel);
-  form.append(fields.name.label, fields.about.label, numbers, labelled(texts.creatureText, text), buttons);
+  form.append(fields.name.label, fields.about.label, numbers, make("div", texts.creatureText, "label"), text.element, buttons);
   form.onsubmit = (event) => {
     event.preventDefault();
     const number = (key: "armor" | "hp" | "initiative") => {

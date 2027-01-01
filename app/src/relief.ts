@@ -22,6 +22,7 @@ import { buildingOf } from "./buildings";
 import { Regions, type Paint } from "./regions";
 import { prepare, sizeOf, tallOf } from "./models";
 import { dress, partySign, partyToken, percentOf, pinInside, signOf } from "./pins";
+import { withoutTables } from "./plain-tables";
 import { RoadBands, WayBands, type Path } from "./roads-3d";
 import { USUAL_RADIUS } from "./strokes";
 import { isNear, Scenery, type Spot, type Standing } from "./scenery";
@@ -1223,7 +1224,7 @@ export class ReliefMap implements MapScreen {
       const element = make("div", "", "pin");
       element.append(pinInside(pin));
       element.classList.toggle("with-sign", !!element.querySelector(".icon"));
-      element.title = [pin.label, pin.note].filter(Boolean).join("\n");
+      element.title = [pin.label, withoutTables(pin.note)].filter(Boolean).join("\n");
       element.tabIndex = 0;
       element.setAttribute("role", "button");
       element.classList.toggle("written", !!pin.lettering);

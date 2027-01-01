@@ -142,6 +142,9 @@ const STEPS: &[Step] = &[
             body["lettering"] = Value::Null;
         }
     },
+    // 29: a text can hold tables, which earlier versions would lose. Nothing that was
+    // there changes.
+    |_| {},
 ];
 
 const _: () = assert!(STEPS.len() + 1 == DATA_VERSION as usize);

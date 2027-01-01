@@ -546,7 +546,7 @@ async function steps() {
       "| Ware | Price |\n| --- | --- |\n| Oil \\| lamp | 2 silver<br>or a favor |\n| | |\n| Rope | |",
       "what is stored",
     );
-    await openRecord("Yelda");
+    await openRecord("Akçakale");
     await openRecord("Rope and Lamp");
     equal(cells(), [["Ware", "Price"], ["Oil | lamp", "2 silver\nor a favor"], ["", ""], ["Rope", ""]], "read again");
     equal(table()!.querySelectorAll("tr:first-child th").length, 2, "the heading");
@@ -556,6 +556,8 @@ async function steps() {
     editor.commands.setTextSelection(4);
     await use("row-delete");
     equal([...table()!.querySelectorAll("th")].map((c) => c.textContent), ["Oil | lamp", "2 silveror a favor"], "the next row is the heading");
+    // What is done at once is undone at once.
+    await wait(600);
     await use("delete");
     equal(table(), null, "no table");
     equal(bar(), null, "nor its bar");
@@ -575,15 +577,15 @@ async function steps() {
 
     // Cells from a spreadsheet, of which one goes over two columns.
     const data = new DataTransfer();
-    data.setData("text/html", "<table><tr><td colspan=2>Day</td></tr><tr><td>1</td><td>2</td></tr></table>");
+    data.setData("text/html", "<table><tr><td rowspan=2>Day</td><td colspan=2>Hour</td></tr><tr><td>1</td><td>2</td></tr></table>");
     const paste = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true });
     // Some web views make the event without its data.
     if (paste.clipboardData?.getData("text/html")) {
       await type("\n");
       editor.view.dom.dispatchEvent(paste);
-      equal(cells(), [["Day", ""], ["1", "2"]], "pasted");
+      equal(cells(), [["Day", "Hour", ""], ["", "1", "2"]], "pasted");
       await saved();
-      equal(await stored("Rope and Lamp"), "Closed.\n\n| Day | |\n| --- | --- |\n| 1 | 2 |", "stored");
+      equal(await stored("Rope and Lamp"), "Closed.\n\n| Day | Hour | |\n| --- | --- | --- |\n| | 1 | 2 |", "stored");
     }
   });
 
@@ -3862,6 +3864,8 @@ async function steps() {
       const name = "Akçakale";
       const now = () => pinNamed(name)!.lettering;
       const written = () => relief()!.written.find((w) => w.pin === pinNamed(name)!.id);
+      // Seeing the name from near moves the map.
+      const seen = relief()!.viewNow()!;
       if (pageShown()) click("#close-page");
       fromMenu(pinIn3d(name), texts.lettering.write);
       await until("the name", () => now() && written()?.visible);
@@ -3883,6 +3887,9 @@ async function steps() {
       click("#close-page");
       await openRecord("The Grey Heron");
       await until("the building again", () => !now() && !written() && relief()!.standing === standing);
+      await wait(700);
+      relief()!.showView(seen);
+      await wait(200);
     });
 
     await check("in 3D the menu of the right button opens too, unless the map was moved, and a record is carried there", async () => {

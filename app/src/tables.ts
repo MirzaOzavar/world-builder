@@ -43,6 +43,29 @@ function headingFirst(state: EditorState): Transaction | null {
   return tr.docChanged ? tr : null;
 }
 
+/** Cells that go over several, as spreadsheets have them, become one that is written in and
+ * empty ones, so that all others stay in their column. */
+function withSingleCells(html: string): string {
+  if (!/(?:col|row)span/i.test(html)) return html;
+  const read = new DOMParser().parseFromString(html, "text/html");
+  for (const table of read.querySelectorAll("table")) {
+    const rows = [...table.rows];
+    const taken = rows.map(() => [] as HTMLTableCellElement[]);
+    rows.forEach((row, n) => {
+      let at = 0;
+      for (const cell of [...row.cells]) {
+        while (taken[n][at]) at++;
+        const [wide, high] = [cell.colSpan, Math.min(cell.rowSpan || rows.length, rows.length - n)];
+        cell.removeAttribute("colspan");
+        cell.removeAttribute("rowspan");
+        for (let y = 0; y < high; y++) for (let x = 0; x < wide; x++) taken[n + y][at + x] = x || y ? read.createElement("td") : cell;
+      }
+    });
+    rows.forEach((row, n) => row.replaceChildren(...Array.from(taken[n], (cell) => cell ?? read.createElement("td"))));
+  }
+  return read.documentElement.outerHTML;
+}
+
 /** The cells in a line that was typed as "| Item | Price |". */
 function typedCells(line: Node): Fragment[] | undefined {
   const text = line.textBetween(0, line.content.size, undefined, "\ufffc");
@@ -103,6 +126,7 @@ const typing = Extension.create({
   },
   addProseMirrorPlugins: () => [
     new Plugin({
+      props: { transformPastedHTML: withSingleCells },
       appendTransaction: (changes, _, state) => (changes.some((c) => c.docChanged) ? headingFirst(state) : null),
     }),
   ],

@@ -69,6 +69,7 @@ impl Coast {
                 from: Some(from),
                 ..When::default()
             },
+            source: None,
             progress,
             truth: Truth::True,
             visibility: Visibility::Private,

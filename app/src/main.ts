@@ -1241,7 +1241,7 @@ function saveRandom(draft: Draft, again: () => void) {
   );
 }
 const showTimeline = (): Promise<void> =>
-  showOwn("timeline", () => timelinePage(overview, openRecord, (work) => run(work().then(showTimeline))));
+  showOwn("timeline", () => timelinePage(overview, openRecord, (work) => run(work().then(showTimeline)), () => today.choose()));
 const showSessions = () => showOwn("sessions", async () => sessionsPage(overview, openRecord, run, deleteRecord));
 const ofCombats = {
   records: () => overview.records,
@@ -1249,6 +1249,7 @@ const ofCombats = {
   show: (combat?: string) => run(combat ? showCombat(combat) : showCombats()),
   run,
   saved: () => run(refreshStatus("saved")),
+  askDay: () => today.choose(),
 };
 const showCombats = () =>
   showOwn("combats", async () => combatsPage(await backend.combats(), ofCombats));
@@ -2822,7 +2823,7 @@ function setUp() {
     map: () => map,
     refresh: () => saveMap().then(() => refresh()),
     begin: closeTools,
-    moveParty: () => (party.isOffered ? (to, text, days) => party.move(to, text, days) : undefined),
+    moveParty: () => (party.isOffered ? (to, text, days, arrival) => party.move(to, text, days, arrival) : undefined),
     run,
   });
   party = new Party($("party"), {

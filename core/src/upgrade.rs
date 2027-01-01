@@ -145,6 +145,15 @@ const STEPS: &[Step] = &[
     // 29: a text can hold tables, which earlier versions would lose. Nothing that was
     // there changes.
     |_| {},
+    // 30: an event tells what wrote it down, and a line of a session whether the user left
+    // it out of the timeline. All that is there was written by the user, and not left out.
+    |body| {
+        if body["kind"] == "event" {
+            body["source"] = Value::Null;
+        } else if body["kind"] == "happening" {
+            body["left_out"] = false.into();
+        }
+    },
 ];
 
 const _: () = assert!(STEPS.len() + 1 == DATA_VERSION as usize);

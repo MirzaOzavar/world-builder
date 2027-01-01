@@ -579,8 +579,19 @@ impl View<'_> {
                 *home = Home::World;
                 hide_falsehood(truth);
             }
-            Body::Link { truth, home, .. } | Body::Event { truth, home, .. } => {
+            Body::Link { truth, home, .. } => {
                 *home = Home::World;
+                hide_falsehood(truth);
+            }
+            Body::Event {
+                truth,
+                home,
+                source,
+                ..
+            } => {
+                *home = Home::World;
+                // It would tell of a fight, or of what the owner wrote in a session.
+                *source = None;
                 hide_falsehood(truth);
             }
             Body::Record { home, copy_of, .. } => {

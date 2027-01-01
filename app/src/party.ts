@@ -1,11 +1,12 @@
 // Where the party of a campaign is now: a sign of its own on each map. It is no pin, so
 // it stands anywhere, is always seen, and opens no page. The journey tells where it was.
-import { backend, type MapView, type PartyView, type Pin } from "./backend";
+import { backend, type Arrival, type MapView, type PartyView, type Pin } from "./backend";
 import type { Menu } from "./context-menu";
 import { button, make, withIcon } from "./dom";
 import { PARTS, placeOf, type Place } from "./lines";
 import type { MapScreen } from "./map";
 import { eye } from "./marks";
+import { setting } from "./settings";
 import { texts } from "./texts";
 import { offerUndo } from "./undo";
 
@@ -144,13 +145,14 @@ export class Party {
   }
 
   /** Moves it on the map that is shown, and offers to undo that. The date goes on by the
-   * days that passed. */
-  async move(to: Place, text: string = texts.partyMoved, days = 0) {
+   * days that passed, and where it arrives is written down. */
+  async move(to: Place, text: string = texts.partyMoved, days = 0, arrival?: Arrival) {
     const map = this.window.view()?.id;
     if (!map) return;
     const [x, y] = to.map((n) => Math.round(Math.min(1, Math.max(0, n)) * PARTS));
     // Moved by hand, it only stands elsewhere. A journey takes its days.
-    const before = days ? await backend.travel(map, x, y, days) : await backend.moveParty(map, x, y);
+    const events = setting("tellDays") === "on";
+    const before = days || arrival ? await backend.travel(map, { to: [x, y], days, events, arrival: arrival ?? null }) : await backend.moveParty(map, x, y);
     await this.window.refresh();
     if (this.isOpen) this.row();
     const undo = async () => {
@@ -159,7 +161,12 @@ export class Party {
       if (this.isOpen) this.row();
     };
     const today = days ? this.window.today() : undefined;
-    offerUndo(today ? `${text} ${texts.todayIs(today)}` : text, () => this.window.run(undo()));
+    const [, passed, written] = Array.isArray(before) ? before : [];
+    const says = [text];
+    if (today) says.push(texts.todayIs(today));
+    if (written) says.push(texts.nowOnTimeline(arrival!.name));
+    if (passed?.came.length) says.push(texts.haveHappened(passed.came.length));
+    offerUndo(says.join(" "), () => this.window.run(undo()));
   }
 
   // ---- what can be done with it ----------------------------------------------------------------

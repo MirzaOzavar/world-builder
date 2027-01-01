@@ -412,6 +412,7 @@ impl Store {
                 step: step.map(String::from),
                 text: text.trim().into(),
                 written,
+                left_out: false,
             })
         })
     }

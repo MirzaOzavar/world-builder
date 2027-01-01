@@ -6379,6 +6379,19 @@ async function steps() {
     travel("9");
     // The whole way takes 3 days and some hours.
     await until("it arrived", () => isAt(0.7, 0.3) && dayNow() === 13 && panel().textContent!.includes(texts.measureTo));
+    // A place without a name is not worth a line, a pin is.
+    const told = async () => (await backend.timeline()).events.filter((e) => e.source?.by === "party").map((e) => e.name);
+    equal(await told(), [], "no event yet");
+    marker("Old Ferry").click();
+    await until("the way to the pin", air, 20);
+    air()!.click();
+    travel("9");
+    const arrived = texts.partyReaches("Old Ferry");
+    await until("the line that tells of it", () => document.querySelector(".undone")?.textContent?.includes(texts.nowOnTimeline(arrived)));
+    equal(await told(), [arrived], "on the timeline");
+    await undoChange();
+    await until("it is back again", () => isAt(0.7, 0.3) && dayNow() === 13);
+    equal(await told(), [], "and off the timeline");
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     equal(stopsNow(), "Old Ferry, High Bridge", "the journey is left alone");
 
@@ -6809,6 +6822,97 @@ async function steps() {
     equal(document.getElementById("combats")!.hidden, true, "in the world");
   });
 
+  await check("the timeline of a campaign fills itself", async () => {
+    await openWorld(state().worlds.find((w) => w.id === table)!.campaigns.find((c) => c.name === "The Long Road")!.id);
+    const on = (day: number) => ({ date: { year: 259, month: 7, day }, hour: null });
+    const rows = () => [...document.querySelectorAll<HTMLElement>(".timeline li")];
+    const says = (name: string) => rows().find((r) => r.querySelector(".name")?.textContent === name)?.querySelector("small")?.textContent ?? "";
+    const show = async () => {
+      click("#timeline");
+      await until("the timeline", () => heading() === texts.timeline && document.querySelector(".by-itself"));
+    };
+    const [party, , day] = [texts.sources.party[0], 0, texts.sources.day[0]];
+    await show();
+    equal(!!document.querySelector(".by-itself .needs-day"), true, "it asks for the day");
+    await backend.setToday(on(3));
+    await backend.addEvent("The lantern feast", { from: on(5).date, to: null, certainty: "exact", order: 0, words: "", elsewhere: "" });
+    const feast = (await backend.timeline()).events.find((e) => e.name === "The lantern feast")!;
+    await backend.saveEvent(feast.record, feast.id, feast.when, "planned");
+    await openWorld(state().overview.campaign!.world.id);
+    await openWorld(state().worlds.find((w) => w.id === table)!.campaigns.find((c) => c.name === "The Long Road")!.id);
+
+    // The day comes with the arrows of the box on the map, and goes back with one Undo.
+    const forward = () => click("#today .step:last-child");
+    forward();
+    await until("a day later", () => state().overview.today?.date.day === 4);
+    forward();
+    await until("the feast", () => document.querySelector(".undone")?.textContent?.includes(texts.haveHappened(1)));
+    await show();
+    await until("what it came from", () => says("The lantern feast").includes(day));
+    equal([says("The lantern feast").includes(texts.progress.planned), says("The lantern feast").includes(party)], [false, false], "its state");
+    await undoChange();
+    await until("planned again", () => state().overview.today?.date.day === 4);
+    await show();
+    await until("planned on the timeline", () => says("The lantern feast").includes(texts.progress.planned));
+
+    // A combat, when the last enemy falls.
+    const combat = await backend.addCombat("The bridge in fog");
+    click("#combats");
+    await until("the combats", () => heading() === texts.combats);
+    click(".combats .name", "The bridge in fog");
+    await until("the combat", () => heading() === "The bridge in fog" && document.querySelector(".tracker"));
+    click(".tracker .add");
+    fill(".tracker .enemies input", "1");
+    submit(".tracker .enemies");
+    const hp = () => document.querySelector<HTMLInputElement>('.fighters [data-cell="hp"]');
+    await until("the enemy", hp);
+    for (const [cell, value] of [["max_hp", "9"], ["hp", "0"]]) {
+      const input = document.querySelector<HTMLInputElement>(`.fighters [data-cell="${cell}"]`)!;
+      input.focus();
+      input.value = value;
+      input.blur();
+      await until("it is kept", async () => input.value === value);
+    }
+    await until("the combat is told", () => document.querySelector(".undone")?.textContent?.includes(texts.nowOnTimeline("The bridge in fog")));
+    equal(document.querySelector(".tracker .told")!.textContent, texts.combatOnTimeline, "the button");
+    await undoChange();
+    await until("it is not there", () => document.querySelector(".tracker .told")!.textContent === texts.combatToTimeline);
+    click(".tracker .told");
+    await until("put there by hand", () => document.querySelector(".tracker .told")!.textContent === texts.combatOnTimeline);
+    await show();
+    equal(says("The bridge in fog").includes(texts.sources.combat[0]), true, "the combat on the timeline");
+
+    // Lines of a session wait.
+    const session = await backend.addSession("Fog on the river");
+    for (const text of ["They crossed the river at night", "Somebody told a joke"]) await backend.actInSession(session, { do: "add_happening", step: null, text });
+    const waiting = () => document.querySelector(".by-itself .waiting")?.textContent;
+    await show();
+    await until("two lines", async () => (await backend.timeline()).waiting.length === 2);
+    await show();
+    await until("that they wait", () => waiting() === texts.linesWait(2));
+    click(".by-itself .waiting");
+    const lines = () => [...document.querySelectorAll<HTMLElement>(".take-lines .line")];
+    equal(lines().length, 2, "lines");
+    const [tick, words] = lines()[0].querySelectorAll("input");
+    words.value = "Across the river";
+    words.dispatchEvent(new Event("input", { bubbles: true }));
+    equal(tick.checked, true, "it is ticked");
+    submit(".take-lines");
+    await until("the line on the timeline", () => says("Across the river").includes(texts.sources.line[0]));
+    equal(waiting(), texts.linesWait(1), "one is left");
+    click(".by-itself .waiting");
+    lines()[0].querySelector("input")!.click();
+    click(".take-lines button", texts.leaveLines);
+    await until("nothing waits", () => !waiting());
+    await undoChange();
+    await until("it waits again", () => waiting() === texts.linesWait(1));
+
+    await backend.deleteCombat(combat);
+    await backend.setToday(null);
+    await openWorld(table);
+    await backend.deleteRecord(feast.record);
+  });
+
   await check("what depends on a record is listed, and Back returns to the list", async () => {
     await openWorld(state().worlds.find((w) => w.id === table)!.campaigns.find((c) => c.name === "The Long Road")!.id);
     const { overview } = state();
@@ -7149,7 +7253,7 @@ async function steps() {
     // The word itself leads to the screen that is called so.
     fill("#search", "Combat");
     await until("the screen", () => screens().length);
-    equal(screens(), [texts.combats], "screens");
+    equal(screens(), [texts.combats, texts.settings.tellCombats.name], "screens");
     click(".commands [data-command]");
     await until("the combats", () => heading() === texts.combats);
     // A category opens in the list.

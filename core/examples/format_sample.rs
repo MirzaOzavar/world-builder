@@ -276,6 +276,7 @@ fn fill(s: &mut Store) -> Result<()> {
         record: ship.clone(),
         when,
         progress: Progress::Happened,
+        source: Some(Source::Party),
         truth: Truth::Rumor,
         visibility: Visibility::Private,
         home: from_campaign(Standing::Proposed),
@@ -421,6 +422,7 @@ fn fill(s: &mut Store) -> Result<()> {
         step: Some(part),
         text: "They drank with Old Kerem".into(),
         written: 1_798_804_800_000,
+        left_out: true,
     })?;
     for category in [&characters, &npcs] {
         s.add(Body::Membership {

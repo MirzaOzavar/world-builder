@@ -6,6 +6,7 @@ import { asKnown, askCreature, closeBeside, Creatures, finder, nothingYet, showB
 import { $, ask, askName, bin, button, make, menu, withIcon } from "./dom";
 import { recordPicker } from "./fields";
 import { icon } from "./look";
+import { setting } from "./settings";
 import { texts } from "./texts";
 import { asOne, offerUndo } from "./undo";
 
@@ -15,6 +16,8 @@ type Tell = {
   /** Shows the list, or one fight. */
   show: (combat?: string) => void;
   run: (work: Promise<unknown>) => void;
+  /** Asks which day it is in the campaign. */
+  askDay: () => void;
   /** Says that something was saved. */
   saved: () => void;
 };
@@ -89,6 +92,8 @@ export class Tracker {
   private readonly round = make("span", "", "round");
   private readonly acting = make("span", "", "acting");
   private readonly next = button(texts.nextTurn, () => this.step({ do: "next_turn" }), "main");
+  /** Puts the fight on the timeline, or opens it there. */
+  private readonly told = withIcon(button("", () => this.tellOrOpen(), "told"), "timeline", texts.combatToTimeline);
   private readonly nobody = make("p", texts.emptyCombat, "nobody");
   private readonly adding = make("div", "", "adding");
   private readonly addAll = button(texts.addAllPlayers, () => this.addPlayers(this.combat.players.map((p) => p.id)));
@@ -129,7 +134,7 @@ export class Tracker {
     );
     const turn = make("div", "", "turn");
     this.next.id = "next-turn";
-    turn.append(this.round, this.acting, this.next);
+    turn.append(this.round, this.acting, this.told, this.next);
     this.element.append(back, head, bar, this.adding, heads, this.list, this.nobody, turn);
     this.draw(combat);
     tell.run(this.learn());
@@ -163,16 +168,35 @@ export class Tracker {
   step(step: CombatStep, then?: (now: Combat) => void) {
     const before = this.combat.turn;
     const work = this.last.then(async () => {
-      const now = await backend.stepCombat(this.combat.id, step);
+      const now = await backend.stepCombat(this.combat.id, step, setting("tellCombats") === "on");
       this.draw(now);
       if (step.do === "next_turn") this.follow();
       if (now.turn !== before && now.turn) this.rows.get(now.turn)?.element.scrollIntoView({ block: "nearest" });
       this.tell.saved();
+      if (now.told) this.offerTold(now);
       then?.(now);
     });
     // What was refused is shown as it is, and does not stop what comes after it.
     this.last = work.catch(() => this.draw(this.combat));
     return this.tell.run(work);
+  }
+
+  private offerTold({ event, name }: Combat) {
+    const undo = async () => {
+      await backend.deleteRecords([event!]);
+      await this.receive();
+      this.tell.saved();
+    };
+    offerUndo(texts.nowOnTimeline(name), () => this.tell.run(undo()));
+  }
+
+  private tellOrOpen() {
+    const { event } = this.combat;
+    if (event) return this.tell.openRecord(event);
+    this.step({ do: "tell" }, (now) => {
+      if (now.event) this.offerTold(now);
+      else this.tell.askDay();
+    });
   }
 
   /** Finishes the field that is being written, and waits for everything to be saved. */
@@ -362,6 +386,10 @@ export class Tracker {
     this.nobody.hidden = fighters.length > 0;
     this.element.classList.toggle("empty", !fighters.length);
     this.next.disabled = !fighters.length;
+    this.told.hidden = !fighters.length;
+    const label = combat.event ? texts.combatOnTimeline : texts.combatToTimeline;
+    withIcon(this.told, "timeline", label);
+    this.told.title = combat.event ? "" : texts.combatToTimelineHelp;
     this.round.textContent = texts.roundNow(round);
     const acts = fighters.find((f) => f.id === turn);
     this.acting.textContent = acts ? nameOf(acts) : "";

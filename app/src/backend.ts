@@ -83,7 +83,9 @@ export type Fighter = Named & {
   conditions: Condition[];
 };
 /** `players` are the player characters who are not in it. */
-export type Combat = Named & { round: number; turn: string | null; fighters: Fighter[]; players: Named[] };
+export type Combat = Named & { round: number; turn: string | null; fighters: Fighter[]; players: Named[];
+  /** Its record, if it is on the timeline, and whether this step put it there. */
+  event: string | null; told: boolean };
 /** Something an enemy can be. `text` has a line for each ability or action. */
 export type Creature = Named & {
   about: string;
@@ -110,7 +112,8 @@ export type CombatStep =
   | { do: "add_known"; known: Known; count: number }
   | { do: "change"; fighter: string; change: FighterChange }
   | { do: "move"; fighter: string; after: string | null }
-  | { do: "remove" | "bring_back"; fighter: string };
+  | { do: "remove" | "bring_back"; fighter: string }
+  | { do: "tell" };
 /** One of the steps that a session is planned in. `level` is how far it stands under
  * those before it. */
 /** `written` is the name with its links to records. */
@@ -145,12 +148,17 @@ export type PlanAct =
   | { do: "remove"; id: string }
   | { do: "bring_back"; ids: string[] };
 /** A record's place on the timeline. */
-export type EventView = Marks & { id: string; when: When; progress: Progress };
+export type EventView = Marks & { id: string; when: When; progress: Progress; source: Source | null };
+/** What wrote an event down, if it was not the user. */
+export type Source = { by: "party" | "day" } | { by: "combat"; combat: string } | { by: "line"; happening: string };
+/** A line of what happened in a session, which is not on the timeline. */
+export type WaitingLine = { id: string; text: string; session: string; session_name: string };
 /** In order, those without a date last. `outside` are records with a date that
  * the calendar does not have. */
 export type Timeline = {
   events: (EventView & { record: string; name: string; standing: Standing })[];
   outside: Named[];
+  waiting: WaitingLine[];
 };
 /** What does not fit together, as in the core. `dates` and `lives` begin with that of `about`. */
 export type Clash =
@@ -234,8 +242,12 @@ export type MapView = Named & { record: string; image: string; relief: string | 
 /** Where the party of the open campaign is on a map, measured like the place of a pin, and
  * when it was put there, in milliseconds since 1970. */
 export type PartyView = { x: number; y: number; moved: number; hidden: boolean; open: boolean };
-/** Where the party was, and which day it was. */
-export type Travelled = [PartyView | null, Today | null];
+/** Which day it was, and the planned events whose day came. */
+export type Passed = { before: Today | null; came: string[] };
+/** Where the party was, what the days brought, and the record of its arrival. */
+export type Travelled = [PartyView | null, Passed, string | null];
+/** What to write on the timeline when the party is there. `place` is its record. */
+export type Arrival = { name: string; place: string | null };
 /** `own` ones are of the open campaign. `records` are those directly in it. `key`
  * tells which category of a new world it was, whatever it is called now.
  * Categories come in the order of the tree. */
@@ -577,8 +589,9 @@ export const backend = {
   combats: () => call<CombatRow[]>("combats"),
   addCombat: (name: string) => call<string>("add_combat", { name }),
   deleteCombat: (combat: string) => call<void>("delete_combat", { combat }),
-  /** Does one step in a fight and gives back what it is like then. */
-  stepCombat: (combat: string, step: CombatStep) => call<Combat>("step_combat", { combat, step }),
+  /** Does one step in a fight and gives back what it is like then. With `tells` it goes on
+   * the timeline when the last enemy falls. */
+  stepCombat: (combat: string, step: CombatStep, tells = false) => call<Combat>("step_combat", { combat, step, tells }),
   /** Those the user wrote in this world. */
   creatures: () => call<Creature[]>("creatures"),
   /** Without `id` it is a new one. */
@@ -594,8 +607,14 @@ export const backend = {
   moveEvent: (event: string, after: string | null) => call<void>("move_event", { event, after }),
   setCalendar: (world: string, months: Calendar, week: Week) => invoke<void>("set_calendar", { world, months, week }),
   /** Both give back what it was before, for `setToday` to undo it. */
-  setToday: (to: Today | null) => call<Today | null>("set_today", { to }),
-  passDays: (days: number) => call<Today | null>("pass_days", { days }),
+  setToday: (to: Today | null, events = false) => call<Passed>("set_today", { to, events }),
+  passDays: (days: number, events = false) => call<Passed>("pass_days", { days, events }),
+  /** Undoes both. */
+  dayBack: (before: Passed) => call<void>("day_back", { before }),
+  /** Puts lines of sessions on the timeline, and gives back their records. */
+  takeLines: (lines: { id: string; name: string; date: NonNullable<When["from"]> }[]) => call<string[]>("take_lines", { lines }),
+  /** Leaves them out of it, or asks about them again. */
+  leaveLines: (lines: string[], leave: boolean) => call<void>("leave_lines", { lines, leave }),
   templates: () => call<Template[]>("templates"),
   addTemplate: (name: string) => call<string>("add_template", { name }),
   renameTemplate: (template: string, name: string) => invoke<void>("rename_template", { template, name }),
@@ -706,7 +725,7 @@ export const backend = {
   /** Gives back where it was, for `setParty` to undo it. */
   moveParty: (map: string, x: number, y: number) => call<PartyView | null>("move_party", { map, x, y }),
   /** The same when days pass on the way. `travelBack` undoes it. */
-  travel: (map: string, x: number, y: number, days: number) => call<Travelled>("travel", { map, x, y, days }),
+  travel: (map: string, journey: { to: [number, number]; days: number; events: boolean; arrival: Arrival | null }) => call<Travelled>("travel", { map, journey }),
   travelBack: (map: string, before: Travelled) => call<void>("travel_back", { map, before }),
   setParty: (map: string, to: PartyView | null) => call<void>("set_party", { map, to }),
   changePin: (pin: string, look: PinLook) => call<void>("change_pin", { pin, look }),

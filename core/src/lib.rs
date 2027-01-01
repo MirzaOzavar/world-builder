@@ -12,6 +12,7 @@ mod defaults;
 mod draft;
 pub mod drive;
 mod export;
+mod headings;
 mod index;
 pub mod model;
 mod party;
@@ -41,6 +42,7 @@ pub use copy::Filed;
 pub use defaults::{category_id, relation_id, template_id};
 pub use draft::{Draft, DraftLink, DraftRecord};
 pub use drive::{Connection, DriveTransport, Request, Response};
+pub use headings::{Found, Heading};
 pub use index::in_words;
 pub use model::{
     Body, CampaignMode, CardKind, Certainty, Change, Condition, Content, Date, FieldKind, Home,
@@ -67,7 +69,7 @@ pub use words::{Chosen, MOST_PASSAGES, Passage, Wanted};
 
 /// Version of the stored and synchronized data. A computer that meets a higher
 /// number stops writing until the application is updated.
-pub const DATA_VERSION: u32 = 25;
+pub const DATA_VERSION: u32 = 26;
 
 pub const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 /// Record history and extra backups are kept this long.

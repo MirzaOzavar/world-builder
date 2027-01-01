@@ -238,7 +238,29 @@ export type Hour = "morning" | "day" | "evening" | "night";
 export type Today = { date: { year: number; month: number; day: number }; hour: Hour | null };
 /** `days` is 0 for what is today or going on. */
 export type Near = { record: string; name: string; days: number };
-export type ForPlayers = Pick<Overview, "records" | "maps" | "categories" | "calendar" | "week" | "today" | "near">;
+/** What players have instead of the categories, whose names can be secrets. */
+export type Heading =
+  | "player_characters"
+  | "characters"
+  | "places"
+  | "nations"
+  | "organizations"
+  | "peoples"
+  | "nature"
+  | "history"
+  | "quests"
+  | "handouts"
+  | "knowledge"
+  | "beliefs"
+  | "military"
+  | "others";
+/** Where players find a page. `chosen` was chosen by hand in what is open, `asks` is set when
+ * the heading could give something away, and `offered` comes first when it is shown. */
+export type FoundUnder = { now: Heading; chosen: Heading | null; asks: boolean; offered: Heading };
+/** No heading is empty. They come in the order in which players see them. */
+export type ForPlayers = Pick<Overview, "records" | "maps" | "calendar" | "week" | "today" | "near"> & {
+  headings: { key: Heading; records: string[] }[];
+};
 export type FieldKind =
   | { type: "text" | "number" | "yes_no" | "date" }
   | { type: "choice"; options: string[] }
@@ -308,7 +330,9 @@ export type Page = Named & {
   session: Session | null;
   event: EventView | null;
   template: string | null;
+  /** Players get neither template nor categories. */
   categories: string[];
+  heading: FoundUnder;
   names: OtherName[];
   pictures: Picture[];
   fields: Field[];
@@ -441,8 +465,9 @@ export const backend = {
   page: (record: string, forPlayers = false, player?: string) => call<Page>("page", { record, forPlayers, player: player ?? null }),
   forPlayers: (player?: string) => call<ForPlayers>("for_players", { player: player ?? null }),
   setOpen: (item: string, open: boolean, withPins = false) => call<void>("set_open", { item, open, withPins }),
-  /** All or none. */
-  showParts: (parts: [id: string, to: Seen][]) => call<void>("show_parts", { parts }),
+  /** All or none. `under` also changes where players find the record. */
+  showParts: (parts: [id: string, to: Seen][], under?: { record: string; heading: Heading | null }) =>
+    call<void>("show_parts", { parts, under: under ?? null }),
   /** Gives back the text that the passage is in now, and what it said before, if it was there. */
   tellPlayers: (record: string, passage: string, to: Seen) =>
     call<[section: string, before: string | null]>("tell_players", { record, passage, to }),

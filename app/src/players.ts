@@ -5,7 +5,7 @@
 import { backend, type Named, type Page } from "./backend";
 import { $, button, make, withIcon } from "./dom";
 import { KEYS } from "./keys";
-import { icon, lookOf, lookOfCategory, paint, readLooks } from "./look";
+import { icon, lookOf, lookOfHeading, paint, readPlayerLooks } from "./look";
 import { placeOf } from "./lines";
 import type { MapScreen } from "./map";
 import { dropDown, flatOr3d } from "./map-bar";
@@ -39,8 +39,7 @@ export async function showPlayerView(
 ) {
   const { name: world, inCampaign } = who;
   const all = await backend.forPlayers(player);
-  // A template can be a secret, so it gives no color here.
-  readLooks({ ...all, templates: [] });
+  readPlayerLooks(all);
   const byName = new Intl.Collator("tr");
   all.records.sort((a, b) => byName.compare(a.name, b.name));
   const run = (work: Promise<unknown>) => void work.catch(onError);
@@ -187,14 +186,12 @@ export async function showPlayerView(
     search.value = what.search;
     run(find(++turn));
   };
-  /** The categories of a page, each of which leads there. */
-  const under = ({ categories }: Page) => {
+  /** The heading of a page, which leads there. */
+  const under = ({ heading: { now } }: Page) => {
     const line = make("div", "", "meta-line");
-    for (const { id, name } of all.categories.filter((c) => categories.includes(c.id))) {
-      const look = lookOfCategory(id);
-      line.append(withIcon(paint(button("", () => list.openCategory(id), "in"), look), look.sign, name));
-    }
-    return line.childElementCount ? [line] : [];
+    const look = lookOfHeading(now);
+    line.append(withIcon(paint(button("", () => list.openHeading(now), "in"), look), look.sign, texts.headings[now]));
+    return line;
   };
   const open = async (id: string, pin?: string) => {
     const mine = ++turn;
@@ -211,7 +208,7 @@ export async function showPlayerView(
     page.replaceChildren(
       ...(first ? [readOnlyBanner(first)] : []),
       make("h1", found.name),
-      ...under(found),
+      under(found),
       ...reading.show({ ...found, pictures }, all, (to) => run(open(to))),
     );
     scroll.scrollTop = back?.scroll ?? 0;

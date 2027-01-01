@@ -62,7 +62,8 @@ fn every_version_has_a_sample_with_every_kind_of_item() {
         // stops with 6, secrets with 7, fights and their fighters with 8,
         // creatures with 9, stars with 12, and the steps, cards and happenings
         // of a session with 19, the place of the party with 20, and the date of
-        // today with 21. What only some players see came with 25.
+        // today with 21. What only some players see came with 25,
+        // and the headings under which they find records with 26.
         let expected = match version {
             ..4 => 19,
             4 => 20,
@@ -75,7 +76,8 @@ fn every_version_has_a_sample_with_every_kind_of_item() {
             19 => 30,
             20 => 31,
             21..25 => 32,
-            _ => 33,
+            25 => 33,
+            _ => 34,
         };
         assert_eq!(kinds.len(), expected, "version {version}: {kinds:?}");
     }

@@ -1,5 +1,5 @@
 // Every text of the interface, in one place, so that Turkish can be added.
-import type { GoesWith } from "./backend";
+import type { GoesWith, Heading } from "./backend";
 import type { Setting, Value } from "./settings";
 
 const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -674,12 +674,33 @@ export const texts = {
     hide: "Hide everything",
     shown: (name: string) => `Players see what you chose of “${name}”.`,
     hidden: (name: string) => `Players see nothing that is written about “${name}”.`,
-    /** Of an open page. */
-    foundUnder: (categories: string) => `Players find this page under ${categories}. They see the names of these categories.`,
+    foundUnder: (heading: string) => `Players find this page under “${heading}”.`,
+    under: (name: string) => `Where players find “${name}”`,
+    /** Before the headings to choose from. */
+    in: "In",
+    underText: "The heading could give something away. Choose “Others” if it tells more than your players know.",
     known: "What is known",
     passage: "Show only these words to players",
     told: (name: string) => `Players see these words of “${name}”. They are under the tab “Players”.`,
   },
+
+  /** What players have instead of the categories. */
+  headings: {
+    player_characters: "Player Characters",
+    characters: "Characters",
+    places: "Places",
+    nations: "Nations & Politics",
+    organizations: "Organizations",
+    peoples: "Peoples & Cultures",
+    nature: "Nature & Creatures",
+    history: "History",
+    quests: "Quests",
+    handouts: "Handouts & Rules",
+    knowledge: "World Knowledge",
+    beliefs: "Beliefs & Magic",
+    military: "Military",
+    others: "Others",
+  } satisfies Record<Heading, string>,
 
   // What is said about a text, link, name or date
   details: (what: string) => `Is “${what}” true, and since when?`,

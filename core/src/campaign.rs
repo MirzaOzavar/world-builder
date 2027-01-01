@@ -3,6 +3,7 @@
 //! document, 5 and 6.7).
 
 use crate::defaults::{CAMPAIGN_CATEGORIES, category_id};
+use crate::headings::heading_id;
 use crate::model::{
     Body, CampaignMode, Change, Content, Home, Id, Item, Progress, Standing, Visibility, id_for,
     new_id,
@@ -307,6 +308,20 @@ impl Store {
             let copy = copies[&item.id].clone();
             self.put(&copy, &body)?;
             if matches!(body, Body::Record { .. }) {
+                let heading = self.get_any(&heading_id(&item.id, None))?;
+                if let Some(Body::Heading { heading, .. }) =
+                    heading.filter(|h| !h.deleted).map(|h| h.body)
+                {
+                    let campaign = Some(campaign);
+                    self.put(
+                        &heading_id(&copy, campaign),
+                        &Body::Heading {
+                            record: copy.clone(),
+                            campaign: campaign.map(String::from),
+                            heading,
+                        },
+                    )?;
+                }
                 for membership in self.children("membership", &item.id)? {
                     let Body::Membership { category, .. } = &membership.body else {
                         continue;
@@ -1113,6 +1128,7 @@ impl View<'_> {
                 | Body::Happening { .. }
                 | Body::Secret { .. }
                 | Body::ShownTo { .. }
+                | Body::Heading { .. }
                 | Body::Party { .. }
                 | Body::Today { .. }
                 | Body::Star { .. }

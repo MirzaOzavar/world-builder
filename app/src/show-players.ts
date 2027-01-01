@@ -1,6 +1,6 @@
 // What the players may see of one record, chosen in one place. The eyes on its page
 // change the same marks one by one.
-import { backend, type Category, type Details, type Named, type Overview, type Page } from "./backend";
+import { backend, type Details, type Heading, type Named, type Overview, type Page } from "./backend";
 import { whenText } from "./dates";
 import { $, ask, button, make } from "./dom";
 import { asText } from "./fields";
@@ -78,6 +78,12 @@ export async function askShow(page: Page, { overview, campaigns, change }: Optio
     return others.every((o) => isSame(o, first)) ? first : undefined;
   };
   const after = (p: Part) => chosen.get(p.id) ?? NOBODY;
+  const { now: foundNow, chosen: byHand, asks, offered } = page.heading;
+  // What players know already stays where they know it from.
+  let heading = parts.some((p) => isSeen(p.before)) ? foundNow : offered;
+  // Everyday pages go where they belong without a question.
+  const headings = parts.length && (asks || byHand) ? headingList(page.name, heading, (to) => ((heading = to), adapt())) : undefined;
+  const moves = () => !!headings && chosen.size > 0 && heading !== foundNow;
   const who = whoList(players, common(), (to) => {
     for (const id of chosen.keys()) chosen.set(id, to);
     forNew = to;
@@ -88,7 +94,7 @@ export async function askShow(page: Page, { overview, campaigns, change }: Optio
   const onlySome = new Map<string, HTMLElement>();
   const adapt = () => {
     save.textContent = chosen.size ? texts.showing.show : texts.showing.hide;
-    save.disabled = [...chosen.values()].some((to) => !isSeen(to)) || parts.every((p) => isSame(p.before, after(p)));
+    save.disabled = [...chosen.values()].some((to) => !isSeen(to)) || (!moves() && parts.every((p) => isSame(p.before, after(p))));
     const mixed = !common();
     for (const [id, note] of onlySome) {
       const to = chosen.get(id);
@@ -128,28 +134,36 @@ export async function askShow(page: Page, { overview, campaigns, change }: Optio
   const buttons = make("div", "", "buttons");
   buttons.append(...(parts.length ? [save] : []), button(texts.cancel, () => dialog.close()));
   const form = make("form");
-  const under = now.categories.filter((c) => page.categories.includes(c.id)).map((c) => `“${pathOf(c, now.categories)}”`);
-  const found = under.length ? [texts.showing.foundUnder(under.join(", "))] : [];
+  const found = headings ? [] : [texts.showing.foundUnder(texts.headings[foundNow])];
   const hints = parts.length ? [...found, texts.showing.later, ...(campaigns ? [texts.showing.world(campaigns)] : [])] : [];
-  form.append(...(parts.length && players.length ? [who.element] : []), list, ...hints.map((h) => make("small", h)), buttons);
+  form.append(...(parts.length && players.length ? [who.element] : []), ...(headings ? [headings] : []), list, ...hints.map((h) => make("small", h)), buttons);
   form.onsubmit = (event) => {
     event.preventDefault();
     dialog.close();
     const changed = parts.filter((p) => !isSame(p.before, after(p)));
-    const to = (seen: (p: Part) => Seen) => () => backend.showParts(changed.map((p) => [p.id, seen(p)]));
+    const moved = moves();
+    const to = (seen: (p: Part) => Seen, heading: Heading | null) => () =>
+      backend.showParts(changed.map((p) => [p.id, seen(p)]), moved ? { record: page.id, heading } : undefined);
     change(async () => {
-      await to(after)();
-      offerUndo(chosen.size ? texts.showing.shown(page.name) : texts.showing.hidden(page.name), () => change(to((p) => p.before)));
+      await to(after, heading)();
+      offerUndo(chosen.size ? texts.showing.shown(page.name) : texts.showing.hidden(page.name), () => change(to((p) => p.before, byHand)));
     });
   };
   ask(texts.showing.title(page.name), parts.length ? texts.showing.text : texts.showing.nothing, [form]);
 }
 const MOST_NAMED = 12;
 
-/** A category with those above it, whose names players see too. */
-function pathOf(category: Category, categories: Category[]): string {
-  const above = categories.find((c) => c.id === category.parent);
-  return above ? `${pathOf(above, categories)} › ${category.name}` : category.name;
+/** “In (…)”: the headings of the player view, one of which is chosen. */
+function headingList(name: string, start: Heading, changed: (to: Heading) => void): HTMLElement {
+  const element = make("label", "", "found-under");
+  const list = make("select");
+  const all = Object.entries(texts.headings) as [Heading, string][];
+  list.append(...all.map(([key, text]) => new Option(text, key)));
+  list.value = start;
+  list.setAttribute("aria-label", texts.showing.under(name));
+  list.onchange = () => changed(list.value as Heading);
+  element.append(make("strong", texts.showing.in), list, make("small", texts.showing.underText));
+  return element;
 }
 
 /** Shows some words of a page to players, and nothing else of it. */

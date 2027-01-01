@@ -7,10 +7,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use world_builder_core::model::id_for;
 use world_builder_core::{
-    BackupKind, Body, Change, Content, FieldKind, GapKind, Home, Id, Item, Mark, Match, MatchKind,
-    Month, Near, Page, PartyPlace, Passage, PinRow, PlacePage, Question, Related, Result, RoadRow,
-    Scope, Shown, Side, Standing, Store, Through, Tie, Today, View, Viewer, Visibility, Week,
-    Writing, in_words,
+    BackupKind, Body, Change, Content, FieldKind, GapKind, Heading, Home, Id, Item, Mark, Match,
+    MatchKind, Month, Near, Page, PartyPlace, Passage, PinRow, PlacePage, Question, Related,
+    Result, RoadRow, Scope, Shown, Side, Standing, Store, Through, Tie, Today, View, Viewer,
+    Visibility, Week, Writing, in_words,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -105,12 +105,31 @@ pub struct Sent {
     pub others_have_everything: bool,
 }
 
+/// A heading of the player view with the records under it.
+#[derive(Debug, Serialize)]
+pub struct HeadingView {
+    pub key: Heading,
+    pub records: Vec<Id>,
+}
+
+/// Where players find a page. They hear only where it is now.
+#[derive(Debug, Serialize)]
+pub struct FoundUnder {
+    pub now: Heading,
+    /// What was chosen in the world or campaign that is open.
+    pub chosen: Option<Heading>,
+    /// Whether the heading could give something away.
+    pub asks: bool,
+    /// What to offer when the page is shown for the first time.
+    pub offered: Heading,
+}
+
 #[derive(Debug, Serialize)]
 pub struct ForPlayers {
     pub records: Vec<RecordRow>,
     pub maps: Vec<MapView>,
-    /// Only those that hold something open.
-    pub categories: Vec<CategoryView>,
+    /// Instead of the categories, whose names can be secrets. None is empty.
+    pub headings: Vec<HeadingView>,
     pub calendar: Vec<Month>,
     pub week: Week,
     /// Which day it is, if the user said so.
@@ -363,6 +382,7 @@ pub struct PageView {
     pub place: Option<PlaceView>,
     pub template: Option<Id>,
     pub categories: Vec<Id>,
+    pub heading: FoundUnder,
     /// What else it is or was called.
     pub names: Vec<NameView>,
     pub pictures: Vec<PictureView>,
@@ -970,7 +990,11 @@ pub fn for_players(store: &Store, scope: Scope, viewer: Viewer) -> Result<ForPla
     Ok(ForPlayers {
         records,
         maps,
-        categories: categories(&view)?,
+        headings: view
+            .headings()?
+            .into_iter()
+            .map(|(key, records)| HeadingView { key, records })
+            .collect(),
         calendar: store.calendar(view.world())?,
         week: store.week(view.world())?,
         today: view.today()?,
@@ -1117,6 +1141,7 @@ pub fn page(store: &Store, view: &View, record: &str) -> Result<PageView> {
         let path = [label.campaign_name].into_iter().chain(label.categories);
         path.collect::<Vec<_>>().join(" › ")
     });
+    let heading = view.heading(record)?;
     let standing = campaigns::standing(&page.record.mark, view.campaign().is_some());
     let session = page.session.and_then(|s| campaigns::session(s.id, s.body));
     Ok(PageView {
@@ -1131,8 +1156,15 @@ pub fn page(store: &Store, view: &View, record: &str) -> Result<PageView> {
         session,
         place,
         event: page.event.and_then(timeline::event),
-        template,
+        // It could tell players something that is still a secret.
+        template: template.filter(|_| owner),
         categories: page.categories,
+        heading: FoundUnder {
+            now: heading.now,
+            chosen: heading.chosen.filter(|_| owner),
+            asks: heading.asks && owner,
+            offered: if owner { heading.offered } else { heading.now },
+        },
         names: names.collect(),
         pictures: pictures.collect(),
         fields: fields.collect(),

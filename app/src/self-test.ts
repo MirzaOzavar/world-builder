@@ -6595,7 +6595,8 @@ async function steps() {
     click("#players .record", "Akçakale");
     await until("its page", () => !panel.hidden && panel.querySelector("h1")?.textContent === "Akçakale");
     equal(panel.querySelector<HTMLElement>(".page")!.style.getPropertyValue("--topic"), "var(--place)", "color for players");
-    equal(panel.querySelector(".meta-line")?.textContent, atlas.name, "where it is");
+    const under = [...panel.querySelectorAll(".meta-line .in")].map((e) => e.textContent);
+    equal(under.includes(atlas.name), true, "where it is");
     // The same as boxes, and back.
     click(`#players .views [aria-label="${texts.asBoxes}"]`);
     equal(players.querySelector(".path strong")?.textContent, atlas.name, "the open box");

@@ -1,18 +1,22 @@
-// The small bar over selected text: bold, italic, heading, list, link.
+// The small bar over selected text: bold, italic, heading, list, link, show to players.
 import type { Editor } from "@tiptap/core";
 import { $, button, make } from "./dom";
 import { KEYS, type Keys } from "./keys";
+import { icon, type Sign } from "./look";
 import { texts } from "./texts";
 import { tells } from "./tip";
 
-type Tool = { name: string; label: string; title: string; keys: Keys; run: (editor: Editor, link: () => void) => unknown };
+type Tool = { name: string; label: string; title: string; keys?: Keys; sign?: Sign; run: (editor: Editor, does: Does) => unknown };
+/** What is done with the selection outside the text. */
+type Does = { link: () => void; tell?: () => void };
 
 const TOOLS: Tool[] = [
   { name: "bold", label: "B", title: texts.bold, keys: KEYS.bold, run: (e) => e.chain().focus().toggleBold().run() },
   { name: "italic", label: "I", title: texts.italic, keys: KEYS.italic, run: (e) => e.chain().focus().toggleItalic().run() },
   { name: "heading", label: texts.heading, title: texts.heading, keys: ["###", texts.shortcutWords.space], run: (e) => e.chain().focus().toggleHeading({ level: 3 }).run() },
   { name: "bulletList", label: texts.list, title: texts.list, keys: ["-", texts.shortcutWords.space], run: (e) => e.chain().focus().toggleBulletList().run() },
-  { name: "link", label: texts.linkButton, title: texts.shortcutWords.linkSelected, keys: KEYS.link, run: (_, link) => link() },
+  { name: "link", label: texts.linkButton, title: texts.shortcutWords.linkSelected, keys: KEYS.link, run: (_, { link }) => link() },
+  { name: "tell", label: "", sign: "eye", title: texts.showing.passage, run: (_, { tell }) => tell?.() },
 ];
 
 /** Between the bar and the text, and between it and the edge of the window. */
@@ -20,9 +24,9 @@ const GAP = 7;
 
 /** Shows the bar while something in this text is selected. `short` is for the text of a
  * field, which has no headings. `link` asks for a record and links the selection to it. */
-export function formatBar(editor: Editor, short: boolean, link: () => void) {
+export function formatBar(editor: Editor, short: boolean, does: Does) {
   const { dom } = editor.view;
-  const tools = TOOLS.filter((t) => !short || t.name !== "heading");
+  const tools = TOOLS.filter((t) => (!short || t.name !== "heading") && (does.tell || t.name !== "tell"));
   let bar: HTMLElement | undefined;
   /** While the mouse still selects, the bar would be in its way. */
   let selecting = false;
@@ -43,10 +47,15 @@ export function formatBar(editor: Editor, short: boolean, link: () => void) {
     element.setAttribute("aria-label", texts.formatBar);
     // Keeps the selection in the text while a button is pressed.
     element.addEventListener("mousedown", (event) => event.preventDefault());
-    for (const { name, label, title, keys, run } of tools) {
-      const one = button(label, () => run(editor, link));
+    for (const { name, label, sign, title, keys, run } of tools) {
+      const one = button(label, () => run(editor, does));
+      if (sign) one.append(icon(sign));
       one.dataset.format = name;
-      tells(one, title, keys);
+      if (keys) tells(one, title, keys);
+      else {
+        one.title = title;
+        one.setAttribute("aria-label", title);
+      }
       element.append(one);
     }
     document.body.append(element);

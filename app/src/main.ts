@@ -71,6 +71,7 @@ import { covered, narrowPage, setUpPanel, showPanel } from "./panel";
 import { linkNames, linkNamesButton } from "./linking";
 import { prepare, replacePage } from "./replace";
 import { showPlayerView, stepInPlayerView } from "./players";
+import { askShow, tellPlayers } from "./show-players";
 import { sections } from "./sections";
 import { chooseSession, noSession, Table } from "./session";
 import { askOther, similarPage } from "./similar";
@@ -836,6 +837,7 @@ export async function open(record: string) {
     openRecord: (id) => run(open(id)),
     recordAdded: () => run(refresh()),
     own: page.id,
+    tell: page.session ? undefined : (words) => tellPlayers(page, words, options.change),
     onState: (state) => {
       if (state === "saving") return showStatus(state);
       saves++;
@@ -979,6 +981,7 @@ function pageHead(page: Page, sections: Iterable<HTMLElement>) {
             askCopy(page, overview, (work) => run(saveAll().then(work).then(open))),
           ),
         ]),
+    button(texts.showing.open, () => showToPlayers(page.id)),
     button(texts.history, () =>
       run(saveAll().then(() => showHistory(page, overview, (work) => run(changePage(page.id, work))))),
     ),
@@ -2128,11 +2131,18 @@ const menuOf = (record: Named, from?: string, select?: () => void): Menu =>
       const askIt = async () => askCopy(await backend.page(id), overview, (work) => run(saveAll().then(work).then(open)));
       return () => run(saveAll().then(askIt));
     },
+    showPlayers: showToPlayers,
     select,
     arrange: (records, to) => navigation.arrange(records, to),
     change: changeAround,
     remove: deleteRecord,
   });
+
+function showToPlayers(record: string) {
+  const campaigns = worlds.find((w) => w.id === place)?.campaigns.length ?? 0;
+  const show = async () => askShow(await backend.page(record), { overview: () => overview, campaigns, change: changeAround });
+  run(saveAll().then(show));
+}
 
 /** The record with this identity, if it is still there. */
 const recordWith = (id: string | null | undefined) => overview.records.find((r) => r.id === id);

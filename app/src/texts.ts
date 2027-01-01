@@ -640,6 +640,28 @@ export const texts = {
   openWithoutPins: "Only the map",
   showPin: "Show to players",
   hidePin: "Hide from players",
+  showing: {
+    open: "Show to players…",
+    title: (name: string) => `What players see of “${name}”`,
+    text: "Choose what they may see. Everything else on the page stays hidden. What you choose is seen as a whole, so read it first.",
+    nothing: "Nothing is written here yet, so there is nothing to show.",
+    description: "Description",
+    picture: "Picture",
+    pin: (map: string) => `Pin on “${map}”`,
+    mapHidden: "The map itself is hidden",
+    secret: "Secret, not learned yet",
+    names: (names: string) => `Names in it whose pages are hidden: ${names}`,
+    later: "What you add to a shown text later is seen at once.",
+    world: (campaigns: number) =>
+      `This is the world, so the players of ${campaigns === 1 ? "its campaign" : `all ${campaigns} campaigns`} see it. Open the page in a campaign to show it there alone.`,
+    show: "Show to players",
+    hide: "Hide everything",
+    shown: (name: string) => `Players see what you chose of “${name}”.`,
+    hidden: (name: string) => `Players see nothing that is written about “${name}”.`,
+    known: "What is known",
+    passage: "Show only these words to players",
+    told: (name: string) => `Players see these words of “${name}”. They are under the tab “Players”.`,
+  },
 
   // What is said about a text, link, name or date
   details: (what: string) => `Is “${what}” true, and since when?`,

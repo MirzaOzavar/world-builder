@@ -16,6 +16,7 @@ mod index;
 pub mod model;
 mod party;
 mod plan;
+mod players;
 mod recover;
 pub mod search;
 mod similar;

@@ -40,5 +40,11 @@ only dragging Eä the World Builder onto Applications is left, which macOS alway
 On a Mac, Eä the World Builder must be opened from the Applications folder. Opened from the window of the installer, or from
 the Downloads folder, it runs from a place that nobody can change, and cannot update itself.
 
+## What is new
+
+After an update a window lists what was added, changed, fixed or removed since the version that was last opened on that
+computer. It opens once. Help > What's new shows all versions. The notes are in `app/src/patch-notes.ts` and come with
+the application, so they need no internet. `npm run build` stops if the version has no note.
+
 Sources: [tokens](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens),
 [releases](https://docs.github.com/en/rest/releases/releases).

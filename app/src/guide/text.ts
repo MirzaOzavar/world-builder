@@ -932,6 +932,8 @@ Read the line at the top right. If it says ${b(texts.notConnected)}, connect Goo
 
 ## How do I get new versions?
 Eä looks for one every time it opens. ${b(texts.helping.updates)} in the ${b(texts.helping.help)} menu looks at once.
+
+After an update a window tells you once what is new. ${b(texts.helping.news)} in the same menu shows the notes of every version, whenever you like.
 `,
   },
 ];

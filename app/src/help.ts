@@ -3,6 +3,7 @@
 import { $, button, menu, withIcon } from "./dom";
 import { leaveFocus } from "./focus";
 import { KEYS } from "./keys";
+import { openNews } from "./news";
 import { showShortcuts } from "./shortcuts";
 import { texts } from "./texts";
 import { tells, withKeys } from "./tip";
@@ -63,6 +64,7 @@ export function setUpHelp({ updates, about, run }: { updates: () => void; about:
       guide,
       withIcon(button("", () => run(startTour())), "flag", t.takeTour),
       withKeys(withIcon(button("", showShortcuts), "keyboard", texts.shortcuts), KEYS.list),
+      withIcon(button("", () => run(openNews())), "star", t.news),
       withIcon(button("", updates), "sync", t.updates),
       withIcon(button("", about), "globe", t.about),
     ],

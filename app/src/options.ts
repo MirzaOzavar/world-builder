@@ -25,7 +25,7 @@ const SECTIONS: Record<keyof typeof texts.optionSections, Section> = {
   colors: { sign: "palette", colors: ["sides", "tools", "categories", "tabs"] },
   pages: { sign: "page", settings: ["previews", "undoStays", "start", "tellTravels", "tellCombats", "tellDays"] },
   sync: { sign: "cloud", actions: ["drive", "backups", "files"] },
-  about: { sign: "keyboard", actions: ["updates", "shortcuts"] },
+  about: { sign: "keyboard", settings: ["news"], actions: ["updates", "shortcuts"] },
 };
 type SectionName = keyof typeof SECTIONS;
 

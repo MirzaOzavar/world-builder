@@ -41,6 +41,7 @@ import { askLink, fields, otherLinks, recordChoices, recordPicker, type FieldsOp
 import { toFile } from "./heights";
 import { firstTour, openGuide, setUpHelp } from "./help";
 import { openImport } from "./import";
+import type { Draft } from "./backend";
 import { icon, lookOf, paint, readLooks, topic, type Sign } from "./look";
 import { setUpAppearance } from "./appearance";
 import type { Clicked, MapScreen } from "./map";
@@ -1172,6 +1173,28 @@ const join = async (work: () => Promise<unknown>) => {
   await showSimilar();
 };
 const showGaps = () => showOwn("gaps", () => gapsPage(openRecord));
+const showRandom = (): Promise<void> =>
+  showOwn("random", async () => (await import("./random/page")).randomPage(place!, { overview: () => overview, save: saveRandom }));
+function saveRandom(draft: Draft, again: () => void) {
+  const into = place!;
+  run(
+    (async () => {
+      await backend.addDraft(into, "", draft);
+      await refresh();
+      await open(draft.records[0].id);
+      offerUndo(texts.random.added(draft.records.map((r) => r.name).join(", ")), () =>
+        run(
+          (async () => {
+            await closeEditors();
+            await backend.deleteRecords(draft.records.map((r) => r.id));
+            again();
+            await (place === into ? showRandom() : refresh());
+          })(),
+        ),
+      );
+    })(),
+  );
+}
 const showTimeline = (): Promise<void> =>
   showOwn("timeline", () => timelinePage(overview, openRecord, (work) => run(work().then(showTimeline))));
 const showSessions = () => showOwn("sessions", async () => sessionsPage(overview, openRecord, run, deleteRecord));
@@ -1302,6 +1325,7 @@ const ownPages: Record<string, () => Promise<void>> = {
   similar: showSimilar,
   replace: showReplace,
   gaps: showGaps,
+  random: showRandom,
   timeline: showTimeline,
   sessions: showSessions,
   knowledge: showKnowledge,
@@ -2692,6 +2716,7 @@ function setUp() {
     similar: () => run(showSimilar()),
     replace: () => run(openReplace()),
     gaps: () => run(showGaps()),
+    random: () => run(showRandom()),
     trash: () => run(showTrash()),
   });
   $("player-view").title = texts.playerViewHelp;

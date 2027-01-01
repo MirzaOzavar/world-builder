@@ -9,7 +9,7 @@ const DRAFT: &str = r#"{
     {"id": "new-ada", "name": "Ada Fenn", "template": "character", "category": "characters",
      "other_names": ["The Lamplighter"],
      "fields": [["species", {"type": "text", "value": "Human"}]],
-     "sections": [["Description", "Keeps the light in [Saltmoor](record:new-saltmoor)."], ["Secrets", "Afraid of the dark."]]},
+     "sections": [["Description", "Keeps the light in [Saltmoor](record:new-saltmoor)."], ["Secrets", "Afraid of the dark."]], "tabs": [["Description", "Overview"]]},
     {"id": "new-saltmoor", "name": "Saltmoor", "template": "settlement", "category": "world_atlas/settlements_locations",
      "fields": [["population", {"type": "number", "value": "1200"}]]}
   ],
@@ -35,11 +35,17 @@ fn a_draft_becomes_records_with_fields_texts_and_links() {
     let texts: Vec<_> = sections
         .iter()
         .filter_map(|s| match &s.body {
-            Body::Section { field, title, .. } => Some((field.is_some(), title.as_str())),
+            Body::Section {
+                field, title, tab, ..
+            } => Some((field.is_some(), title.as_str(), tab.as_str())),
             _ => None,
         })
         .collect();
-    for wanted in [(true, ""), (false, "Description"), (false, "Secrets")] {
+    for wanted in [
+        (true, "", ""),
+        (false, "Description", "Overview"),
+        (false, "Secrets", ""),
+    ] {
         assert!(texts.contains(&wanted), "{wanted:?} in {texts:?}");
     }
     let links = view.links("new-ada").unwrap();

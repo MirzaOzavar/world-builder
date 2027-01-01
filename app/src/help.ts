@@ -19,6 +19,7 @@ const ABOUT: [string, string][] = [
   ['#tools #knowledge[aria-current="true"]', "players"],
   ['#tools #for-the-world[aria-current="true"]', "campaigns"],
   ['#tools #gaps[aria-current="true"]', "ideas"],
+  ['#tools #random[aria-current="true"]', "random"],
   ['#tools #similar[aria-current="true"]', "records"],
   ["body[data-session] #panel", "sessions"],
   ["#web", "network"],

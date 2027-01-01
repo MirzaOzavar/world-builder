@@ -16,6 +16,7 @@ export const TARGETS = {
   similar: ["#similar", "inWorld"],
   replace: ["#replace", "world"],
   gaps: ["#gaps", "world"],
+  random: ["#random", "world"],
   trash: ["#trash", "world"],
   sessions: ["#sessions", "campaign"],
   knowledge: ["#knowledge", "campaign"],

@@ -66,7 +66,7 @@ Whatever you delete can be brought back with ${b(texts.undo)} or from the trash,
 
 1. **Your world.** The name at the top left opens the list of worlds and campaigns. Beside it are back and forward. ${show("world")}
 2. **Search.** Finds pages, words in texts, combats, notes and more. ${show("search")}
-3. **Tools.** Quick note, timeline, network, templates, find and replace, gaps, trash. In a campaign also sessions, combats and what the players know. In a small window you see only their signs; rest the pointer on one for a second to read its name and its shortcut. ${show("tools")}
+3. **Tools.** Quick note, timeline, network, templates, find and replace, gaps, random generator, trash. In a campaign also sessions, combats and what the players know. In a small window you see only their signs; rest the pointer on one for a second to read its name and its shortcut. ${show("tools")}
 4. **The rest at the top right.** Synchronization, the player view, ${b(texts.options)} and ${b(texts.helping.help)}. ${show("top-right")}
 5. **The list.** All records, or your categories. The tabs above it change between the world, its campaigns and the session you play. ${show("list")}
 6. **The page.** Opens over the map when you choose a record. The arrows at its corner make it wider, the cross closes it. ${show("page")}
@@ -291,6 +291,34 @@ The number on the button says how many notes are waiting. When you have time, ch
 
 ## See what is missing
 ${b(texts.gaps)} lists what you marked with the question mark as not decided yet, and then pages with empty fields or with nothing but a name. It is a good place to start when you want to write and do not know what. ${show("gaps")}
+`,
+  },
+  {
+    id: "random",
+    title: "Random generator",
+    sign: "die",
+    words: "dice roll chance generate invent npc character city town village tavern dungeon guild god item quest name",
+    text: `
+When you need somebody or something at once, ${b(texts.randomGenerator)} makes it by chance. ${show("random")}
+
+## Make a page
+1. Choose ${b(texts.randomGenerator)} at the top, then what you need: a character, a settlement, a place, an organization, a nation, a deity, an item or a quest.
+2. If you like, choose below the boxes where it lies or who lives there. With ${b(texts.random.any)} chance decides that too.
+3. Choose the kind, such as **City** or **Village**. The page is there, and its parts fit each other.
+
+## Until you like it
+- The small die beside a part makes only that part anew.
+- ${b(texts.random.makeAnother)} makes another page of the same kind.
+- Click the name to type your own.
+
+## Keep it
+1. In the field under the button you can say where it lies or lives, with the name of a record. Then both are linked.
+2. Tick ${b(texts.random.savePerson)} beside a ruler, an innkeeper or a leader, and that person gets a page too.
+3. Choose ${b(texts.random.save)}. The record goes to the category that is named there, and you can change everything on it. ${b(texts.undo)} takes it back.
+
+Nothing is added to your world before that. The texts are in English and come from lists inside Eä, so it also works without the internet.
+
+> In a campaign the record goes into the campaign, for example to the potential quests.
 `,
   },
 ];

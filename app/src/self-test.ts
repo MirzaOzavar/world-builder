@@ -24,6 +24,7 @@ import { chosenColor, contrast, READABLE, resetColors, setUpColors } from "./own
 import { lookOfCategory } from "./look";
 import { colorOfLook } from "./network-draw";
 import { roman, stepsIn } from "./plan-text";
+import { asDraft, canChange, KINDS, make, makePart, readable } from "./random/kinds";
 import { fromFile as regionsOf, PAINTABLE, toFile as regionsToFile } from "./regions";
 import type { ReliefMap } from "./relief";
 import { pdfOf, wordOf } from "./sample-files";
@@ -405,7 +406,7 @@ async function steps() {
   await check("the tools stand in the top bar, with their names as far as there is room", async () => {
     const header = document.querySelector<HTMLElement>("header")!;
     const shown = () => [...document.querySelectorAll<HTMLElement>("#tools button")].filter((b) => !b.hidden);
-    equal(shown().map((b) => b.id), ["notes", "timeline", "network", "templates", "similar", "replace", "gaps", "trash"], "tools of a world");
+    equal(shown().map((b) => b.id), ["notes", "timeline", "network", "templates", "similar", "replace", "gaps", "random", "trash"], "tools of a world");
     const fits = () => {
       const edges = [...header.children].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
       edges.forEach((r, i) => {
@@ -423,7 +424,7 @@ async function steps() {
         fits();
         const place = header.dataset.names!;
         if (places.at(-1) !== place) places.push(place);
-        equal(named(), place === "none" ? 0 : 8, `names in ${width} pixels`);
+        equal(named(), place === "none" ? 0 : 9, `names in ${width} pixels`);
       }
       // The widest it can become: a question from the other computer as well.
       attention.hidden = false;
@@ -5167,6 +5168,72 @@ async function steps() {
     );
     click(".results button", "Grey Inn");
     await opened("Grey Inn");
+  });
+
+  await check("every kind that is made by chance has a whole page", async () => {
+    for (const kind of KINDS) {
+      for (const sub of kind.subs) {
+        for (let i = 0; i < 20; i++) {
+          const made = make(kind.id, sub.id, { taken: (name) => name.startsWith("The ") && name.length < 9 });
+          if (made.person) made.person.save = i % 2 === 0;
+          for (const part of made.parts.filter(canChange)) makePart(made, part.title);
+          const { records, links } = asDraft(made, { inCampaign: i % 3 === 0, has: () => true });
+          equal(records.length, made.person?.save ? 2 : 1, `records of ${sub.id}`);
+          if (made.person?.save && !links.length) throw new Error(`${made.person.title} has no link`);
+          const texts = [...made.parts.map((p) => readable(p.text, made)), ...records.flatMap((r) => [r.name, r.category!, ...r.sections.flat(), ...r.fields.map(([, c]) => String(c.value))])];
+          const odd = texts.find((t) => !t.trim() || /[{}]|undefined|\.\./.test(t));
+          if (odd !== undefined) throw new Error(`${sub.id}: “${odd}”`);
+        }
+      }
+    }
+  });
+
+  await check("a page made by chance becomes a record with its person, and can be undone", async () => {
+    const before = state().overview.records.length;
+    const t = texts.random;
+    click("#random");
+    await until("the kinds", () => heading() === texts.randomGenerator);
+    equal(document.querySelectorAll("#random .tiles button").length, KINDS.length, "kinds");
+    click("#random .tiles button", "Settlement");
+    equal(heading(), "Settlement", "the chosen kind");
+    const ground = document.querySelector<HTMLSelectElement>("#random .options select")!;
+    ground.value = "marsh";
+    ground.dispatchEvent(new Event("change"));
+    click("#random .tiles button", "Village");
+    const named = () => document.querySelector<HTMLInputElement>("#random .name")!;
+    const lines = () => [...document.querySelectorAll<HTMLElement>("#random dl > div, #random .title + *")].map((e) => e.textContent);
+    const people = Number(document.querySelectorAll("#random dd")[1].textContent!.replace(/,/g, ""));
+    if (!(people >= 50 && people <= 1000)) throw new Error(`${people} people in a village`);
+    const first = lines();
+    click(`#random [aria-label="${t.another("Trouble")}"]`);
+    equal(lines().filter((l, i) => l !== first[i]).length, 1, "parts that are new");
+    equal(state().overview.records.length, before, "nothing is added yet");
+    named().value = "Lower [Mirefold]";
+    named().dispatchEvent(new Event("change"));
+    click("#random .person input");
+    const ruler = document.querySelector("#random .person span")!.textContent!.split(",")[0];
+    const where = document.querySelector<HTMLInputElement>('#random .foot input')!;
+    where.value = "Nowhere at all";
+    where.dispatchEvent(new Event("input"));
+    click("#random .main");
+    equal(document.querySelector("#random .message")!.textContent, t.noSuchRecord("Nowhere at all"), "a place that is not there");
+    where.value = "grey inn";
+    where.dispatchEvent(new Event("input"));
+    click("#random .main");
+    await opened("Lower [Mirefold]");
+    const { records, categories } = state().overview;
+    equal(records.length, before + 2, "records");
+    const [town, person] = ["Lower [Mirefold]", ruler].map((name) => records.find((r) => r.name === name)!);
+    const keys = (id: string) => categories.filter((c) => c.records.includes(id)).map((c) => c.key);
+    equal([keys(town.id), keys(person.id)], [["world_atlas/settlements_locations"], ["characters/character_directory"]], "categories");
+    const page = (await backend.page(town.id))!;
+    equal(page.fields.find((f) => f.name === "Ruler")!.links.map((l) => l.name), [ruler], "ruler");
+    equal(page.fields.find((f) => f.name === "Region")!.links.map((l) => l.name), ["Grey Inn"], "where it lies");
+    click(".undone button", texts.undo);
+    await until("the page that was made", () => document.querySelector("#random .name"));
+    equal([named().value, state().overview.records.length], ["Lower [Mirefold]", before], "after undoing");
+    click("#random .back button", t.start);
+    await openRecord("Grey Inn");
   });
 
   await check("the player view shows only what was opened", async () => {

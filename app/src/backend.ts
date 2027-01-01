@@ -26,6 +26,8 @@ export type Draft = {
     fields: [string, Content][];
     /** Title and Markdown. */
     sections: [string, string][];
+    /** The title of a section, and the tab it stands on. */
+    tabs?: [string, string][];
   }[];
   links: { from: string; relation: string; to: string }[];
 };

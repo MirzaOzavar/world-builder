@@ -7532,8 +7532,10 @@ async function onPaper() {
     equal([sheet().querySelectorAll("img").length, sheet().querySelectorAll("a").length], [1, 0], "its picture, and links that lead nowhere");
     await saves("Amber Mill");
     // How large the window shows things does not change the paper.
-    await backend.setZoom(140);
-    await saves("Amber Mill 2").finally(() => backend.setZoom(100));
+    setSetting("size", "125");
+    await wait(500);
+    await saves("Amber Mill 2").finally(() => setSetting("size", "100"));
+    await wait(500);
     await choose("#print-for", "all");
     equal([sheet().textContent!.includes("What all know"), sheet().textContent!.includes("under the stone")], [true, false], "for the players");
     await close();

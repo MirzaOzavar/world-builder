@@ -31,6 +31,8 @@
   color: var(--ink);
   font: calc(10.5 * var(--pt)) / 1.5 var(--writing);
   overflow-wrap: break-word;
+  /* Joined letters like fi cannot be found or copied in some PDFs. */
+  font-variant-ligatures: none;
 }
 .doc.doc-small { --pt: 0.88pt; }
 .doc.doc-large { --pt: 1.22pt; }
@@ -72,6 +74,7 @@
 .doc .doc-pictures img { max-height: 52mm; }
 
 .doc table { width: auto; margin: calc(9 * var(--pt)) 0; border-collapse: collapse; font-size: calc(9.5 * var(--pt)); }
+.doc .tableWrapper { overflow: visible; }
 .doc thead { display: table-header-group; }
 .doc tr { break-inside: avoid; }
 .doc :is(th, td) { padding: calc(3 * var(--pt)) calc(7 * var(--pt)); border: 0.75pt solid var(--rule); text-align: left; vertical-align: top; }

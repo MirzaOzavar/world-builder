@@ -53,6 +53,15 @@ jobs:
           ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1280x900x24"' || '' }} src-tauri/target/release/world-builder --self-test || status=$?
           cat self-test.txt
           exit $status
+      - name: the PDFs of the self-test
+        timeout-minutes: 3
+        env:
+          PYTHONUTF8: 1
+        run: |
+          ${{ runner.os == 'Windows' && 'python' || 'python3' }} -m venv "$RUNNER_TEMP/pdf"
+          python="$RUNNER_TEMP/pdf/${{ runner.os == 'Windows' && 'Scripts/python' || 'bin/python' }}"
+          "$python" -m pip install --quiet pymupdf==1.26.7
+          "$python" pdf-check.py .
       - name: the application as macOS updates it
         if: runner.os == 'macOS'
         run: cd src-tauri/target/release/bundle/macos && COPYFILE_DISABLE=1 tar -czf "World Builder.app.tar.gz" "World Builder.app"

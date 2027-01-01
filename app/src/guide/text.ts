@@ -26,7 +26,7 @@ export type Topic = {
 
 const b = (name: string) => `**${name}**`;
 const show = (target: Target) => `[show](${target})`;
-const { namePins, importing, networkView, modes, waterTools, paintWays, brushes, lookPlaces } = texts;
+const { namePins, importing, networkView, modes, waterTools, paintWays, brushes, lookPlaces, lettering } = texts;
 
 const START: Topic[] = [
   {
@@ -336,7 +336,7 @@ The list behind the name of the map has ${b(texts.seenByPlayers)} and ${b(texts.
     id: "pins",
     title: "Pins",
     sign: "settlement",
-    words: "marker drag drop place location connect link pin to page record icon size color find places automatic move remove hide",
+    words: "marker drag drop place location connect link pin to page record icon size color find places automatic move remove hide label name text letters curved large country sea write",
     text: `
 A pin marks a place on a map and opens the page of its record.
 
@@ -370,6 +370,18 @@ ${b(namePins.open)}, under ${b(texts.editMap)}, reads the names that are written
 - ${b(texts.pinIcons)}, under ${b(texts.editMap)}, gives many pins a new sign or size together. ${show("pin-icons")}
 - ${b(texts.removePin)} takes it off the map. Its record stays.
 - ${b(texts.showPin)} lets players see it. See [What players see](players).
+
+## Large names on the map
+Countries, seas and mountains can have their names written over the map in large, curved letters, in 2D and in 3D.
+
+1. Right-click the pin and choose ${b(lettering.write)}.
+2. Set ${b(lettering.size)}, ${b(lettering.curve)}, ${b(lettering.turn)} and ${b(lettering.spacing)} in the panel. The map shows each change at once.
+3. Drag the name to where it should be, then choose ${b(texts.shapeDone)}.
+
+- ${b(lettering.kinds.land)}, ${b(lettering.kinds.water)} and ${b(lettering.kinds.mountains)} are three kinds of letters. A pin with a color of its own gives it to its name too.
+- ${b(lettering.alone)} hides the pin and the building at it. The name then does what the pin did: a click opens the record, a right-click the menu.
+- To change a name later, right-click it or its pin and choose ${b(lettering.change)}. ${b(lettering.remove)} is there too.
+- When you come so close that a name would fill the window, it fades.
 
 Is the map too full? The list that says ${b(texts.allPins)} shows only pins of one kind. It appears once the map has different kinds.
 `,

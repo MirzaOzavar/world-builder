@@ -1245,6 +1245,73 @@ async function steps() {
     await openRecord("The Grey Heron");
   });
 
+  await check("the name of a pin is written large over the map, along a curve, and opens its record", async () => {
+    const name = "Akçakale";
+    const now = () => pinNamed(name)!.lettering;
+    const drawn = () => document.querySelector<SVGElement>(`.map-name[data-pin="${pinNamed(name)!.id}"]`);
+    const slide = (part: string, value: number, last = true) => {
+      const slider = document.querySelector<HTMLInputElement>(`#shaping [data-part="${part}"]`)!;
+      slider.value = String(value);
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+      if (last) slider.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const letters = () => [...drawn()!.querySelectorAll("g g:last-of-type text")].map((l) => l.textContent).join("");
+    const angles = () => [...drawn()!.querySelectorAll("g g:last-of-type text")].map((l) => Number(/rotate\((.+)\)/.exec(l.getAttribute("transform")!)![1]));
+    equal([now(), drawn()], [null, null], "before");
+    fromMenu(marker(name), texts.lettering.write);
+    await until("the name", () => now() && drawn());
+    equal(letters(), name, "what is written");
+    // A town stands there, which stays.
+    equal([now()!.alone, marker(name).classList.contains("written")], [false, true], "the pin stays, without its small name");
+    slide("curve", 60, false);
+    if (!(angles()[0] < -20 && angles().at(-1)! > 20)) throw new Error(`no curve: ${angles()}`);
+    equal(now()!.curve, 20, "what is kept while the slider moves");
+    slide("curve", 60);
+    await until("the curve", () => now()!.curve === 60);
+    slide("curve", 0);
+    await until("a straight line", () => now()!.curve === 0 && angles().every((a) => a === 0));
+    const wide = () => drawn()!.getBoundingClientRect().width;
+    const small = wide();
+    slide("size", 400);
+    await until("larger letters", () => now()!.size === 400 && wide() > 1.3 * small);
+    click("#shaping button", texts.undo);
+    await until("the size before", () => now()!.size < 400);
+    click("#shaping .kinds button", texts.lettering.kinds.water);
+    await until("the letters of water", () => now()!.kind === "water");
+
+    // It is drawn to another place.
+    const area = drawn()!.querySelector(".name-area")!;
+    const spot = middle(area);
+    area.setPointerCapture = () => {};
+    const before = now()!;
+    const send = (type: string, x: number) => area.dispatchEvent(new PointerEvent(type, { clientX: spot.clientX + x, clientY: spot.clientY, button: 0, pointerId: 91, bubbles: true }));
+    send("pointerdown", 0);
+    send("pointermove", 40);
+    send("pointerup", 40);
+    await until("another place", () => now()!.dx > before.dx);
+    if (Math.abs(middle(drawn()!.querySelector(".name-area")!).clientX - spot.clientX - 40) > 2) throw new Error("it is not where it was let go");
+    document.querySelector<HTMLInputElement>('#shaping input[type="checkbox"]')!.click();
+    await until("only the name", () => now()!.alone && !flat()!.map.hasLayer(flat()!.markers.get(pinNamed(name)!.id)!));
+    click("#shaping button", texts.shapeDone);
+    await until("no panel", () => document.getElementById("shaping")!.hidden);
+
+    // One that is hidden by the filter or waits for a closer look goes as its pin does.
+    flat()!.filter(() => false);
+    equal(drawn(), null, "a name whose pin does not pass");
+    flat()!.filter(() => true);
+    drawn()!.querySelector(".name-area")!.dispatchEvent(new MouseEvent("click", { ...middle(drawn()!), detail: 1, bubbles: true, cancelable: true }));
+    await opened(name);
+    fromMenu(drawn()!.querySelector(".name-area")!, texts.lettering.change);
+    await until("the panel", () => document.querySelector("#shaping.lettering"));
+    click("#shaping button", texts.lettering.remove);
+    await until("no name", () => !now() && !drawn());
+    await undoChange();
+    await until("the name again", () => now() && drawn());
+    await backend.setLettering(pinNamed(name)!.id, null);
+    await openRecord("The Grey Heron");
+    await until("none at the end", () => !now() && !drawn() && flat()!.map.hasLayer(flat()!.markers.get(pinNamed(name)!.id)!));
+  });
+
   await check("a list tells all shortcuts", async () => {
     press("?");
     await until("the list", () => dialog("ask").open && document.querySelector(".shortcuts"));
@@ -3703,6 +3770,33 @@ async function steps() {
       if (Math.abs(target[0]) > 0.01) throw new Error(`it looks at ${target}`);
       relief()!.showView(before);
       await wait(200);
+    });
+
+    await check("in 3D a name lies over the land, and opens its record", async () => {
+      const name = "Akçakale";
+      const now = () => pinNamed(name)!.lettering;
+      const written = () => relief()!.written.find((w) => w.pin === pinNamed(name)!.id);
+      if (pageShown()) click("#close-page");
+      fromMenu(pinIn3d(name), texts.lettering.write);
+      await until("the name", () => now() && written()?.visible);
+      const standing = relief()!.standing;
+      document.querySelector<HTMLInputElement>('#shaping input[type="checkbox"]')!.click();
+      await until("only the name, without the building", () => now()!.alone && relief()!.standing === standing - 1 && pinIn3d(name).hidden);
+      click("#shaping button", texts.shapeDone);
+      await until("no panel", () => document.getElementById("shaping")!.hidden);
+      relief()!.reveal(pinNamed(name)!.id, true);
+      await wait(1000);
+      const { clientX, clientY } = written()!;
+      const canvas = document.querySelector("#map canvas")!;
+      const send = (type: string) => canvas.dispatchEvent(new PointerEvent(type, { clientX, clientY, detail: 1, button: 0, pointerId: 78, pointerType: "mouse", bubbles: true, cancelable: true }));
+      send("pointerdown");
+      send("pointerup");
+      send("click");
+      await opened(name);
+      await backend.setLettering(pinNamed(name)!.id, null);
+      click("#close-page");
+      await openRecord("The Grey Heron");
+      await until("the building again", () => !now() && !written() && relief()!.standing === standing);
     });
 
     await check("in 3D the menu of the right button opens too, unless the map was moved, and a record is carried there", async () => {

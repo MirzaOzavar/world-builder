@@ -12,6 +12,12 @@ export type Kind = typeof LAND | typeof SEA | typeof FRESH;
 /** In rows from the top left, one of the kinds for each point. */
 export type Kinds = { width: number; height: number; kinds: Uint8Array<ArrayBuffer> };
 
+/** Whether there is a sea, a lake or a river at a place. */
+export function isWater({ width, height, kinds }: Kinds, [u, v]: Place): boolean {
+  const at = (part: number, count: number) => Math.min(count - 1, Math.max(0, Math.round(part * (count - 1))));
+  return kinds[at(v, height) * width + at(u, width)] !== LAND;
+}
+
 /** Points along the longer side of a map. Finding the coast has lengths in it that
  * fit to this many. */
 export const LONGER_SIDE = 1600;

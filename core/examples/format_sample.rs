@@ -473,6 +473,16 @@ fn fill(s: &mut Store) -> Result<()> {
             from_zoom: 150,
             size: 65,
             style: Some("wooden".into()),
+            lettering: Some(Lettering {
+                size: 350,
+                curve: -40,
+                turn: 15,
+                spacing: 60,
+                kind: "water".into(),
+                dx: -20_000,
+                dy: 35_000,
+                alone: true,
+            }),
             visibility: Visibility::Private,
             home: Home::World,
         })?);

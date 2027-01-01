@@ -540,6 +540,7 @@ fn maps_apart(s: &mut Setup) -> (Id, Id, serde_json::Value) {
             from_zoom: 0,
             size: 100,
             style: None,
+            lettering: None,
             visibility: Visibility::Private,
             home: Home::World,
         }));

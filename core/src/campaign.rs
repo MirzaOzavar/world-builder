@@ -22,7 +22,7 @@ type Fields = Map<String, Value>;
 /// What says where an item belongs. A campaign cannot change these.
 const FIXED: [&str; 4] = ["kind", "home", "created", "copy_of"];
 /// Changing only these is arrangement. It is not something to approve.
-const ARRANGEMENT: [&str; 10] = [
+const ARRANGEMENT: [&str; 11] = [
     "visibility",
     "position",
     "tab",
@@ -33,6 +33,7 @@ const ARRANGEMENT: [&str; 10] = [
     "styles",
     "painted",
     "style",
+    "lettering",
 ];
 
 fn fields(body: &Body) -> Result<Fields> {

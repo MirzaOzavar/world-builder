@@ -382,6 +382,7 @@ fn at_random(seed: u64) {
                 from_zoom: 0,
                 size: 100,
                 style: None,
+                lettering: None,
                 visibility,
                 home,
             },

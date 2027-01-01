@@ -402,6 +402,14 @@ body[data-page][data-wide] :is(#map-bar, #map-foot) { visibility: hidden; }
 .road-area { stroke-opacity: 0; }
 .bridge-edge { stroke: #4b463e; stroke-width: 9; stroke-opacity: 1; }
 .bridge-top { stroke: #d9d2c3; stroke-width: 5.6; stroke-opacity: 1; }
+/* Names in large letters over the map. Only the line that their letters stand on can be hit. */
+.map-name { pointer-events: none !important; overflow: visible; user-select: none; }
+.map-name .name-area { fill: none; stroke: #000; stroke-opacity: 0; pointer-events: stroke; cursor: pointer; }
+.map-name.held .name-area { cursor: move; stroke: var(--accent); stroke-opacity: 0.16; touch-action: none; }
+.map-name.weak:not(.held) .name-area, .correcting .name-area { pointer-events: none; }
+.pin.written span { display: none; }
+.relief.over-name { cursor: pointer; }
+.relief.over-name.holding-name { cursor: move; }
 /* What the user takes hold of to bend a road. The area around it can be hit too. */
 .road-joint, .leaflet-marker-icon.road-joint { width: 26px; height: 26px; margin: -13px 0 0 -13px; display: grid; place-content: center; cursor: grab; touch-action: none; }
 .road-joint::before { content: ""; box-sizing: border-box; width: 14px; height: 14px; border-radius: 50%; border: 3px solid #1677ff; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 45%), 0 1px 4px rgb(0 0 0 / 50%); }
@@ -973,6 +981,7 @@ article:not(:hover, :focus-within) > .aside > button:not(.bin) { opacity: 0; }
 #shaping .brushes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 #shaping .brushes button { padding: 5px 0; }
 #shaping .brushes [aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+#shaping.lettering .kinds { grid-template-columns: auto auto auto; }
 #shaping .brushes.two { grid-template-columns: repeat(2, 1fr); }
 #shaping .brushes:is(.kinds, .four) { grid-template-columns: repeat(4, 1fr); }
 #shaping .brushes[hidden], #shaping label[hidden] { display: none; }

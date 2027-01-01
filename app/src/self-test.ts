@@ -5534,8 +5534,9 @@ async function steps() {
     ground.dispatchEvent(new Event("change"));
     click("#random .tiles button", "Village");
     const named = () => document.querySelector<HTMLInputElement>("#random .name")!;
-    const lines = () => [...document.querySelectorAll<HTMLElement>("#random dl > div, #random .title + *")].map((e) => e.textContent);
-    const people = Number(document.querySelectorAll("#random dd")[1].textContent!.replace(/,/g, ""));
+    const field = (title: string) => document.querySelector<HTMLTextAreaElement>(`#random dl [aria-label="${title}"]`)!;
+    const lines = () => [...document.querySelectorAll<HTMLElement>("#random dd, #random .title + *")].map((e) => e.dataset.value ?? e.textContent);
+    const people = Number(field("Population").value.replace(/,/g, ""));
     if (!(people >= 50 && people <= 1000)) throw new Error(`${people} people in a village`);
     const first = lines();
     click(`#random [aria-label="${t.another("Trouble")}"]`);
@@ -5543,8 +5544,41 @@ async function steps() {
     equal(state().overview.records.length, before, "nothing is added yet");
     named().value = "Lower [Mirefold]";
     named().dispatchEvent(new Event("change"));
-    click("#random .person input");
-    const ruler = document.querySelector("#random .person span")!.textContent!.split(",")[0];
+    // Everything can be typed over as well.
+    const typeIn = (e: HTMLInputElement | HTMLTextAreaElement, value: string) => {
+      e.focus();
+      e.value = value;
+      e.dispatchEvent(new Event("input", { bubbles: true }));
+      e.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    typeIn(field("Population"), "1119");
+    equal(field("Population").value, "1,119", "a number that was typed");
+    typeIn(field("Population"), "many");
+    equal(field("Population").value, "1,119", "what is no number");
+    typeIn(field("Defenses"), "A hedge");
+    typeIn(field("Trade and resources"), "");
+    const ruler = "Odda Fenwick";
+    typeIn(document.querySelector<HTMLInputElement>("#random .person .name")!, ruler);
+    if (!lines().some((l) => l!.includes(ruler))) throw new Error("the texts do not have the new name of the ruler");
+    typeIn(document.querySelector<HTMLInputElement>(`#random [aria-label="${t.office}"]`)!, "Hedge warden");
+    const rewrite = (title: string, change: (text: string) => string, key?: string) => {
+      click(`#random [aria-label="${t.write(title)}"]`);
+      const text = document.querySelector<HTMLTextAreaElement>("#random .text textarea")!;
+      text.value = change(text.value);
+      if (key) text.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      else text.dispatchEvent(new FocusEvent("blur"));
+    };
+    rewrite("Rule and law", (text) => `${text} Nobody minds.`);
+    rewrite("People", () => "- Shy\n- Kind\nAnd late.");
+    equal([...document.querySelectorAll("#random .text")].filter((e) => e.textContent === "ShyKindAnd late.").length, 1, "a list that was typed");
+    rewrite("Places of note", (text) => {
+      if (/^- |\*/m.test(text)) throw new Error(`signs to write in: ${text}`);
+      return `${text}\nA new well`;
+    });
+    equal([...document.querySelectorAll("#random .text li")].some((e) => e.textContent === "A new well"), true, "one more point");
+    rewrite("People", () => "Nobody", "Escape");
+    equal(lines().includes("Nobody"), false, "after Esc");
+    click('#random .person input[type="checkbox"]');
     const where = document.querySelector<HTMLInputElement>('#random .foot input')!;
     where.value = "Nowhere at all";
     where.dispatchEvent(new Event("input"));
@@ -5560,8 +5594,11 @@ async function steps() {
     const keys = (id: string) => categories.filter((c) => c.records.includes(id)).map((c) => c.key);
     equal([keys(town.id), keys(person.id)], [["world_atlas/settlements_locations"], ["characters/character_directory"]], "categories");
     const page = (await backend.page(town.id))!;
+    if (!JSON.stringify(await backend.page(person.id)).includes("Hedge warden")) throw new Error("the office is not on the record");
     equal(page.fields.find((f) => f.name === "Ruler")!.links.map((l) => l.name), [ruler], "ruler");
     equal(page.fields.find((f) => f.name === "Region")!.links.map((l) => l.name), ["Grey Inn"], "where it lies");
+    const kept = JSON.stringify(page);
+    for (const typed of ["1119", "A hedge", "Nobody minds.", "- Shy\\n- Kind"]) if (!kept.includes(typed)) throw new Error(`“${typed}” is not on the record`);
     click(".undone button", texts.undo);
     await until("the page that was made", () => document.querySelector("#random .name"));
     equal([named().value, state().overview.records.length], ["Lower [Mirefold]", before], "after undoing");

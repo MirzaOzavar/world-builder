@@ -346,7 +346,7 @@ When you need somebody or something at once, ${b(texts.randomGenerator)} makes i
 ## Until you like it
 - The small die beside a part makes only that part anew.
 - ${b(texts.random.makeAnother)} makes another page of the same kind.
-- Click the name to type your own.
+- Click anything to type your own: the name, a population of 1119, the name of the ruler, or a whole text. \`Enter\` or a click elsewhere keeps it. In the longer texts \`Esc\` takes back what you typed.
 
 ## Keep it
 1. In the field under the button you can say where it lies or lives, with the name of a record. Then both are linked.

@@ -29,13 +29,28 @@
 #random .dice { flex: none; display: grid; place-content: center; width: 30px; height: 30px; padding: 0; border-color: transparent; background: none; color: var(--soft); }
 #random .dice:hover { background: var(--field); color: var(--text); }
 #random .person { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin: 4px 0 8px; }
+/* As wide as what is written. */
+#random .called .fit { display: contents; }
+#random .person .fit { display: inline-grid; min-width: 30px; max-width: 100%; margin-left: -8px; }
+#random .person .fit > *, #random .person .fit::after { grid-area: 1 / 1; min-width: 0; padding: 1px 7px; border: 1px solid transparent; font: inherit; }
+#random .person .fit::after { content: attr(data-value) " "; white-space: pre; overflow: hidden; visibility: hidden; }
+#random .person .name { width: 100%; background: none; color: inherit; }
+#random .person .name:is(:hover, :focus) { border-color: var(--line); background: var(--field); }
 #random .person > .icon { color: var(--people); }
 #random .person label { display: flex; gap: 8px; align-items: center; margin-left: auto; font: 14px var(--interface); cursor: pointer; }
-#random .person input { width: 17px; height: 17px; margin: 0; accent-color: var(--accent); }
+#random .person input[type="checkbox"] { width: 17px; height: 17px; margin: 0; accent-color: var(--accent); }
 #random dl { margin: 12px 0; }
 #random dl > div { display: grid; grid-template-columns: 148px minmax(0, 1fr) 30px; gap: 10px; align-items: start; padding: 7px 0; border-top: 1px solid var(--line); }
 #random dt { padding-top: 3px; font: 14px var(--interface); color: var(--soft); }
 #random dd { margin: 0; }
+/* As high as what is written: the text stands behind the field once more, unseen. */
+#random .growing { display: grid; }
+#random .growing > textarea, #random .growing::after { grid-area: 1 / 1; min-width: 0; margin: -2px 0 -2px -8px; padding: 1px 7px; border: 1px solid transparent; font: inherit; line-height: inherit; overflow-wrap: anywhere; }
+#random .growing::after { content: attr(data-value) " "; white-space: pre-wrap; visibility: hidden; }
+#random .growing > textarea { width: calc(100% + 8px); resize: none; overflow: hidden; border-radius: 6px; background: none; color: inherit; }
+#random .growing > textarea:is(:hover, :focus) { border-color: var(--line); background: var(--field); }
+#random .text { cursor: text; }
+#random .text .growing { margin: 5px 0; }
 #random .title { display: flex; gap: 8px; align-items: center; margin-top: 18px; }
 #random .title h2 { margin: 0; font: 600 19px var(--writing); }
 #random .made :is(p, ul) { margin: 5px 0; }

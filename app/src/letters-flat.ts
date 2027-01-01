@@ -118,10 +118,13 @@ export class FlatLetters {
     area.addEventListener("pointerdown", (event) => {
       const e = event as PointerEvent;
       from = { x: e.clientX, y: e.clientY };
-      if (e.button === 0 && this.held?.pin === pin.id) this.drag(area, e, pin);
+      if (this.held?.pin !== pin.id) return;
+      // A finger would move the map too, and with another one on the map it would zoom.
+      e.stopPropagation();
+      if (e.button === 0) this.drag(area, e, pin);
     });
     // The map must not move with the name.
-    area.addEventListener("mousedown", (e) => this.held?.pin === pin.id && e.stopPropagation());
+    for (const type of ["mousedown", "touchstart"]) area.addEventListener(type, (e) => this.held?.pin === pin.id && e.stopPropagation());
     area.addEventListener("click", (event) => {
       const e = event as MouseEvent;
       const moved = from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 4;

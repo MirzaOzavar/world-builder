@@ -9,6 +9,7 @@ mod data;
 mod details;
 mod google;
 mod map_names;
+mod paper;
 mod player_pages;
 mod sample;
 mod sessions;
@@ -40,10 +41,11 @@ use tauri::{
 use update::{Check, Updates};
 use view::{Found, Named, Overview, PageView, Sent, TieView};
 use world_builder_core::{
-    Audience, Body, CampaignMode, Choice, Chosen, Content, Draft, DriveTransport, Error, FieldKind,
-    Filed, FolderTransport, Heading, Home, Id, Joined, Month, NewRoad, Outcome, Period, PinOpens,
-    PlayerCopy, Progress, Recovered, RoadChanges, Scope, Store, SystemClock, Today, Transport,
-    Truth, Viewer, Visibility, Wanted, Week, When, Writing, new_section,
+    Audience, Body, CampaignMode, Choice, Chosen, Compared, Content, Draft, DriveTransport, Error,
+    FieldKind, Filed, FolderTransport, Heading, Home, Id, Joined, Month, NewRoad, Outcome, Period,
+    PinOpens, PlayerCopy, Progress, Recovered, RoadChanges, Scope, Steps, Store, SystemClock,
+    Today, Transport, Truth, Viewer, Visibility, Wanted, Week, When, Writing, Written as Changed,
+    new_section,
 };
 
 type Answer<T> = Result<T, String>;
@@ -58,6 +60,8 @@ struct App {
     joined: Mutex<Option<Joined>>,
     /// What the last replacing of words changed, for undoing it.
     replaced: Mutex<Option<Joined>>,
+    /// What can be taken back with Ctrl+Z, whatever it is.
+    steps: Mutex<Steps>,
     background: Background,
     google: Arc<Google>,
     updates: Updates,
@@ -141,6 +145,7 @@ impl App {
             data: Data::new(store, open()?)?,
             joined: Mutex::new(None),
             replaced: Mutex::new(None),
+            steps: Mutex::new(Steps::default()),
             background,
             google,
             closing: AtomicBool::new(false),
@@ -190,11 +195,87 @@ fn read<T>(app: &App, work: impl FnOnce(&Store) -> Result<T, Error>) -> Answer<T
     app.data.read(work).map_err(|e| e.to_string())
 }
 
-/// Changes something, and lets the synchronization know.
+/// Changes something, and lets the synchronization know. It is one step that the user can
+/// take back.
 fn write<T>(app: &App, work: impl FnOnce(&mut Store) -> Result<T, Error>) -> Answer<T> {
-    let result = app.data.write(work).map_err(|e| e.to_string())?;
+    write_and(app, work, |steps, s, written| steps.record(s, written))
+}
+
+/// The same for what the user did not ask for, and would not know how to take back.
+fn write_unasked<T>(app: &App, work: impl FnOnce(&mut Store) -> Result<T, Error>) -> Answer<T> {
+    write_and(app, work, |steps, _, written| {
+        steps.pass_over(&written);
+        Ok(())
+    })
+}
+
+fn write_and<T>(
+    app: &App,
+    work: impl FnOnce(&mut Store) -> Result<T, Error>,
+    then: impl FnOnce(&mut Steps, &Store, Changed) -> Result<(), Error>,
+) -> Answer<T> {
+    with_steps(app, |s, steps| {
+        let (result, written) = s.watched(work)?;
+        then(steps, s, written)?;
+        Ok(result)
+    })
+}
+
+/// The data comes first, here and everywhere, so that nobody waits for the other.
+fn with_steps<T>(
+    app: &App,
+    work: impl FnOnce(&mut Store, &mut Steps) -> Result<T, Error>,
+) -> Answer<T> {
+    let all = |s: &mut Store| {
+        let steps = app.steps.lock();
+        let mut steps = steps.map_err(|e| Error::NotAllowed(e.to_string()))?;
+        work(s, &mut steps)
+    };
+    let result = app.data.write(all).map_err(|e| e.to_string())?;
     app.background.changed();
     Ok(result)
+}
+
+// ---- taking back -----------------------------------------------------------------
+
+/// Takes back what was changed last in the open world or its campaigns, or with `again`
+/// does what was taken back. Nothing if there is nothing.
+#[tauri::command(async)]
+fn take_back(app: State<App>, place: Id, again: bool) -> Answer<Option<view::MovedView>> {
+    with_steps(&app, |s, steps| {
+        let world = world_of(s, &place)?;
+        let moved = match again {
+            false => steps.undo(s, &world)?,
+            true => steps.redo(s, &world)?,
+        };
+        moved.map(|m| view::moved(s, &place, m)).transpose()
+    })
+}
+
+/// A place in the list of steps, for the two commands after this one.
+#[tauri::command(async)]
+fn steps_now(app: State<App>) -> Answer<u64> {
+    Ok(app.steps.lock().map_err(|e| e.to_string())?.now())
+}
+
+/// Makes one step of those since then that changed only such kinds of items, or of all.
+#[tauri::command(async)]
+fn join_steps(app: State<App>, from: u64, kinds: Vec<String>) -> Answer<()> {
+    let mut steps = app.steps.lock().map_err(|e| e.to_string())?;
+    steps.join(from, &kinds);
+    Ok(())
+}
+
+/// What was written since then took something back.
+#[tauri::command(async)]
+fn steps_taken_back(app: State<App>, from: u64) -> Answer<()> {
+    app.data
+        .write(|s| {
+            let steps = app.steps.lock();
+            let mut steps = steps.map_err(|e| Error::NotAllowed(e.to_string()))?;
+            steps.taken_back(s, from)
+        })
+        .map_err(|e| e.to_string())
 }
 
 // ---- new versions ----------------------------------------------------------------
@@ -1078,6 +1159,23 @@ fn gaps(app: State<App>, place: Id) -> Answer<Vec<view::GapView>> {
     })
 }
 
+/// Dates and links that cannot all be true.
+#[tauri::command(async)]
+fn contradictions(app: State<App>, place: Id) -> Answer<Compared> {
+    read(&app, |s| {
+        s.view(s.scope_of(&place)?, Viewer::Owner)?.contradictions()
+    })
+}
+
+/// Gives the ready templates their fields for birth, death, founding and end.
+#[tauri::command(async)]
+fn add_date_fields(app: State<App>, place: Id) -> Answer<()> {
+    write(&app, |s| {
+        let world = world_of(s, &place)?;
+        s.add_date_fields(&world)
+    })
+}
+
 #[tauri::command(async)]
 fn save_text(app: State<App>, place: Id, section: Id, text: String) -> Answer<()> {
     write(&app, |s| {
@@ -1237,7 +1335,11 @@ fn back_up_now(app: State<App>) -> Answer<()> {
 
 #[tauri::command(async)]
 fn return_to_backup(app: State<App>, name: String) -> Answer<()> {
-    write(&app, |s| s.return_to(&name).map(|_| ()))
+    with_steps(&app, |s, steps| {
+        // A backup of what there was is made before, and that is the way back.
+        steps.forget();
+        s.return_to(&name).map(|_| ())
+    })
 }
 
 /// The folder Documents, for a file with this time in its name.
@@ -1331,7 +1433,7 @@ fn save_player_copy(
         Body::Record { name, .. } => Ok(name),
         _ => Err(Error::NotFound(player.clone())),
     })?;
-    let path = folder.join(format!("{} {time}.ea", file_name(&name)));
+    let path = folder.join(format!("{} {time}.ea", file_name(&name, "Player")));
     let made = File::create(&path)
         .map_err(|e| e.to_string())
         .and_then(|mut file| {
@@ -1350,15 +1452,49 @@ fn save_player_copy(
     })
 }
 
-/// A name that every system takes for a file.
-fn file_name(name: &str) -> String {
+/// Saves what is laid out for paper as a PDF in Documents, and opens it. Gives back where
+/// it is.
+#[tauri::command(async)]
+fn save_pdf(
+    app: State<App>,
+    handle: AppHandle,
+    window: WebviewWindow,
+    title: String,
+) -> Answer<String> {
+    let folder = documents(&app, &handle, "")?.join(format!("{NAME} PDF"));
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let path = paper::free_name(&folder, &file_name(&title, "Page"));
+    paper::save(&window, &path).inspect_err(|_| {
+        // Half of a file is of no use.
+        let _ = std::fs::remove_file(&path);
+    })?;
+    if app.self_test.is_none() {
+        let _ = open::that_detached(&path);
+    } else if let (Some(report), Some(name)) =
+        (std::env::var_os("SELF_TEST_REPORT"), path.file_name())
+    {
+        // To be looked at, since each system makes its own pages.
+        let beside = Path::new(&report).with_file_name(name);
+        std::fs::copy(&path, beside).map_err(|e| e.to_string())?;
+    }
+    Ok(path.display().to_string())
+}
+
+/// Opens the window of the system for printing.
+#[tauri::command(async)]
+fn print_paper(window: WebviewWindow) -> Answer<()> {
+    paper::print(&window)
+}
+
+/// A name that every system takes for a file, or `otherwise` if nothing is left of it.
+fn file_name(name: &str, otherwise: &str) -> String {
     let plain: String = name
         .chars()
         .map(|c| if c.is_alphanumeric() { c } else { ' ' })
         .take(60)
         .collect();
     match plain.split_whitespace().collect::<Vec<_>>().join(" ") {
-        name if name.is_empty() => "Player".into(),
+        name if name.is_empty() => otherwise.into(),
         name => name,
     }
 }
@@ -1753,7 +1889,16 @@ fn save_coast(app: State<App>, request: Request) -> Answer<String> {
         _ => return Err("the coast did not arrive".into()),
     };
     let (place, map) = (sent_name(&request, "place")?, sent_name(&request, "map")?);
-    write(&app, |s| s.set_coast(s.scope_of(&place)?, &map, kinds))
+    let first = read(&app, |s| {
+        let body = seen(s, s.scope_of(&place)?, &map)?;
+        Ok(matches!(body, Body::Map { coast: None, .. }))
+    })?;
+    let set = |s: &mut Store| s.set_coast(s.scope_of(&place)?, &map, kinds);
+    match first {
+        // The window found it in the picture, and would find it again.
+        true => write_unasked(&app, set),
+        false => write(&app, set),
+    }
 }
 
 /// How wide and high the land on a map is, in thousandths of a mile.
@@ -2026,7 +2171,8 @@ fn add_pin(app: State<App>, place: Id, map: Id, title: String, x: u32, y: u32) -
 
 #[tauri::command(async)]
 fn open_pin(app: State<App>, place: Id, pin: Id) -> Answer<Opens> {
-    write(&app, |s| opens(s, &place, &pin))
+    // It may find its record now, as it would at any other click.
+    write_unasked(&app, |s| opens(s, &place, &pin))
 }
 
 #[tauri::command(async)]
@@ -2595,6 +2741,8 @@ fn main() {
             replace_words,
             put_words_back,
             gaps,
+            contradictions,
+            add_date_fields,
             page,
             save_text,
             add_record,
@@ -2611,6 +2759,8 @@ fn main() {
             export,
             open_player_page,
             save_player_copy,
+            save_pdf,
+            print_paper,
             add_section,
             rename_section,
             set_tab,
@@ -2661,6 +2811,10 @@ fn main() {
             move_road,
             rename_road,
             bring_back,
+            take_back,
+            steps_now,
+            join_steps,
+            steps_taken_back,
             sync_now,
             answer,
             finish,

@@ -152,6 +152,31 @@ export type Timeline = {
   events: (EventView & { record: string; name: string; standing: Standing })[];
   outside: Named[];
 };
+/** What does not fit together, as in the core. `dates` and `lives` begin with that of `about`. */
+export type Clash =
+  | "ends_first" | "two_beginnings" | "two_ends" | "alive_after_end" | "two_ages" | "age_and_birth"
+  | "parent_is_younger" | "parent_is_too_young" | "parent_was_gone" | "ages_of_parent"
+  | "event_after_end" | "event_before_beginning" | "place_was_gone" | "place_was_not_there"
+  | "born_before_place" | "outside_of_whole" | "never_together" | "link_before_beginning" | "link_after_end"
+  | "still_leads" | "made_before_maker" | "circle_of_parents" | "circle_of_places";
+export type Contradiction = {
+  clash: Clash;
+  about: Named;
+  others: Named[];
+  dates: { from: When["from"]; to: When["to"]; about: boolean }[];
+  years: number[];
+  link: string;
+  lives: [boolean, boolean];
+};
+/** With how many records had something to compare, and templates that lack fields for dates. */
+export type Compared = {
+  found: Contradiction[];
+  beginnings: number;
+  ends: number;
+  events: number;
+  ages: number;
+  without_fields: string[];
+};
 /** Something the campaign could make part of its world. */
 export type Proposal = {
   seal: string;
@@ -326,6 +351,20 @@ export type ForPlayer = {
   at: string;
 };
 export type Backup = { name: string; kind: "full" | "this_computer" | "other_computer" | "before_return"; at: number };
+/** What was taken back or done again. `name` is how it is called now. */
+export type Moved = {
+  id: string;
+  kind: Deleted["kind"] | "calendar" | "session" | "stop" | "secret" | "shown_to" | "heading" | "membership" | "star" | "party" | "today" | "difference";
+  name: string;
+  /** Whether it is in the trash now, or came from there. */
+  deleted: boolean;
+  came_back: boolean;
+  /** How many of the same kind went with it. */
+  others: number;
+  /** Not if all of it was changed elsewhere since, and some of it may stay for that. */
+  done: boolean;
+  some_stays: boolean;
+};
 /** Whether a record is in a category, or shall be. */
 export type Filed = { record: string; category: string; member: boolean };
 export type LinkRow = Named & Marks & { label: string; record: string };
@@ -549,6 +588,8 @@ export const backend = {
     call<string>("file_note", { note, record, title }),
   deleteNote: (note: string) => invoke<void>("delete_note", { note }),
   gaps: () => call<Gap[]>("gaps"),
+  contradictions: () => call<Compared>("contradictions"),
+  addDateFields: () => call<void>("add_date_fields"),
   similar: () => call<[Named, Named][]>("similar"),
   joinRecords: (keep: string, gone: string) => call<void>("join_records", { keep, gone }),
   findWords: (wanted: Wanted) => call<{ passages: Passage[]; more: boolean }>("find_words", { wanted }),
@@ -584,6 +625,9 @@ export const backend = {
   /** Opens the page of a player in the browser of this computer, or the one that asks for a saved copy. */
   openPlayerPage: (player?: string) => call<ForPlayer | null>("open_player_page", { player: player ?? null }),
   savePlayerCopy: (player: string, time: string) => call<ForPlayer>("save_player_copy", { player, time }),
+  /** What is laid out for paper, see `print.ts`. Gives back where the file is. */
+  savePdf: (title: string) => invoke<string>("save_pdf", { title }),
+  printPaper: () => invoke<void>("print_paper"),
   export: (time: string) => invoke<string>("export", { time }),
   removeLink: (link: string) => call<void>("remove_link", { link }),
   setCategory: (record: string, category: string, member: boolean) =>
@@ -650,6 +694,13 @@ export const backend = {
     call<string[]>("change_roads", { map, add, lead, remove, bringBack }),
   renameRoad: (road: string, name: string) => call<void>("rename_road", { road, name }),
   bringBack: (id: string) => call<void>("bring_back", { id }),
+
+  /** Takes back what was changed last in the open world, or does it again. */
+  takeBack: (again: boolean) => call<Moved | null>("take_back", { again }),
+  /** See `undo.ts` for these three. */
+  stepsNow: () => invoke<number>("steps_now"),
+  joinSteps: (from: number, kinds: string[]) => invoke<void>("join_steps", { from, kinds }),
+  stepsTakenBack: (from: number) => invoke<void>("steps_taken_back", { from }),
 
   syncNow: () => invoke<void>("sync_now"),
   answer: (choice: Choice) => invoke<void>("answer", { choice }),

@@ -324,6 +324,27 @@ export async function run() {
   await backend.finishSelfTest(report, failed.length === 0);
 }
 
+/** Presses the key that takes back the last change, or the one that does it again.
+ * Says whether the window took it, and did not leave it to a field. */
+const keyBack = (again = false) =>
+  !(document.activeElement ?? document.body).dispatchEvent(
+    new KeyboardEvent("keydown", { key: again ? "Z" : "z", shiftKey: again, ctrlKey: !isMac, metaKey: isMac, bubbles: true, cancelable: true }),
+  );
+
+/** Drags a pin to the right with the mouse. */
+async function dragPin(icon: HTMLElement, by: number) {
+  const spot = icon.getBoundingClientRect();
+  const [x, y] = [spot.left + spot.width / 2, spot.top + spot.height / 2];
+  const pointer = (kind: string, dx: number) =>
+    icon.dispatchEvent(new MouseEvent(kind, { bubbles: true, cancelable: true, button: 0, buttons: 1, clientX: x + dx, clientY: y }));
+  pointer("mousedown", 0);
+  for (const part of [0.125, 0.5, 1]) {
+    pointer("mousemove", by * part);
+    await wait(30);
+  }
+  pointer("mouseup", by);
+}
+
 const press = (key: string, at: Element = document.body) =>
   at.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
 
@@ -407,19 +428,22 @@ async function steps() {
   await check("the tools stand in the top bar, with their names as far as there is room", async () => {
     const header = document.querySelector<HTMLElement>("header")!;
     const shown = () => [...document.querySelectorAll<HTMLElement>("#tools button")].filter((b) => !b.hidden);
-    equal(shown().map((b) => b.id), ["notes", "timeline", "network", "templates", "similar", "replace", "gaps", "random", "trash"], "tools of a world");
+    equal(shown().map((b) => b.id), ["notes", "timeline", "network", "templates", "similar", "replace", "gaps", "contradictions", "random", "trash"], "tools of a world");
     const fits = () => {
       const edges = [...header.children].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
       edges.forEach((r, i) => {
         if (i && r.left < edges[i - 1].right) throw new Error(`part ${i} of the bar lies over the one before`);
       });
-      if (edges.at(-1)!.right > header.getBoundingClientRect().right) throw new Error("the bar is cut off");
+      if (edges.at(-1)!.right > header.getBoundingClientRect().right) {
+        const parts = [...header.children].map((e) => `${e.id || e.className} ${Math.round(e.getBoundingClientRect().width)}`);
+        throw new Error(`the bar is cut off at ${header.style.width}: ${parts.join(", ")}`);
+      };
     };
     const attention = document.getElementById("attention")!;
     const named = () => shown().filter((b) => b.querySelector("span")!.getClientRects().length).length;
     try {
       const places: string[] = [];
-      for (let width = 2400; width >= 800; width -= 40) {
+      for (let width = 2800; width >= 800; width -= 40) {
         header.style.width = `${width}px`;
         window.dispatchEvent(new Event("resize"));
         fits();
@@ -2174,16 +2198,7 @@ async function steps() {
       y - (shown.top + (shown.height * before.y) / 1e6),
     );
     if (off > 2) throw new Error(`pin is ${off.toFixed(1)} pixels off`);
-    const pointer = (target: EventTarget, kind: string, dx: number) =>
-      target.dispatchEvent(
-        new MouseEvent(kind, { bubbles: true, cancelable: true, button: 0, buttons: 1, clientX: x + dx, clientY: y }),
-      );
-    pointer(icon, "mousedown", 0);
-    for (const dx of [5, 20, 40]) {
-      pointer(icon, "mousemove", dx);
-      await wait(30);
-    }
-    pointer(icon, "mouseup", 40);
+    await dragPin(icon, 40);
     await until("moved pin", () => pinNamed("Karanlık Koru")!.x > before.x);
   });
 
@@ -2234,7 +2249,7 @@ async function steps() {
     pointer("pointerup", 0.55, 0.5);
     note("a step of a stroke on the clean map", (performance.now() - started) / 11, 120);
     equal([at(0.45, 0.5), at(0.5, 0.5), at(0.55, 0.5)], [SEA, SEA, SEA], "painted");
-    click("#shaping button", texts.undoStroke);
+    keyBack();
     equal(same(kinds().kinds, before), true, "undone");
 
     click("#shaping button", texts.wholeArea);
@@ -2406,7 +2421,7 @@ async function steps() {
     tool("sea");
     const sea = paint(0, 0);
     equal([at(sea[0].u, sea[0].v), map.heightAt(sea[0].u, sea[0].v) < 0], [SEA, true], "sea at the height of the sea");
-    click("#shaping button", texts.undoStroke);
+    keyBack();
     click("#shaping button", texts.undoStroke);
     await until("undone in 3D", () => same(kinds().kinds, before));
     tool("river");
@@ -4664,6 +4679,79 @@ async function steps() {
     equal(listed(".record").length, state().overview.records.length, "all records");
   });
 
+  await check("the key takes back the last change, whatever it was, and does it again", async () => {
+    await openRecord("Akçakale");
+    (document.activeElement as HTMLElement | null)?.blur();
+    const said = (did: string) => until(did, () => document.querySelector(".undone")?.textContent?.startsWith(did));
+    const pinAt = () => pinNamed("Akçakale")!.x;
+    const chips = () => document.querySelectorAll(".about .chip").length;
+    const linked = () => [...document.querySelectorAll('#page .chip')].some((c) => c.textContent!.includes("Eski Liman"));
+    const [at, had] = [pinAt(), chips()];
+    const other = [...document.querySelector<HTMLSelectElement>("#add-category")!.options].at(-1)!.text.trim();
+
+    await dragPin(marker("Akçakale"), 40);
+    await until("the pin elsewhere", () => pinAt() > at);
+    const moved = pinAt();
+    await until("its page again", () => heading() === "Akçakale");
+    choose("#add-category", other);
+    await until("the category", () => chips() === had + 1);
+    click("#add-link");
+    choose('[data-field="links"] select', "home of");
+    field(texts.links).querySelector("input")!.value = "Eski Liman";
+    field(texts.links).querySelector("form")!.requestSubmit();
+    await until("the link", linked);
+
+    (document.activeElement as HTMLElement | null)?.blur();
+    keyBack();
+    await until("no link", () => !linked());
+    await said("Undone");
+    equal(chips(), had + 1, "the category before it");
+    keyBack();
+    await until("no category", () => chips() === had);
+    keyBack();
+    await until("the pin where it was", () => pinAt() === at);
+    keyBack(true);
+    await until("the pin moved again", () => pinAt() === moved);
+    await said("Done again");
+    keyBack(true);
+    await until("the category again", () => chips() === had + 1);
+    keyBack(true);
+    await until("the link again", linked);
+    keyBack(true);
+    await said(texts.steps.nothingAgain);
+    for (const gone of [() => !linked(), () => chips() === had, () => pinAt() === at]) {
+      keyBack();
+      await until("all as before", gone);
+    }
+
+    // What is taken back with a button is not taken back once more with the key.
+    choose("#add-category", other);
+    await until("the category", () => chips() === had + 1);
+    const records = state().overview.records.length;
+    point("Eski Liman");
+    click("#records .pointed .bin");
+    await until("deleted", () => state().overview.records.length === records - 1);
+    click(".undone button", texts.undo);
+    await until("back", () => state().overview.records.length === records);
+    await openRecord("Akçakale");
+    keyBack();
+    await until("the step before that", () => chips() === had);
+    equal(state().overview.records.length, records, "records");
+
+    // A field keeps the key for its own words.
+    const search = document.querySelector<HTMLInputElement>("#search")!;
+    search.focus();
+    search.value = "Ak";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    equal(keyBack(), false, "taken from the field");
+    search.value = "";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    press("Escape", search);
+    search.blur();
+    await wait(200);
+    equal([chips(), pinAt()], [had, at], "the world while a field is used");
+  });
+
   await check("a second world is apart from the first, and the first is as it was", async () => {
     const [records, first] = [state().overview.records.length, world()];
     click("#world");
@@ -6409,6 +6497,11 @@ async function steps() {
     await until("the damage", () => cell(0, "hp").value === "42" && cell(0, "temp_hp").value === "");
     count(0, "", ".heal");
     await until("one more", () => cell(0, "hp").value === "43");
+    (document.activeElement as HTMLElement | null)?.blur();
+    keyBack();
+    await until("the one is taken back", () => cell(0, "hp").value === "42");
+    keyBack(true);
+    await until("and given again", () => cell(0, "hp").value === "43");
     count(2, "9", ".hurt");
     await until("it falls", () => cell(2, "hp").value === "0" && rows()[2].classList.contains("fallen"));
     await next(3, 1);
@@ -7063,10 +7156,48 @@ async function steps() {
     await openRecord("Tasköprü");
     equal(titled("Description")?.textContent, "A bridge of stone.", "its own text");
   });
+
+  await check("dates and links that cannot all be true are listed, and can be called right", async () => {
+    const character = (await backend.templates()).find((x) => x.name === "Character")!;
+    const ghost = await backend.addRecord("Ghost of the Mill", character.id);
+    const year = (y: number) => ({ from: { year: y, month: null, day: null }, to: null, certainty: "exact" as const, order: 0, words: "", elsewhere: "" });
+    const feast = await backend.addEvent("Feast of Lamps", year(254));
+    const tookPart = state().overview.relations.find((r) => r.name === "took part in")!.id;
+    await backend.addLink(ghost, tookPart, false, feast);
+    for (const [name, y] of [["Born", 200], ["Died", 250]] as const) {
+      const field = character.fields.find((f) => f.name === name)!;
+      await backend.saveValue(ghost, field.id, null, { type: "date", value: year(y) });
+    }
+    const card = () => [...document.querySelectorAll<HTMLElement>(".clashes > li")].find((c) => c.textContent!.includes("Ghost of the Mill"));
+    const again = async () => {
+      click("#contradictions");
+      await until("the page", () => heading() === texts.contradictions);
+    };
+    await again();
+    const line = (await until("the contradiction", card)).querySelector<HTMLElement>("li li")!;
+    equal(line.querySelector("p")!.textContent, "Took part in Feast of Lamps (254) after dying (250).", "its words");
+    equal(document.getElementById("date-fields"), null, "a new world has the fields");
+    [...line.querySelectorAll("button")].find((b) => b.textContent === texts.contradicting.isRight)!.click();
+    await until("off the list", () => !card() && document.getElementById("right-ones"));
+    click("#right-ones");
+    await until("shown again", () => card()?.querySelector(".right"));
+    click("#right-ones");
+    await until("hidden again", () => !card());
+    // Another date is another question.
+    await backend.saveValue(ghost, character.fields.find((f) => f.name === "Born")!.id, null, { type: "date", value: year(260) });
+    await again();
+    await until("something else is wrong", card);
+    card()!.querySelector<HTMLElement>(".about-record")!.click();
+    await opened("Ghost of the Mill");
+    await backend.removeRecords([ghost, feast]);
+    await again();
+    await until("nothing of it", () => !card());
+  });
   const sample = state().worlds.find((w) => w.name === "Sample World")!.id;
   await network();
   await charts();
   await linking();
+  await onPaper();
   await openWorld(sample);
   await speed();
 }
@@ -7612,6 +7743,9 @@ async function speed() {
   await check("looking for similar records in it", async () => {
     await timed("looking for similar records", 1500, () => backend.similar());
   });
+  await check("looking for contradictions in it", async () => {
+    await timed("looking for contradictions", 1500, () => backend.contradictions());
+  });
   await check("searching it", async () => {
     await timed("searching", 1500, async () => {
       fill("#search", "rare");
@@ -7620,6 +7754,122 @@ async function speed() {
     fill("#search", "");
     await opened("First place");
   });
+}
+
+/** Documents of an invented world. The files stay beside the report, to be looked at. */
+async function onPaper() {
+  const sheet = () => document.querySelector<HTMLElement>("#print .doc")!;
+  const save = () => document.querySelector<HTMLButtonElement>("#print .main")!;
+  const said = () => document.querySelector("#print .said")?.textContent ?? "";
+  const drawn = (what: string) => until(what, () => dialog("print").open && save() && !save().disabled, 20);
+  const choose = async (id: string, value: string) => {
+    const list = document.querySelector<HTMLSelectElement>(id)!;
+    list.value = value;
+    list.dispatchEvent(new Event("change"));
+    await drawn(`for ${value}`);
+  };
+  const saves = async (file: string) => {
+    save().click();
+    await until(`the file ${file}`, () => said() && said() !== texts.printing.saving, 40);
+    equal(said().endsWith(`${file}.pdf`), true, said());
+  };
+  const close = async () => {
+    click("#print button", texts.close);
+    await until("the window to be empty", () => !dialog("print").childElementCount);
+  };
+  const row = (name: string) => [...document.querySelectorAll<HTMLElement>("#records .category")].find((e) => e.textContent!.includes(name))!;
+  const names = () => [...sheet().querySelectorAll(".doc-record h2:not(.doc-chapter)")].map((e) => e.textContent);
+
+  await check("a page and a category become documents, and those for players tell no secret", async () => {
+    await openWorld(await backend.createWorld("World on paper"));
+    const towns = await backend.addCategory(null, "Towns");
+    const sunken = await backend.addCategory(towns, "Secretly sunken");
+    const ids: Record<string, string> = {};
+    for (const [name, category] of [["Amber Mill", towns], ["Brine", sunken], ["Cold Ford", sunken]] as const) ids[name] = await backend.addRecord(name, null, category);
+    // One that is in both comes once.
+    await backend.setCategory(ids["Amber Mill"], sunken, true);
+    const write = async (name: string, title: string, text: string, open: boolean) => {
+      const section = await backend.addSection(ids[name], title);
+      await backend.saveText(section, text);
+      if (open) await backend.setOpen(section, true);
+    };
+    const long = "The wheel has turned since the first harvest, and the miller counts every sack that comes over the bridge. ".repeat(6);
+    await write("Amber Mill", "What all know", `${long}\n\n- grain from [Brine](record:${ids.Brine})\n- flour\n\n> Nobody grinds at night.\n\n${long}`, true);
+    await write("Amber Mill", "Cellar", "The key lies under the stone.", false);
+    await write("Brine", "Salt", long, false);
+    await write("Cold Ford", "The water", long, true);
+    const canvas = document.createElement("canvas");
+    [canvas.width, canvas.height] = [600, 800];
+    const paint = canvas.getContext("2d")!;
+    [["#9fc4d8", 0, 800], ["#c9a86a", 420, 380]].forEach(([color, top, height]) => ((paint.fillStyle = color as string), paint.fillRect(0, top as number, 600, height as number)));
+    const photo = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg"));
+    await backend.addPicture(ids["Amber Mill"], "The mill from the south", await photo!.arrayBuffer());
+    await openWorld(state().worlds.find((w) => w.name === "World on paper")!.id);
+
+    await openRecord("Amber Mill");
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "p", code: "KeyP", bubbles: true, cancelable: true, ...(isMac ? { metaKey: true } : { ctrlKey: true }) }));
+    await drawn("the page on paper");
+    equal(sheet().querySelector("h1")?.textContent, "Amber Mill", "its name");
+    equal(sheet().textContent!.includes("under the stone"), true, "what is hidden, for the owner");
+    equal([sheet().querySelectorAll("img").length, sheet().querySelectorAll("a").length], [1, 0], "its picture, and links that lead nowhere");
+    await saves("Amber Mill");
+    // How large the window shows things does not change the paper.
+    setSetting("size", "125");
+    await wait(500);
+    await saves("Amber Mill 2").finally(() => setSetting("size", "100"));
+    await wait(500);
+    await choose("#print-for", "all");
+    equal([sheet().textContent!.includes("What all know"), sheet().textContent!.includes("under the stone")], [true, false], "for the players");
+    await close();
+    await until("nothing left behind", () => !document.getElementById("paper")!.childElementCount && document.title === "Eä the World Builder");
+
+    click("#by-category");
+    await until("the category", () => row("Towns"));
+    fromMenu(row("Towns"), texts.printing.open);
+    await drawn("the category on paper");
+    equal(names(), ["Amber Mill", "Brine", "Cold Ford"], "each record once");
+    equal([...sheet().querySelectorAll(".doc-chapter")].map((e) => e.textContent), ["Secretly sunken"], "the category below");
+    equal(sheet().querySelector(`.doc-text a`)?.getAttribute("href"), `#${[...sheet().querySelectorAll(".doc-record")][1].id}`, "a link within it");
+    await saves("Towns");
+    await choose("#print-for", "all");
+    equal(names(), ["Amber Mill", "Cold Ford"], "what players see");
+    equal(/Brine.*Salt|under the stone|sunken|Towns/s.test(sheet().textContent!), false, "no secret, and no name of a category");
+    equal(document.querySelector("#print .hint")?.textContent, texts.printing.left(1), "what is left out");
+    await saves("World on paper");
+    await close();
+  }, 90);
+
+  await check("the plan of a session becomes a document", async () => {
+    const world = state().worlds.find((w) => w.name === "World on paper")!.id;
+    await openWorld(await backend.createCampaign(world, "Paper Campaign", "keep_differences"));
+    const session = await backend.addSession("The mill at night");
+    const act = (act: Parameters<typeof backend.actInSession>[1]) => backend.actInSession(session, act);
+    const mill = recordId("Amber Mill");
+    const { ids } = await act({ do: "add_steps", after: null, steps: [["Over the bridge", 0], [`To [Amber Mill](record:${mill})`, 1], ["Home", 0]] });
+    await act({ do: "change_step", step: ids[0], change: { what: "text", to: "It **rains**." } });
+    await act({ do: "change_step", step: ids[0], change: { what: "progress", to: "happened" } });
+    const combat = await backend.addCombat("Rats");
+    await backend.stepCombat(combat, { do: "add_known", known: { creature: "", name: "Mill rat", armor: 11, hp: 7 }, count: 2 });
+    await act({ do: "add_card", step: ids[1], card: { add: "combat", to: combat } });
+    await act({ do: "add_happening", step: ids[0], text: "They lost the lamp." });
+    await openWorld(state().worlds.find((w) => w.id === world)?.campaigns[0]?.id ?? backend.openPlace());
+    click("#session-side");
+    await until("the plan", () => document.querySelectorAll(".steps-of-plan li").length === 3);
+    await until("the page of the session", () => [...document.querySelectorAll("#page .menu button")].some((b) => b.textContent === texts.printing.session));
+    click("#page .menu button", texts.printing.session);
+    await drawn("the plan on paper");
+    equal([...sheet().querySelectorAll(".doc-step :is(h2, h3)")].map((e) => e.textContent), ["I. Over the bridge", "To Amber Mill", "II. Home"], "steps");
+    equal(sheet().querySelectorAll(".doc-done").length, 1, "played steps");
+    equal([...sheet().querySelectorAll(".doc-fight tbody tr")].map((r) => [...r.children].map((c) => c.textContent)), [["", "Mill rat 1", "11", "7", ""], ["", "Mill rat 2", "11", "7", ""]], "the fight");
+    equal(sheet().textContent!.includes("They lost the lamp."), true, "what happened");
+    document.querySelector<HTMLInputElement>("#print [name=pages]")!.click();
+    await drawn("with the linked page");
+    equal(names(), ["Amber Mill"], "the linked page");
+    await saves("The mill at night");
+    document.querySelector<HTMLInputElement>("#print [name=pages]")!.click();
+    await drawn("as before");
+    await close();
+  }, 60);
 }
 
 /** Links made from words that are written already, and words replaced everywhere. */

@@ -7,6 +7,7 @@ mod atlas;
 pub mod backup;
 pub mod campaign;
 mod combat;
+mod contradictions;
 mod copy;
 mod defaults;
 mod draft;
@@ -33,6 +34,7 @@ mod timeline;
 mod today;
 pub mod transport;
 pub mod turkish;
+mod undo;
 mod upgrade;
 pub mod view;
 mod words;
@@ -41,6 +43,7 @@ pub use atlas::{MapPage, NewRoad, PinOpens, PinRow, PlacePage, RoadChanges, Road
 pub use backup::{Backup, BackupKind};
 pub use campaign::{CampaignLabel, Proposal, Proposed, SessionPage};
 pub use combat::{Combat, FighterChange, Known};
+pub use contradictions::{Clash, Compared, Contradiction, Span};
 pub use copy::Filed;
 pub use defaults::{category_id, relation_id, template_id};
 pub use draft::{Draft, DraftLink, DraftRecord};
@@ -66,6 +69,7 @@ pub use things::{Match, MatchKind};
 pub use timeline::EventRow;
 pub use today::{Near, Today};
 pub use transport::{FileKind, FolderTransport, Transport};
+pub use undo::{Moved, Steps, Written};
 pub use view::{
     Gap, GapKind, Mark, Named, Page, Related, Scope, Secret, Shown, Stop, Tie, View, Viewer,
 };

@@ -5,6 +5,7 @@ import { button, make } from "./dom";
 import type { MapScreen } from "./map";
 import { choice, paintOn, type Surface } from "./strokes";
 import { texts } from "./texts";
+import { takesStroke } from "./undo";
 import { inTheWater, KINDS, reachSliders, usualReach, WATER_TOOLS, waterTool, type WaterTool } from "./water-tools";
 
 /** Fills `area` with the tools. Gives back what puts everything away again. */
@@ -55,10 +56,10 @@ export function showCorrecting(
     wet.textContent = "";
     run(working(() => coast.findAgain()).then(() => (wet.textContent = coast.canUndo ? texts.foundAgain : "")));
   });
-  const undo = button(texts.undoStroke, () => {
+  const undo = takesStroke(button(texts.undoStroke, () => {
     wet.textContent = "";
     run(coast.undo());
-  });
+  }));
   const actions = make("div", "", "actions");
   actions.append(undo, again, button(texts.shapeDone, done, "main"));
   const found = make("small", texts.noWater, "warning");

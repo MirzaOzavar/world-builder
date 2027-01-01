@@ -44,6 +44,7 @@ type Window = {
   enter: (campaign: string, then: () => void) => void;
   drawClean: (to: boolean) => void;
   light: (to: Value<"light">) => void;
+  takeBack: (again: boolean) => void;
   /** Those that only open a window. */
   worlds: () => void;
   newCampaign: () => void;
@@ -51,6 +52,8 @@ type Window = {
   linkNames: () => void;
   playerPages: () => void;
   addMap: () => void;
+  /** Nothing if there is nothing to print. */
+  print: (() => void) | undefined;
 };
 
 const words = texts.commands;
@@ -124,12 +127,15 @@ function allCommands(window: Window): Command[] {
     ...($("select-records").checkVisibility() ? [elsewhere("select", "tick", words.onLeft, () => use("select-records"))] : []),
     { ...elsewhere("beside", "columns", words.onPage, () => use("read-beside")), off: window.page() ? undefined : words.noPage },
     { ...elsewhere("link-names", "link", words.onPage, window.linkNames), off: window.page() ? undefined : words.noPage },
+    { ...elsewhere("print", "print", words.onPage, () => window.print?.(), KEYS.print), off: window.print ? undefined : words.noPage },
     elsewhere("worlds", "globe", words.onTop, window.worlds),
     elsewhere("new-campaign", "book", words.onLeft, window.newCampaign),
     elsewhere("import", "page", words.onTop, window.importWorld),
     elsewhere("player-view", "eye", words.onTop, () => $("player-view").click()),
     { ...elsewhere("player-pages", "people", `${words.onTop} › ${texts.playerView}`, window.playerPages), off: campaign ? undefined : words.noCampaign },
     elsewhere("focus", "focus", words.onTop, () => $("focus").click(), KEYS.focus),
+    elsewhere("undo", "undo", words.everywhere, () => window.takeBack(false), KEYS.undo),
+    elsewhere("redo", "redo", words.everywhere, () => window.takeBack(true), KEYS.redo),
     elsewhere("sync", "sync", words.onTop, () => $("sync").click()),
     elsewhere("guide", "book", `${words.onTop} › ${texts.helping.help}`, () => void openGuide(), KEYS.guide),
     elsewhere("tour", "flag", `${words.onTop} › ${texts.helping.help}`, () => void startTour()),

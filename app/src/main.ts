@@ -12,11 +12,13 @@ import {
   type Found, Named,
   type Opens,
   type Overview,
+  type Moved,
   type PinLook,
   type Page,
   type Question,
   type Sync,
   type World,
+  type Category,
 } from "./backend";
 import { aboutLine } from "./about";
 import { showNamePins, type NamePins } from "./name-pins";
@@ -26,6 +28,7 @@ import type { ReliefMap } from "./relief";
 import { showForester, type Forester } from "./forester";
 import { Coast, drawBridges } from "./coast-map";
 import { setUpBeside } from "./beside";
+import { contradictionsPage } from "./contradictions";
 import { askCopy } from "./copy";
 import { Second } from "./second";
 import { showCorrecting } from "./coast-tools";
@@ -72,6 +75,8 @@ import { covered, narrowPage, setUpPanel, showPanel } from "./panel";
 import { linkNames, linkNamesButton } from "./linking";
 import { prepare, replacePage } from "./replace";
 import { showPlayerPages } from "./player-pages";
+import { chaptersOf } from "./paper";
+import { askPrint, oneRecord, type Printed } from "./print";
 import { showPlayerView, stepInPlayerView } from "./players";
 import { askShow, tellPlayers } from "./show-players";
 import { sections } from "./sections";
@@ -91,7 +96,7 @@ import { listenForSteps, lookAgain, onlyFolderDiffers, Steps, type Step } from "
 import { endShaping, showShaping } from "./shape";
 import { texts } from "./texts";
 import { dropDown, flatOr3d, nameTool, pressTool, setUpMapBar, showEditing, type Entry as BarEntry } from "./map-bar";
-import { dropUndo, offerUndo } from "./undo";
+import { asOne, dropUndo, offerUndo, sayMoved, setUpTakingBack, takingBack } from "./undo";
 import { eventLine, timelinePage } from "./timeline";
 import { setUpTips, withKeys } from "./tip";
 import { TodayBox } from "./today";
@@ -173,7 +178,8 @@ const showError = (error: unknown) => {
   $("status").textContent = String(error);
   $("status").classList.add("error");
 };
-const run = (work: Promise<unknown>) => void work.catch(showError);
+/** Gives back when it is over, which only a few have to know. */
+const run = (work: Promise<unknown>) => work.then(() => {}, showError);
 
 // ---- status ------------------------------------------------------------------
 
@@ -753,8 +759,12 @@ function showTracker(now: Tracker | undefined) {
   document.body.toggleAttribute("data-tracker", !!now);
 }
 
+/** The record whose page says that it is in the trash. */
+let deletedPage: string | undefined;
+
 /** Shows something in the panel over the map. */
 function fillPage(...content: HTMLElement[]) {
+  deletedPage = undefined;
   showTracker(ready && content.includes(ready.element) ? ready : undefined);
   $("page").replaceChildren(...content);
   document.body.toggleAttribute("data-session", inSession());
@@ -986,6 +996,7 @@ function pageHead(page: Page, sections: Iterable<HTMLElement>) {
           ),
         ]),
     button(texts.showing.open, () => showToPlayers(page.id)),
+    button(texts.printing.open, () => print(printedOf(page))),
     button(texts.history, () =>
       run(saveAll().then(() => showHistory(page, overview, (work) => run(changePage(page.id, work))))),
     ),
@@ -1030,8 +1041,9 @@ function deleteRecord(record: Named) {
     await closeEditors();
     await backend.deleteRecord(record.id);
     openPage = undefined;
-    const undo = button(texts.undo, () => run(bringBack(record.id)));
+    const undo = button(texts.undo, () => run(takingBack(() => bringBack(record.id))));
     fillPage(make("p", texts.inTrash(record.name)), undo);
+    deletedPage = record.id;
     await refresh();
   };
   const maps = overview.maps.filter((m) => m.record === record.id).map((m) => m.name);
@@ -1060,6 +1072,7 @@ function deleteRecords(records: Named[], done: () => void) {
       await closeEditors();
       openPage = shownPage = undefined;
       fillPage(make("p", said));
+      deletedPage = shown;
       await refresh();
     } else await showAgain();
     offerUndo(said, () =>
@@ -1173,6 +1186,10 @@ const join = async (work: () => Promise<unknown>) => {
   await showSimilar();
 };
 const showGaps = () => showOwn("gaps", () => gapsPage(openRecord));
+const showContradictions = (): Promise<void> =>
+  showOwn("contradictions", () =>
+    contradictionsPage({ overview: () => overview, openRecord, change: (work) => run(work().then(showContradictions)) }),
+  );
 const showRandom = (): Promise<void> =>
   showOwn("random", async () => (await import("./random/page")).randomPage(place!, { overview: () => overview, save: saveRandom, run, show: showRandom }));
 async function showRandomTable(id: string) {
@@ -1255,6 +1272,7 @@ async function showSession(wanted?: string, step?: string): Promise<void> {
       overview: () => overview,
       openRecord,
       openCombat: (combat) => run(showCombat(combat)),
+      print: (id) => print(printedOf({ id, name: recordWith(id)?.name ?? texts.sessionSide })),
       show: (session, of) => run(showSession(session, of)),
       newSession,
       run,
@@ -1324,11 +1342,47 @@ async function showAgain(): Promise<void> {
   return (ownPages[shownOwn] ?? refresh)();
 }
 
+/** One after the other, however fast the key is pressed. */
+let moving = Promise.resolve();
+
+/** Takes back the last change, whatever it was, or does it again. */
+function takeBack(again: boolean): Promise<void> {
+  return (moving = moving.then(() => run(moveBack(again))));
+}
+
+async function moveBack(again: boolean) {
+  if (!place) return;
+  const world = worldHere();
+  // What was just written is the last change.
+  await saveAll();
+  const moved = await backend.takeBack(again);
+  if (moved && ["campaign", "world"].includes(moved.kind)) {
+    await readWorlds();
+    if (!isThere(place)) await leaveDeleted(world);
+  }
+  if (moved) await showMoved(moved);
+  sayMoved(moved, again, () => void takeBack(!again));
+}
+
+/** Shows everything as it is after a step was taken back, with the pin that it was about. */
+async function showMoved({ id, kind }: Moved) {
+  const gone = deletedPage;
+  await refresh();
+  if (gone && !openPage) {
+    if (recordWith(gone)) await open(gone);
+  } else await showAgain();
+  if (mapIsBusy()) return;
+  if (kind !== "pin" || !pinOf(id) || journey.row().length) return showMapFoot();
+  markPins(id);
+  showPinFoot(id);
+}
+
 const ownPages: Record<string, () => Promise<void>> = {
   templates: showTemplates,
   similar: showSimilar,
   replace: showReplace,
   gaps: showGaps,
+  contradictions: showContradictions,
   random: showRandom,
   timeline: showTimeline,
   sessions: showSessions,
@@ -1426,12 +1480,17 @@ async function search(query: string) {
     enter: (campaign, then) => run(enter(campaign, {}).then(then)),
     drawClean,
     light: (to) => run(changeLight(to)),
+    takeBack: (again) => void takeBack(again),
     worlds: showWorlds,
     newCampaign: addCampaign,
     importWorld,
     linkNames: () => findNames(editors, openPage),
     playerPages: () => run(saveAll().then(() => showPlayerPages(playersOf(overview) ?? []))),
     addMap: askMap,
+    print: printedNow() && (() => {
+      const what = printedNow();
+      if (what) print(what);
+    }),
   });
   const back = steps.arrive({ search: query }, place!, texts.searchFor(query.trim()));
   $("page").style.removeProperty("--topic");
@@ -1516,7 +1575,7 @@ function drawMap(view: MapView, in3d: boolean) {
       clickMap: (x, y) => namePins?.putAt(x, y) || party.putAt(x, y) || measure.place(x, y),
       openParty: () => party.open(),
       moveParty: (to) => run(party.move(to)),
-      movePin: (pin, x, y) => namePins?.move(pin, x, y) || run(backend.movePin(pin, x, y).then(refresh).then(() => roads.follow(pin))),
+      movePin: (pin, x, y) => namePins?.move(pin, x, y) || run(movePin(pin, x, y)),
       // Two quick strokes are no double-click.
       addPin: (x, y) => (!endCorrecting || icons) && !measure.isOpen && !party.isBusy && askPinName(view, x, y),
       menu: (on, at) => mapMenu(view, on, at),
@@ -1902,10 +1961,12 @@ function startIcons() {
   if (!map) return;
   closeTools();
   const change = async (to: Map<string, IconAndSize>) => {
-    for (const [id, { icon, size }] of to) {
-      const pin = pinOf(id);
-      if (pin) await backend.changePin(id, { title: null, note: pin.note, icon, color: pin.color, from_zoom: pin.from_zoom, size });
-    }
+    await asOne(async () => {
+      for (const [id, { icon, size }] of to) {
+        const pin = pinOf(id);
+        if (pin) await backend.changePin(id, { title: null, note: pin.note, icon, color: pin.color, from_zoom: pin.from_zoom, size });
+      }
+    }, PIN_AND_ROADS);
     await refresh();
   };
   const all = () => shownView()?.pins ?? [];
@@ -1947,7 +2008,7 @@ function startAutomizer() {
     done: (made) => {
       putToolsAway();
       if (!made) return showMapFoot();
-      const undo = () => run(made.undo().then(() => showMapFoot()));
+      const undo = () => run(takingBack(made.undo).then(() => showMapFoot()));
       showMapFoot(make("span", made.text), button(texts.undo, undo));
     },
   });
@@ -1989,7 +2050,7 @@ function startNamePins() {
     done: (made) => {
       putToolsAway();
       if (!made) return showMapFoot();
-      const undo = () => run(made.undo().then(() => showMapFoot()));
+      const undo = () => run(takingBack(made.undo).then(() => showMapFoot()));
       showMapFoot(make("span", made.text), button(texts.undo, undo));
     },
   });
@@ -2031,7 +2092,7 @@ async function changeLight(light: Value<"light">) {
   offerUndo(texts.commands.lightIs(texts.settings.light.values[light]), () => {
     if (byHour) setSetting("hourLight", "on");
     run(wear(before));
-  });
+  }, texts.undo, true);
 }
 
 /** Only the map in 3D has these looks, so that is shown first. */
@@ -2073,7 +2134,7 @@ function startForester(relief: ReliefMap) {
     done: (made) => {
       putToolsAway();
       if (!made) return run(startEnvironment());
-      const undo = () => run(made.undo().then(() => showMapFoot()));
+      const undo = () => run(takingBack(made.undo).then(() => showMapFoot()));
       showMapFoot(make("span", made.text), button(texts.undo, undo));
     },
   });
@@ -2122,8 +2183,20 @@ async function removePolitical(id: string, name: string) {
     await refresh();
     showMapFoot();
   };
-  showMapFoot(make("span", texts.politicalRemoved(name)), button(texts.undo, () => run(undo())));
+  showMapFoot(make("span", texts.politicalRemoved(name)), button(texts.undo, () => run(takingBack(undo))));
 }
+
+/** What moving a pin changes. What a campaign has of its own is a difference. */
+const PIN_AND_ROADS = ["pin", "road", "difference"];
+
+/** Its roads go to its new place. Finding their ways can take a while. */
+const movePin = (pin: string, x: number, y: number, moved = () => {}) =>
+  asOne(async () => {
+    await backend.movePin(pin, x, y);
+    await refresh();
+    moved();
+    await roads.follow(pin);
+  }, PIN_AND_ROADS);
 
 const pinOf = (pin: string) => overview.maps.flatMap((m) => m.pins).find((p) => p.id === pin);
 const labelOf = (pin: string) => pinOf(pin)?.label ?? "";
@@ -2175,11 +2248,32 @@ const menuOf = (record: Named, from?: string, select?: () => void): Menu =>
       return () => run(saveAll().then(askIt));
     },
     showPlayers: showToPlayers,
+    print: (record) => print(printedOf(record)),
     select,
     arrange: (records, to) => navigation.arrange(records, to),
     change: changeAround,
     remove: deleteRecord,
   });
+
+/** Shows a document before it is saved as a PDF or printed. */
+const print = (what: Printed) => run(saveAll().then(refresh).then(() => askPrint(what, overview)));
+
+/** Of a session it is the plan. */
+const printedOf = (record: Named): Printed =>
+  overview.campaign?.sessions.some((s) => s.record === record.id) ? { title: record.name, session: record.id } : oneRecord(record);
+
+const printedOfAll = (what: Category | Named[]): Printed =>
+  Array.isArray(what)
+    ? what.length === 1
+      ? printedOf(what[0])
+      : { title: overview.name, chapters: [{ name: "", depth: 0, records: what }] }
+    : { title: what.name, chapters: chaptersOf(overview, what) };
+
+/** What is on the screen, if that can be printed. */
+function printedNow(): Printed | undefined {
+  if (inSession()) return table && { title: table.name, session: table.id };
+  return openPage && shownPage ? printedOf({ id: openPage, name: shownPage.name }) : undefined;
+}
 
 function showToPlayers(record: string) {
   const campaigns = worlds.find((w) => w.id === place)?.campaigns.length ?? 0;
@@ -2296,14 +2390,10 @@ function askPins(view: MapView, records: Named[], places: Place[]) {
       run(work());
     };
     const move = async () => {
-      const to = async ([x, y]: Place) => {
-        await backend.movePin(known.id, x, y);
-        await refresh();
-        roads.follow(known.id);
-      };
-      await to(places[0]);
+      // The line under the map does not wait for its roads.
+      await new Promise<void>((shown, failed) => movePin(known.id, ...places[0], shown).catch(failed));
       showNewPins([known.id]);
-      offerUndo(texts.pinMoved(first.name), () => run(to([known.x, known.y])));
+      offerUndo(texts.pinMoved(first.name), () => run(movePin(known.id, known.x, known.y)));
     };
     ask(texts.hasPin(first.name), "", [
       button(texts.movePinHere, does(move), "main"),
@@ -2468,7 +2558,7 @@ async function removePin(pin: string) {
     await refresh();
     showMapFoot();
   };
-  showMapFoot(make("span", texts.pinRemoved(name)), button(texts.undo, () => run(undo())));
+  showMapFoot(make("span", texts.pinRemoved(name)), button(texts.undo, () => run(takingBack(undo))));
   markPins();
 }
 
@@ -2577,6 +2667,7 @@ function setUp() {
     deleteRecord,
     recordMenu: menuOf,
     deleteRecords,
+    print: (what) => print(printedOfAll(what)),
     campaigns: () => worlds.find((w) => w.id === worldHere())?.campaigns ?? [],
     enter: (id) => run(enter(id)),
     play: (campaign) => run(play(campaign)),
@@ -2722,6 +2813,7 @@ function setUp() {
     similar: () => run(showSimilar()),
     replace: () => run(openReplace()),
     gaps: () => run(showGaps()),
+    contradictions: () => run(showContradictions()),
     random: () => run(showRandom()),
     trash: () => run(showTrash()),
   });
@@ -2749,6 +2841,15 @@ function setUp() {
     const field = $("players").hidden ? input : $("players").querySelector("input");
     field?.focus();
     field?.select();
+  });
+  // Without this the system would print the window as it is.
+  document.addEventListener("keydown", (event) => {
+    if (event.shiftKey || event.altKey || !(event.ctrlKey || event.metaKey) || event.code !== "KeyP") return;
+    event.preventDefault();
+    if (document.querySelector("dialog[open]") || !$("players").hidden || !place) return;
+    const what = printedNow();
+    if (what) return print(what);
+    ask(texts.printing.title, texts.printing.nothingOpen, [button(texts.close, () => $<HTMLDialogElement>("ask").close())]);
   });
   setUpMapBar(closeEditing);
   dropDown($("maps"), mapEntries);
@@ -2794,6 +2895,7 @@ function setUp() {
   setUpPreviews(() => overview, showError);
   setUpRecent(input, () => ({ place, records: overview?.records ?? [], openPage }), openRecord);
   setUpShortcuts();
+  setUpTakingBack(takeBack);
   setUpResetCamera();
   setUpFocus(closeTools);
   setUpOptions({

@@ -10,6 +10,7 @@ import { asPlaces, asPoints, curve, jointsOf, nearest, pathOf, PIECES, placeOf, 
 import type { Handle, MapScreen } from "./map";
 import { nameTool } from "./map-bar";
 import { texts } from "./texts";
+import { takesStroke, takingBack } from "./undo";
 import { findWay } from "./way";
 
 type Window = {
@@ -194,7 +195,7 @@ export class Roads {
     warning.hidden = true;
     foot(
       make("strong", road.label),
-      ...(before.length ? [button(texts.undo, () => run(this.undo()))] : []),
+      ...(before.length ? [takesStroke(button(texts.undo, () => run(takingBack(() => this.undo()))))] : []),
       removes,
       button(texts.rename, () => askName(texts.newNameFor(road.label), texts.rename, road.label, (name) => again(backend.renameRoad(id, name)))),
       ...(now.joints?.length === 0 ? [] : [button(texts.straighten, () => run(this.shape([])))]),
@@ -391,6 +392,6 @@ export class Roads {
       await refresh();
       this.open(id);
     };
-    foot(make("span", texts.roadRemoved(name)), button(texts.undo, () => run(undo())));
+    foot(make("span", texts.roadRemoved(name)), button(texts.undo, () => run(takingBack(undo))));
   }
 }

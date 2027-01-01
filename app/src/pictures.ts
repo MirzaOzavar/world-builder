@@ -4,7 +4,7 @@ import { $, ask, askName, bin, button, labelled, make, withIcon } from "./dom";
 import type { FieldsOptions } from "./fields";
 import { eyeOf } from "./marks";
 import { texts } from "./texts";
-import { deleteWithUndo } from "./undo";
+import { asOne, deleteWithUndo } from "./undo";
 
 /** A small picture that opens large. */
 function small(picture: Picture): HTMLElement {
@@ -118,11 +118,13 @@ function askPictures(page: Page, options: FieldsOptions) {
     const chosen = [...(file.files ?? [])];
     if (!chosen.length) return;
     dialog.close();
-    options.change(async () => {
-      for (const image of chosen) {
-        await backend.addPicture(page.id, caption.value.trim(), await image.arrayBuffer());
-      }
-    });
+    options.change(() =>
+      asOne(async () => {
+        for (const image of chosen) {
+          await backend.addPicture(page.id, caption.value.trim(), await image.arrayBuffer());
+        }
+      }),
+    );
   };
   ask(texts.addPicture, texts.addPictureText, [form]);
 }

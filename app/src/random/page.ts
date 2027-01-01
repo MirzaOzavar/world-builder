@@ -20,7 +20,7 @@ type Tell = {
   overview: () => Overview;
   /** Adds it, opens the first record, and offers to undo. `again` brings this page back. */
   save: (draft: Draft, again: () => void) => void;
-  run: (work: Promise<unknown>) => void;
+  run: (work: Promise<unknown>) => Promise<unknown>;
   /** Shows this page anew. */
   show: () => Promise<void>;
 };
@@ -223,7 +223,7 @@ class Page {
       await this.tell.show();
       offerUndo(t.tableDeleted(name), () => {
         openTable(place!, id);
-        this.tell.run(backend.bringBack(id).then(this.tell.show));
+        return this.tell.run(backend.bringBack(id).then(this.tell.show));
       });
     };
     this.tell.run(work());

@@ -49,7 +49,7 @@ In Eä everything in your world is a **record**: a person, a town, a god, a batt
 Eä can read it from your notes. See [Bring in your notes](import).
 
 ## You cannot break anything
-Whatever you delete can be brought back with ${b(texts.undo)} or from the trash, earlier texts are kept for 30 days, and a backup is made every day. See [Trash and backups](safety).
+\`Ctrl+Z\` takes back your last change, wherever you made it. Whatever you delete can also be brought back from the trash, earlier texts are kept for 30 days, and a backup is made every day. See [Undo, trash and backups](safety).
 
 > The tour shows you around the window in six steps. Start it with ${b(texts.helping.takeTour)} in the ${b(texts.helping.help)} menu, as often as you like. ${show("help")}
 
@@ -66,7 +66,7 @@ Whatever you delete can be brought back with ${b(texts.undo)} or from the trash,
 
 1. **Your world.** The name at the top left opens the list of worlds and campaigns. Beside it are back and forward. ${show("world")}
 2. **Search.** Finds pages, words in texts, combats, notes and more. ${show("search")}
-3. **Tools.** Quick note, timeline, network, templates, find and replace, gaps, random generator, trash. In a campaign also sessions, combats and what the players know. In a small window you see only their signs; rest the pointer on one for a second to read its name and its shortcut. ${show("tools")}
+3. **Tools.** Quick note, timeline, network, templates, find and replace, gaps, contradictions, random generator, trash. In a campaign also sessions, combats and what the players know. In a small window you see only their signs; rest the pointer on one for a second to read its name and its shortcut. ${show("tools")}
 4. **The rest at the top right.** Synchronization, the player view, ${b(texts.options)} and ${b(texts.helping.help)}. ${show("top-right")}
 5. **The list.** All records, or your categories. The tabs above it change between the world, its campaigns and the session you play. ${show("list")}
 6. **The page.** Opens over the map when you choose a record. The arrows at its corner make it wider, the cross closes it. ${show("page")}
@@ -99,7 +99,7 @@ const WRITING: Topic[] = [
     id: "records",
     title: "Records and pages",
     sign: "page",
-    words: "create add new character person place item rename delete remove image photo portrait section heading alias tab copy duplicate fold collapse format bold italic list side by side split two pages compare",
+    words: "create add new character person place item rename delete remove image photo portrait section heading alias tab copy duplicate fold collapse format bold italic list print pdf paper printer document side by side split two pages compare",
     text: `
 ## Make a record
 1. Type its name into ${b(texts.newRecord)} at the top left. ${show("new-record")}
@@ -142,6 +142,16 @@ Every text, link and date can carry these small marks:
 
 ## Make a copy
 ${b(texts.makeCopyOf)} is behind the three dots at the top right of the page too. It is handy for ten guards who are nearly the same. The copy gets the fields and texts, and you choose which links come along. It is hidden from players at first.
+
+## On paper, or as a PDF
+${b(texts.printing.open)} is behind the three dots of a page, and in the menu of the right mouse button for a page, for several chosen ones and for a category. \`Ctrl+P\` opens it for the page or session you see.
+
+1. Choose what goes in. The sheet beside it shows at once what it will look like.
+2. ${b(texts.printing.save)} writes the file into Documents and opens it. ${b(texts.printing.print)} asks for the printer.
+
+- A category comes with everything in its subcategories, each record once.
+- ${b(texts.printing.forPlayers)} under ${b(texts.printing.who)} holds only what they see in the player view. Look it over before you hand it out.
+- Of a session you get the plan, with boxes to tick and room for the fights: see [Prepare and play a session](sessions).
 
 ## Read one page while you write another
 Choose the button with two pages at the corner of the page, or hold \`Ctrl\` and click a link. The other page opens beside yours, to read. The button with the two arrows lets them change places. ${show("read-beside")}
@@ -279,9 +289,9 @@ Choose the star beside the name on a page. The record then stands above the list
   },
   {
     id: "ideas",
-    title: "Quick notes and gaps",
+    title: "Notes, gaps and contradictions",
     sign: "note",
-    words: "idea memo todo undecided empty missing inspiration",
+    words: "quick idea memo todo undecided empty missing inspiration consistency check error mistake continuity born died birth death founded age",
     text: `
 ## Keep an idea at once
 1. Press \`Ctrl+Shift+N\`, or choose ${b(texts.quickNote)}. ${show("notes")}
@@ -291,6 +301,18 @@ The number on the button says how many notes are waiting. When you have time, ch
 
 ## See what is missing
 ${b(texts.gaps)} lists what you marked with the question mark as not decided yet, and then pages with empty fields or with nothing but a name. It is a good place to start when you want to write and do not know what. ${show("gaps")}
+
+## Find what cannot be true
+${b(texts.contradictions)} compares the dates and links of all pages and lists what does not fit together: somebody who takes part in a battle after their death, a mother younger than her child, a fair in a town that was not founded yet, a dead king who still governs. ${show("contradictions")}
+
+1. Give your characters their dates in the fields **Born** and **Died**, and places and organizations the dates of their founding and end. If your templates have no such fields yet, ${b(texts.contradicting.addFields)} on the page makes them.
+2. Link people to events with **took part in**, and events to places with **happened in**. Give the events their dates.
+3. Open ${b(texts.contradictions)}. Click a name to open its page, and correct there what is wrong.
+
+- Some things are strange and still true, such as a ghost at a wedding. ${b(texts.contradicting.isRight)} takes a line off the list on this computer. The button below the list shows those again.
+- A date that is known only in part counts only if it cannot fit at all. A death in 250 and a feast in 250 are no contradiction.
+- Rumors, false texts and cancelled events are left out.
+- An age counts when it begins a line, such as “Age: 25”.
 `,
   },
   {
@@ -615,7 +637,7 @@ Write what is true for everybody in the world. Write what belongs to this group 
     id: "sessions",
     title: "Prepare and play a session",
     sign: "list",
-    words: "session plan step scene run game night notes prepare log",
+    words: "session plan step scene run game night notes prepare log print pdf paper",
     text: `
 The tab ${b(texts.sessionSide)} is made for the evening at the table. It belongs to a campaign. ${show("session")}
 
@@ -631,6 +653,8 @@ The tab ${b(texts.sessionSide)} is made for the evening at the table. It belongs
 When the page of a linked record has a picture, its first one stands at the left of the card. A click on it shows it large.
 
 Drag a step to move it, and to the right to put it under another one.
+
+Would you rather play from paper? The three dots beside the name have ${b(texts.printing.session)}. It makes a PDF with all steps, cards, fights and open secrets, and if you like also the pages of everybody in it.
 
 ## At the table
 - Tick a step, or choose ${b(texts.played)}, when it is done.
@@ -805,12 +829,21 @@ Eä never decides this alone. It asks you: go on with one of the versions, or ch
   },
   {
     id: "safety",
-    title: "Trash and backups",
+    title: "Undo, trash and backups",
     sign: "trash",
-    words: "undo restore recover deleted lost backup version history earlier export save files old text",
+    words: "undo redo ctrl z take back mistake last change restore recover deleted lost backup version history earlier export save files old text",
     text: `
+## Take back the last change
+Press \`Ctrl+Z\`. It works everywhere: a moved pin, a new link, another category, hit points in a combat, a deleted record. A line at the bottom says what was taken back. Press it again for the change before that.
+
+- \`Ctrl+Shift+Z\` does it again.
+- While you write, it takes back your words first.
+- While a tool for painting a map is open, it takes back your last stroke.
+- Eä remembers the last 200 changes until you close it. Older things are in the trash and in the earlier texts.
+- It takes back only what you did on this computer. What was changed on the other one since then stays.
+
 ## I deleted something
-- Right away: choose ${b(texts.undo)} in the line that appears.
+- Right away: press \`Ctrl+Z\`, or choose ${b(texts.undo)} in the line that appears.
 - Later: open ${b(texts.trash)} and choose ${b(texts.bringBack)}. It returns with its text, links, pins and maps. ${show("trash")}
 - A deleted world or campaign is in the list of worlds. ${show("world")}
 

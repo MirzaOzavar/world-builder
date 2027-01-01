@@ -1,6 +1,9 @@
 // Every text of the interface, in one place, so that Turkish can be added.
-import type { GoesWith, Heading } from "./backend";
+import type { Clash, GoesWith, Heading, Moved } from "./backend";
 import type { Setting, Value } from "./settings";
+
+/** What does not fit together: names, and dates in words. */
+type Clashing = { names: string[]; dates: string[]; years: number[]; link: string; lives: [boolean, boolean] };
 
 const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 
@@ -31,6 +34,12 @@ function inBrackets(goes: GoesWith): string {
 
 /** Each value of a setting has a name, unless it is a switch. */
 type SettingTexts = { [S in Setting]: { name: string; help: string } & (Value<S> extends "on" | "off" ? object : { values: Record<Value<S>, string> }) };
+
+function movedText(did: string, { kind, name, others, done, some_stays }: Moved, [one, many]: [string, string]): string {
+  const what = [texts.steps.kinds[kind], name && `“${name}”`, others && `and ${others} more`].filter(Boolean).join(" ");
+  if (!done) return `${what} was changed elsewhere since then, so it stays.`;
+  return `${did}: ${what} ${others ? many : one}.${some_stays ? " What was changed elsewhere since then stays." : ""}`;
+}
 
 export const texts = {
   search: "Search",
@@ -141,9 +150,12 @@ export const texts = {
     back: "Back to what was open before",
     forward: "Forward again",
     sideButton: "mouse side button",
+    undo: "Undo the last change, whatever it was. In a text, the last words",
+    redo: "Do it again",
     note: "Quick note",
     guide: "User guide, about what is on the screen",
     list: "This list",
+    print: "Print the open page or session, or save it as a PDF",
     options: "Options",
     focus: "Only the map, or only the text of the open page",
     inSearch: "In the search",
@@ -166,7 +178,6 @@ export const texts = {
     space: "space",
     startList: "Start a list",
     startHeading: "Start a heading",
-    undo: "Undo, and do it again",
     keepNote: "Keep a quick note",
     onMap: "On the map",
     doubleClick: "double-click",
@@ -364,6 +375,20 @@ export const texts = {
   trash: "Trash",
   trashText: "Whatever you bring back returns with its text, links, pins and maps.",
   trashEmpty: "The trash is empty.",
+  /** What Ctrl+Z says. */
+  steps: {
+    nothing: "There is nothing more to undo.",
+    nothingAgain: "There is nothing to do again.",
+    noStrokeAgain: "A stroke that was undone cannot be done again. Draw it once more.",
+    kinds: {
+      campaign: "Campaign", record: "Record", section: "Text", category: "Category", pin: "Pin", note: "Note", template: "Template", field: "Field", relation: "Kind of link",
+      link: "Link", map: "Map", political_map: "Political map", road: "Road", combat: "Combat", fighter: "In a combat:", creature: "Creature", step: "Step", card: "Card",
+      happening: "What happened:", world: "World", name: "Name", event: "Date of", random_table: "Random table", picture: "Picture", calendar: "Calendar", session: "Session", stop: "Stop", secret: "Secret",
+      shown_to: "What players see of", heading: "Player view of", membership: "In a category:", star: "Star of", party: "Party on", today: "Today’s date", difference: "Campaign’s version",
+    },
+    back: (moved: Moved) => movedText("Undone", moved, moved.deleted ? ["is gone again", "are gone again"] : moved.came_back ? ["is back", "are back"] : ["is as before", "are as before"]),
+    again: (moved: Moved) => movedText("Done again", moved, moved.deleted ? ["is deleted", "are deleted"] : moved.came_back ? ["is there", "are there"] : ["is changed", "are changed"]),
+  },
   kinds: { campaign: "Campaign", record: "Record", section: "Section", category: "Category", pin: "Pin", note: "Note", template: "Template", field: "Field of a template", relation: "Kind of link", link: "Link", map: "Map", political_map: "Political map", road: "Road", combat: "Combat", fighter: "In a combat", creature: "Creature", step: "Step of a session", card: "Card of a session", happening: "What happened", random_table: "Random table", world: "World", name: "Name", event: "Date", picture: "Picture" },
   allRecords: "All records",
   allRecordsShort: "All",
@@ -515,6 +540,7 @@ export const texts = {
     more: (count: number) => `${count} more ${count === 1 ? "command" : "commands"}`,
     none: "No command is called so. A single > lists all of them.",
     onTop: "At the top",
+    everywhere: "Everywhere",
     onLeft: "On the left",
     onPage: "On the page",
     onMap: "On the map",
@@ -562,6 +588,7 @@ export const texts = {
       "for-the-world": { help: "What this campaign would change in its world", words: "proposals changes" },
       similar: { help: "Records with names that look alike, to join them", words: "duplicates double same merge" },
       gaps: { help: "What is not decided yet, and what is empty", words: "missing undecided empty todo" },
+      contradictions: { help: "Dates and links that cannot all be true", words: "consistency check errors mistakes conflict continuity timeline wrong dead born age" },
       replace: { help: "Correct a word everywhere in this world. You see every place first", words: "change rename correct search" },
       random: { help: "Make a character, a town, an item or a quest by chance", words: "dice roll tables loot rumor name create invent idea npc city village tavern quest" },
       trash: { help: "See what was deleted, and bring it back", words: "deleted restore recover bin" },
@@ -570,6 +597,7 @@ export const texts = {
       "new-record": { name: "New record", help: "Type its name in the field on the left", words: "add create page character place person" },
       select: { name: "Select several records", help: "Add them to a category, move or delete them together", words: "multiple many choose bulk" },
       beside: { name: "Read another page beside", help: "Two pages next to each other: one to write, one to read", words: "two side split second compare" },
+      print: { name: "Print or save as a PDF", help: "Make a document of the open page or session", words: "paper printer export file document" },
       "link-names": { name: "Link names", help: "Find names of records in the texts of this page, and make links of them", words: "automatic connect" },
       worlds: { name: "Worlds and campaigns", help: "Open, add or rename a world or campaign", words: "switch change create" },
       "new-campaign": { name: "New campaign", help: "Begin a campaign in this world", words: "add create" },
@@ -577,6 +605,8 @@ export const texts = {
       "player-view": { name: "Player view", help: "Show only what players may see", words: "present screen share" },
       "player-pages": { name: "Player pages", help: "A page of their own for each player, in the browser or as a file", words: "phone web copy encrypted share send party give" },
       focus: { name: "Focus", help: "Only the map, or only the text of the open page. F9 or Esc brings everything back", words: "full screen distraction free hide zen presentation only" },
+      undo: { name: "Undo", help: "Take back the last change, whatever it was", words: "back revert mistake ctrl z" },
+      redo: { name: "Redo", help: "Do again what was taken back", words: "again repeat" },
       sync: { name: "Synchronize now", help: "Exchange the latest changes with your other computer", words: "google drive cloud save" },
       guide: { name: "User guide", help: "What is where, and how to use it", words: "help manual how learn explain" },
       tour: { name: "Take the tour", help: "A short walk through the window", words: "help introduction beginning learn show" },
@@ -663,6 +693,42 @@ export const texts = {
   openWithoutPins: "Only the map",
   showPin: "Show to players",
   hidePin: "Hide from players",
+  printing: {
+    open: "Print or PDF…",
+    session: "Print the plan or PDF…",
+    chosen: "Print the chosen records, or save them as a PDF",
+    title: "Print or save as a PDF",
+    nothingOpen: "Open a page or a session first. To print a whole category, click it with the right mouse button.",
+    preview: "What it will look like",
+    titled: "Title",
+    who: "Whom it is for",
+    forMe: "For me, everything",
+    forPlayers: "For all players",
+    forOne: (name: string) => `For ${name}`,
+    forMeText: "With secrets and all that is hidden from players. Keep it to yourself.",
+    forPlayersText: "Only what they see in the player view. Names of categories are left out.",
+    pictures: "Pictures",
+    facts: "Fields and links",
+    contents: "List of contents",
+    newPages: "A new sheet for each record",
+    happened: "What happened",
+    pages: "Pages of the linked records",
+    size: "Size of the text",
+    sizes: { small: "Small", normal: "Normal", large: "Large" },
+    save: "Save as a PDF",
+    print: "Print…",
+    saving: "Making the PDF…",
+    saved: (file: string) => `Saved: ${file}`,
+    failed: (why: string) => `That did not work: ${why}`,
+    notSeen: "The players do not see this page, so there is nothing to print for them.",
+    noneSeen: "The players see none of these pages, so there is nothing to print for them.",
+    left: (count: number) => (count === 1 ? "1 page is left out, because these players do not see it." : `${count} pages are left out, because these players do not see them.`),
+    records: (count: number) => (count === 1 ? "1 record" : `${count} records`),
+    linkedPages: "Linked pages",
+    secret: "Secret",
+    /** The columns of a fight. */
+    fight: ["Initiative", "Name", "AC", "HP", "Conditions and notes"],
+  },
   playerPages: {
     button: "Player pages…",
     help: "A page of their own for each player, with only what that player knows",
@@ -1227,6 +1293,59 @@ export const texts = {
   gapEmpty: (what: string) => `Empty: ${what}`,
   onlyAName: "Only a name so far",
 
+  // Dates and links that cannot all be true
+  contradictions: "Contradictions",
+  contradicting: {
+    text: "These dates and links cannot all be true. Click a name to open its page and correct it there. Nothing is changed by itself.",
+    none: "No dates or links contradict each other.",
+    compared: (beginnings: number, ends: number, events: number, ages: number) =>
+      `Compared: ${beginnings} ${beginnings === 1 ? "record" : "records"} with a date of birth or founding, ${ends} with a date of death or end, ${ages} with an age in the text, ${events} dated ${events === 1 ? "event" : "events"}, and the links between all of them.`,
+    noFields: (templates: string) =>
+      `The more dates your pages have, the more is found. These templates have no fields for all of them yet: ${templates}. Characters get “Born” and “Died”, places and organizations the same for their founding and end.`,
+    addFields: "Add the fields",
+    isRight: "Not a mistake",
+    notRight: "Look at it again",
+    showRight: (count: number) => (count === 1 ? "Show 1 that is not a mistake" : `Show ${count} that are not mistakes`),
+    hideRight: "Hide those that are not mistakes",
+    more: (count: number) => `There is something about ${count} more ${count === 1 ? "record" : "records"}. It comes up when these are done.`,
+    /** Each stands below the name of the record that it is about. */
+    say: {
+      ends_first: ({ dates: [end, begin], lives }) =>
+        lives[0] ? `Died (${end}) before being born (${begin}).` : `Ended (${end}) before it began (${begin}).`,
+      two_beginnings: ({ dates, lives }) => `Has two dates of ${lives[0] ? "birth" : "founding"}: ${dates.join(" and ")}.`,
+      two_ends: ({ dates, lives }) => `Has two dates of ${lives[0] ? "death" : "its end"}: ${dates.join(" and ")}.`,
+      alive_after_end: ({ dates }) => `The status says alive, but there is a date of death: ${dates[0]}.`,
+      two_ages: ({ years }) => `Two ages are written on the page: ${years.join(" and ")}.`,
+      age_and_birth: ({ dates: [born, today], years }) =>
+        `The page says ${years[0]} years old. From the birth (${born}) to today (${today}) it would be about ${years[1]}.`,
+      parent_is_younger: ({ names, dates: [parent, child] }) => `Born (${parent}) after their child ${names[0]} (${child}).`,
+      parent_is_too_young: ({ names, dates: [parent, child], years }) =>
+        `Was ${years[0]} years old or younger when their child ${names[0]} was born (${parent}, and ${child}).`,
+      parent_was_gone: ({ names, dates: [end, child] }) => `Died (${end}) long before their child ${names[0]} was born (${child}).`,
+      ages_of_parent: ({ names, years }) => `Is ${years[0]} years old, and their child ${names[0]} is ${years[1]}.`,
+      event_after_end: ({ names, dates: [event, end], lives }) =>
+        end ? `Took part in ${names[0]} (${event}) after ${lives[0] ? "dying" : "its end"} (${end}).` : `Is dead, but takes part in ${names[0]} later (${event}).`,
+      event_before_beginning: ({ names, dates: [event, begin], lives }) =>
+        `Took part in ${names[0]} (${event}) before ${lives[0] ? "being born" : "it began"} (${begin}).`,
+      place_was_gone: ({ names, dates: [event, end] }) => `Happened (${event}) in ${names[0]}, which was gone by then (${end}).`,
+      place_was_not_there: ({ names, dates: [event, begin] }) => `Happened (${event}) in ${names[0]} before that was founded (${begin}).`,
+      born_before_place: ({ names, dates: [born, begin] }) => `Born (${born}) in ${names[0]} before that was founded (${begin}).`,
+      outside_of_whole: ({ names, dates: [part, whole] }) => `Is part of ${names[0]}, but at another time: ${part}, and ${whole}.`,
+      never_together: ({ names, link, dates: [end, begin], lives }) =>
+        `“${link}” ${names[0]}, but ${lives[0] ? "died" : "ended"} (${end}) before that ${lives[1] ? "person was born" : "began"} (${begin}).`,
+      link_before_beginning: ({ names, link, dates: [time, begin], lives }) =>
+        `“${link}” ${names[0]} (${time}) from before ${lives[0] ? "being born" : "it began"} (${begin}).`,
+      link_after_end: ({ names, link, dates: [time, end], lives }) =>
+        `“${link}” ${names[0]} (${time}) until after ${lives[0] ? "dying" : "its end"} (${end}).`,
+      still_leads: ({ names, link, dates: [end] }) =>
+        `Is dead${end ? ` (${end})` : ""}, but still “${link}” ${names[0]}. The link has no end date.`,
+      made_before_maker: ({ names, dates: [maker, made], lives }) =>
+        `Created ${names[0]} (${made}) before ${lives[0] ? "being born" : "it began"} (${maker}).`,
+      circle_of_parents: ({ names }) => `Is their own ancestor: parent of ${names.join(", parent of ")}, who is a parent of this one again.`,
+      circle_of_places: ({ names }) => `Lies in itself: in ${names.join(", in ")}, which is in this one again.`,
+    } satisfies Record<Clash, (what: Clashing) => string>,
+  },
+
   // Starting
   welcome: "Welcome to Eä the World Builder",
   newWorld: "Start a new world",
@@ -1666,6 +1785,7 @@ export const texts = {
   removePin: "Remove pin from map",
   pinRemoved: (name: string) => `The pin “${name}” is removed. Its record stays.`,
   undo: "Undo",
+  redo: "Redo",
   whichRecord: (name: string) => `Which “${name}” does this pin show?`,
   noRecord: (name: string) => `There is no record named “${name}” yet`,
   noRecordText: "Create it now, or link the pin to a record that you have already.",

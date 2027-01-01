@@ -7,7 +7,7 @@ import { $, ask, askName, bin, button, make, menu, withIcon } from "./dom";
 import { recordPicker } from "./fields";
 import { icon } from "./look";
 import { texts } from "./texts";
-import { offerUndo } from "./undo";
+import { asOne, offerUndo } from "./undo";
 
 type Tell = {
   records: () => RecordRow[];
@@ -172,7 +172,7 @@ export class Tracker {
     });
     // What was refused is shown as it is, and does not stop what comes after it.
     this.last = work.catch(() => this.draw(this.combat));
-    this.tell.run(work);
+    return this.tell.run(work);
   }
 
   /** Finishes the field that is being written, and waits for everything to be saved. */
@@ -309,7 +309,8 @@ export class Tracker {
     const title = creature ? texts.openCreature(creature.name) : texts.writeCreature;
     askCreature(title, creature?.id ?? `new ${of?.id ?? now.name}`, now, (written) =>
       this.tell.run(
-        backend.saveCreature(creature?.id ?? null, written).then(async (id) => {
+        asOne(async () => {
+          const id = await backend.saveCreature(creature?.id ?? null, written);
           this.tell.saved();
           await this.creatures.load();
           this.found();
@@ -320,6 +321,7 @@ export class Tracker {
           if (!of.name) this.change(of.id, { what: "name", to: written.name });
           if (of.armor === null && written.armor !== null) this.change(of.id, { what: "armor", to: written.armor });
           if (of.max_hp === null && written.hp !== null) this.change(of.id, { what: "max_hp", to: written.hp });
+          await this.last;
         }),
       ),
     );

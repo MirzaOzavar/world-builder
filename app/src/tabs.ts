@@ -29,6 +29,10 @@ export function tabOf(section: Section, place: PlaceTabs | null): string {
 }
 const own = (name: string) => `own ${name.toLocaleLowerCase("tr")}`;
 
+/** What is written above such a tab. */
+export const titleOfTab = (key: string, page: Page): string =>
+  ofPlace.find(([known]) => known === key)?.[1] ?? page.sections.find((s) => own(s.tab) === key)?.tab ?? "";
+
 /** The links of a page that no tab of a place shows. */
 export function otherLinksOf({ links, place }: Page): Page["links"] {
   if (!place) return links;

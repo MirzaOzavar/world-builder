@@ -2024,6 +2024,7 @@ async function steps() {
     const near = (a: number[], b: number[]) => a.every((n, i) => Math.abs(n - b[i]) < 2);
     if (pageShown()) click("#close-page");
     await until("no page", () => !pageShown());
+    const [center, zoom] = [world.map.getCenter(), world.map.getZoom()];
     const away = () => world.map.setView(world.place(100_000, 900_000), world.map.getMaxZoom(), { animate: false });
     away();
     click("#map .zoom-bar .reset");
@@ -2044,6 +2045,9 @@ async function steps() {
     equal(near(seen(), first), false, "still away");
     press("r");
     await until("the first view", () => near(seen(), first));
+    await wait(600);
+    // The steps after this one put pins where they see them.
+    world.map.setView(center, zoom, { animate: false });
   });
 
   await check("all pins of a map get another size at once", async () => {

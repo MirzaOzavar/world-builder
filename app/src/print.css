@@ -57,7 +57,7 @@
 .doc .doc-said { margin: 2px 0; color: var(--faint); font: italic calc(9 * var(--pt)) / 1.4 var(--interface); }
 .doc .doc-tab { margin: calc(14 * var(--pt)) 0 0; padding-bottom: 2px; border-bottom: 0.75pt solid var(--rule); color: var(--faint); font: 600 calc(8.5 * var(--pt)) / 1.4 var(--interface); letter-spacing: 0.08em; text-transform: uppercase; break-after: avoid; }
 .doc .doc-chapter { margin: 0 0 calc(10 * var(--pt)); padding: calc(5 * var(--pt)) 0; border-block: 0.75pt solid var(--ink); }
-.doc .doc-record:has(.doc-chapter) { margin-top: calc(22 * var(--pt)); padding-top: 0; border-top: 0; }
+.doc .doc-record:has(.doc-chapter):not(.doc-new-page) { margin-top: calc(22 * var(--pt)); padding-top: 0; border-top: 0; }
 .doc.doc-new-pages :is(.doc-head, .doc-contents, .doc-record) + .doc-record, .doc .doc-new-page { margin-top: 0; padding-top: 0; border-top: 0; break-before: page; }
 .doc .doc-together { break-inside: avoid; }
 

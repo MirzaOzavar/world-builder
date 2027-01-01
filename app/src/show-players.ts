@@ -78,7 +78,7 @@ export async function askShow(page: Page, { overview, campaigns, change }: Optio
     return others.every((o) => isSame(o, first)) ? first : undefined;
   };
   const after = (p: Part) => chosen.get(p.id) ?? NOBODY;
-  const who = whoList(players, common(), (to) => {
+  const who = whoList(players ?? [], common(), (to) => {
     for (const id of chosen.keys()) chosen.set(id, to);
     forNew = to;
     adapt();
@@ -131,7 +131,7 @@ export async function askShow(page: Page, { overview, campaigns, change }: Optio
   const under = now.categories.filter((c) => page.categories.includes(c.id)).map((c) => `“${pathOf(c, now.categories)}”`);
   const found = under.length ? [texts.showing.foundUnder(under.join(", "))] : [];
   const hints = parts.length ? [...found, texts.showing.later, ...(campaigns ? [texts.showing.world(campaigns)] : [])] : [];
-  form.append(...(parts.length && players.length ? [who.element] : []), list, ...hints.map((h) => make("small", h)), buttons);
+  form.append(...(parts.length && players ? [who.element] : []), list, ...hints.map((h) => make("small", h)), buttons);
   form.onsubmit = (event) => {
     event.preventDefault();
     dialog.close();
@@ -153,7 +153,7 @@ function pathOf(category: Category, categories: Category[]): string {
 }
 
 /** Shows some words of a page to players, and nothing else of it. */
-export function tellPlayers(page: { id: string; name: string }, words: string, players: Named[], change: Options["change"]) {
+export function tellPlayers(page: { id: string; name: string }, words: string, players: Named[] | undefined, change: Options["change"]) {
   const tell = (to: Seen) =>
     change(async () => {
       const [section, before] = await backend.tellPlayers(page.id, words, to);
@@ -161,6 +161,6 @@ export function tellPlayers(page: { id: string; name: string }, words: string, p
       const some = namesOf(to, players);
       offerUndo(some ? texts.who.told(some, page.name) : texts.showing.told(page.name), () => change(undo));
     });
-  if (!players.length) return tell(EVERYONE);
+  if (!players) return tell(EVERYONE);
   askWho(texts.who.passage, `“${words.trim()}”`, players, EVERYONE, tell, false);
 }

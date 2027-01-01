@@ -1384,7 +1384,8 @@ async function steps() {
     const small = wide();
     slide("size", 400);
     await until("larger letters", () => now()!.size === 400 && wide() > 1.3 * small);
-    click("#shaping button", texts.undo);
+    // The key does what the button of the panel does.
+    keyBack();
     await until("the size before", () => now()!.size < 400);
 
     // It is drawn to another place, while the change before that is still being kept, and
@@ -1394,10 +1395,11 @@ async function steps() {
     const spot = middle(area);
     area.setPointerCapture = () => {};
     const before = now()!;
-    // The box of the whole drawing is measured, whose middle is that of the name. For what is
-    // in a drawing, the WebKit of macOS counts twice how far the drawing was moved.
-    const box = middle(drawn()!);
-    const off = () => middle(drawn()!).clientX - box.clientX;
+    /** Where its middle was put. The box of a drawing that was moved is told wrongly by the
+     * WebKit of macOS, so it is not measured. */
+    const put = () => new DOMMatrix(getComputedStyle(drawn()!).transform).m41 + parseFloat(drawn()!.style.width) / 2;
+    const first = put();
+    const off = () => put() - first;
     const send = (type: string, x: number) => area.dispatchEvent(new PointerEvent(type, { clientX: spot.clientX + x, clientY: spot.clientY, button: 0, pointerId: 91, bubbles: true }));
     send("pointerdown", 0);
     send("pointermove", -40);
@@ -1409,8 +1411,17 @@ async function steps() {
     }
     if (seen.some((x) => Math.abs(x + 40) > 2)) throw new Error(`it is not where it was let go: ${[...new Set(seen)]}`);
     equal([now()!.dx < before.dx, now()!.kind], [true, "water"], "the place and the letters of water");
-    const there = middle(drawn()!);
-    equal(document.elementsFromPoint(there.clientX, there.clientY).includes(drawn()!.querySelector(".name-area")!), true, "the pointer finds it there");
+    // Where the map says that it is, the pointer finds it, and not far beyond its end.
+    const finds = (u: number, v: number, x = 0) => {
+      const { map, bounds } = flat()! as unknown as { map: import("leaflet").Map; bounds: import("leaflet").LatLngBounds };
+      const at = map.latLngToContainerPoint([v * bounds.getSouth() + (1 - v) * bounds.getNorth(), u * bounds.getEast()]);
+      const { left, top } = map.getContainer().getBoundingClientRect();
+      return document.elementsFromPoint(left + at.x + x, top + at.y).includes(drawn()!.querySelector(".name-area")!);
+    };
+    const { x, y } = pinNamed(name)!;
+    const [u, v] = [(x + now()!.dx) / WHOLE, (y + now()!.dy) / WHOLE];
+    const long = drawn()!.querySelector<SVGPathElement>(".name-area")!.getTotalLength() * (parseFloat(drawn()!.style.width) / Number(drawn()!.getAttribute("viewBox")!.split(" ")[2]));
+    equal([finds(u, v), finds(u, v, -long / 2 - 20)], [true, false], `the pointer finds it there (${[-80, -40, 40, 80].filter((x) => finds(u, v, x))}; ${JSON.stringify(middle(drawn()!))})`);
     document.querySelector<HTMLInputElement>('#shaping input[type="checkbox"]')!.click();
     await until("only the name", () => now()!.alone && !flat()!.map.hasLayer(flat()!.markers.get(pinNamed(name)!.id)!));
     click("#shaping button", texts.shapeDone);

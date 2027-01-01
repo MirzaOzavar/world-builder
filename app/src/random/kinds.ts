@@ -425,6 +425,23 @@ export function makePart(made: Made, title: string) {
   const before = part.text;
   for (let i = 0; i < 20 && part.text === before; i++) part.text = textOf(plan, made.now);
 }
+/** Takes over what the user typed. Names on the page that were there before stay tied to
+ * it, so that they still follow a new name and become links. */
+export function typePart(made: Made, part: Part, typed: string) {
+  if (part.number) {
+    const digits = typed.replace(/\D/g, "").slice(0, 15);
+    if (digits || !typed.trim()) part.text = digits && String(Number(digits));
+    return;
+  }
+  const { name, person } = made;
+  const words: [string, string][] = [["name", name], ["short", shortName(name)], ...(person ? [[person.role, person.name] as [string, string]] : [])];
+  let text = typed.trim();
+  for (const [word, of] of words.filter(([word]) => part.text.includes(`{${word}}`)).sort((a, b) => b[1].length - a[1].length)) {
+    const signs = of.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    text = text.replace(new RegExp(`(^|[^\\p{L}\\p{N}{])${signs}(?![\\p{L}\\p{N}}])`, "gu"), `$1{${word}}`);
+  }
+  part.text = text;
+}
 export const makeName = (made: Made) => void (made.name = newName(kindOf(made.kind), made.now));
 export function makePerson(made: Made) {
   const { save } = made.person!;
@@ -487,9 +504,9 @@ export function asDraft(made: Made, place: Place): Draft {
         template: kindOf(kind).template ?? null,
         category: categoryOf(made, place) ?? null,
         other_names: [],
-        fields: made.parts.filter((p) => p.field).map((p) => [p.field!, content(p)]),
-        sections: [...named, ...made.parts.filter((p) => !p.field).map((p): [string, string] => [p.title, written(p.text)])],
-        tabs: kindOf(kind).hasTabs ? [...named.map(([title]) => title), ...made.parts.filter((p) => !p.field && !p.hidden).map((p) => p.title)].map((title) => [title, texts.tabs.main]) : [],
+        fields: made.parts.filter((p) => p.field && p.text).map((p) => [p.field!, content(p)]),
+        sections: [...named, ...made.parts.filter((p) => !p.field && p.text).map((p): [string, string] => [p.title, written(p.text)])],
+        tabs: kindOf(kind).hasTabs ? [...named.map(([title]) => title), ...made.parts.filter((p) => !p.field && !p.hidden && p.text).map((p) => p.title)].map((title) => [title, texts.tabs.main]) : [],
       },
     ],
     links: place.where && kindOf(kind).where ? [{ from: id, relation: kindOf(kind).where!, to: place.where }] : [],

@@ -20,7 +20,7 @@ export type Note = {
 export const NOTES: Note[] = [
   {
     version: "0.97.0",
-    date: "2027-01-01",
+    date: "2027-01-02",
     title: "Notes after each update",
     added: [
       "After an update this window opens once and tells what is new. If you skipped versions, it has the notes of all of them.",
@@ -30,7 +30,7 @@ export const NOTES: Note[] = [
   },
   {
     version: "0.96.1",
-    date: "2027-01-01",
+    date: "2027-01-02",
     title: "Write in the Random Generator",
     changed: ["Everything on a page of the Random Generator can be typed over before you save it."],
   },

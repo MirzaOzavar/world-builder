@@ -145,6 +145,50 @@ fn secrets(view: &View, store: &Store) -> Result<Vec<SecretView>> {
         .collect()
 }
 
+/// What players see of a record besides its name.
+#[derive(Debug, Serialize)]
+pub struct OpenedView {
+    pub record: Named,
+    pub texts: Vec<OpenText>,
+    pub pictures: usize,
+}
+
+#[derive(Debug, Serialize)]
+pub struct OpenText {
+    pub section: Id,
+    pub title: String,
+    pub text: String,
+}
+
+/// Every record that players see. `view` is theirs.
+pub fn opened(view: &View, store: &Store) -> Result<Vec<OpenedView>> {
+    let calendar = store.calendar(view.world())?;
+    let mut all = vec![];
+    for record in view.records()? {
+        let mut texts = vec![];
+        for section in view.parts("section", &record.id)? {
+            let section = view.titled(section)?;
+            let text = content(view, &section.body, &calendar)?;
+            if !text.trim().is_empty() {
+                texts.push(OpenText {
+                    title: name_of(&section.body),
+                    text: text.chars().take(BEGINNING).collect(),
+                    section: section.id,
+                });
+            }
+        }
+        all.push(OpenedView {
+            pictures: view.parts("picture", &record.id)?.len(),
+            record: Named {
+                name: name_of(&record.body),
+                id: record.id,
+            },
+            texts,
+        });
+    }
+    Ok(all)
+}
+
 fn stop(stop: Stop) -> StopView {
     StopView {
         id: stop.id,

@@ -826,8 +826,12 @@ article:not(:hover, :focus-within) > .aside > button:not(.bin) { opacity: 0; }
 .knowledge summary { color: var(--soft); font-size: 14px; cursor: pointer; }
 .knowledge details .secrets { margin-top: 8px; }
 .learned-in { display: grid; gap: 6px; max-height: 50vh; margin-bottom: 12px; overflow: auto; }
-.learned-in button { text-align: left; }
-.learned-in [aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.learned-in button { margin: 0; text-align: left; }
+.learned-in [aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--text); }
+.only-names { margin-top: 12px; }
+.only-names summary { color: var(--soft); cursor: pointer; }
+.only-names div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.only-names button { padding: 2px 10px; color: var(--topic); }
 .showing { max-height: 52vh; overflow: auto; }
 .showing .part { display: flex; gap: 10px; align-items: start; padding: 8px 2px; border-bottom: 1px solid var(--line); cursor: pointer; }
 .showing input { flex: none; margin-top: 5px; }

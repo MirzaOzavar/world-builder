@@ -570,11 +570,25 @@ fn set_star(app: State<App>, place: Id, record: Id, on: bool) -> Answer<()> {
     })
 }
 
-/// Marks a text as one that the players do not know, or learned in a session.
+/// Marks a text as one that the players do not know, or know, in a session or not.
 #[tauri::command(async)]
-fn set_secret(app: State<App>, place: Id, section: Id, learned_in: Option<Id>) -> Answer<()> {
+fn set_secret(
+    app: State<App>,
+    place: Id,
+    section: Id,
+    known: bool,
+    learned_in: Option<Id>,
+) -> Answer<()> {
     write(&app, |s| {
-        s.set_secret(&place, &section, learned_in.as_deref())
+        s.set_secret(&place, &section, known, learned_in.as_deref())
+    })
+}
+
+/// What players can read or look at, by the record it is about.
+#[tauri::command(async)]
+fn opened(app: State<App>, place: Id) -> Answer<Vec<campaigns::OpenedView>> {
+    read(&app, |s| {
+        campaigns::opened(&s.view(s.scope_of(&place)?, Viewer::Player)?, s)
     })
 }
 
@@ -2342,6 +2356,7 @@ fn main() {
             add_session,
             add_stop,
             set_secret,
+            opened,
             forget_secret,
             set_star,
             sessions::act_in_session,

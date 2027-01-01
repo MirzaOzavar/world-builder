@@ -889,7 +889,7 @@ impl View<'_> {
     }
 
     /// Gives a value without a title the name of the field it was written for.
-    pub(crate) fn titled(&self, mut section: Shown) -> Result<Shown> {
+    pub fn titled(&self, mut section: Shown) -> Result<Shown> {
         if let Body::Section {
             field: Some(field),
             title,

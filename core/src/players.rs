@@ -32,6 +32,9 @@ impl Store {
                 if !new.set_visibility(to) {
                     return Err(Error::NotFound(id.clone()));
                 }
+                if new == seen {
+                    continue;
+                }
                 s.edit(scope, id, &seen, &new)?;
             }
             Ok(())

@@ -49,6 +49,7 @@ const LIST: [string, [Ways, string][]][] = [
       [[["@"]], words.link],
       [[[words.selectText]], words.formats],
       [[KEYS.link], words.linkSelected],
+      [[KEYS.table], texts.tables.add],
       [[KEYS.bold, KEYS.italic], words.bold],
       [[["-", words.space]], words.startList],
       [[["###", words.space]], words.startHeading],

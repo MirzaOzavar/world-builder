@@ -1,8 +1,10 @@
-// The small bar over selected text: bold, italic, heading, list, link, show to players.
+// The small bar over selected text: bold, italic, heading, list, link, table, show to players.
 import type { Editor } from "@tiptap/core";
+import { CellSelection, isInTable } from "@tiptap/pm/tables";
 import { $, button, make } from "./dom";
 import { KEYS, type Keys } from "./keys";
 import { icon, type Sign } from "./look";
+import { addTable } from "./tables";
 import { texts } from "./texts";
 import { tells } from "./tip";
 
@@ -16,8 +18,12 @@ const TOOLS: Tool[] = [
   { name: "heading", label: texts.heading, title: texts.heading, keys: ["###", texts.shortcutWords.space], run: (e) => e.chain().focus().toggleHeading({ level: 3 }).run() },
   { name: "bulletList", label: texts.list, title: texts.list, keys: ["-", texts.shortcutWords.space], run: (e) => e.chain().focus().toggleBulletList().run() },
   { name: "link", label: texts.linkButton, title: texts.shortcutWords.linkSelected, keys: KEYS.link, run: (_, { link }) => link() },
+  { name: "table", label: texts.tables.button, title: texts.tables.add, keys: KEYS.table, run: (e) => addTable(e) },
   { name: "tell", label: "", sign: "eye", title: texts.showing.passage, run: (_, { tell }) => tell?.() },
 ];
+
+/** What a cell cannot hold. */
+const NOT_IN_CELLS = ["heading", "bulletList", "table"];
 
 /** Between the bar and the text, and between it and the edge of the window. */
 const GAP = 7;
@@ -84,10 +90,14 @@ export function formatBar(editor: Editor, short: boolean, does: Does) {
   const look = () => {
     const { selection, doc } = editor.state;
     const { from, to, empty } = selection;
-    const wanted = !empty && !selecting && !unwanted && editor.view.hasFocus() && !!doc.textBetween(from, to, " ").trim();
+    // Over whole cells stands the bar of the table.
+    const calm = !(selection instanceof CellSelection);
+    const wanted = !empty && calm && !selecting && !unwanted && editor.view.hasFocus() && !!doc.textBetween(from, to, " ").trim();
     if (!wanted) return hide();
     bar ??= build();
+    const inCell = isInTable(editor.state);
     for (const one of bar.children as Iterable<Element> & HTMLCollection) {
+      (one as HTMLElement).hidden = inCell && NOT_IN_CELLS.includes((one as HTMLElement).dataset.format!);
       one.setAttribute("aria-pressed", String(editor.isActive((one as HTMLElement).dataset.format!)));
     }
     place();

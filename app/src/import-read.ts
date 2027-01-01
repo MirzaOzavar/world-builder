@@ -1,6 +1,7 @@
 // Reads the text of files that were made elsewhere: PDF, Word, Markdown and plain
 // text. All of it happens on this computer.
 import type { TextItem } from "pdfjs-dist/types/src/display/api";
+import { withoutTables } from "./plain-tables";
 
 /** A heading, a paragraph or an item of a list. */
 export type Piece = {
@@ -543,7 +544,21 @@ export function readMarkdown(source: string): Piece[] {
     if (paragraph.length) add(0, paragraph.join(" "), false);
     paragraph = [];
   };
-  for (const line of text.split("\n")) {
+  const lines = text.split("\n");
+  /** The lines of a table stay as they are. */
+  let table: string[] = [];
+  const isRow = (line = "") => /^\s*\|.*\|\s*$/.test(line);
+  for (const [i, line] of lines.entries()) {
+    if (isRow(line) && (table.length || /^[\s|:-]*-[\s|:-]*$/.test(lines[i + 1] ?? "") && isRow(lines[i + 1]))) {
+      end();
+      table.push(line.trim());
+      if (!isRow(lines[i + 1])) {
+        const said = bare(withoutTables(table.join("\n")));
+        if (said) pieces.push({ level: 0, text: said, markdown: table.join("\n"), item: false });
+        table = [];
+      }
+      continue;
+    }
     const heading = /^\s{0,3}(#{1,6})\s+(.+?)\s*#*$/.exec(line);
     const item = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ x]\]\s+)?(.*)$/.exec(line);
     if (heading) {

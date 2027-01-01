@@ -4,6 +4,8 @@ import { $, ask, bin, button, make } from "./dom";
 import { recordPicker } from "./fields";
 import { KEYS } from "./keys";
 import { lookOf, paint } from "./look";
+import { PlainArea } from "./plain-area";
+import { plainShown, withoutTables } from "./plain-tables";
 import { leads } from "./preview";
 import { texts } from "./texts";
 import { withKeys } from "./tip";
@@ -19,8 +21,14 @@ type Tell = {
 
 const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
 /** Enough of a note to know it by. */
-const start = (text: string) => (text.length > 40 ? `${text.slice(0, 40).trimEnd()}…` : text);
+const start = (note: string) => {
+  const text = withoutTables(note);
+  return text.length > 40 ? `${text.slice(0, 40).trimEnd()}…` : text;
+};
 const close = () => $<HTMLDialogElement>("ask").close();
+
+/** Where the next note is being written. */
+let writing: PlainArea | undefined;
 
 /** A place to write at once, and below it the notes that wait. `typed` is not kept yet. */
 export async function showNotes(tell: Tell, typed = "") {
@@ -32,13 +40,10 @@ export async function showNotes(tell: Tell, typed = "") {
       again();
     });
   const form = make("form");
-  const text = make("textarea");
-  text.id = "note";
-  text.rows = 4;
-  text.value = typed;
-  text.placeholder = texts.noteHelp;
-  text.setAttribute("aria-label", texts.quickNote);
-  form.append(text, withKeys(make("button", texts.keepNote, "main"), KEYS.keepNote));
+  const text = new PlainArea(typed, texts.quickNote, { hint: texts.noteHelp, lines: 4 });
+  text.element.id = "note";
+  writing = text;
+  form.append(text.element, withKeys(make("button", texts.keepNote, "main"), KEYS.keepNote));
   const keep = () => {
     if (text.value.trim()) then(() => backend.addNote(text.value));
   };
@@ -47,7 +52,9 @@ export async function showNotes(tell: Tell, typed = "") {
     keep();
   };
   text.onkeydown = (event) => {
-    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) keep();
+    if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
+    event.stopPropagation();
+    keep();
   };
   const remove = (id: string, words: string) =>
     tell.change(async () => {
@@ -56,15 +63,14 @@ export async function showNotes(tell: Tell, typed = "") {
       const undo = async () => {
         await backend.bringBack(id);
         // The notes may have been closed meanwhile.
-        const open = document.getElementById("note") as HTMLTextAreaElement | null;
-        if ($<HTMLDialogElement>("ask").open && open) await showNotes(tell, open.value);
+        if ($<HTMLDialogElement>("ask").open && writing?.element.isConnected) await showNotes(tell, writing.value);
       };
       offerUndo(texts.isDeleted(words), () => tell.change(undo));
     });
   const rows = notes.map((note) => {
     const row = make("div", "", "row version");
     const what = make("div", "", "what");
-    what.append(make("p", note.text), make("small", date.format(note.at)));
+    what.append(...plainShown(note.text), make("small", date.format(note.at)));
     row.append(
       what,
       button(texts.file, () => file(note, tell)),
@@ -87,7 +93,7 @@ function file(note: { id: string; text: string }, tell: Tell) {
     tell.openRecord(record);
   };
   const picker = recordPicker(texts.fileUnder, [], connect, tell);
-  ask(texts.fileNote, note.text.slice(0, 200), [label, picker, button(texts.cancel, close)]);
+  ask(texts.fileNote, withoutTables(note.text).slice(0, 200), [label, picker, button(texts.cancel, close)]);
   picker.querySelector("input")!.focus();
 }
 

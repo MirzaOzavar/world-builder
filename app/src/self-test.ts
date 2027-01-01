@@ -2,9 +2,13 @@
 // Windows, macOS and Linux are compared with the same steps. It works through
 // the page like a user where a script can: clicks, inserted text, drags. A
 // second computer writes in the background, with a folder in place of the cloud.
+import type { Editor } from "@tiptap/core";
 import { findNet, type Net } from "./automize";
 import { backend, type Content } from "./backend";
 import { type Asked, fromFile as coastFromFile, FRESH, LAND, LONGER_SIDE, SEA } from "./coast";
+import { statBlock } from "./creatures";
+import { readMarkdown } from "./import-read";
+import { excerpt } from "./results";
 import { styles } from "./self-test-maps";
 import Finding from "./coast-find?worker";
 import { fromFile as colorsFromFile, fromHex, toFile as colorsToFile, type Color } from "./colors";
@@ -235,6 +239,14 @@ const fill = (selector: string, value: string) => {
   const input = document.querySelector<HTMLInputElement>(selector)!;
   input.value = value;
   input.dispatchEvent(new Event("input", { bubbles: true }));
+};
+/** The place for several lines in an element, such as that of a note. */
+const areaIn = (within: string | Element) =>
+  ((typeof within === "string" ? document.querySelector(within)! : within).querySelector(".tiptap") as HTMLElement & { editor: Editor }).editor;
+const linesIn = (within: string | Element) => areaIn(within).getText({ blockSeparator: "\n" });
+const writeIn = (within: string | Element, text: string) => {
+  const lines = text.split("\n").map((line) => ({ type: "paragraph", content: line ? [{ type: "text", text: line }] : [] }));
+  areaIn(within).chain().clearContent().insertContent(lines).run();
 };
 const submit = (selector: string) => document.querySelector<HTMLFormElement>(selector)!.requestSubmit();
 const addRecord = async (name: string) => {
@@ -499,6 +511,80 @@ async function steps() {
     editor.commands.undo();
     equal(editor.getMarkdown().trimEnd(), text, "after undo");
     await saved();
+  });
+
+  await check("a table in a text: typed, changed with its bar, stored, and read again", async () => {
+    const table = () => document.querySelector<HTMLElement>("#page .tableWrapper table");
+    const cells = () => [...(table()?.querySelectorAll("tr") ?? [])].map((row) => [...row.children].map((cell) => (cell as HTMLElement).innerText.trim()));
+    const bar = () => document.querySelector<HTMLElement>(".table-bar");
+    const use = async (name: string) => (await until("the bar of the table", bar)).querySelector<HTMLElement>(`[data-table="${name}"]`)!.click();
+    await addRecord("Rope and Lamp");
+    let editor = atEnd();
+    await type("| Ware | Price |");
+    press("Enter", editor.view.dom);
+    equal(cells(), [["Ware", "Price"], ["", ""]], "a table from what was typed");
+    await type("Oil | lamp");
+    press("Tab", editor.view.dom);
+    await type("2 silver");
+    press("Enter", editor.view.dom);
+    await type("or a favor");
+    press("Tab", editor.view.dom);
+    await type("Rope");
+    equal(cells().length, 3, "Tab adds a row at the end");
+    const { top, left, right, height } = (await until("the bar", bar)).getBoundingClientRect();
+    const box = table()!.getBoundingClientRect();
+    if ((top + height > box.top && top < box.bottom) || left < 0 || right > innerWidth) throw new Error(`the bar at ${[left, top, right]} lies over the table`);
+    await use("column-right");
+    equal(cells().map((row) => row.length), [3, 3, 3], "one more column");
+    press("Tab", editor.view.dom);
+    await use("column-delete");
+    await use("row-above");
+    equal(cells().length, 4, "one more row");
+    await saved();
+    equal(
+      await stored("Rope and Lamp"),
+      "| Ware | Price |\n| --- | --- |\n| Oil \\| lamp | 2 silver<br>or a favor |\n| | |\n| Rope | |",
+      "what is stored",
+    );
+    await openRecord("Yelda");
+    await openRecord("Rope and Lamp");
+    equal(cells(), [["Ware", "Price"], ["Oil | lamp", "2 silver\nor a favor"], ["", ""], ["Rope", ""]], "read again");
+    equal(table()!.querySelectorAll("tr:first-child th").length, 2, "the heading");
+
+    // The first row is always the heading.
+    editor = atEnd();
+    editor.commands.setTextSelection(4);
+    await use("row-delete");
+    equal([...table()!.querySelectorAll("th")].map((c) => c.textContent), ["Oil | lamp", "2 silveror a favor"], "the next row is the heading");
+    await use("delete");
+    equal(table(), null, "no table");
+    equal(bar(), null, "nor its bar");
+    editor.commands.undo();
+    equal(cells().length, 3, "undone");
+
+    // On an empty line a button waits.
+    editor.commands.clearContent();
+    editor.view.focus();
+    (await until("the button", () => document.querySelector<HTMLElement>(".add-table"))).click();
+    equal(cells().map((row) => row.length), [3, 3, 3], "a new table");
+    await use("delete");
+    await type("Closed.");
+    await saved();
+    equal(await stored("Rope and Lamp"), "Closed.", "without the table");
+    if (document.querySelectorAll(".add-table, .table-bar").length) throw new Error("something is left over");
+
+    // Cells from a spreadsheet, of which one goes over two columns.
+    const data = new DataTransfer();
+    data.setData("text/html", "<table><tr><td colspan=2>Day</td></tr><tr><td>1</td><td>2</td></tr></table>");
+    const paste = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true });
+    // Some web views make the event without its data.
+    if (paste.clipboardData?.getData("text/html")) {
+      await type("\n");
+      editor.view.dom.dispatchEvent(paste);
+      equal(cells(), [["Day", ""], ["1", "2"]], "pasted");
+      await saved();
+      equal(await stored("Rope and Lamp"), "Closed.\n\n| Day | |\n| --- | --- |\n| 1 | 2 |", "stored");
+    }
   });
 
   await check("typing @ links to a record, and creates one that does not exist", async () => {
@@ -1533,7 +1619,7 @@ async function steps() {
         if (id === "sign") click(`#pin-sign input[value="${value}"]`);
         else document.querySelector<HTMLSelectElement>(`#pin-${id}`)!.value = value;
       }
-      document.querySelector<HTMLTextAreaElement>("#ask textarea")!.value = note;
+      writeIn("#ask", note);
       submit("#ask form");
       await until("the look", () => pinNamed("Akçakale")!.from_zoom === Number(values.zoom));
     };
@@ -5052,16 +5138,16 @@ async function steps() {
     await saved();
     await addRecord("The Hooded Guest");
     document.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyN", ctrlKey: true, shiftKey: true }));
-    await until("a place to write", () => document.activeElement?.id === "note");
-    fill("#note", "The cellar has a second door.");
+    await until("a place to write", () => document.activeElement?.closest("#note"));
+    writeIn("#note", "The cellar has a second door.");
     submit("#ask form");
     await until("the note in the list", () => dialog("ask").textContent?.includes("second door"));
     await until("the number of notes", () => document.getElementById("notes")!.textContent === texts.quickNotes(1));
     // A note that is deleted takes nothing away that is being written.
-    fill("#note", "Half a thought");
+    writeIn("#note", "Half a thought");
     click("#ask .row .bin");
     await until("no note", () => dialog("ask").open && !document.querySelector("#ask .row"));
-    equal(document.querySelector<HTMLTextAreaElement>("#note")!.value, "Half a thought", "what was being written");
+    equal(linesIn("#note"), "Half a thought", "what was being written");
     await until("the way back", () => document.querySelector("#ask .undone"));
     click(".undone button", texts.undo);
     await until("the note again", () => document.querySelector("#ask .row"));
@@ -5071,6 +5157,30 @@ async function steps() {
     await opened("Grey Inn");
     equal(titled(texts.noteTitle)?.textContent, "The cellar has a second door.", "section");
     equal(document.getElementById("notes")!.textContent, texts.quickNotes(0), "notes that wait");
+  });
+
+  await check("a table in a note, a card of a creature and the search", async () => {
+    const note = "Prices\n| Ware | Price |\n| --- | --- |\n| Oil \\| lamp | 2 silver<br>or a favor |\nAsk again.";
+    await backend.addNote(note);
+    click("#notes");
+    const row = await until("the note", () => document.querySelector("#ask .row .what"));
+    equal([...row.querySelectorAll("th, td")].map((c) => c.textContent), ["Ware", "Price", "Oil | lamp", "2 silver\nor a favor"], "cells");
+    equal([...row.querySelectorAll("p")].map((p) => p.textContent), ["Prices", "Ask again."], "lines");
+    const area = areaIn("#note");
+    area.view.focus();
+    (await until("the button in a window", () => document.querySelector<HTMLElement>("#ask .add-table"))).click();
+    await type("Hour");
+    equal(area.view.dom.querySelector("th")!.textContent, "Hour", "a table in a note");
+    submit("#ask form");
+    await until("both", () => document.querySelectorAll("#ask .row").length === 2);
+    const all = (await backend.notes()).map((n) => n.text);
+    equal(all.includes("| Hour | | |\n| --- | --- | --- |\n| | | |\n| | | |"), true, `stored: ${JSON.stringify(all)}`);
+    for (const { id } of await backend.notes()) await backend.deleteNote(id);
+    dialog("ask").close();
+    equal(statBlock(note).map((e) => e.localName), ["p", "div", "p"], "the text of a creature");
+    equal(excerpt(note, []), "Prices Ware · Price Oil | lamp · 2 silver or a favor Ask again.", "as the search shows it");
+    const [, table] = readMarkdown("Text\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\nEnd");
+    equal([table.text, table.markdown], ["A · B\n1 · 2", "| A | B |\n|---|---|\n| 1 | 2 |"], "from a file");
   });
 
   await check("a page shows its description to players, or only some words of it", async () => {
@@ -6415,10 +6525,10 @@ async function steps() {
     equal(large.open && large.querySelector("p")?.textContent, "Grey Inn", "the large picture");
     large.close();
 
-    const note = card("Old Kerem")!.querySelector("textarea")!;
-    note.focus();
-    note.value = "Half blind";
-    note.blur();
+    const note = areaIn(card("Old Kerem")!);
+    note.view.focus();
+    writeIn(card("Old Kerem")!, "Half blind");
+    note.view.dom.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
     fill("#cast form input", "They drank with Old Kerem at the Grey Inn");
     submit("#cast form");
     await until("the line", () => lines().length === 1);
@@ -6431,7 +6541,7 @@ async function steps() {
     equal(!!card("Old Kerem"), false, "a card of another step");
     await openStep("The dark lighthouse");
     equal(document.querySelector("#page .tiptap")!.textContent, "The light is out.", "the text");
-    equal(card("Old Kerem")!.querySelector("textarea")!.value, "Half blind", "the note");
+    equal(linesIn(card("Old Kerem")!), "Half blind", "the note");
     lines()[0].querySelector<HTMLElement>(".leads")!.click();
     await opened("Grey Inn");
     equal(document.getElementById("plan")!.hidden, false, "the plan stays beside a page");
@@ -6563,13 +6673,13 @@ async function steps() {
     await until("typed", () => column("max_hp")[2] === "40" && column("name")[2] === "Lantern Wight");
     rows()[2].querySelector<HTMLElement>(".kind")!.click();
     await until("a form for it", () => document.querySelector("form.creature"));
-    const fields = () => [...document.querySelectorAll<HTMLInputElement>("form.creature :is(input, textarea)")];
-    equal(fields().map((f) => f.value), ["Lantern Wight", "", "", "40", "", "", ""], "what is known already");
-    const text = document.querySelector<HTMLTextAreaElement>("form.creature textarea")!;
-    text.value = "Lantern Wight\nMedium Undead, Neutral\nAC 15 Initiative +4 (14)\nHP 44 (8d8 + 8)\nCR 3 (XP 700)\nActions\nCold Light. It shines.";
-    text.dispatchEvent(new Event("paste"));
+    const fields = () => [...document.querySelectorAll<HTMLInputElement>("form.creature input")];
+    equal(fields().map((f) => f.value), ["Lantern Wight", "", "", "40", "", ""], "what is known already");
+    equal(linesIn("form.creature"), "", "nothing written");
+    writeIn("form.creature", "Lantern Wight\nMedium Undead, Neutral\nAC 15 Initiative +4 (14)\nHP 44 (8d8 + 8)\nCR 3 (XP 700)\nActions\nCold Light. It shines.");
+    document.querySelector("form.creature .plain-area")!.dispatchEvent(new Event("paste"));
     await until("read from the text", () => fields()[2].value === "15");
-    equal(fields().slice(0, 6).map((f) => f.value), ["Lantern Wight", "Medium Undead, Neutral", "15", "40", "+4", "3"], "only what was empty");
+    equal(fields().map((f) => f.value), ["Lantern Wight", "Medium Undead, Neutral", "15", "40", "+4", "3"], "only what was empty");
     submit("form.creature");
     await until("it is kept", () => open() === "Lantern Wight" && cell(2, "armor").value === "15");
     equal(cell(2, "initiative").placeholder, "+4", "it knows what it is");

@@ -10,6 +10,7 @@ import { formatBar } from "./format-bar";
 import { lookOf, topic } from "./look";
 import { chooseRecord, plain } from "./linking";
 import { linkTo, recordOf } from "./record-links";
+import { tableBar, tables } from "./tables";
 import { texts } from "./texts";
 
 export type EditorOptions = {
@@ -52,7 +53,7 @@ const RecordLink = Link.extend({
   isAllowedUri: (url, context) => !!recordOf(url) || context.defaultValidate(url),
 });
 
-const withLinks = [StarterKit.configure({ link: false }), RecordLink];
+const withLinks = [StarterKit.configure({ link: false }), RecordLink, ...tables];
 
 /** Opens the record whose link was clicked. */
 function followLink(event: MouseEvent, openRecord: (id: string) => void): boolean {
@@ -133,6 +134,7 @@ export class SectionEditor {
       },
     });
 
+    tableBar(this.editor);
     const { tell } = options;
     formatBar(this.editor, !!kind.plain, {
       link: () => chooseRecord(this.editor, options),

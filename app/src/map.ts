@@ -7,6 +7,7 @@ import type { Coast } from "./coast-map";
 import { make } from "./dom";
 import { beginning, PARTS, pathOf, type Place } from "./lines";
 import { dress, partySign, partyToken, pinInside } from "./pins";
+import { withoutTables } from "./plain-tables";
 import type { Political } from "./political";
 import { calm } from "./screens";
 import { onSetting, setting } from "./settings";
@@ -249,7 +250,7 @@ export class WorldMap implements MapScreen {
       const marker = L.marker(this.place(pin.x, pin.y), {
         icon,
         draggable: !!this.options.movePin,
-        title: [pin.label, pin.note].filter(Boolean).join("\n"),
+        title: [pin.label, withoutTables(pin.note)].filter(Boolean).join("\n"),
       });
       // Its element is made anew each time it is put on the map.
       marker.on("add", () => {

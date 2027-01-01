@@ -75,7 +75,6 @@ dialog:has(form.creature) { width: min(680px, 94vw); }
 form.creature input { width: 100%; min-width: 0; }
 form.creature input:invalid:not(:placeholder-shown) { border-color: var(--error); }
 form.creature .numbers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-form.creature textarea { min-height: 180px; }
 form.creature .buttons { display: flex; gap: 8px; }
 
 /* Too narrow for two columns: the creature stands below the fight. */

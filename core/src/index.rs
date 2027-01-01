@@ -196,7 +196,8 @@ pub(crate) fn without_link_targets(text: &str) -> String {
         result.push(' ');
         result.push_str(part.split_once(')').map_or(part, |(_, rest)| rest));
     }
-    result
+    // A new line in the cell of a table.
+    result.replace("<br>", " ")
 }
 
 /// Rewrites the name in each link to a record, but for those that keep their words.
@@ -217,7 +218,8 @@ pub(crate) fn with_names(
         {
             result.truncate(start + 1);
             for c in name.chars() {
-                if matches!(c, '[' | ']' | '\\') {
+                // A | would end the cell of a table.
+                if matches!(c, '[' | ']' | '\\' | '|') {
                     result.push('\\');
                 }
                 result.push(c);

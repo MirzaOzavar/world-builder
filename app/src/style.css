@@ -694,6 +694,33 @@ article:not(:hover, :focus-within) > .aside > button:not(.bin) { opacity: 0; }
 .tiptap li p { margin: 2px 0; }
 .tiptap a { color: var(--topic, var(--accent)); text-decoration: none; cursor: pointer; }
 .tiptap a:hover { text-decoration: underline; }
+/* Tables. A wide one moves sideways in its place. */
+.tableWrapper { max-width: 100%; margin: 10px 0; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.tableWrapper table { border-collapse: collapse; }
+.tableWrapper :is(th, td) { position: relative; min-width: 56px; padding: 5px 10px; border: 1px solid var(--line); text-align: start; vertical-align: top; }
+.tableWrapper th { background: color-mix(in srgb, var(--field) 75%, transparent); font-weight: 600; }
+/* Lines in a cell, in the note of a pin for instance. */
+.tableWrapper :is(th, td) { white-space: pre-wrap; }
+.tableWrapper :is(th, td) p { margin: 0; }
+.tableWrapper :is(th, td):empty::before { content: "\a0"; }
+.tableWrapper .selectedCell::after { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--accent) 22%, transparent); pointer-events: none; }
+.format-bar.table-bar { z-index: 1890; gap: 8px; }
+.table-bar span { display: inline-flex; gap: 2px; align-items: center; }
+.table-bar small { padding: 0 2px 0 6px; color: var(--soft); font-size: 12.5px; }
+.table-bar button { padding: 3px 7px; }
+.table-bar button:disabled { opacity: 0.35; }
+.table-bar .icon { width: 15px; height: 15px; }
+/* On an empty line. */
+.add-table { position: fixed; z-index: 1890; display: grid; place-content: center; width: 28px; height: 24px; padding: 0; border-color: transparent; background: none; color: var(--soft); }
+.add-table:hover { background: var(--line); color: var(--text); }
+.add-table .icon { width: 16px; height: 16px; }
+/* A place to write without bold letters and links. */
+.plain-area { position: relative; width: 100%; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--text); }
+.plain-area:focus-within { border-color: var(--accent); }
+.plain-area .tiptap { box-sizing: border-box; min-height: calc(var(--lines) * 1.45em + 16px); max-height: 50vh; margin: 0; padding: 8px 10px; overflow-y: auto; background: none; font: inherit; line-height: 1.45; }
+.plan-card .plain-area .tiptap { min-height: 0; max-height: none; }
+.plain-area .tiptap p { margin: 0; }
+.plain-area.empty::before { content: attr(data-hint); position: absolute; inset: 8px 10px auto; color: var(--soft); line-height: 1.45; white-space: pre-line; pointer-events: none; }
 /* Over the text that is selected. */
 .format-bar { position: fixed; z-index: 1900; display: flex; gap: 2px; padding: 4px; border-radius: 9px; background: var(--field); box-shadow: 0 0 0 1px var(--line), 0 6px 20px rgb(0 0 0 / 45%); white-space: nowrap; }
 .format-bar button { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; padding: 3px 9px; border-color: transparent; background: none; font-size: 13.5px; }
@@ -1035,7 +1062,8 @@ article:not(:hover, :focus-within) > .aside > button:not(.bin) { opacity: 0; }
 .pin-size output { color: var(--text); font-weight: 600; }
 .pin-size input { width: 100%; padding: 0; accent-color: var(--accent); }
 .pin-size button { padding: 2px 10px; font-size: 13px; }
-.pin-note { color: var(--text); white-space: pre-line; }
+.pin-note { max-width: 100%; color: var(--text); white-space: pre-line; }
+.pin-note p { margin: 0; }
 #welcome {
   position: fixed;
   inset: 0;
@@ -1135,7 +1163,8 @@ dialog::backdrop { background: rgb(0 0 0 / 45%); }
 dialog h2 { margin: 0 0 8px; font: 600 20px var(--writing); }
 textarea { font: inherit; color: inherit; width: 100%; resize: vertical; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); }
 dialog form { display: grid; gap: 8px; }
-dialog label { display: grid; gap: 4px; color: var(--soft); }
+dialog :is(label, .label) { display: grid; gap: 4px; color: var(--soft); }
+dialog .label + .plain-area { margin-top: 4px; }
 .results strong { color: var(--topic, var(--text)); }
 .results .undecided { color: var(--accent); }
 /* Covers everything, since players look at it. */

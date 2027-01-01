@@ -2,13 +2,14 @@
 import { backend, type Overview, type Page } from "./backend";
 import { $, ask, button, make } from "./dom";
 import { asText } from "./fields";
+import { withoutTables } from "./plain-tables";
 import { texts } from "./texts";
 
 const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
 const close = () => $<HTMLDialogElement>("ask").close();
 
 /** Text without the marks of the stored form. */
-export const plainText = (text: string) => text.replace(/\]\(record:[^)]*\)|[[*#]/g, "");
+export const plainText = (text: string) => withoutTables(text).replace(/\]\(record:[^)]*\)|[[*#]/g, "");
 
 export async function showHistory(
   page: Page,

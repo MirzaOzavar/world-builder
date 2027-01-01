@@ -370,7 +370,11 @@ fn fill(s: &mut Store) -> Result<()> {
     let part = s.add(Body::Step {
         session: ship.clone(),
         name: "The dark lighthouse".into(),
-        text: format!("Ask [Kral Orhun](record:{king}) about the oil."),
+        text: format!(
+            "Ask [Kral Orhun](record:{king}) about the oil.\n\n\
+             | Ware | Price |\n| --- | --- |\n\
+             | Lamp oil \\| small | 2 silver<br>[Kral Orhun](record:{king}) pays |"
+        ),
         level: 0,
         progress: Progress::Happened,
         position: 1 << 20,
@@ -526,7 +530,8 @@ fn fill(s: &mut Store) -> Result<()> {
     s.add(Body::Note {
         world: Some(world.clone()),
         campaign: Some(campaign.clone()),
-        text: "A bell that rings under water".into(),
+        text: "A bell that rings under water\n| Hour | Strokes |\n| --- | --- |\n| Dusk | 2 |"
+            .into(),
     })?;
     let gone = s.add(record("In the trash", Home::World, None))?;
     s.delete(&gone)

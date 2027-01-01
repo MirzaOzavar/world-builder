@@ -151,6 +151,50 @@ fn pages_can_be_read_without_the_application() {
 }
 
 #[test]
+fn tables_stay_tables_on_the_pages() {
+    let mut s = setup();
+    let world = s.pc.create_world("Sample World").unwrap();
+    let table = "| Ware | Price |\n| --- | --- |\n| Oil \\| small | 2*<br>silver |";
+    s.pc.add(Body::Creature {
+        world: world.clone(),
+        name: "Lamp Crab".into(),
+        about: String::new(),
+        armor: None,
+        hp: None,
+        initiative: None,
+        challenge: String::new(),
+        text: format!("Loot\n{table}\nRuns."),
+    })
+    .unwrap();
+    let keep = CampaignMode::KeepDifferences;
+    let main = s.pc.create_campaign(&world, "The Salt Road", keep).unwrap();
+    let session = s.pc.create_session(&main, "Market").unwrap();
+    let step =
+        s.pc.add_steps(&main, &session, None, &[("Shop".into(), 0)])
+            .unwrap()
+            .remove(0);
+    let mut body = s.pc.get(&step).unwrap().body;
+    if let Body::Step { text, .. } = &mut body {
+        *text = format!("Look:\n\n{table}\n\nThen go.");
+    }
+    s.pc.put(&step, &body).unwrap();
+    let to = s.dir.path().join("export");
+    s.pc.export(&to).unwrap();
+    let pages = texts(&to.join("text"));
+    let all: String = pages.values().map(String::as_str).collect();
+    let shown = table.replace('*', "\\*");
+    assert!(
+        all.contains(&format!("\nLoot\n\n{shown}\n\nRuns.\n")),
+        "{all}"
+    );
+    let inside = table.replace('\n', "\n  ");
+    assert!(
+        all.contains(&format!("  Look:\n\n  {inside}\n\n  Then go.\n")),
+        "{all}"
+    );
+}
+
+#[test]
 fn every_link_between_exported_files_leads_somewhere() {
     let s = everything();
     let to = s.dir.path().join("export");

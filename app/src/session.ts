@@ -1,6 +1,7 @@
 // The plan of a session and playing it: its steps on the left, the open one on the page,
 // and what happened on the right. All of it belongs to the session alone. A name that
 // exists is linked, and any other is a card that no record knows.
+import { isInTable } from "@tiptap/pm/tables";
 import { AtNames, type AtOptions } from "./at-names";
 import { linkNamesButton } from "./linking";
 import { backend, smallImageUrl, type CardKind, type CombatRow, type Happening, type Overview, type Plan, type PlanAct, type PlanCard, type PlanStep, type Progress } from "./backend";
@@ -11,6 +12,7 @@ import { recordChoices, type FieldsOptions } from "./fields";
 import { plainText } from "./history";
 import { icon, lookOf, paint, type Look } from "./look";
 import { enlarge } from "./pictures";
+import { PlainArea } from "./plain-area";
 import { roman, stepsIn, type NewStep } from "./plan-text";
 import { leads } from "./preview";
 import { partsOf } from "./record-links";
@@ -260,6 +262,7 @@ export class Table {
     localStorage.setItem(lastStep(this.id), this.step ?? "");
     localStorage.setItem(lastSession(), this.id);
     const { open, tell } = this;
+    for (const card of this.cards.values()) card.close();
     this.cards.clear();
     this.groups.replaceChildren();
     this.editor =
@@ -717,11 +720,12 @@ function tellStep(table: Table, step: string | undefined) {
 }
 
 /** Forgets what is there no more. */
-function keep<T extends { element: HTMLElement }>(shown: Map<string, T>, now: { id: string }[]) {
+function keep<T extends { element: HTMLElement; close?: () => void }>(shown: Map<string, T>, now: { id: string }[]) {
   const there = new Set(now.map((one) => one.id));
   for (const [id, one] of shown) {
     if (there.has(id)) continue;
     one.element.remove();
+    one.close?.();
     shown.delete(id);
   }
 }
@@ -806,7 +810,7 @@ class Card {
   readonly element = make("article", "", "plan-card");
   private readonly head = make("div", "", "of-card");
   private readonly says = make("p");
-  private readonly about = make("textarea");
+  private readonly about = new PlainArea("", "", { hint: texts.aboutCardHint });
   private drawn = "";
   private stored = "";
 
@@ -815,13 +819,13 @@ class Card {
     private readonly table: Table,
   ) {
     const { about } = this;
-    about.rows = 1;
-    about.placeholder = texts.aboutCardHint;
-    about.onblur = () => this.finish();
-    about.oninput = () => this.fit();
+    about.element.addEventListener("focusout", () => this.finish());
     about.onkeydown = (event) => {
-      if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+      // In a cell it begins a new line.
+      const inTable = isInTable(about.editor.state);
+      if (event.key === "Enter" && !event.shiftKey && !event.isComposing && !inTable) {
         event.preventDefault();
+        event.stopPropagation();
         about.blur();
       }
       if (event.key === "Escape") {
@@ -829,7 +833,7 @@ class Card {
         about.blur();
       }
     };
-    this.element.append(this.head, this.says, about);
+    this.element.append(this.head, this.says, about.element);
   }
 
   /** Stands at the left like a portrait, and opens large to be shown to the players. */
@@ -855,13 +859,9 @@ class Card {
     element.prepend(open);
   }
 
-  /** As high as what is written in it. */
-  private fit() {
-    const { about } = this;
-    about.rows = Math.max(1, about.value.split("\n").length);
-    if (!about.isConnected || !about.value) return;
-    about.style.height = "auto";
-    about.style.height = `${about.scrollHeight}px`;
+  close() {
+    this.finish();
+    this.about.close();
   }
 
   finish() {
@@ -874,11 +874,8 @@ class Card {
   draw(card: PlanCard) {
     this.card = card;
     const { element, about, table } = this;
-    const typing = about === document.activeElement && about.value.trim() !== this.stored;
-    if (!typing && about.value !== card.about) {
-      about.value = card.about;
-      requestAnimationFrame(() => this.fit());
-    }
+    const typing = about.hasFocus && about.value.trim() !== this.stored;
+    if (!typing && about.value !== card.about) about.value = card.about;
     this.stored = card.about;
     const chip = table.chipOf(card);
     const picture = table.pictureOf(card);
@@ -902,6 +899,6 @@ class Card {
     const says = combat ? texts.combatHas(combat.players, combat.enemies) : plainText(card.says).replace(/\s+/g, " ").trim();
     this.says.textContent = says;
     this.says.hidden = !says;
-    about.setAttribute("aria-label", texts.aboutCard(card.name));
+    about.label = texts.aboutCard(card.name);
   }
 }

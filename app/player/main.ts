@@ -8,6 +8,7 @@ import { $, button, make } from "../src/dom";
 import { PARTS, pathOf } from "../src/lines";
 import { icon, lookOf, lookOfHeading, paint, readPlayerLooks, type Look, type Sign } from "../src/look";
 import { dress, partySign, pinInside } from "../src/pins";
+import { plainShown } from "../src/plain-tables";
 import { Political } from "../src/political";
 import { texts } from "../src/texts";
 import { Copy, Wrong, type Link, type Moment, type PlayerMap, type Record, type Said, type Text } from "./copy";
@@ -511,6 +512,12 @@ function drawPage(r: Known) {
 // The phone's own back gesture walks through the records, so each one is a step in the
 // history. The address stays as it is, because the code for the copy is in it.
 let depth = 0;
+function noteOf(note: string) {
+  const shown = make("div", "", "text");
+  shown.append(...plainShown(note));
+  return shown;
+}
+
 const step = (state: object) => history.pushState(state, "");
 
 function open(id: string, { isStep = true, at, go = true }: { isStep?: boolean; at?: At; go?: boolean } = {}) {
@@ -523,7 +530,7 @@ function open(id: string, { isStep = true, at, go = true }: { isStep?: boolean; 
     recent = [id, ...recent.filter((x) => x !== id)].slice(0, 20);
     drawPage(r);
   } else {
-    $("page").replaceChildren(make("h1", sign!.label), ...(sign!.note ? [make("p", sign!.note, "text")] : []));
+    $("page").replaceChildren(make("h1", sign!.label), ...(sign!.note ? [noteOf(sign!.note)] : []));
     paint($("page"), lookOf(null));
   }
   $("page").scrollTop = 0;

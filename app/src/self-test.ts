@@ -238,8 +238,11 @@ const fill = (selector: string, value: string) => {
 };
 const submit = (selector: string) => document.querySelector<HTMLFormElement>(selector)!.requestSubmit();
 const addRecord = async (name: string) => {
+  // A page with the same name may be open already, and is not the new one.
+  const before = state().editors;
   fill("#new-name", name);
   submit("#new-record");
+  await until(`page ${name}`, () => state().editors !== before);
   await opened(name);
 };
 const pins = () => state().overview.maps[0].pins;

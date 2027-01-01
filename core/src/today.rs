@@ -1,7 +1,7 @@
 //! The date that the story of a world or of a campaign has come to, and what stands on
 //! the timeline near it.
 
-use crate::model::{Body, Date, Hour, Id, Month, Progress, id_for};
+use crate::model::{Body, Date, Hour, Id, Month, Progress, When, id_for};
 use crate::party::PartyPlace;
 use crate::store::Store;
 use crate::view::{View, Viewer};
@@ -66,6 +66,17 @@ fn date_of(number: i128, months: &[Month]) -> Option<Date> {
         left -= days;
     }
     None
+}
+
+/// How many days something is ahead, if it has a day and is near. Nothing for
+/// what began already.
+pub(crate) fn days_until(when: &When, today: &Date, months: &[Month]) -> Option<u32> {
+    let from = when.from.or(when.to)?;
+    if from.day.is_none() || !from.fits(months) {
+        return None;
+    }
+    let days = number(&from, months) - number(today, months);
+    (0..=NEAR).contains(&days).then_some(days as u32)
 }
 
 impl View<'_> {

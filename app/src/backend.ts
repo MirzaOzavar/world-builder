@@ -231,6 +231,24 @@ export type Overview = Sent & {
   /** Records with a star. */
   starred: string[];
 };
+export type Touched = { record: string; name: string };
+/** What is touched when a record is gone, in the order of `depends.ts` in the core. */
+export type Depends = {
+  /** Steps of sessions that are not played yet. Without a step it is the whole session. */
+  plans: { session: string; number: number; step: string | null; name: string; under: string; alone: boolean }[];
+  /** With their identity and name. */
+  fights: [string, string][];
+  without: (Touched & { lost: "leader" | "ruler" | "owner" | "headquarters" | "place" | "whole"; members: Touched[] })[];
+  residents: Touched[];
+  members: Touched[];
+  worshippers: Touched[];
+  /** `here` is set for what is written on its own page. */
+  secrets: (Touched & { section: string; title: string; text: string; here: boolean })[];
+  quests: (Touched & { label: string; text: string })[];
+  coming: (Touched & { when: When; days: number | null })[];
+  close: (Touched & { label: string })[];
+  others: (Touched & { label: string })[];
+};
 export type Calendar = { name: string; days: number }[];
 /** Without names there are no weekdays. `first` is the one of the first day of the year 1. */
 export type Week = { days: string[]; first: number };
@@ -543,6 +561,7 @@ export const backend = {
   fileNote: (note: string, record: string, title: string) =>
     call<string>("file_note", { note, record, title }),
   deleteNote: (note: string) => invoke<void>("delete_note", { note }),
+  dependsOn: (record: string) => call<Depends>("depends_on", { record }),
   gaps: () => call<Gap[]>("gaps"),
   similar: () => call<[Named, Named][]>("similar"),
   joinRecords: (keep: string, gone: string) => call<void>("join_records", { keep, gone }),

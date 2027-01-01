@@ -39,10 +39,10 @@ use tauri::{
 use update::{Check, Updates};
 use view::{Found, Named, Overview, PageView, Sent, TieView};
 use world_builder_core::{
-    Audience, Body, CampaignMode, Choice, Chosen, Content, Draft, DriveTransport, Error, FieldKind,
-    Filed, FolderTransport, Heading, Home, Id, Joined, Month, NewRoad, Outcome, Period, PinOpens,
-    PlayerCopy, Progress, Recovered, RoadChanges, Scope, Store, SystemClock, Today, Transport,
-    Truth, Viewer, Visibility, Wanted, Week, When, Writing, new_section,
+    Audience, Body, CampaignMode, Choice, Chosen, Content, Depends, Draft, DriveTransport, Error,
+    FieldKind, Filed, FolderTransport, Heading, Home, Id, Joined, Month, NewRoad, Outcome, Period,
+    PinOpens, PlayerCopy, Progress, Recovered, RoadChanges, Scope, Store, SystemClock, Today,
+    Transport, Truth, Viewer, Visibility, Wanted, Week, When, Writing, new_section,
 };
 
 type Answer<T> = Result<T, String>;
@@ -1016,6 +1016,15 @@ fn file_note(app: State<App>, place: Id, note: Id, record: Id, title: String) ->
 #[tauri::command(async)]
 fn delete_note(app: State<App>, note: Id) -> Answer<()> {
     write(&app, |s| s.delete(&note))
+}
+
+/// What is touched when a record is gone.
+#[tauri::command(async)]
+fn depends_on(app: State<App>, place: Id, record: Id) -> Answer<Depends> {
+    read(&app, |s| {
+        s.view(s.scope_of(&place)?, Viewer::Owner)?
+            .depends_on(&record)
+    })
 }
 
 /// Pairs of records that may be the same thing.
@@ -2585,6 +2594,7 @@ fn main() {
             file_note,
             delete_note,
             similar,
+            depends_on,
             join_records,
             separate_records,
             find_words,

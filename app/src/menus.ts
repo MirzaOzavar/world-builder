@@ -14,6 +14,7 @@ type Tell = {
   beside: (record: string) => (() => void) | undefined;
   /** Moves the map to its pin. Nothing if it has none. */
   showPin: (record: string) => (() => void) | undefined;
+  depends: (record: string) => void;
   link: (record: Named) => void;
   showPlayers: (record: string) => void;
   /** Nothing if it cannot be copied. */
@@ -49,6 +50,7 @@ export function recordMenu(record: Named, from: string | undefined, tell: Tell):
         { text: texts.open, sign: lookOf(id).sign, run: () => tell.open(id) },
         ...(beside ? [{ text: texts.openBeside, sign: "columns", run: beside } as const] : []),
         ...(showPin ? [{ text: texts.showOnMap, sign: "map", run: showPin } as const] : []),
+        { text: texts.depends.title, sign: "depends", run: () => tell.depends(id) },
       ],
       [
         { text: texts.linkToOther, sign: "link", run: () => tell.link(record) },

@@ -36,6 +36,7 @@ import { newCampaign, proposalsPage, sessionLine, sessionsPage, showBeside, show
 import { $, ask, askName, bin, button, make, menu, nameForm, withIcon } from "./dom";
 import { showDrive } from "./drive";
 import type { SectionEditor } from "./editor";
+import { dependsPage } from "./depends";
 import { fold, foldAll } from "./fold";
 import { askLink, fields, otherLinks, recordChoices, recordPicker, type FieldsOptions } from "./fields";
 import { toFile } from "./heights";
@@ -851,6 +852,7 @@ export async function open(record: string) {
     change: (work) => run(changePage(page.id, work)),
     dated: () => run(readOverview().then(() => today.draw())),
     follow: (section) => (toFollow = section),
+    died: () => offerUndo(texts.depends.died(page.name), () => run(showDepends(page.id)), texts.depends.title),
   };
   const ofTemplate = fields(page, options);
   const facts = make("div", "", "facts");
@@ -984,6 +986,7 @@ function pageHead(page: Page, sections: Iterable<HTMLElement>) {
             askCopy(page, overview, (work) => run(saveAll().then(work).then(open))),
           ),
         ]),
+    button(texts.depends.title, () => run(showDepends(page.id))),
     button(texts.showing.open, () => showToPlayers(page.id)),
     button(texts.history, () =>
       run(saveAll().then(() => showHistory(page, overview, (work) => run(changePage(page.id, work))))),
@@ -1142,7 +1145,8 @@ async function showOwn(what: string, read: () => Promise<HTMLElement[]>, beside:
   lookAgain(back, map, drawnMap);
 }
 
-const nameOfOwn = (what: string) => toolText(what) ?? (isSession(what) ? (table?.name ?? texts.sessionSide) : (ready?.name ?? ""));
+const nameOfOwn = (what: string) =>
+  what.startsWith(DEPENDS) ? texts.depends.of(recordWith(what.slice(DEPENDS.length))?.name ?? "") : toolText(what) ?? (isSession(what) ? (table?.name ?? texts.sessionSide) : (ready?.name ?? ""));
 
 /** The button at the top whose page is shown. One combat is a page of its own. */
 const openTool = () =>
@@ -1172,6 +1176,17 @@ const join = async (work: () => Promise<unknown>) => {
   await showSimilar();
 };
 const showGaps = () => showOwn("gaps", () => gapsPage(openRecord));
+/** The page of what depends on a record is called so, with that record. */
+const DEPENDS = "depends ";
+const showDepends = (record: string): Promise<void> =>
+  showOwn(DEPENDS + record, () =>
+    dependsPage(record, {
+      overview: () => overview,
+      openRecord,
+      openStep: (session, step) => run(showSession(session, step ?? undefined)),
+      openCombat: (combat) => run(showCombat(combat)),
+    }),
+  );
 const showTimeline = (): Promise<void> =>
   showOwn("timeline", () => timelinePage(overview, openRecord, (work) => run(work().then(showTimeline))));
 const showSessions = () => showOwn("sessions", async () => sessionsPage(overview, openRecord, run, deleteRecord));
@@ -1293,6 +1308,7 @@ async function showAgain(): Promise<void> {
     await refresh();
     return showCombat(tracker.id);
   }
+  if (shownOwn.startsWith(DEPENDS)) return showDepends(shownOwn.slice(DEPENDS.length));
   if (inSession()) return showSession(table?.id, table?.openStep ?? "");
   return (ownPages[shownOwn] ?? refresh)();
 }
@@ -1320,10 +1336,17 @@ const seenNow = () => ({
   folder: navigation.folder,
 });
 
+/** The record that a step is about. */
+const recordIn = (what: Step["what"]) => {
+  if (typeof what === "string") return undefined;
+  if ("record" in what) return what.record;
+  return "own" in what && what.own.startsWith(DEPENDS) ? what.own.slice(DEPENDS.length) : undefined;
+};
+
 /** A record of another world or campaign is looked for when that is open. */
 const isStill = ({ place: where, what }: Step) =>
   isThere(where) &&
-  (where !== place || typeof what === "string" || !("record" in what) || overview.records.some((r) => r.id === what.record));
+  (where !== place || !recordIn(what) || !!recordWith(recordIn(what)));
 
 /** One after the other, however fast the button is pressed. */
 let stepping = Promise.resolve();
@@ -1363,6 +1386,7 @@ async function showStep({ what, folder }: Step): Promise<void> {
   }
   if (what.own.startsWith("combat ")) return showCombat(what.own.slice(7)).catch(showCombats);
   if (isSession(what.own)) return showSession(...what.own.split(" ").slice(1));
+  if (what.own.startsWith(DEPENDS)) return showDepends(what.own.slice(DEPENDS.length));
   await ownPages[what.own]();
 }
 
@@ -2137,6 +2161,7 @@ const menuOf = (record: Named, from?: string, select?: () => void): Menu =>
       const found = pinOfRecord(id);
       return found && (() => run(showPinOn(found.map, found.pin.id)));
     },
+    depends: (id) => run(showDepends(id)),
     link: (record) => askLink(record, { overview: () => overview, records: () => overview.records, change: changeAround }),
     beside: (id) => ($("panel").hidden || tracker || id === openPage ? undefined : () => second.show(id)),
     copy: ({ id }) => {

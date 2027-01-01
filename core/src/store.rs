@@ -198,6 +198,17 @@ impl Store {
         }
     }
 
+    /// Tells what `work` would do, without doing it: nothing it writes stays.
+    pub fn tried<T>(&mut self, work: impl FnOnce(&mut Store) -> Result<T>) -> Result<T> {
+        if !self.db.is_autocommit() {
+            return Err(Error::NotAllowed("something is being written".into()));
+        }
+        self.db.execute_batch("BEGIN IMMEDIATE")?;
+        let result = work(self);
+        self.db.execute_batch("ROLLBACK")?;
+        result
+    }
+
     /// Reads everything in `work` from one moment, whatever is written meanwhile.
     pub fn at_one_moment<T>(&self, work: impl FnOnce(&Store) -> Result<T>) -> Result<T> {
         if !self.db.is_autocommit() {

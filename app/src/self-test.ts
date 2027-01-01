@@ -5,7 +5,7 @@
 import type { Editor } from "@tiptap/core";
 import { findNet, type Net } from "./automize";
 import { backend, type Content } from "./backend";
-import { type Asked, fromFile as coastFromFile, FRESH, LAND, LONGER_SIDE, SEA } from "./coast";
+import { type Asked, fromFile as coastFromFile, toFile as coastToFile, FRESH, LAND, LONGER_SIDE, SEA } from "./coast";
 import { statBlock } from "./creatures";
 import { readMarkdown } from "./import-read";
 import { excerpt } from "./results";
@@ -8477,4 +8477,78 @@ async function linking() {
     submit(".replace-form");
     await until("nothing", () => document.querySelector("#page .calm")?.textContent === texts.replacing.nothing("zeppelin"));
   });
+
+  await check("a map becomes the same in the world and in a campaign, after it was shown", async () => {
+    const before = state().overview.campaign?.world.id ?? state().worlds.find((w) => w.name === state().overview.name)!.id;
+    const own = await backend.createWorld("Two Maps");
+    await openWorld(own);
+    const id = await backend.addMap("Twin coast", await (await drawing()).arrayBuffer());
+    const [width, height] = [97, 65];
+    const { across, down } = cellsOf({ width, height });
+    const land = (high: number, forest: number): Relief => ({
+      width, height, strength: 60, heights: new Float32Array(width * height).fill(high), lakes: new Uint8Array(width * height),
+      forest: new Uint8Array(across * down).fill(forest), trees: new Uint8Array(width * height),
+    });
+    const coast = (sea: number) => coastToFile({ width: 300, height: 200, kinds: Uint8Array.from({ length: 60_000 }, (_, i) => (i % 300 < sea ? SEA : LAND)) });
+    const { pin } = await backend.addPin(id, "Old Mill", 500_000, 500_000);
+    await backend.saveRelief(id, await toFile(land(0.1, BARE)));
+    await backend.saveCoast(id, await coast(20));
+    const campaign = await backend.createCampaign(own, "Two Paths", "keep_differences");
+    await openWorld(campaign);
+    await backend.saveRelief(id, await toFile(land(0.4, WOODS)));
+    await backend.saveCoast(id, await coast(90));
+    await backend.movePin(pin, 700_000, 300_000);
+
+    const now = async () => {
+      const [map] = state().overview.maps;
+      const { heights, forest } = await fromFile(await backend.mapFile(map.relief!), () => Promise.reject(new Error("old")));
+      const { kinds } = await coastFromFile(await backend.mapFile(map.coast!));
+      return { high: Math.round(heights[0] * 10), forest: forest[0], sea: kinds.indexOf(LAND), pin: map.pins[0].x };
+    };
+    const inWorld = { high: 1, forest: BARE, sea: 20, pin: 500_000 };
+    const inCampaign = { high: 4, forest: WOODS, sea: 90, pin: 700_000 };
+    await openWorld(campaign);
+    equal(await now(), inCampaign, "the campaign");
+
+    const open = async () => {
+      fromList("maps", texts.matching.open);
+      await until("the window", () => dialog("match").open && !document.querySelector("#match-now:disabled"), 20);
+    };
+    const boxes = () => [...document.querySelectorAll<HTMLInputElement>("#match [type=checkbox]")];
+    await open();
+    equal(document.querySelector<HTMLInputElement>("#match [type=radio]:checked")!.value, "world", "what changes at first");
+    equal(boxes().map((b) => b.value), ["heights", "forests", "water", "pins"], "what differs");
+    boxes()[0].click();
+    await until("another preview", () => document.querySelector("#match-now:disabled"));
+    await until("its end", () => !document.querySelector("#match-now:disabled"), 20);
+    const places = () => [...document.querySelectorAll<HTMLElement>("#match .pane")].map((p) => p.querySelector<HTMLElement>(".pin")?.style.transform);
+    await until("both maps", () => places().every(Boolean) && !document.querySelector("#match .pane > p:not(:empty)"), 20);
+    equal(places()[0] === places()[1], false, "the pin is elsewhere on the new map");
+    equal(await now(), inCampaign, "nothing is changed yet");
+    click("#match-now");
+    await until("the end", () => !dialog("match").open);
+    await until("the offer to undo", () => document.querySelector(".undone button"));
+    equal(await now(), inCampaign, "the campaign stays");
+    await openWorld(own);
+    equal(await now(), { ...inCampaign, high: inWorld.high }, "the world has all but the heights");
+
+    // Back to how the world was, from the keys as well.
+    press(document.body, "z", main);
+    await until("the world as before", () => state().overview.maps[0].pins[0].x === inWorld.pin);
+    equal(await now(), inWorld, "undone in one step");
+
+    // The other way round, from the world.
+    await open();
+    equal(document.querySelector<HTMLInputElement>("#match [type=radio]:checked")!.value, "campaign", "what changes from the world");
+    click("#match-now");
+    await until("the end", () => !dialog("match").open);
+    await openWorld(campaign);
+    equal(await now(), inWorld, "the campaign is like the world");
+    fromList("maps", texts.matching.open);
+    await until("nothing that differs", () => document.querySelector("#match .notes")?.textContent === texts.matching.same, 20);
+    equal([boxes().length, !!document.querySelector("#match-now:disabled")], [0, true], "what can be chosen");
+    dialog("match").close();
+    await backend.deletePlace(own);
+    await openWorld(before);
+  }, 90);
 }

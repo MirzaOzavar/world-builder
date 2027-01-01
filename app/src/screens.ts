@@ -43,6 +43,8 @@ export const asRelief = (map: MapScreen | undefined) => (map && "strength" in ma
 /** Loads the code for 3D. After this, `showScreen` needs no waiting. */
 let relief: typeof import("./relief") | undefined;
 export const load3d = async () => void (relief ??= await import("./relief"));
+/** See `relief.ts`. Without 3D there is nothing to keep. */
+export const keepQuality = () => relief?.keepQuality() ?? (() => {});
 
 export function showScreen(element: HTMLElement, view: MapView, in3d: boolean, options: More): MapScreen {
   if (!in3d) return new WorldMap(element, view, options);

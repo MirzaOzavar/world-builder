@@ -99,7 +99,7 @@ const WRITING: Topic[] = [
     id: "records",
     title: "Records and pages",
     sign: "page",
-    words: "create add new character person place item rename delete remove image photo portrait section heading alias tab copy duplicate fold collapse format bold italic list side by side split two pages compare depends die dead death kill destroy",
+    words: "create add new character person place item rename delete remove image photo portrait section heading alias tab copy duplicate fold collapse format bold italic list print pdf paper printer document side by side split two pages compare depends die dead death kill destroy",
     text: `
 ## Make a record
 1. Type its name into ${b(texts.newRecord)} at the top left. ${show("new-record")}
@@ -147,6 +147,16 @@ ${b(texts.makeCopyOf)} is behind the three dots at the top right of the page too
 Right-click a record, or choose the three dots at the top right of its page, and then ${b(texts.depends.title)} It lists what is touched when this person, place or organization is gone, with the most urgent first: plans of sessions that are not played yet, who is left without a leader, secrets that the players do not know, quests, events to come and family. Pages that only mention it are folded at the end.
 
 Nothing is changed by it. It knows what you linked and where the name is written, so a guild is only “without a leader” if the leader is linked to it. When you set the ${b("Status")} of a character to “Dead”, a line at the bottom offers the same list.
+
+## On paper, or as a PDF
+${b(texts.printing.open)} is behind the three dots of a page, and in the menu of the right mouse button for a page, for several chosen ones and for a category. \`Ctrl+P\` opens it for the page or session you see.
+
+1. Choose what goes in. The sheet beside it shows at once what it will look like.
+2. ${b(texts.printing.save)} writes the file into Documents and opens it. ${b(texts.printing.print)} asks for the printer.
+
+- A category comes with everything in its subcategories, each record once.
+- ${b(texts.printing.forPlayers)} under ${b(texts.printing.who)} holds only what they see in the player view. Look it over before you hand it out.
+- Of a session you get the plan, with boxes to tick and room for the fights: see [Prepare and play a session](sessions).
 
 ## Read one page while you write another
 Choose the button with two pages at the corner of the page, or hold \`Ctrl\` and click a link. The other page opens beside yours, to read. The button with the two arrows lets them change places. ${show("read-beside")}
@@ -575,7 +585,7 @@ Write what is true for everybody in the world. Write what belongs to this group 
     id: "sessions",
     title: "Prepare and play a session",
     sign: "list",
-    words: "session plan step scene run game night notes prepare log",
+    words: "session plan step scene run game night notes prepare log print pdf paper",
     text: `
 The tab ${b(texts.sessionSide)} is made for the evening at the table. It belongs to a campaign. ${show("session")}
 
@@ -591,6 +601,8 @@ The tab ${b(texts.sessionSide)} is made for the evening at the table. It belongs
 When the page of a linked record has a picture, its first one stands at the left of the card. A click on it shows it large.
 
 Drag a step to move it, and to the right to put it under another one.
+
+Would you rather play from paper? The three dots beside the name have ${b(texts.printing.session)}. It makes a PDF with all steps, cards, fights and open secrets, and if you like also the pages of everybody in it.
 
 ## At the table
 - Tick a step, or choose ${b(texts.played)}, when it is done.

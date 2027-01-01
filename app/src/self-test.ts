@@ -6932,7 +6932,7 @@ async function steps() {
     // The word itself leads to the screen that is called so.
     fill("#search", "Combat");
     await until("the screen", () => screens().length);
-    equal(screens(), [texts.combats], "screens");
+    equal(screens(), [texts.combats, texts.settings.tellCombats.name], "screens");
     click(".commands [data-command]");
     await until("the combats", () => heading() === texts.combats);
     // A category opens in the list.

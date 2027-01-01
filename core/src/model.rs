@@ -8,6 +8,7 @@
 //! [`DATA_VERSION`](crate::DATA_VERSION), a step in `upgrade.rs` and a test
 //! that opens the older samples in `tests/formats`.
 
+use crate::headings::Heading;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -414,6 +415,13 @@ pub enum Body {
         /// The records of their characters.
         players: Vec<Id>,
     },
+    /// The heading under which players find a record, if the user chose it. One of the
+    /// world counts in its campaigns too, unless they have their own.
+    Heading {
+        record: Id,
+        campaign: Option<Id>,
+        heading: Heading,
+    },
     /// A fight of a campaign, prepared or being played.
     Combat {
         campaign: Id,
@@ -649,6 +657,7 @@ impl Body {
             Body::Happening { .. } => "happening",
             Body::Secret { .. } => "secret",
             Body::ShownTo { .. } => "shown_to",
+            Body::Heading { .. } => "heading",
             Body::Creature { .. } => "creature",
             Body::Combat { .. } => "combat",
             Body::Fighter { .. } => "fighter",
@@ -766,7 +775,10 @@ impl Body {
             Body::Membership { record, category } => {
                 refs.extend([(record, "record"), (category, "category")]);
             }
-            Body::Star { record, campaign } => {
+            Body::Star { record, campaign }
+            | Body::Heading {
+                record, campaign, ..
+            } => {
                 refs.push((record, "record"));
                 refs.extend(campaign.iter().map(|c| (c, "campaign")));
             }

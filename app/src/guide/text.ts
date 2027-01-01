@@ -634,6 +634,9 @@ In a campaign, ${b(texts.showing.open)} and the eye above selected words also as
 - Remove that tick and choose single players below it. The others do not hear of it: not in the lists, not in the search.
 - Beside a text, link, date, picture or map, click the eye with the right mouse button to choose. An eye with a number is open to that many players; a click on it shows who they are.
 
+## Where players find it
+Most pages go under their heading by themselves. ${b(texts.showing.open)} asks with ${b(texts.showing.in)} only when the heading could give something away: for gods and encounters, for beliefs, magic and the military, and for pages that are only in categories of your own or in your workshop and archives. Choose ${b(texts.headings.others)} for the innkeeper who is secretly a god. Until you choose, such a page is not under the telling heading.
+
 ## Show single things
 - Click the crossed-out eye beside a text, link, date or picture. An open eye means that players may see it.
 - The eye among the buttons above a map asks whether to show the map alone or with all of its pins. Names that are printed on the picture are seen with it. The clean map, under ${b(texts.layers)}, has none of them.
@@ -644,7 +647,7 @@ ${b(texts.playerView)} at the top right shows only what is open. You can turn yo
 
 It looks like your own screen, without anything to change. A green sign at the top says which of the two you see. In a campaign you choose there through whose eyes you look: **${texts.who.all}** shows only what everybody sees, a name also what that player alone knows.
 
-- On the left are your categories, as a list or as boxes. Only those in which something is open are there, and the numbers count only what is open. Players read the names of these categories, so a page in “Traitors” says a lot. ${b(texts.showing.open)} tells you where they will find a page.
+- On the left are general headings such as ${b(texts.headings.characters)} and ${b(texts.headings.places)}, as a list or as boxes. Players never see the names of your own categories. A page goes under the heading that fits its ready category, or under ${b(texts.headings.others)}. Only headings with something open are there.
 - The maps that are open can be moved, zoomed and seen in 2D and 3D, with the pins that are open.
 - A name whose own page is hidden is plain text there, and no link.
 

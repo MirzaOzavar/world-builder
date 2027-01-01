@@ -847,6 +847,9 @@ article:not(:hover, :focus-within) > .aside > button:not(.bin) { opacity: 0; }
 .mark.some small { font-size: 11px; }
 #players .top .here select { height: 26px; max-width: 180px; margin-left: 2px; padding: 0 6px; border-color: transparent; border-radius: 13px; background: transparent; color: inherit; font: inherit; }
 #players .top .here select option { background: var(--back); color: var(--text); }
+.found-under { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin-bottom: 8px; }
+.found-under select { min-width: 220px; }
+.found-under small { flex-basis: 100%; }
 .showing { max-height: 52vh; overflow: auto; }
 .showing .part { display: flex; gap: 10px; align-items: start; padding: 8px 2px; border-bottom: 1px solid var(--line); cursor: pointer; }
 .showing input { flex: none; margin-top: 5px; }

@@ -3,6 +3,7 @@
 
 mod common;
 use Audience::{Everyone, Nobody, Only};
+use Heading::{Beliefs, Characters, History, Military, Nations, Others, Places};
 use common::*;
 use world_builder_core::*;
 
@@ -156,32 +157,121 @@ fn what_the_world_tells_stays_apart_from_what_a_campaign_tells() {
 }
 
 #[test]
-fn players_get_only_the_categories_in_which_something_is_open() {
+fn players_find_what_is_open_under_general_headings_and_get_no_category() {
     let mut t = table();
     let world = t.world.clone();
     let here = Scope::World(&world);
     let pc = &mut t.s.pc;
-    let places = pc.add_category(here, None, "Old Places").unwrap();
-    let towns = pc.add_category(here, Some(&places), "Towns").unwrap();
-    let plots = pc.add_category(here, None, "Secret Plots").unwrap();
+    let atlas = category_id(&world, "world_atlas");
+    let towns = pc
+        .add_category(here, Some(&atlas), "Towns of the traitors")
+        .unwrap();
     let plot = pc.add(record(&world, "The plot")).unwrap();
-    pc.set_category(&t.town, &towns, true).unwrap();
-    pc.set_category(&plot, &plots, true).unwrap();
-    pc.set_category(&plot, &towns, true).unwrap();
-    let tree = |pc: &Store| -> Vec<(Id, usize, usize)> {
-        let view = pc.view(here, Viewer::Player).unwrap();
-        let count = |id: &str| view.records_in(id, true).unwrap().len();
-        let rows = view.categories().unwrap().into_iter();
-        rows.map(|r| (r.category.id.clone(), r.depth, count(&r.category.id)))
-            .collect()
-    };
-    assert!(tree(pc).is_empty(), "nothing is open yet");
+    for record in [&t.town, &plot] {
+        pc.set_category(record, &towns, true).unwrap();
+    }
+    assert!(headings(pc, here).is_empty(), "nothing is open yet");
     pc.show_parts(here, &[(t.parts[0].clone(), Everyone)])
         .unwrap();
-    // The hidden record is neither counted nor does its category exist for them.
-    assert_eq!(tree(pc), [(places, 0, 1), (towns.clone(), 1, 1)]);
-    let view = pc.view(here, Viewer::Player).unwrap();
-    assert_eq!(view.page(&t.town).unwrap().categories, [towns]);
+    assert_eq!(headings(pc, here), [(Places, vec![t.town.clone()])]);
+    for viewer in [Viewer::Player, Viewer::One("somebody"), Viewer::Anyone] {
+        let view = pc.view(here, viewer).unwrap();
+        assert!(view.categories().unwrap().is_empty());
+        assert!(view.page(&t.town).unwrap().categories.is_empty());
+    }
+}
+
+fn headings(store: &Store, scope: Scope) -> Vec<(Heading, Vec<Id>)> {
+    let view = store.view(scope, Viewer::Player).unwrap();
+    view.headings().unwrap().into_iter().collect()
+}
+
+#[test]
+fn a_heading_that_could_tell_something_waits_for_the_owner() {
+    let mut t = table();
+    let world = t.world.clone();
+    let here = Scope::World(&world);
+    let pc = &mut t.s.pc;
+    let own = pc.add_category(here, None, "Traitors").unwrap();
+    let ready = |key: &str| category_id(&world, key);
+    let (beliefs, people) = (
+        ready("beliefs_mythology/deities_divine_entities"),
+        ready("characters"),
+    );
+    let (archive, wars) = (ready("worldbuilder_s_archive"), ready("military_warfare"));
+    let groups = ready("organizations_factions/secret_societies");
+    // Categories and template; where it is found, whether that is asked, and what is offered.
+    type Case<'a> = (&'a [&'a Id], Option<&'a str>, Heading, bool, Heading);
+    let cases: [Case; 11] = [
+        (&[], None, Others, false, Others),
+        (&[&people], None, Characters, false, Characters),
+        (
+            &[&groups, &people],
+            Some("character"),
+            Characters,
+            false,
+            Characters,
+        ),
+        (&[&beliefs], None, Others, true, Beliefs),
+        (&[&wars], None, Others, true, Military),
+        (&[&own], None, Others, true, Others),
+        (&[&archive], None, Others, true, Others),
+        // What everybody may know is enough, and says nothing of the rest.
+        (&[&own, &people], None, Characters, false, Characters),
+        (&[&beliefs, &people], None, Characters, true, Characters),
+        // The innkeeper who is a god.
+        (&[&people], Some("deity"), Characters, true, Characters),
+        (&[], Some("encounter"), Others, true, Others),
+    ];
+    for (n, (categories, template, now, asks, offered)) in cases.into_iter().enumerate() {
+        let mut body = record(&world, &format!("Record {n}"));
+        if let Body::Record { template: t, .. } = &mut body {
+            *t = template.map(|key| template_id(&world, key));
+        }
+        let id = pc.add(body).unwrap();
+        for category in categories {
+            pc.set_category(&id, category, true).unwrap();
+        }
+        let found = pc.view(here, Viewer::Owner).unwrap().heading(&id).unwrap();
+        let expected = Found {
+            now,
+            chosen: None,
+            asks,
+            offered,
+        };
+        assert_eq!(found, expected, "case {n}");
+    }
+}
+
+#[test]
+fn a_chosen_heading_counts_in_the_campaigns_until_they_choose_their_own() {
+    let mut t = table();
+    let world = t.world.clone();
+    let [first, second] = t.campaigns.clone();
+    let (here, there) = (Scope::World(&world), Scope::Campaign(&first));
+    let pc = &mut t.s.pc;
+    pc.show_parts(here, &[(t.parts[0].clone(), Everyone)])
+        .unwrap();
+    let all = [here, there, Scope::Campaign(&second)];
+    let now = |pc: &Store| all.map(|scope| headings(pc, scope)[0].0);
+    assert_eq!(now(pc), [Others; 3]);
+    pc.set_heading(here, &t.town, Some(Places)).unwrap();
+    assert_eq!(now(pc), [Places; 3]);
+    pc.set_heading(there, &t.town, Some(Nations)).unwrap();
+    assert_eq!(now(pc), [Places, Nations, Places]);
+    pc.set_heading(there, &t.town, None).unwrap();
+    pc.set_heading(there, &t.town, None).unwrap();
+    assert_eq!(now(pc), [Places; 3]);
+    // A campaign that went its own way took the world's choice along.
+    let copy = pc
+        .create_campaign(&world, "The Lost Year", CampaignMode::SeparateCopy)
+        .unwrap();
+    assert_eq!(headings(pc, Scope::Campaign(&copy))[0].0, Places);
+    // When two records become one, what was chosen for it stays.
+    let twin = pc.add(record(&world, "Taskale")).unwrap();
+    pc.set_heading(here, &twin, Some(History)).unwrap();
+    pc.join(&world, &t.town, &twin).unwrap();
+    assert_eq!(now(pc), [Places; 3]);
 }
 
 #[test]

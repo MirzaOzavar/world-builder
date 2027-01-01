@@ -422,7 +422,9 @@ fn new_content_is_private_until_it_is_opened() {
     x.s.pc.open_up(&open).unwrap();
     let player = x.player();
     assert_eq!(names(&player.records().unwrap()), ["Orhun"]);
-    assert_eq!(player.categories().unwrap().len(), 1);
+    assert!(player.categories().unwrap().is_empty());
+    let found = player.headings().unwrap();
+    assert_eq!(found, [(Heading::Characters, vec![x.king.clone()])].into());
     let page = player.page(&x.king).unwrap();
     assert_eq!(page.sections.len(), 1);
     assert!(page.fields.is_empty());

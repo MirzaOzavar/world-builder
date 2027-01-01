@@ -382,6 +382,9 @@ impl View<'_> {
                 campaign, section, ..
             } => Some(campaign) == own && here(section)?,
             Body::ShownTo { campaign, item, .. } => Some(campaign) == own && here(item)?,
+            Body::Heading {
+                record, campaign, ..
+            } => (campaign.is_none() || campaign.as_ref() == own) && here(record)?,
             Body::Note {
                 world, campaign, ..
             } => match own {
@@ -452,6 +455,7 @@ impl View<'_> {
             | Body::Happening { .. }
             | Body::Secret { .. }
             | Body::ShownTo { .. }
+            | Body::Heading { .. }
             | Body::Star { .. }
             | Body::Creature { .. }
             | Body::Combat { .. }
@@ -665,8 +669,16 @@ impl View<'_> {
 
     // ---- categories ------------------------------------------------------------
 
-    /// The world's categories, in a campaign followed by the campaign's own.
+    /// The world's categories, in a campaign followed by the campaign's own. Players get
+    /// none, because a name can be a secret. They have [headings](Self::headings).
     pub fn categories(&self) -> Result<Vec<CategoryRow>> {
+        match self.viewer {
+            Viewer::Owner => self.category_rows(),
+            _ => Ok(vec![]),
+        }
+    }
+
+    pub(crate) fn category_rows(&self) -> Result<Vec<CategoryRow>> {
         if let Some(known) = &*self.categories.borrow() {
             return Ok(known.clone());
         }
@@ -719,16 +731,6 @@ impl View<'_> {
                 .unwrap_or_default();
             open.extend(below.into_iter().rev().map(|c| (depth + 1, c)));
             rows.push(CategoryRow { category, depth });
-        }
-        if self.viewer != Viewer::Owner {
-            // The name of a category can be a secret too.
-            let mut kept = vec![];
-            for row in rows {
-                if !self.records_in(&row.category.id, true)?.is_empty() {
-                    kept.push(row);
-                }
-            }
-            return Ok(kept);
         }
         Ok(rows)
     }
@@ -797,7 +799,7 @@ impl View<'_> {
 
     /// Categories of a record that can be reached from the list.
     pub fn categories_of(&self, record: &str) -> Result<Vec<Id>> {
-        let rows = self.categories()?;
+        let rows = self.category_rows()?;
         let of_record =
             self.categories_among(record, &rows.iter().map(|r| &r.category.id).collect())?;
         Ok(rows
@@ -807,7 +809,11 @@ impl View<'_> {
             .collect())
     }
 
-    fn categories_among(&self, record: &str, reachable: &BTreeSet<&Id>) -> Result<BTreeSet<Id>> {
+    pub(crate) fn categories_among(
+        &self,
+        record: &str,
+        reachable: &BTreeSet<&Id>,
+    ) -> Result<BTreeSet<Id>> {
         let mut found: BTreeSet<Id> = self.world_categories(record)?.into_iter().collect();
         for membership in self.store.children("membership", record)? {
             if let Body::Membership { category, .. } = membership.body {
@@ -820,7 +826,7 @@ impl View<'_> {
 
     /// Records in no category, or only in deleted ones.
     pub fn without_category(&self) -> Result<Vec<Shown>> {
-        let rows = self.categories()?;
+        let rows = self.category_rows()?;
         let reachable = rows.iter().map(|r| &r.category.id).collect();
         let mut found = vec![];
         for record in self.records()? {
@@ -876,7 +882,10 @@ impl View<'_> {
             sections,
             links,
             mentioned_in: self.mentioned_in(record)?,
-            categories: self.categories_of(record)?,
+            categories: match self.viewer {
+                Viewer::Owner => self.categories_of(record)?,
+                _ => vec![],
+            },
             maps: self.parts("map", record)?,
             pictures: self.parts("picture", record)?,
             event: self.parts("event", record)?.pop(),

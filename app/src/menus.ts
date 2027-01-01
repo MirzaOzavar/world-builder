@@ -15,6 +15,7 @@ type Tell = {
   /** Moves the map to its pin. Nothing if it has none. */
   showPin: (record: string) => (() => void) | undefined;
   link: (record: Named) => void;
+  showPlayers: (record: string) => void;
   /** Nothing if it cannot be copied. */
   copy: (record: Named) => (() => void) | undefined;
   /** Chooses it in the list, to go on with others. Nothing where it is not seen there. */
@@ -57,6 +58,7 @@ export function recordMenu(record: Named, from: string | undefined, tell: Tell):
       ],
       [
         { text: star ? texts.starOff : texts.starOn, sign: "star", run: () => tell.change(() => backend.setStar(id, !star)) },
+        { text: texts.showing.open, sign: "eye", run: () => tell.showPlayers(id) },
         { text: texts.rename, sign: "text", run: rename },
         ...(copy ? [{ text: texts.makeCopyOf, sign: "page", run: copy } as const] : []),
         ...(select ? [{ text: texts.selectThis, sign: "tick", run: select } as const] : []),

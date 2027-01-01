@@ -117,6 +117,8 @@ Select some words, and a small bar above them makes them bold or italic, a ${b(t
 - ${b(texts.addPicture)} adds pictures. The first one stands large above the name.
 - The arrow beside the title of a section folds it. With several sections, the three dots at the top right of the page have ${b(texts.foldAll)}.
 
+Select some words and click the eye in the bar to show only these to players. See [What players see](players).
+
 ## The marks beside a text
 Every text, link and date can carry these small marks:
 
@@ -615,7 +617,17 @@ ${b(texts.startOver)}, behind the three dots, gives everybody their hit points b
     text: `
 **Everything is private until you open it.** Nothing you write is shown to players by accident.
 
-## Show something to players
+## Show a page to players
+1. Choose ${b(texts.showing.open)} behind the three dots at the top right of the page. It is in the menu of a right-click on a record too.
+2. At first only the **Description** is chosen. Read what stands there: an imported text can have secrets in it. Names whose own pages are still hidden are listed below it.
+3. Add or remove other texts, pictures, names and pins, then choose ${b(texts.showing.show)}.
+
+Without any chosen part the page is hidden again. Do it in a campaign, and only the players of that campaign see it. In the world, all campaigns do.
+
+## Show only what they found out
+A large page often says much more than the players know. Select the words they learned and click the eye in the small bar above them. Eä puts a copy under the tab **Players** of the page, in the text “${texts.showing.known}”. Players see that text and nothing else of the page. You can write in it as in any other.
+
+## Show single things
 - Click the crossed-out eye beside a text, link, date or picture. An open eye means that players may see it.
 - Beside the map, the eye asks whether to show the map alone or with all of its pins.
 - Click a pin and choose ${b(texts.showPin)}.

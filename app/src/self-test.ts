@@ -3,7 +3,7 @@
 // the page like a user where a script can: clicks, inserted text, drags. A
 // second computer writes in the background, with a folder in place of the cloud.
 import { findNet, type Net } from "./automize";
-import { backend } from "./backend";
+import { backend, type Content } from "./backend";
 import { type Asked, fromFile as coastFromFile, FRESH, LAND, LONGER_SIDE, SEA } from "./coast";
 import { styles } from "./self-test-maps";
 import Finding from "./coast-find?worker";
@@ -4955,6 +4955,60 @@ async function steps() {
     await opened("Grey Inn");
     equal(titled(texts.noteTitle)?.textContent, "The cellar has a second door.", "section");
     equal(document.getElementById("notes")!.textContent, texts.quickNotes(0), "notes that wait");
+  });
+
+  await check("a page shows its description to players, or only some words of it", async () => {
+    const name = "Salt Market";
+    await addRecord(name);
+    atEnd();
+    await type("A market with a hidden gate.");
+    await saved();
+    const id = recordId(name);
+    const inn = recordId("Grey Inn");
+    const row = () => [...document.querySelectorAll<HTMLElement>("#records .record")].find((r) => r.querySelector("span")!.textContent === name)!;
+    const extra = await backend.addSection(id, "Rumors");
+    await backend.saveText(extra, `The owner is at the [Grey Inn](record:${inn}). Nobody knows.`);
+    const seen = async () => ((await backend.forPlayers()).records.some((r) => r.id === id) ? (await backend.page(id, true)).sections.map((s) => [s.title, asText(s.content)]) : []);
+    const asText = (c: Content) => (c.type === "text" ? c.value : "");
+    await openRecord("Grey Inn");
+    await openRecord(name);
+    const boxes = () => [...document.querySelectorAll<HTMLInputElement>("#ask[open] .showing input")];
+
+    click(".head .menu button", texts.showing.open);
+    await until("the question", () => boxes().length === 2);
+    equal(boxes().map((b) => b.checked), [true, false], "only the description at first");
+    equal(document.querySelector("#ask .named")?.textContent, texts.showing.names("Grey Inn"), "a name whose page is hidden");
+    submit("#ask form");
+    await until("the open eye", () => document.querySelector(`#page [aria-label="${texts.playersSee("Description")}"]`));
+    equal(await seen(), [["Description", "A market with a hidden gate."]], "for players");
+    await undoChange();
+    await until("the closed eye", () => document.querySelector(`#page [aria-label="${texts.playersDoNotSee("Description")}"]`));
+    equal(await seen(), [], "after undoing");
+
+    // The same from the list, and nothing chosen hides it again.
+    fromMenu(row(), texts.showing.open);
+    await until("the question again", () => boxes().length === 2);
+    submit("#ask form");
+    await until("shown from the list", () => document.querySelector(`#page [aria-label="${texts.playersSee("Description")}"]`));
+    fromMenu(row(), texts.showing.open);
+    await until("the question once more", () => boxes()[0]?.checked);
+    boxes()[0].click();
+    equal(document.querySelector("#ask form .main")!.textContent, texts.showing.hide, "what the button says");
+    submit("#ask form");
+    await until("hidden", () => document.querySelector(`#page [aria-label="${texts.playersDoNotSee("Description")}"]`));
+
+    // Some words alone, with their link.
+    const { editor } = state().editors.at(-1)!;
+    editor.view.focus();
+    editor.commands.setTextSelection({ from: 1, to: editor.state.doc.textContent.indexOf(" Nobody") + 1 });
+    (await until("the bar", () => document.querySelector<HTMLElement>(".format-bar [data-format=tell]"))).click();
+    await until("the tab", () => document.querySelector("#page [data-tab='own players']"));
+    equal(await seen(), [[texts.showing.known, `The owner is at the [Grey Inn](record:${inn}).`]], "only these words");
+    await undoChange();
+    await until("no tab", () => !document.querySelector("#page [data-tab='own players']"));
+    equal(await seen(), [], "after undoing that");
+    await backend.removeRecords([id]);
+    await openRecord("Grey Inn");
   });
 
   await check("gaps list what is not decided first, then what is empty", async () => {

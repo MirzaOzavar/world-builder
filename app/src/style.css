@@ -687,7 +687,7 @@ article:not(:hover, :focus-within) > .aside > button:not(.bin) { opacity: 0; }
 .tiptap a:hover { text-decoration: underline; }
 /* Over the text that is selected. */
 .format-bar { position: fixed; z-index: 1900; display: flex; gap: 2px; padding: 4px; border-radius: 9px; background: var(--field); box-shadow: 0 0 0 1px var(--line), 0 6px 20px rgb(0 0 0 / 45%); white-space: nowrap; }
-.format-bar button { min-width: 30px; padding: 3px 9px; border-color: transparent; background: none; font-size: 13.5px; }
+.format-bar button { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; padding: 3px 9px; border-color: transparent; background: none; font-size: 13.5px; }
 .format-bar button:is(:hover, [aria-pressed="true"]) { background: var(--line); }
 .format-bar [aria-pressed="true"] { color: var(--accent); }
 .format-bar [data-format="bold"] { font-weight: 800; }
@@ -828,6 +828,15 @@ article:not(:hover, :focus-within) > .aside > button:not(.bin) { opacity: 0; }
 .learned-in { display: grid; gap: 6px; max-height: 50vh; margin-bottom: 12px; overflow: auto; }
 .learned-in button { text-align: left; }
 .learned-in [aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.showing { max-height: 52vh; overflow: auto; }
+.showing .part { display: flex; gap: 10px; align-items: start; padding: 8px 2px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.showing input { flex: none; margin-top: 5px; }
+.showing .part > div { flex: 1; min-width: 0; }
+.showing strong { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; color: var(--text); font-weight: 600; }
+.showing strong small { padding: 0 7px; border: 1px solid var(--line); border-radius: 9px; font-weight: 400; }
+.showing .part p { margin: 4px 0 0; font: 15px/1.5 var(--writing); white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+.showing :checked + div p { display: block; color: var(--text); }
+.showing .named { display: block; margin-top: 4px; }
 #cast { padding: 16px 20px; }
 #cast h2 { flex: 1; margin: 0; font: 600 20px var(--writing); }
 #cast .head button { margin: 0; }

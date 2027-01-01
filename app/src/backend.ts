@@ -432,6 +432,10 @@ export const backend = {
   page: (record: string, forPlayers = false) => call<Page>("page", { record, forPlayers }),
   forPlayers: () => call<ForPlayers>("for_players"),
   setOpen: (item: string, open: boolean, withPins = false) => call<void>("set_open", { item, open, withPins }),
+  /** All or none. */
+  showParts: (parts: [id: string, open: boolean][]) => call<void>("show_parts", { parts }),
+  /** Gives back the text that the passage is in now, and what it said before, if it was there. */
+  tellPlayers: (record: string, passage: string) => call<[section: string, before: string | null]>("tell_players", { record, passage }),
   setUndecided: (section: string, undecided: boolean) => call<void>("set_undecided", { section, undecided }),
   setDetails: (item: string, details: Details) => call<void>("set_details", { item, details }),
   followWorld: (item: string) => call<void>("follow_world", { item }),

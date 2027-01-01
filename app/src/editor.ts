@@ -19,6 +19,8 @@ export type EditorOptions = {
   recordAdded: () => void;
   /** The record whose page it is. */
   own?: string;
+  /** Shows some words, with their links, to the players. */
+  tell?: (words: string) => void;
   onState: (state: "saving" | "saved") => void;
   onError: (error: unknown) => void;
 };
@@ -131,7 +133,17 @@ export class SectionEditor {
       },
     });
 
-    formatBar(this.editor, !!kind.plain, () => chooseRecord(this.editor, options));
+    const { tell } = options;
+    formatBar(this.editor, !!kind.plain, {
+      link: () => chooseRecord(this.editor, options),
+      tell: tell && (() => tell(this.selected())),
+    });
+  }
+
+  /** The selected words as they would be stored. */
+  private selected(): string {
+    const { doc, selection } = this.editor.state;
+    return this.editor.markdown!.serialize(doc.cut(selection.from, selection.to).toJSON());
   }
 
   /** Writes waiting changes now. */

@@ -24,7 +24,11 @@ export function sections(page: Page, options: FieldsOptions): {
     const aside = make("div", "", "aside");
     aside.append(marks(title, section, async () => id, options), change, bin(texts.deleteThis(title), () => deleteSection(section, options)));
     if (content.type === "text") {
-      const editor = new SectionEditor({ id, title, text: content.value }, options);
+      const editor = new SectionEditor(
+        { id, title, text: content.value },
+        // What stands there is shown already.
+        title === texts.showing.known ? { ...options, tell: undefined } : options,
+      );
       editor.element.prepend(aside);
       editor.element.querySelector("h2")!.after(...detailsLine(section, options.overview()));
       foldable(id, title, editor.element);

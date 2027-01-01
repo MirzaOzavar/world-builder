@@ -716,6 +716,27 @@ fn set_open(app: State<App>, place: Id, item: Id, open: bool, with_pins: bool) -
     })
 }
 
+/// Shows parts of a page to players or hides them, all or none.
+#[tauri::command(async)]
+fn show_parts(app: State<App>, place: Id, parts: Vec<(Id, bool)>) -> Answer<()> {
+    write(&app, |s| s.show_parts(s.scope_of(&place)?, &parts))
+}
+
+/// Adds a passage to what the players know of a record. Gives back where it stands,
+/// and what stood there before.
+#[tauri::command(async)]
+fn tell_players(
+    app: State<App>,
+    place: Id,
+    record: Id,
+    passage: String,
+) -> Answer<(Id, Option<String>)> {
+    let told = write(&app, |s| {
+        s.tell_players(s.scope_of(&place)?, &record, &passage)
+    })?;
+    Ok((told.section, told.before))
+}
+
 /// Marks a text as "not decided yet", or takes the mark away.
 #[tauri::command(async)]
 fn set_undecided(app: State<App>, place: Id, section: Id, undecided: bool) -> Answer<()> {
@@ -2344,6 +2365,8 @@ fn main() {
             overview,
             sent,
             set_open,
+            show_parts,
+            tell_players,
             set_undecided,
             set_details,
             for_players,

@@ -44,6 +44,7 @@ type Window = {
   enter: (campaign: string, then: () => void) => void;
   drawClean: (to: boolean) => void;
   light: (to: Value<"light">) => void;
+  takeBack: (again: boolean) => void;
   /** Those that only open a window. */
   worlds: () => void;
   newCampaign: () => void;
@@ -133,6 +134,8 @@ function allCommands(window: Window): Command[] {
     elsewhere("player-view", "eye", words.onTop, () => $("player-view").click()),
     { ...elsewhere("player-pages", "people", `${words.onTop} › ${texts.playerView}`, window.playerPages), off: campaign ? undefined : words.noCampaign },
     elsewhere("focus", "focus", words.onTop, () => $("focus").click(), KEYS.focus),
+    elsewhere("undo", "undo", words.everywhere, () => window.takeBack(false), KEYS.undo),
+    elsewhere("redo", "redo", words.everywhere, () => window.takeBack(true), KEYS.redo),
     elsewhere("sync", "sync", words.onTop, () => $("sync").click()),
     elsewhere("guide", "book", `${words.onTop} › ${texts.helping.help}`, () => void openGuide(), KEYS.guide),
     elsewhere("tour", "flag", `${words.onTop} › ${texts.helping.help}`, () => void startTour()),

@@ -18,6 +18,7 @@ import { brushSize, choice, paintOn } from "./strokes";
 import { PARTS, SETS, setIn, SET_NAMES, setWith, stylesOf, wearEverywhere, type Part, type Styles } from "./styles";
 import pictures from "./styles.webp";
 import { texts } from "./texts";
+import { takesStroke } from "./undo";
 
 type Window = {
   /** The map that is shown, as it is known now. */
@@ -329,7 +330,7 @@ export function showEnvironment(area: HTMLElement, map: ReliefMap, window: Windo
   }
   const automizer = button(`${texts.forester}…`, window.plantForests);
   automizer.title = texts.foresterHelp;
-  const undo = button(texts.undoStroke, () => window.run(map.undo()));
+  const undo = takesStroke(button(texts.undoStroke, () => window.run(map.undo())));
   trees.append(make("h3", texts.trees), brushes, size, help, automizer);
   map.onChange = () => {
     undo.disabled = !map.canUndoLook;

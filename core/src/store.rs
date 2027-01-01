@@ -4,6 +4,7 @@ use crate::combat::MOST;
 use crate::model::{self, Body, Id, Item, Month, PIN_RANGE, Week};
 use crate::sync::SHORTEN_AT;
 use crate::timeline::check_dates;
+use crate::undo::Watch;
 use crate::{DATA_VERSION, Error, KEEP_MS, Result, index, upgrade};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::fs;
@@ -32,6 +33,8 @@ pub struct Store {
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) device: String,
     pub(crate) shorten_at: usize,
+    /// Set while it is watched what somebody writes.
+    pub(crate) watch: Option<Watch>,
 }
 
 const MINUTE: i64 = 60_000;
@@ -124,6 +127,7 @@ impl Store {
             clock,
             device: String::new(),
             shorten_at: SHORTEN_AT,
+            watch: None,
         };
         if version > 0 && version < DATA_VERSION {
             store.backup_before_upgrade(version)?;
@@ -272,6 +276,9 @@ impl Store {
                 _ => now,
             };
             s.write_at(id, body, false, now, false)?;
+            if let Some(watch) = &mut s.watch {
+                watch.typed += 1;
+            }
             s.db.execute(
                 "UPDATE change SET typing = ?2 WHERE item = ?1 AND n =
                    (SELECT max(n) FROM change WHERE item = ?1)",
@@ -355,6 +362,7 @@ impl Store {
         batch: Option<i64>,
         clock_fixed: bool,
     ) -> Result<()> {
+        self.note_before(&item.id)?;
         let body = serde_json::to_string(&item.body)?;
         let kind = item.body.kind();
         self.db

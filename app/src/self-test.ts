@@ -1393,6 +1393,15 @@ async function steps() {
     keyBack();
     await until("the size before", () => now()!.size < 400);
 
+    // The map may still be on its way to the pin of the page that was opened before this.
+    const corner = () => flat()!.map.latLngToContainerPoint([0, 0]);
+    const view = () => `${flat()!.map.getZoom()} ${corner()} ${flat()!.map.getSize()}`;
+    let [seenView, since] = [view(), performance.now()];
+    await until("a map that stands still", () => {
+      if (view() !== seenView) [seenView, since] = [view(), performance.now()];
+      return performance.now() - since > 500;
+    });
+
     // It is drawn to another place, while the change before that is still being kept, and
     // does not jump back.
     click("#shaping .kinds button", texts.lettering.kinds.water);
@@ -1403,7 +1412,6 @@ async function steps() {
     const off = () => middle(drawn()!.querySelector(".name-area")!).clientX - spot.clientX;
     // The map under it stays as it is. Leaflet takes these for touches of a finger on macOS, and
     // one that an earlier check left behind for a second one.
-    const corner = () => flat()!.map.latLngToContainerPoint([0, 0]);
     const [zoom, still] = [flat()!.map.getZoom(), corner()];
     const send = (type: string, x: number) => area.dispatchEvent(new PointerEvent(type, { clientX: spot.clientX + x, clientY: spot.clientY, button: 0, pointerId: 91, bubbles: true }));
     send("pointerdown", 0);
@@ -1414,7 +1422,7 @@ async function steps() {
       seen.push(Math.round(off()));
       await wait(10);
     }
-    if (seen.some((x) => Math.abs(x + 40) > 2)) throw new Error(`it is not where it was let go: ${[...new Set(seen)]}`);
+    if (seen.some((x) => Math.abs(x + 40) > 2)) throw new Error(`it is not where it was let go: ${[...new Set(seen)]}; the map from ${seenView} to ${view()}`);
     equal([now()!.dx < before.dx, now()!.kind], [true, "water"], "the place and the letters of water");
     equal([flat()!.map.getZoom(), corner().distanceTo(still) < 2], [zoom, true], "the map stays as it was");
     // Where the map says that it is, the pointer finds it, and not far beyond its end.

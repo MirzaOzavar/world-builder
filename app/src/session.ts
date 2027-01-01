@@ -224,7 +224,7 @@ export class Table {
     });
     // What was refused is shown as it is, and does not stop what comes after it.
     this.last = work.catch(() => this.draw());
-    this.tell.run(work);
+    return this.tell.run(work);
   }
 
   /** Finishes the notes that are being written, and waits for everything to be saved. */

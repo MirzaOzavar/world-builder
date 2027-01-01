@@ -49,7 +49,7 @@ In Eä everything in your world is a **record**: a person, a town, a god, a batt
 Eä can read it from your notes. See [Bring in your notes](import).
 
 ## You cannot break anything
-Whatever you delete can be brought back with ${b(texts.undo)} or from the trash, earlier texts are kept for 30 days, and a backup is made every day. See [Trash and backups](safety).
+\`Ctrl+Z\` takes back your last change, wherever you made it. Whatever you delete can also be brought back from the trash, earlier texts are kept for 30 days, and a backup is made every day. See [Undo, trash and backups](safety).
 
 > The tour shows you around the window in six steps. Start it with ${b(texts.helping.takeTour)} in the ${b(texts.helping.help)} menu, as often as you like. ${show("help")}
 
@@ -784,12 +784,21 @@ Eä never decides this alone. It asks you: go on with one of the versions, or ch
   },
   {
     id: "safety",
-    title: "Trash and backups",
+    title: "Undo, trash and backups",
     sign: "trash",
-    words: "undo restore recover deleted lost backup version history earlier export save files old text",
+    words: "undo redo ctrl z take back mistake last change restore recover deleted lost backup version history earlier export save files old text",
     text: `
+## Take back the last change
+Press \`Ctrl+Z\`. It works everywhere: a moved pin, a new link, another category, hit points in a combat, a deleted record. A line at the bottom says what was taken back. Press it again for the change before that.
+
+- \`Ctrl+Shift+Z\` does it again.
+- While you write, it takes back your words first.
+- While a tool for painting a map is open, it takes back your last stroke.
+- Eä remembers the last 200 changes until you close it. Older things are in the trash and in the earlier texts.
+- It takes back only what you did on this computer. What was changed on the other one since then stays.
+
 ## I deleted something
-- Right away: choose ${b(texts.undo)} in the line that appears.
+- Right away: press \`Ctrl+Z\`, or choose ${b(texts.undo)} in the line that appears.
 - Later: open ${b(texts.trash)} and choose ${b(texts.bringBack)}. It returns with its text, links, pins and maps. ${show("trash")}
 - A deleted world or campaign is in the list of worlds. ${show("world")}
 

@@ -346,6 +346,20 @@ export type ForPlayer = {
   at: string;
 };
 export type Backup = { name: string; kind: "full" | "this_computer" | "other_computer" | "before_return"; at: number };
+/** What was taken back or done again. `name` is how it is called now. */
+export type Moved = {
+  id: string;
+  kind: Deleted["kind"] | "calendar" | "session" | "stop" | "secret" | "shown_to" | "heading" | "membership" | "star" | "party" | "today" | "difference";
+  name: string;
+  /** Whether it is in the trash now, or came from there. */
+  deleted: boolean;
+  came_back: boolean;
+  /** How many of the same kind went with it. */
+  others: number;
+  /** Not if all of it was changed elsewhere since, and some of it may stay for that. */
+  done: boolean;
+  some_stays: boolean;
+};
 /** Whether a record is in a category, or shall be. */
 export type Filed = { record: string; category: string; member: boolean };
 export type LinkRow = Named & Marks & { label: string; record: string };
@@ -671,6 +685,13 @@ export const backend = {
     call<string[]>("change_roads", { map, add, lead, remove, bringBack }),
   renameRoad: (road: string, name: string) => call<void>("rename_road", { road, name }),
   bringBack: (id: string) => call<void>("bring_back", { id }),
+
+  /** Takes back what was changed last in the open world, or does it again. */
+  takeBack: (again: boolean) => call<Moved | null>("take_back", { again }),
+  /** See `undo.ts` for these three. */
+  stepsNow: () => invoke<number>("steps_now"),
+  joinSteps: (from: number, kinds: string[]) => invoke<void>("join_steps", { from, kinds }),
+  stepsTakenBack: (from: number) => invoke<void>("steps_taken_back", { from }),
 
   syncNow: () => invoke<void>("sync_now"),
   answer: (choice: Choice) => invoke<void>("answer", { choice }),

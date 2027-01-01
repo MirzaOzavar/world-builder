@@ -12,6 +12,8 @@ export const KEYS = {
   search: [ctrl, "K"],
   back: isMac ? ["⌘", "["] : ["Alt", "←"],
   forward: isMac ? ["⌘", "]"] : ["Alt", "→"],
+  undo: [ctrl, "Z"],
+  redo: [ctrl, shift, "Z"],
   note: [ctrl, shift, "N"],
   keepNote: [ctrl, "Enter"],
   replace: [ctrl, shift, "H"],

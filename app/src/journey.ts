@@ -8,6 +8,7 @@ import type { MapScreen, Trail } from "./map";
 import { calm } from "./screens";
 import { leads } from "./preview";
 import { texts } from "./texts";
+import { asOne, takesStroke, takingBack } from "./undo";
 
 type Session = NonNullable<Overview["campaign"]>["sessions"][number];
 
@@ -230,7 +231,7 @@ export class Journey {
       }),
     );
     if (this.adding) {
-      const undo = button(texts.undoStop, () => this.next(() => this.takeBack()));
+      const undo = takesStroke(button(texts.undoStop, () => this.next(() => takingBack(() => this.takeBack()))));
       undo.disabled = !this.added.length;
       return [make("strong", name), make("span", texts.clickStops), way, undo, button(texts.done, () => this.stop(), "main")];
     }
@@ -327,7 +328,7 @@ export class Journey {
   /** Tells whether a click on a pin was meant for the way. */
   pick(pin: string): boolean {
     if (!this.adding) return false;
-    this.next(() => this.add(pin));
+    this.next(() => asOne(() => this.add(pin)));
     return true;
   }
 

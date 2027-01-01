@@ -2024,7 +2024,7 @@ async function steps() {
     const near = (a: number[], b: number[]) => a.every((n, i) => Math.abs(n - b[i]) < 2);
     if (pageShown()) click("#close-page");
     await until("no page", () => !pageShown());
-    const [center, zoom] = [world.map.getCenter(), world.map.getZoom()];
+    const before = world.viewNow()!;
     const away = () => world.map.setView(world.place(100_000, 900_000), world.map.getMaxZoom(), { animate: false });
     away();
     click("#map .zoom-bar .reset");
@@ -2047,7 +2047,7 @@ async function steps() {
     await until("the first view", () => near(seen(), first));
     await wait(600);
     // The steps after this one put pins where they see them.
-    world.map.setView(center, zoom, { animate: false });
+    world.showView(before);
   });
 
   await check("all pins of a map get another size at once", async () => {
@@ -3703,6 +3703,9 @@ async function steps() {
       const area = box.getBoundingClientRect();
       const x = area.left + area.width / 2;
       const y = area.top + area.height / 2;
+      // Pins were moved and added since the heights were estimated, and the estimate goes around
+      // pins. So it begins with the one that "Estimate again" has to come back to.
+      await relief()!.estimateAgain();
       // Measured where the brush goes: how much a slow computer raises may stay under a mountain elsewhere.
       const { u, v } = relief()!.under({ clientX: x + 30, clientY: y })!;
       const height = () => relief()!.heightAt(u, v);

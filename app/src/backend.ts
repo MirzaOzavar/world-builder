@@ -605,6 +605,9 @@ export const backend = {
   /** Opens the page of a player in the browser of this computer, or the one that asks for a saved copy. */
   openPlayerPage: (player?: string) => call<ForPlayer | null>("open_player_page", { player: player ?? null }),
   savePlayerCopy: (player: string, time: string) => call<ForPlayer>("save_player_copy", { player, time }),
+  /** What is laid out for paper, see `print.ts`. Gives back where the file is. */
+  savePdf: (title: string) => invoke<string>("save_pdf", { title }),
+  printPaper: () => invoke<void>("print_paper"),
   export: (time: string) => invoke<string>("export", { time }),
   removeLink: (link: string) => call<void>("remove_link", { link }),
   setCategory: (record: string, category: string, member: boolean) =>

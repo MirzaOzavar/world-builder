@@ -18,6 +18,7 @@ const LIST: [string, [Ways, string][]][] = [
       [[KEYS.forward, [words.sideButton]], words.forward],
       [[KEYS.note], words.note],
       [[KEYS.replace], words.replace],
+      [[KEYS.print], words.print],
       [[KEYS.options], words.options],
       [[KEYS.focus], words.focus],
       [isMac ? [[words.rightClick]] : [[words.rightClick], [shift, "F10"]], words.menu],

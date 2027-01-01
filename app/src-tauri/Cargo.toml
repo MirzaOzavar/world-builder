@@ -23,6 +23,20 @@ ureq = { version = "3.6.0", features = ["platform-verifier"] }
 uuid = { version = "1.30.0", features = ["v4"] }
 world-builder-core = { path = "../../core" }
 
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = "0.62"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSGraphics", "NSPrintInfo", "NSPrintOperation", "NSResponder", "NSView", "NSWindow"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSDictionary", "NSGeometry", "NSString", "NSURL"] }
+objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "WKWebView", "objc2-app-kit"] }
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+gtk = "0.19"
+webkit2gtk = "3"
+
 [dev-dependencies]
 tempfile = "3.27.0"
 

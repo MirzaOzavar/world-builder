@@ -8,9 +8,9 @@ use std::collections::{BTreeMap, HashMap};
 use world_builder_core::model::id_for;
 use world_builder_core::{
     BackupKind, Body, Change, Content, FieldKind, GapKind, Heading, Home, Id, Item, Lettering,
-    Mark, Match, MatchKind, Month, Moved, Near, Page, PartyPlace, Passage, PinRow, PlacePage,
-    Question, Related, Result, RoadRow, Scope, Shown, Side, Standing, Store, Through, Tie, Today,
-    View, Viewer, Visibility, Week, Writing, in_words,
+    MapPage, Mark, Match, MatchKind, Month, Moved, Near, Page, PartyPlace, Passage, PinRow,
+    PlacePage, Question, Related, Result, RoadRow, Scope, Shown, Side, Standing, Store, Through,
+    Tie, Today, View, Viewer, Visibility, Week, Writing, in_words,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -944,6 +944,49 @@ fn political_view(shown: Shown) -> PoliticalView {
     }
 }
 
+pub fn map_view(page: MapPage) -> MapView {
+    let mut shown = MapView {
+        id: page.map.id.clone(),
+        record: String::new(),
+        name: name_of(&page.map.body),
+        image: page.map.body.image().unwrap_or_default().into(),
+        relief: None,
+        coast: None,
+        size: None,
+        pin_size: 100,
+        styles: None,
+        painted: None,
+        political: page.political.into_iter().map(political_view).collect(),
+        open: marks(&page.map).open,
+        pins: page.pins.into_iter().filter_map(pin_view).collect(),
+        roads: page.roads.into_iter().filter_map(road_view).collect(),
+        party: page.party.map(PartyView::from),
+    };
+    if let Body::Map {
+        record,
+        relief,
+        coast,
+        size,
+        pin_size,
+        styles,
+        painted,
+        ..
+    } = page.map.body
+    {
+        shown = MapView {
+            record,
+            relief,
+            coast,
+            size,
+            pin_size,
+            styles,
+            painted,
+            ..shown
+        };
+    }
+    shown
+}
+
 fn records_and_maps(view: &View, store: &Store) -> Result<(Vec<RecordRow>, Vec<MapView>)> {
     let differing = campaigns::differing(view, store)?;
     let mut pictures = view.first_pictures()?;
@@ -957,43 +1000,7 @@ fn records_and_maps(view: &View, store: &Store) -> Result<(Vec<RecordRow>, Vec<M
     }
     for record in view.records()? {
         for map in maps_of.remove(&record.id).unwrap_or_default() {
-            let page = view.map(&map.id)?;
-            let (relief, coast, size, pin_size, styles, painted) = match &map.body {
-                Body::Map {
-                    relief,
-                    coast,
-                    size,
-                    pin_size,
-                    styles,
-                    painted,
-                    ..
-                } => (
-                    relief.clone(),
-                    coast.clone(),
-                    *size,
-                    *pin_size,
-                    styles.clone(),
-                    painted.clone(),
-                ),
-                _ => (None, None, None, 100, None, None),
-            };
-            maps.push(MapView {
-                open: marks(&map).open,
-                name: name_of(&map.body),
-                image: map.body.image().unwrap_or_default().into(),
-                relief,
-                coast,
-                size,
-                pin_size,
-                styles,
-                painted,
-                political: page.political.into_iter().map(political_view).collect(),
-                pins: page.pins.into_iter().filter_map(pin_view).collect(),
-                roads: page.roads.into_iter().filter_map(road_view).collect(),
-                party: page.party.map(PartyView::from),
-                record: record.id.clone(),
-                id: map.id,
-            });
+            maps.push(map_view(view.map(&map.id)?));
         }
         // For players everything is simply there.
         let mark = match differing.contains(&record.id) && record.mark == Mark::World {

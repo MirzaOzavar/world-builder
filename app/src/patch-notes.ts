@@ -21,7 +21,7 @@ export const NOTES: Note[] = [
   {
     version: "0.97.0",
     date: "2027-01-01",
-    title: "What's new",
+    title: "Notes after each update",
     added: [
       "After an update this window opens once and tells what is new. If you skipped versions, it has the notes of all of them.",
       "“What's new” in the Help menu shows the notes of every version, at any time.",

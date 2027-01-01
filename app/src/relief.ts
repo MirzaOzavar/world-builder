@@ -77,6 +77,12 @@ type Stroke =
 
 /** What this computer can do. Every map after the first one starts from it. */
 let quality = 0;
+/** Other maps may be shown for a moment, and slow the computer down. What this gives back
+ * forgets that. */
+export function keepQuality(): () => void {
+  const before = quality;
+  return () => void (quality = before);
+}
 /** Each time it became coarser: to what, and how long the pictures before took. */
 export const slowdowns: string[] = [];
 /** Pixels per point of the screen at most, which points of the grid are used, and
@@ -1065,7 +1071,12 @@ export class ReliefMap implements MapScreen {
 
   /** Water moves only while the window is used and it can be seen, and not on slow computers. */
   private get moves() {
-    return DETAIL[quality].moves && mayMove() && document.hasFocus() && !document.body.hasAttribute("data-web-3d");
+    return DETAIL[quality].moves && mayMove() && document.hasFocus() && !document.body.hasAttribute("data-web-3d") && !this.isCovered;
+  }
+
+  /** Two other maps are compared in front of it. */
+  private get isCovered() {
+    return document.body.hasAttribute("data-matching") && !this.element.closest("dialog");
   }
 
   private draw(now: number) {

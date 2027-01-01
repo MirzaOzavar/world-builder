@@ -5069,6 +5069,30 @@ async function steps() {
     await undoChange();
     await until("no tab", () => !document.querySelector("#page [data-tab='own players']"));
     equal(await seen(), [], "after undoing that");
+
+    // Everyday pages are not asked about. That somebody is a god could be a secret.
+    const heading = async () => (await backend.page(id)).heading.now;
+    const choice = () => document.querySelector<HTMLSelectElement>("#ask[open] .found-under select");
+    click(".head .menu button", texts.showing.open);
+    await until("the question without a heading", () => boxes().length === 2);
+    equal(!!choice(), false, "nothing to choose");
+    click("#ask button", texts.cancel);
+    const beliefs = state().overview.categories.find((c) => c.key === "beliefs_mythology")!;
+    await backend.setCategory(id, beliefs.id, true);
+    await openRecord("Grey Inn");
+    await openRecord(name);
+    equal(await heading(), "others", "not told by itself");
+    click(".head .menu button", texts.showing.open);
+    const list = await until("the headings", choice);
+    equal(list.value, "beliefs", "what is offered");
+    list.value = "characters";
+    list.dispatchEvent(new Event("change"));
+    submit("#ask form");
+    await until("the open eye with a heading", () => document.querySelector(`#page [aria-label="${texts.playersSee("Description")}"]`));
+    equal(await heading(), "characters", "the chosen heading");
+    await undoChange();
+    await until("the closed eye after the heading", () => document.querySelector(`#page [aria-label="${texts.playersDoNotSee("Description")}"]`));
+    equal(await heading(), "others", "after undoing the heading");
     await backend.removeRecords([id]);
     await openRecord("Grey Inn");
   });
@@ -6024,15 +6048,22 @@ async function steps() {
     await until("undone", waits);
 
     // Only one of two players learns it, and the other does not hear of it.
-    const heroes = state().overview.categories.find((c) => c.key === "player_characters")!.id;
-    const [mira, toren] = [await backend.addRecord("Mira", null, heroes), await backend.addRecord("Toren", null, heroes)];
+    const [mira, toren] = [await backend.addRecord("Mira"), await backend.addRecord("Toren")];
     click("#timeline");
     await until("another page", () => heading() !== texts.playersKnow);
     click("#knowledge");
-    await until("the players", () => heading() === texts.playersKnow && state().overview.campaign!.players.length >= 2);
+    await until("the list", () => heading() === texts.playersKnow && state().overview.records.some((r) => r.id === toren));
+    const before = state().overview.campaign!.players.length;
     const who = (name: string) => [...document.querySelectorAll<HTMLElement>("#ask[open] .who label")].find((l) => l.textContent === name)!.querySelector("input")!;
     click(".secrets button", texts.learnedWhen);
     await until("who they are", () => document.querySelector("#ask[open] .who"));
+    // They are no players yet, and become some right here.
+    for (const name of ["Mira", "Toren"]) {
+      fill("#ask .add-player input", name);
+      click("#ask .add-player button", texts.add);
+      await until(name, () => [...document.querySelectorAll("#ask[open] .who .one")].some((l) => l.textContent === name));
+    }
+    await until("the players", () => state().overview.campaign!.players.length === before + 2);
     equal([who(texts.who.all).checked, who("Mira").checked], [true, true], "all of them at first");
     for (const { name } of state().overview.campaign!.players) if (name !== "Mira") who(name).click();
     equal([who(texts.who.all).checked, who("Mira").checked, who("Toren").checked], [false, true, false], "only one");
@@ -6725,23 +6756,25 @@ async function steps() {
     const [image, area] = [".leaflet-image-layer", ".drawing"].map((s) => middle(players.querySelector(s)!));
     if (Math.hypot(image[0] - area[0], image[1] - area[1]) > 5) throw new Error("the map is not in the middle");
     const rows = () => [...players.querySelectorAll<HTMLElement>(".category")].map((e) => e.textContent);
-    equal(rows().includes(`${atlas.name}1`), true, "its category, with one record");
     const all = await backend.forPlayers();
-    equal(rows().length <= all.categories.length + 1, true, "no other categories");
-    equal(all.categories.every((c) => c.records.length || all.categories.some((b) => b.parent === c.id)), true, "none is empty");
+    equal(rows(), all.headings.map((h) => `${texts.headings[h.key]}${h.records.length}`), "the headings");
+    const places = all.headings.find((h) => h.key === "places")!;
+    equal(places.records.includes(recordId("Akçakale")), true, "its heading");
+    equal("categories" in all, false, "no category is told");
+    equal((await backend.page(recordId("Akçakale"), true)).template, null, "nor its template");
     equal(!!players.querySelector(".record"), false, "they are closed at first");
-    click("#players .category button", `${atlas.name}1`);
+    click("#players .category button", `${texts.headings.places}${places.records.length}`);
     click("#players .record", "Akçakale");
     await until("its page", () => !panel.hidden && panel.querySelector("h1")?.textContent === "Akçakale");
     equal(ofTopic(panel.querySelector(".page")!), ofVariable("place"), "color for players");
     const under = [...panel.querySelectorAll(".meta-line .in")].map((e) => e.textContent);
-    equal(under.includes(atlas.name), true, "where it is");
+    equal(under, [texts.headings.places], "where it is");
     // The same as boxes, and back.
     click(`#players .views [aria-label="${texts.asBoxes}"]`);
-    equal(players.querySelector(".path strong")?.textContent, atlas.name, "the open box");
+    equal(players.querySelector(".path strong")?.textContent, texts.headings.places, "the open box");
     equal(players.querySelector(".boxes .record")?.getAttribute("aria-current"), "true", "its box is marked");
     click("#players .path .up");
-    equal(!!players.querySelector(".boxes .folder"), true, "the categories as boxes");
+    equal(!!players.querySelector(".boxes .folder"), true, "the headings as boxes");
     click(`#players .views [aria-label="${texts.asList}"]`);
     const pin = await until("the marked pin", () => players.querySelector(".pin.marked"));
     equal(pin.textContent, "Akçakale", "marked pin");

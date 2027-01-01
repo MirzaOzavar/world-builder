@@ -22,7 +22,7 @@ export function mark(label: string, on: boolean, inside: Node, change: () => voi
 }
 
 /** Who sees something, if it can be shown to some players alone. */
-type Who = { players: Named[]; seen: Seen; set: (to: Seen) => void };
+type Who = { players: Named[] | undefined; seen: Seen; set: (to: Seen) => void };
 
 /** Shows whether players may see something, and changes it. */
 export function eye(name: string, open: boolean, change: (open: boolean) => void, who?: Who): HTMLButtonElement {
@@ -31,8 +31,9 @@ export function eye(name: string, open: boolean, change: (open: boolean) => void
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
   path.setAttribute("d", open ? EYE : CROSSED);
   svg.append(path);
-  if (!who?.players.length) return mark(open ? texts.playersSee(name) : texts.playersDoNotSee(name), open, svg, () => change(!open));
-  const { players, seen, set } = who;
+  if (!who?.players) return mark(open ? texts.playersSee(name) : texts.playersDoNotSee(name), open, svg, () => change(!open));
+  const { seen, set } = who;
+  const players = who.players;
   const choose = () => askWho(texts.who.title(name), "", players, seen, (to) => isSame(to, seen) || set(to));
   const some = namesOf(seen, players);
   const label = some ? texts.who.someSee(name, some) : open ? texts.playersSee(name) : texts.playersDoNotSee(name);

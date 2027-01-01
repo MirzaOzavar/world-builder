@@ -106,7 +106,10 @@ impl View<'_> {
                 None => None,
             };
             let (label, template) = match of {
-                Some(Body::Record { name, template, .. }) => (name, template),
+                // It could tell players something that is still a secret.
+                Some(Body::Record { name, template, .. }) => {
+                    (name, template.filter(|_| self.viewer() == Viewer::Owner))
+                }
                 _ => (title.clone(), None),
             };
             pins.push(PinRow {

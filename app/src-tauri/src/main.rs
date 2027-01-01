@@ -37,9 +37,9 @@ use update::{Check, Updates};
 use view::{Found, Named, Overview, PageView, Sent, TieView};
 use world_builder_core::{
     Audience, Body, CampaignMode, Choice, Chosen, Content, Draft, DriveTransport, Error, FieldKind,
-    Filed, FolderTransport, Home, Id, Joined, Month, NewRoad, Outcome, Period, PinOpens, Progress,
-    Recovered, RoadChanges, Scope, Store, SystemClock, Today, Transport, Truth, Viewer, Visibility,
-    Wanted, Week, When, Writing, new_section,
+    Filed, FolderTransport, Heading, Home, Id, Joined, Month, NewRoad, Outcome, Period, PinOpens,
+    Progress, Recovered, RoadChanges, Scope, Store, SystemClock, Today, Transport, Truth, Viewer,
+    Visibility, Wanted, Week, When, Writing, new_section,
 };
 
 type Answer<T> = Result<T, String>;
@@ -755,11 +755,39 @@ fn set_open(app: State<App>, place: Id, item: Id, open: bool, with_pins: bool) -
     })
 }
 
-/// Shows parts of a page to players or hides them, all or none.
+/// Makes a page the character of a player.
 #[tauri::command(async)]
-fn show_parts(app: State<App>, place: Id, parts: Vec<(Id, Seen)>) -> Answer<()> {
+fn add_player(app: State<App>, place: Id, record: Id) -> Answer<()> {
+    write(&app, |s| s.add_player(&place, &record))
+}
+
+/// The heading under which players find a record, or none to follow its categories.
+#[derive(Deserialize)]
+struct Under {
+    record: Id,
+    heading: Option<Heading>,
+}
+
+/// Shows parts of a page to players or hides them, all or none. `under` also changes
+/// where they find it.
+#[tauri::command(async)]
+fn show_parts(
+    app: State<App>,
+    place: Id,
+    parts: Vec<(Id, Seen)>,
+    under: Option<Under>,
+) -> Answer<()> {
     let parts: Vec<_> = parts.into_iter().map(|(id, to)| (id, to.into())).collect();
-    write(&app, |s| s.show_parts(s.scope_of(&place)?, &parts))
+    write(&app, |s| {
+        s.atomically(|s| {
+            let scope = s.scope_of(&place)?;
+            s.show_parts(scope, &parts)?;
+            match &under {
+                Some(to) => s.set_heading(scope, &to.record, to.heading),
+                None => Ok(()),
+            }
+        })
+    })
 }
 
 /// Adds a passage to what the players know of a record. Gives back where it stands,
@@ -2421,6 +2449,7 @@ fn main() {
             sent,
             set_open,
             show_parts,
+            add_player,
             tell_players,
             set_undecided,
             set_details,

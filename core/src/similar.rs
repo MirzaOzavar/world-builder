@@ -238,6 +238,14 @@ impl Store {
                 let id = crate::model::id_for("star", keep, place);
                 return self.join_change(joined, &id, &body, false);
             }
+            Body::Heading { campaign, .. } => {
+                drop(self, joined)?;
+                let id = crate::headings::heading_id(keep, campaign.as_deref());
+                return match self.get_any(&id)?.is_some_and(|i| !i.deleted) {
+                    true => Ok(()),
+                    false => self.join_change(joined, &id, &body, false),
+                };
+            }
             Body::Event { record, .. }
                 if record == gone && !self.children("event", keep)?.is_empty() =>
             {

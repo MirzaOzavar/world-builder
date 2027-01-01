@@ -1,4 +1,4 @@
-// Counting what is in the categories, for the list of the owner and that of the players.
+// Counting what is in the categories.
 import type { Category, Overview, RecordRow } from "./backend";
 
 export type Filing = Pick<Overview, "categories" | "records">;

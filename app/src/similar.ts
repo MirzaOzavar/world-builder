@@ -4,6 +4,7 @@ import { $, ask, button, make, nameForm } from "./dom";
 import { recordChoices } from "./fields";
 import { leads } from "./preview";
 import { texts } from "./texts";
+import { takingBack } from "./undo";
 
 type Options = {
   overview: () => Overview;
@@ -53,7 +54,7 @@ function undoLine(options: Options): HTMLElement[] {
   const line = make("div", "", "standing");
   const undo = button(texts.undo, () =>
     options.change(async () => {
-      await backend.separateRecords();
+      await takingBack(backend.separateRecords);
       last = undefined;
     }),
   );

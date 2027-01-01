@@ -833,6 +833,7 @@ impl Writer<'_> {
         // A world has its creatures, and a campaign uses them.
         if self.view.campaign().is_none() {
             self.creatures(&mut out)?;
+            self.random_tables(&mut out)?;
         }
         for combat in self.view.combats()? {
             self.combat(&mut out, &combat.id)?;
@@ -886,6 +887,29 @@ impl Writer<'_> {
             }
             for text in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
                 line!(out, "\n{}", plain(text));
+            }
+        }
+        Ok(())
+    }
+
+    /// The random tables the user wrote, with all their entries.
+    fn random_tables(&self, out: &mut String) -> Result<()> {
+        for table in self.view.random_tables()? {
+            let Body::RandomTable {
+                name,
+                people,
+                entries,
+                ..
+            } = &table.body
+            else {
+                continue;
+            };
+            line!(out, "\n## Random table: {}\n", plain(name));
+            if !people.is_empty() {
+                line!(out, "*{}*\n", plain(people));
+            }
+            for entry in entries.lines().map(str::trim).filter(|l| !l.is_empty()) {
+                line!(out, "- {}", plain(entry));
             }
         }
         Ok(())

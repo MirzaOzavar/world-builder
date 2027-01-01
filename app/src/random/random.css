@@ -1,0 +1,58 @@
+/* The random generator. Colors are those of theme.css. */
+#random > h1 { padding-right: 122px; }
+#random .back { display: flex; gap: 8px; margin-bottom: 14px; padding-right: 122px; }
+#random .back button { display: flex; gap: 6px; align-items: center; padding: 4px 11px 4px 8px; color: var(--soft); font-size: 14px; }
+#random .back button:hover { color: var(--text); }
+
+#random .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 12px; margin: 18px 0; }
+#random .tiles button { display: grid; gap: 5px; align-content: start; justify-items: start; padding: 15px 16px; border-radius: 12px; text-align: left; font-size: 16px; font-weight: 600; }
+#random .tiles .icon { width: 27px; height: 27px; margin-bottom: 4px; color: var(--topic); }
+#random .tiles small { font-size: 12.5px; font-weight: 400; line-height: 1.4; color: var(--soft); }
+#random .tiles button:hover { border-color: var(--topic); }
+#random .tiles.small { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+#random label:not(.person label) { display: grid; gap: 5px; font-size: 14px; color: var(--soft); }
+#random label:not(.person label) :is(input, select) { width: 100%; font-size: 15px; }
+#random select { padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: var(--text); }
+#random .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+
+#random .foot { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; }
+#random .foot p { margin: 0; }
+#random .foot .message:empty { display: none; }
+#random .buttons { display: flex; flex-wrap: wrap; gap: 10px; }
+#random .buttons button { display: flex; gap: 7px; align-items: center; }
+#random .goes-to { color: var(--soft); font-size: 14px; }
+
+#random .made { margin-top: 22px; font-family: var(--writing); line-height: 1.55; }
+#random .called { display: flex; gap: 8px; align-items: center; }
+#random .called .name { flex: 1; min-width: 0; margin-left: -9px; padding: 2px 8px; border-color: transparent; background: none; font: 600 30px/1.25 var(--writing); color: var(--topic); }
+#random .called .name:is(:hover, :focus) { border-color: var(--line); background: var(--field); }
+#random .dice { flex: none; display: grid; place-content: center; width: 30px; height: 30px; padding: 0; border-color: transparent; background: none; color: var(--soft); }
+#random .dice:hover { background: var(--field); color: var(--text); }
+#random .person { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin: 4px 0 8px; }
+#random .person > .icon { color: var(--people); }
+#random .person label { display: flex; gap: 8px; align-items: center; margin-left: auto; font: 14px var(--interface); cursor: pointer; }
+#random .person input { width: 17px; height: 17px; margin: 0; accent-color: var(--accent); }
+#random dl { margin: 12px 0; }
+#random dl > div { display: grid; grid-template-columns: 148px minmax(0, 1fr) 30px; gap: 10px; align-items: start; padding: 7px 0; border-top: 1px solid var(--line); }
+#random dt { padding-top: 3px; font: 14px var(--interface); color: var(--soft); }
+#random dd { margin: 0; }
+#random .title { display: flex; gap: 8px; align-items: center; margin-top: 18px; }
+#random .title h2 { margin: 0; font: 600 19px var(--writing); }
+#random .made :is(p, ul) { margin: 5px 0; }
+#random .made ul { padding-left: 20px; }
+
+#random .tiles.tables { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+#random .tiles.tables .icon { color: var(--economy); }
+#random .title .new { display: flex; gap: 6px; align-items: center; margin-left: auto; padding: 5px 12px 5px 9px; font-size: 14px; }
+#random .buttons .bin { margin-left: auto; }
+#random .rolled { display: grid; gap: 8px; margin: 10px 0; padding: 0; list-style: none; }
+#random .rolled li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; font-family: var(--writing); }
+#random .rolled li:first-child { font-size: 19px; border-color: var(--economy); }
+#random .rolled p { margin: 0; }
+#random .rolled button { font: 14px var(--interface); }
+#random small { color: var(--soft); font-size: 13px; }
+#random .entries { max-height: 340px; overflow: auto; padding-left: 20px; font-family: var(--writing); line-height: 1.55; overflow-wrap: anywhere; }
+#random form.table { display: grid; gap: 14px; }
+#random form.table [hidden] { display: none; }
+#random form.table .message { margin: 0; }
+#random form.table .message:empty { display: none; }

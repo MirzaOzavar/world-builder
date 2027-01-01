@@ -134,6 +134,8 @@ const STEPS: &[Step] = &[
     |_| {},
     // 26: the heading under which players find a record is a new kind of item.
     |_| {},
+    // 27: random tables are a new kind of item. Nothing that was there changes.
+    |_| {},
 ];
 
 const _: () = assert!(STEPS.len() + 1 == DATA_VERSION as usize);

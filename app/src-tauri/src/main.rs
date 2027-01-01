@@ -14,6 +14,7 @@ mod player_pages;
 mod sample;
 mod sessions;
 mod small;
+mod tables;
 mod timeline;
 mod update;
 mod view;
@@ -2705,6 +2706,9 @@ fn main() {
             combats::add_combat,
             combats::delete_combat,
             combats::step_combat,
+            tables::random_tables,
+            tables::save_random_table,
+            tables::delete_random_table,
             combats::creatures,
             combats::save_creature,
             combats::delete_creature,

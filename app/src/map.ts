@@ -8,6 +8,7 @@ import { make } from "./dom";
 import { beginning, PARTS, pathOf, type Place } from "./lines";
 import { dress, partySign, partyToken, pinInside } from "./pins";
 import type { Political } from "./political";
+import { calm } from "./screens";
 import { onSetting, setting } from "./settings";
 import type { Surface } from "./strokes";
 import { LEAST_ZOOM, MOST_ZOOM, ZoomBar } from "./zoom-bar";
@@ -51,6 +52,8 @@ export interface MapScreen extends Surface {
   /** Shows the map so near, in percent of the size at which the whole of it fits. */
   zoomTo(percent: number): void;
   readonly percent: number;
+  /** Shows it as it was seen when it was opened. */
+  reset(): void;
   /** Lets the picture be seen through the clean map, to correct that. Only in 2D. */
   seeThrough?(to: boolean): void;
   /** Shows these roads, and `markRoad` which one the user clicked last. */
@@ -180,7 +183,7 @@ export class WorldMap implements MapScreen {
       zoomControl: false,
     });
     this.forget = onSetting("wheel", () => (this.map.options.wheelPxPerZoomLevel = WHEEL[setting("wheel")]));
-    this.bar = new ZoomBar(element, (percent) => this.zoomTo(percent));
+    this.bar = new ZoomBar(element, (percent) => this.zoomTo(percent), () => this.reset());
     this.sizePins(view.pin_size);
     this.circle.hidden = true;
     element.append(this.circle);
@@ -197,9 +200,7 @@ export class WorldMap implements MapScreen {
         this.bounds = bounds;
         this.picture = image.src;
         this.fit();
-        // Fills the window, unless too much of a long or high map would be lost.
-        const filling = Math.min(this.map.getBoundsZoom(bounds, true), this.fitted + MOST_CUT_OFF);
-        this.map.setView(bounds.getCenter(), filling, { animate: false });
+        this.map.setView(bounds.getCenter(), this.filling(), { animate: false });
         this.limit();
         // In a larger window the map is larger too, as in 3D. Else it would count as seen
         // from further away, and pins that wait for a closer look would go.
@@ -301,6 +302,22 @@ export class WorldMap implements MapScreen {
     const middle = map.containerPointToLatLng([(this.hidden(x) + x) / 2, y / 2]);
     map.stop();
     map.setZoomAround(middle, this.fitted + Math.log2(percent / 100), { animate: false });
+    this.bar.show(this.percent);
+  }
+
+  /** Fills the window, unless too much of a long or high map would be lost. */
+  private filling() {
+    return Math.min(this.map.getBoundsZoom(this.bounds!, true), this.fitted + MOST_CUT_OFF);
+  }
+
+  /** Beside a page its middle is in the middle of what that leaves free. */
+  reset() {
+    const { map, bounds } = this;
+    if (!bounds) return;
+    const zoom = this.filling();
+    const middle = map.project(bounds.getCenter(), zoom).subtract([this.hidden(map.getSize().x) / 2, 0]);
+    map.stop();
+    map.setView(map.unproject(middle, zoom), zoom, { animate: !calm(), duration: 0.4 });
     this.bar.show(this.percent);
   }
 

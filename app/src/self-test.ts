@@ -2015,6 +2015,41 @@ async function steps() {
     world.map.setView(middle, world.map.getZoom(), { animate: false });
   });
 
+  await check("the camera goes back to where it was at first", async () => {
+    const world = flat()!;
+    const seen = () => {
+      const { lat, lng } = world.map.getCenter();
+      return [lat, lng, world.percent];
+    };
+    const near = (a: number[], b: number[]) => a.every((n, i) => Math.abs(n - b[i]) < 2);
+    if (pageShown()) click("#close-page");
+    await until("no page", () => !pageShown());
+    const before = world.viewNow()!;
+    const away = () => world.map.setView(world.place(100_000, 900_000), world.map.getMaxZoom(), { animate: false });
+    away();
+    click("#map .zoom-bar .reset");
+    await wait(600);
+    const first = seen();
+    if (first[2] < 99 || first[2] > 145) throw new Error(`${first[2]}% at first`);
+    const { x, y } = world.map.latLngToContainerPoint(world.place(500_000, 500_000));
+    const size = world.map.getSize();
+    if (Math.hypot(x - size.x / 2, y - size.y / 2) > 2) throw new Error(`the middle of the map is at ${x}, ${y}`);
+    away();
+    // Not while something is written, and not for other keys with it.
+    const field = document.querySelector<HTMLInputElement>("#search")!;
+    field.focus();
+    press("r", field);
+    field.blur();
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "r", ctrlKey: true, bubbles: true, cancelable: true }));
+    await wait(600);
+    equal(near(seen(), first), false, "still away");
+    press("r");
+    await until("the first view", () => near(seen(), first));
+    await wait(600);
+    // The steps after this one put pins where they see them.
+    world.showView(before);
+  });
+
   await check("all pins of a map get another size at once", async () => {
     const size = () => {
       const { width, height } = getComputedStyle(marker("Akçakale"));
@@ -3592,6 +3627,19 @@ async function steps() {
       equal(pinIn3d("Akçakale").classList.contains("marked"), true, "marked pin");
     });
 
+    await check("the camera of a map in 3D goes back to where it was at first", async () => {
+      const before = relief()!.viewNow()!;
+      relief()!.showView({ at: [3, 1, -2], target: [2, 0, -3] });
+      await wait(200);
+      click("#map .zoom-bar .reset");
+      await until("the whole map", () => Math.abs(relief()!.percent - 100) < 1);
+      await wait(900);
+      const { target } = relief()!.viewNow() as { target: number[] };
+      if (Math.abs(target[0]) > 0.01) throw new Error(`it looks at ${target}`);
+      relief()!.showView(before);
+      await wait(200);
+    });
+
     await check("in 3D the menu of the right button opens too, unless the map was moved, and a record is carried there", async () => {
       // The page covers a part of the map, and how much depends on the window.
       const { left, top, right, bottom } = document.getElementById("map")!.getBoundingClientRect();
@@ -3655,6 +3703,9 @@ async function steps() {
       const area = box.getBoundingClientRect();
       const x = area.left + area.width / 2;
       const y = area.top + area.height / 2;
+      // Pins were moved and added since the heights were estimated, and the estimate goes around
+      // pins. So it begins with the one that "Estimate again" has to come back to.
+      await relief()!.estimateAgain();
       // Measured where the brush goes: how much a slow computer raises may stay under a mountain elsewhere.
       const { u, v } = relief()!.under({ clientX: x + 30, clientY: y })!;
       const height = () => relief()!.heightAt(u, v);
@@ -6936,6 +6987,33 @@ async function network() {
     equal(net().state.kinds.length, 5, "all kinds again");
   });
 
+  await check("nobody gets lost in the network, and its camera goes back", async () => {
+    await until("a network that stands still", () => net().state.still, 15);
+    const places = () => net().state.names.map((name) => net().dot(name)!);
+    const before = places();
+    const { left, top, height } = canvas.getBoundingClientRect();
+    const wheel = (deltaY: number) =>
+      canvas.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY, clientX: left + 5, clientY: top + height - 5 }));
+    wheel(-400);
+    const drag = (type: string, x: number, y: number) =>
+      canvas.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1, isPrimary: true }));
+    drag("pointerdown", left + 3, top + height - 3);
+    drag("pointermove", left + 9000, top - 9000);
+    drag("pointerup", left + 9000, top - 9000);
+    await until("still again", () => net().state.still, 15);
+    const [web, moved] = [area.getBoundingClientRect(), places()];
+    // The middle of the picture stays between the outermost ones.
+    const middle = [(web.left + web.right) / 2, (web.top + web.bottom) / 2];
+    const between = (at: number, all: number[]) => at >= Math.min(...all) - 2 && at <= Math.max(...all) + 2;
+    equal([between(middle[0], moved.map((p) => p.x)), between(middle[1], moved.map((p) => p.y))], [true, true], "not beyond all of them");
+    if (Math.hypot(moved[0].x - before[0].x, moved[0].y - before[0].y) < 50) throw new Error("it did not move");
+    click("#web-all");
+    await until("still at last", () => net().state.still, 15);
+    places().forEach(({ x, y }, i) => {
+      if (Math.hypot(x - before[i].x, y - before[i].y) > 3) throw new Error(`${net().state.names[i]} is elsewhere`);
+    });
+  });
+
   await check("without 3D graphics the network stays flat, and says so", async () => {
     const { getContext } = HTMLCanvasElement.prototype;
     HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, more?: unknown) {
@@ -7011,8 +7089,16 @@ async function inSpace() {
     const moved = places().map((to, i) => (to && before[i] ? Math.hypot(to.x - before[i].x, to.y - before[i].y) : 0));
     if (Math.max(...moved) < 5) throw new Error(`it did not turn: ${moved.map(Math.round)}`);
     equal(pageShown(), false, "no page opens from that");
-    click("#web-all");
+    // Lost, and back to all of it with one key.
+    const lost = space().eye;
+    press("r");
+    await until("the way back", () => far(space().eye, lost) > 20);
     await still();
+    const box = sheet().getBoundingClientRect();
+    for (const name of net().state.names) {
+      const spot = net().dot(name);
+      if (!spot || spot.x < box.left || spot.x > box.right || spot.y < box.top || spot.y > box.bottom) throw new Error(`${name} is not in the picture`);
+    }
   });
 
   await check("a click on a cell opens its page, and it moves beside it", async () => {

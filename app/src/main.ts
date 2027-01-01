@@ -83,6 +83,7 @@ import { asRelief, isClean, isIn3d, load3d, politicalOf, setClean, setIn3d, setP
 import { focusNow, leaveFocus, setUpFocus } from "./focus";
 import { onSetting, setSetting, setting, type Value } from "./settings";
 import { stylesOf, wearEverywhere } from "./styles";
+import { setUpResetCamera } from "./reset-camera";
 import { setUpShortcuts, showShortcuts } from "./shortcuts";
 import { setUpListEdge } from "./list-edge";
 import { listenForSteps, lookAgain, onlyFolderDiffers, Steps, type Step } from "./steps";
@@ -2762,6 +2763,7 @@ function setUp() {
   setUpPreviews(() => overview, showError);
   setUpRecent(input, () => ({ place, records: overview?.records ?? [], openPage }), openRecord);
   setUpShortcuts();
+  setUpResetCamera();
   setUpFocus(closeTools);
   setUpOptions({
     drive: openDrive,

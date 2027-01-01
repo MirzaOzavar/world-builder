@@ -17,6 +17,7 @@ export const KEYS = {
   replace: [ctrl, shift, "H"],
   options: [ctrl, ","],
   focus: ["F9"],
+  resetCamera: ["R"],
   guide: ["F1"],
   list: ["?"],
   bold: [ctrl, "B"],

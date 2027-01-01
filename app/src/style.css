@@ -372,9 +372,9 @@ body:is([data-page][data-wide], [data-web-3d], [data-web][data-page]) #small-tod
 #ask .calendar .weekdays { display: grid; grid-template-columns: 1fr 1fr; gap: 0 26px; margin: 0; }
 #ask .calendar .weekdays input { width: calc(100% - 40px); }
 #ask h3 { margin: 10px 0 0; font: 600 16px var(--writing); }
-#map-foot { position: absolute; z-index: 1000; bottom: var(--gap); left: calc(var(--free) + var(--gap)); max-width: calc(100% - var(--free) - 316px); display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 12px; border-radius: 8px; background: color-mix(in srgb, var(--paper) 88%, transparent); font-size: 13px; color: var(--soft); }
+#map-foot { position: absolute; z-index: 1000; bottom: var(--gap); left: calc(var(--free) + var(--gap)); max-width: calc(100% - var(--free) - 346px); display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 12px; border-radius: 8px; background: color-mix(in srgb, var(--paper) 88%, transparent); font-size: 13px; color: var(--soft); }
 /* Beside a page there is no room for it and the bar in one row. */
-body[data-page] #map-foot { bottom: calc(var(--gap) + 42px); max-width: calc(100% - var(--free) - 2 * var(--gap)); }
+body:is([data-page], [data-web]) #map-foot { bottom: calc(var(--gap) + 42px); max-width: calc(100% - var(--free) - 2 * var(--gap)); }
 #map-foot button { padding: 1px 8px; font-size: 13px; }
 #map-foot .remove { display: flex; gap: 5px; align-items: center; }
 #map-foot .remove .icon { width: 13px; height: 13px; }
@@ -460,7 +460,9 @@ body[data-measuring] :is(.leaflet-container, .relief, .relief .pin, .leaflet-mar
 .zoom-bar { position: absolute; z-index: 1000; right: var(--gap); bottom: var(--gap); display: flex; align-items: center; gap: 4px; height: 34px; padding: 0 4px; border-radius: 8px; background: color-mix(in srgb, var(--paper) 92%, transparent); box-shadow: 0 2px 8px rgb(0 0 0 / 35%); color: var(--text); font-size: 13px; cursor: default; }
 .zoom-bar button { flex: none; width: 26px; height: 26px; padding: 0; border: 0; background: none; color: inherit; font-size: 18px; line-height: 1; }
 .zoom-bar button:hover:not(:disabled) { background: var(--field); }
-.zoom-bar button:last-child { width: 46px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.zoom-bar .shown { width: 46px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.zoom-bar .reset { display: grid; place-content: center; }
+.zoom-bar .reset .icon { width: 16px; height: 16px; }
 .zoom-bar input { width: 150px; min-width: 0; margin: 0; padding: 0; accent-color: var(--accent); cursor: pointer; }
 
 /* ---- the network, over the map or beside the page ---- */
@@ -507,6 +509,7 @@ body[data-web-3d] :is(#map-bar, #map-foot, #shaping, #measured, #cast) { visibil
 /* Beside a page the kinds of links have a line of their own. */
 @container (max-width: 800px) { #web-kinds { flex: 1 0 100%; order: 1; } }
 :is(#web-3d, #web-all) { height: 30px; padding: 0 10px; border-color: transparent; font-size: 13px; }
+#web-all { display: flex; gap: 6px; align-items: center; }
 #close-web { display: grid; place-content: center; width: 34px; height: 34px; padding: 0; border-color: transparent; border-radius: 9px; background: color-mix(in srgb, var(--back) 82%, transparent); }
 #web-foot { position: absolute; bottom: 8px; left: 12px; max-width: calc(100% - 24px); margin: 0; padding: 4px 8px; border-radius: 8px; background: color-mix(in srgb, var(--paper) 85%, transparent); font-size: 12.5px; color: var(--soft); pointer-events: none; }
 #web-foot:empty { display: none; }

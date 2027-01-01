@@ -12,6 +12,7 @@ import { MAP_TOOLS } from "./map-bar";
 import { optionPlaces } from "./options";
 import { valuesOf, type Value } from "./settings";
 import { KEYS, type Keys } from "./keys";
+import { resetCamera } from "./reset-camera";
 import { texts } from "./texts";
 import { toolCommands } from "./tool-bar";
 
@@ -89,6 +90,7 @@ function allCommands(window: Window): Command[] {
   const maps: Command[] = [
     onMap("turn", "mountain", turned ? words.to2d : words.to3d, () => $("map-3d").querySelector<HTMLElement>('[aria-pressed="false"]')?.click()),
     onMap("draw", "picture", map?.clean ? words.toPicture : words.toClean, () => window.drawClean(!map?.clean)),
+    { ...onMap("reset-camera", "camera", words.resetCamera, resetCamera, document.body.hasAttribute("data-web") ? undefined : noMap), keys: KEYS.resetCamera },
     onMap("measure", "wagon", words.measure, () => use("measure")),
     ...(campaign
       ? [onMap("journey", "map", words.journey, () => use("journey")), onMap("party", "people", words.party, () => $("party").querySelector("button")?.click())]

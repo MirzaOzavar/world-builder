@@ -5,6 +5,7 @@ import { whenText } from "./dates";
 import { $, ask, button, make } from "./dom";
 import { asText } from "./fields";
 import { plainText } from "./history";
+import { isKnown } from "./known";
 import { icon, type Sign } from "./look";
 import { partsOf } from "./record-links";
 import { texts } from "./texts";
@@ -21,7 +22,7 @@ type Options = {
 
 /** What can be shown of a record. What is empty is left out, since there is nothing to see. */
 function partsOfPage(page: Page, { calendar, campaign, maps }: Overview): Part[] {
-  const waiting = new Set(campaign?.secrets.filter((s) => !s.learned_in).map((s) => s.section));
+  const waiting = new Set(campaign?.secrets.filter((s) => !isKnown(s)).map((s) => s.section));
   const said = ({ truth }: Details) => (texts.truthShort[truth] ? [texts.truthShort[truth]] : []);
   const written = [
     ...page.sections.map((s) => ({ ...s, name: s.title })),

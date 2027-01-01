@@ -5925,6 +5925,8 @@ async function steps() {
     key().click();
     await until("the secret", () => secrets().length === 1 && key().getAttribute("aria-pressed") === "true");
     equal([secrets()[0].record.name, secrets()[0].learned_in], ["Grey Inn", null], "what is secret");
+    const inView = async () => (await backend.page(recordId("Grey Inn"), true).catch(() => undefined))?.sections.some((s) => s.id === secrets()[0].section) ?? false;
+    equal(await inView(), false, "players see it");
 
     click("#knowledge");
     await until("the list", () => heading() === texts.playersKnow);
@@ -5938,11 +5940,41 @@ async function steps() {
     equal(document.querySelector(".knowledge h3")!.textContent, texts.couldLearn, "what could be learned");
     click(".knowledge button", texts.learnedHere);
     await until("learned here", () => secrets()[0].learned_in === session && document.querySelector(".knowledge h3")!.textContent === texts.learnedNow);
+    equal(await inView(), true, "players see what they learned");
     click("#knowledge");
     await until("the list again", () => document.querySelector("#page > h2")?.textContent?.includes("Smoke on the hill"));
     click(".secrets button", texts.change);
     click("#ask button", texts.notLearned);
-    await until("not known again", () => secrets()[0].learned_in === null && document.querySelector("#page > h2")?.textContent === texts.notYetLearned(1));
+    const waits = () => secrets()[0].learned_in === null && !secrets()[0].open && document.querySelector("#page > h2")?.textContent === texts.notYetLearned(1);
+    await until("not known again", waits);
+    equal(await inView(), false, "players still see it");
+
+    // They can know it without a session too. The choice that holds can be read.
+    click(".secrets button", texts.learnedWhen);
+    const pressed = document.querySelector<HTMLElement>("#ask .learned-in [aria-pressed=true]")!;
+    equal(pressed.textContent, texts.notLearned, "what holds now");
+    const { color, backgroundColor } = getComputedStyle(pressed);
+    if (color === backgroundColor) throw new Error("its words have the color of the button");
+    click("#ask button", texts.known);
+    await until("known", () => secrets()[0].open && document.querySelector("#page > h2")?.textContent === texts.knownAnyway);
+    equal(await inView(), true, "players see what they know");
+    await undoChange();
+    await until("undone", waits);
+
+    // What else is open to them stands below, and is changed from there.
+    const inn = (await backend.page(recordId("The Hooded Guest"))).sections[0].id;
+    await backend.saveText(inn, "He pays in old coins.");
+    await backend.showParts([[inn, true]]);
+    click("#timeline");
+    await until("another page", () => heading() !== texts.playersKnow);
+    click("#knowledge");
+    const line = () => [...document.querySelectorAll<HTMLElement>("#page .secrets li")].find((r) => r.textContent!.includes("old coins"));
+    (await until("the open page", line))!.querySelector<HTMLElement>(".head > button:last-child")!.click();
+    await until("the question", () => document.querySelector("#ask[open] .showing input:checked"));
+    document.querySelectorAll<HTMLInputElement>("#ask[open] .showing input:checked").forEach((b) => b.click());
+    submit("#ask form");
+    await until("hidden", () => heading() === texts.playersKnow && !line());
+    await backend.followWorld(inn);
 
     await openRecord("Grey Inn");
     key().click();

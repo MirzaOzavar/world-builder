@@ -175,3 +175,40 @@ fn players_get_only_the_categories_in_which_something_is_open() {
     let view = pc.view(here, Viewer::Player).unwrap();
     assert_eq!(view.page(&t.town).unwrap().categories, [towns]);
 }
+
+#[test]
+fn players_see_a_secret_as_long_as_they_know_it() {
+    let mut t = table();
+    let [first, second] = t.campaigns.clone();
+    let [_, cellar] = t.parts.clone();
+    let here = Scope::Campaign(&first);
+    let session = t.s.pc.create_session(&first, "The feast").unwrap();
+    let seen = |t: &Table, scope| texts(&t.s.pc, scope, Viewer::Player, &t.town).len();
+    for (known, learned_in) in [
+        (false, None),
+        (true, None),
+        (true, Some(&session)),
+        (false, None),
+        // What they do not know was learned nowhere.
+        (false, Some(&session)),
+    ] {
+        t.s.pc
+            .set_secret(&first, &cellar, known, learned_in.map(|s| s.as_str()))
+            .unwrap();
+        assert_eq!(seen(&t, here), usize::from(known));
+        let secrets = t.s.pc.view(here, Viewer::Owner).unwrap().secrets().unwrap();
+        assert_eq!(secrets[0].learned_in.as_ref(), learned_in.filter(|_| known));
+    }
+    t.s.pc.set_secret(&first, &cellar, true, None).unwrap();
+    assert_eq!(seen(&t, Scope::Campaign(&second)), 0, "another party");
+    assert_eq!(seen(&t, Scope::World(&t.world)), 0);
+
+    // A text that was open is hidden once it is a secret.
+    let world = t.world.clone();
+    t.s.pc
+        .show_parts(Scope::World(&world), &[(cellar.clone(), true)])
+        .unwrap();
+    assert_eq!(seen(&t, Scope::Campaign(&second)), 1);
+    t.s.pc.set_secret(&second, &cellar, false, None).unwrap();
+    assert_eq!(seen(&t, Scope::Campaign(&second)), 0);
+}

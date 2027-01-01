@@ -98,7 +98,7 @@ export function marks(
       change(async () => backend.setUndecided(await identity(), !undecided)),
     ),
   );
-  if (now) both.append(...secretMark(name, now.id, options));
+  if (now) both.append(...secretMark(name, now, options));
   if (now) {
     both.append(detailsMark(name, now, options));
     both.append(eye(name, now.open, (open) => change(async () => backend.setOpen(await identity(), open))));

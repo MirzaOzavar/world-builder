@@ -51,8 +51,10 @@ export type Campaign = {
   secrets: Secret[];
 };
 /** A text that the players do not know at first. `learned_in` is the page of the
- * session in which they learned it. */
+ * session in which they learned it. They also know it if it is open to them. */
 export type Secret = { section: string; record: Named; title: string; text: string; open: boolean; learned_in: string | null };
+/** What players see of a record besides its name, with the beginning of its texts. */
+export type Opened = { record: Named; texts: { section: string; title: string; text: string }[]; pictures: number };
 /** Where the party came during a session. `record` is that of the place. */
 export type Stop = Named & { record: string };
 /** A fight in the list of them. */
@@ -446,8 +448,9 @@ export const backend = {
     call<void>("save_session", { session, played, state }),
   /** Adds a place to the end of the party's way in a session. */
   addStop: (session: string, record: string) => call<string>("add_stop", { session, record }),
-  /** Without a session the players do not know it yet. */
-  setSecret: (section: string, learnedIn: string | null) => call<void>("set_secret", { section, learnedIn }),
+  /** Players see it if they know it. They can know it without having learned it in a session. */
+  setSecret: (section: string, known: boolean, learnedIn: string | null) => call<void>("set_secret", { section, known, learnedIn }),
+  opened: () => call<Opened[]>("opened"),
   setStar: (record: string, on: boolean) => call<void>("set_star", { record, on }),
   forgetSecret: (section: string) => call<void>("forget_secret", { section }),
   /** Does one thing in the plan of a session and gives back what it is like then, with

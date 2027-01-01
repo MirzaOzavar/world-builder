@@ -644,11 +644,13 @@ It looks like your own screen, without anything to change. A green sign at the t
 Look at it before a session: what you do not see there, your players do not see either.
 
 ## Secrets and clues
-The eye says what the player view shows. The key says what the players **know**.
-
-1. In a campaign, click the key beside a text to mark it as a secret or clue.
+1. In a campaign, click the key beside a text to mark it as a secret or clue. The player view hides it.
 2. ${b(texts.playersKnow)} lists all of them, first those that are still secret. ${show("knowledge")}
-3. When the players find one out, say in which session they learned it.
+3. When the players find one out, choose ${b(texts.learnedWhen)} and the session, or ${b(texts.known)}. From then on the player view shows it to all players.
+
+${b(texts.notLearned)} hides it again. A secret that you open with the eye counts as known too.
+
+Below the secrets stands everything else that is open to the players, with the names of its texts. ${b(texts.change)} beside a page opens the choice of what they see of it.
 `,
   },
   {

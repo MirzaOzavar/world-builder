@@ -1,13 +1,15 @@
 // What the players of a campaign know: its secrets and clues, and the sessions in
 // which they were learned.
-import { backend, type Overview, type Secret } from "./backend";
+import { backend, type Opened, type Overview, type Secret } from "./backend";
 import { $, ask, button, make } from "./dom";
 import type { FieldsOptions } from "./fields";
 import { plainText } from "./history";
+import { isKnown } from "./known";
 import { icon, lookOf, paint } from "./look";
 import { eye, mark, type MarkOptions } from "./marks";
 import { leads } from "./preview";
 import { texts } from "./texts";
+import { offerUndo } from "./undo";
 
 type Session = NonNullable<Overview["campaign"]>["sessions"][number];
 
@@ -20,21 +22,41 @@ const learnedIn = (overview: Overview, record: string) => {
   return session ? texts.learnedIn(session.number) : texts.learnedOnce;
 };
 
+/** Says that the players know a text or do not, and offers to undo it. `before` is the
+ * secret as it was, or only whether the text was open. */
+function tell(
+  name: string,
+  section: string,
+  before: Secret | { open: boolean; learned_in?: undefined },
+  [known, session]: [known: boolean, session: string | null],
+  change: MarkOptions["change"],
+) {
+  const undo = async () => {
+    if (before.learned_in === undefined) await backend.forgetSecret(section);
+    else await backend.setSecret(section, isKnown(before), before.learned_in);
+    await backend.showParts([[section, before.open]]);
+  };
+  change(async () => {
+    await backend.setSecret(section, known, session);
+    offerUndo(known ? texts.nowKnown(name) : texts.nowUnknown(name), () => change(undo));
+  });
+}
+
 /** Says beside a text of a campaign whether the players know it. A click on one that
  * was not marked makes it a secret; later ones ask when it was learned. */
-export function secretMark(name: string, section: string, { overview, change }: MarkOptions): HTMLElement[] {
+export function secretMark(name: string, { id: section, open }: { id: string; open: boolean }, { overview, change }: MarkOptions): HTMLElement[] {
   const now = overview();
   if (!now.campaign) return [];
   const secret = secretsOf(now).find((s) => s.section === section);
   const label = !secret
     ? texts.makeSecret(name)
-    : `${name}: ${secret.learned_in ? learnedIn(now, secret.learned_in) : texts.notLearned}`;
+    : `${name}: ${secret.learned_in ? learnedIn(now, secret.learned_in) : isKnown(secret) ? texts.known : texts.notLearned}`;
   const element = mark(label, !!secret, icon("key"), () => {
-    if (!secret) return change(() => backend.setSecret(section, null));
+    if (!secret) return tell(name, section, { open }, [false, null], change);
     askLearned(name, secret, now, change);
   });
   element.classList.add("secret");
-  element.classList.toggle("learned", !!secret?.learned_in);
+  element.classList.toggle("learned", !!secret && isKnown(secret));
   return [element];
 }
 
@@ -45,17 +67,22 @@ function askLearned(name: string, secret: Secret, overview: Overview, change: Ma
     dialog.close();
     change(work);
   };
-  const choice = (text: string, session: string | null) => {
-    const element = button(text, then(() => backend.setSecret(secret.section, session)));
-    element.setAttribute("aria-pressed", String(secret.learned_in === session));
+  const now = isKnown(secret);
+  const choice = (text: string, known: boolean, session: string | null) => {
+    const element = button(text, () => {
+      dialog.close();
+      tell(name, secret.section, secret, [known, session], change);
+    });
+    element.setAttribute("aria-pressed", String(now === known && secret.learned_in === session));
     return element;
   };
   const list = make("div", "", "learned-in");
   list.append(
-    choice(texts.notLearned, null),
-    ...sessionsOf(overview).map((s) => choice(`${texts.session(s.number)}: ${s.name}`, s.record)),
+    choice(texts.notLearned, false, null),
+    choice(texts.known, true, null),
+    ...sessionsOf(overview).map((s) => choice(`${texts.session(s.number)}: ${s.name}`, true, s.record)),
   );
-  ask(texts.whenLearned(name), "", [
+  ask(texts.whenLearned(name), texts.whenLearnedText, [
     list,
     button(texts.noSecret, then(() => backend.forgetSecret(secret.section))),
     button(texts.cancel, () => dialog.close()),
@@ -88,23 +115,54 @@ const listOf = (rows: HTMLElement[]) => {
 
 function learnedButton(secret: Secret, options: ListOptions) {
   const name = secret.title || secret.record.name;
-  const text = secret.learned_in ? texts.change : texts.learnedWhen;
+  const text = isKnown(secret) ? texts.change : texts.learnedWhen;
   return button(text, () => askLearned(name, secret, options.overview(), options.change));
 }
 
-/** All of them: first what the players do not know yet, then what they learned, the
- * latest session first. */
-export function secretsPage(overview: Overview, options: ListOptions): HTMLElement[] {
+/** What is open to the players besides the secrets, to be changed from here. */
+function openedList(opened: Opened[], secrets: Secret[], { openRecord, show }: PageOptions): HTMLElement[] {
+  const marked = new Set(secrets.map((s) => s.section));
+  const all = opened.map((o) => ({ ...o, others: o.texts.filter((t) => !marked.has(t.section)) }));
+  const leadTo = ({ id, name }: Opened["record"]) => leads(id, button(name, () => openRecord(id)));
+  const rows = all
+    .filter((o) => o.others.length || o.pictures)
+    .map(({ record, others, pictures }) => {
+      const item = paint(make("li"), lookOf(record.id));
+      const head = make("div", "", "head");
+      const name = leadTo({ ...record, name: "" });
+      name.className = "name";
+      const what = [...others.map((t) => t.title), ...(pictures ? [texts.openPictures(pictures)] : [])];
+      name.append(make("strong", record.name), make("span", what.filter(Boolean).join(", ")));
+      head.append(name, button(texts.change, () => show(record.id)));
+      const said = plainText(others[0]?.text ?? "");
+      item.append(head, ...(said ? [make("p", said)] : []));
+      return item;
+    });
+  // A pin or another name is enough for that.
+  const named = all.filter((o) => !o.texts.length && !o.pictures);
+  const only = make("details", "", "only-names");
+  const names = make("div");
+  names.append(...named.map(({ record }) => paint(leadTo(record), lookOf(record.id))));
+  only.append(make("summary", texts.onlyNames(named.length)), names);
+  return [...(rows.length ? [make("h2", texts.openToPlayers(rows.length)), listOf(rows)] : []), ...(named.length ? [only] : [])];
+}
+
+type PageOptions = ListOptions & { /** Asks what players see of a record. */ show: (record: string) => void };
+
+/** First what the players do not know yet, then what they learned, the latest session
+ * first, then what else is open to them. */
+export function secretsPage(overview: Overview, opened: Opened[], options: PageOptions): HTMLElement[] {
   const secrets = secretsOf(overview);
   const title = make("h1", texts.playersKnow);
-  if (!secrets.length) return [title, make("p", texts.noSecrets)];
+  const others = openedList(opened, secrets, options);
+  if (!secrets.length) return [title, make("p", texts.noSecrets), ...others];
   const group = (heading: string, of: Secret[], open?: Session) => {
     if (!of.length) return [];
     const head = make("h2");
     head.append(open ? leads(open.record, button(heading, () => options.openRecord(open.record))) : heading);
     return [head, listOf(of.map((s) => row(s, options, learnedButton(s, options))))];
   };
-  const waiting = secrets.filter((s) => !s.learned_in);
+  const waiting = secrets.filter((s) => !isKnown(s));
   const sessions = overview.campaign?.sessions ?? [];
   const lost = secrets.filter((s) => s.learned_in && !sessions.some((n) => n.record === s.learned_in));
   return [
@@ -114,7 +172,9 @@ export function secretsPage(overview: Overview, options: ListOptions): HTMLEleme
     ...sessions.flatMap((s) =>
       group(`${texts.session(s.number)}: ${s.name}`, secrets.filter((x) => x.learned_in === s.record), s),
     ),
+    ...group(texts.knownAnyway, secrets.filter((s) => isKnown(s) && !s.learned_in)),
     ...group(texts.learnedOnce, lost),
+    ...others,
   ];
 }
 
@@ -126,9 +186,9 @@ export function secretsOfSession(record: string, inSession: string[], options: F
   const secrets = secretsOf(overview);
   if (!session || !secrets.length) return [];
   const set = (secret: Secret, to: string | null, text: string) =>
-    button(text, () => options.change(() => backend.setSecret(secret.section, to)));
+    button(text, () => tell(secret.title || secret.record.name, secret.section, secret, [to !== null, to], options.change));
   const learned = secrets.filter((s) => s.learned_in === record);
-  const waiting = secrets.filter((s) => !s.learned_in);
+  const waiting = secrets.filter((s) => !isKnown(s));
   const about = new Set([...inSession, ...session.stops.map((s) => s.record)]);
   const [near, others] = [waiting.filter((s) => about.has(s.record.id)), waiting.filter((s) => !about.has(s.record.id))];
   const rows = (of: Secret[]) => listOf(of.map((s) => row(s, options, set(s, record, texts.learnedHere))));

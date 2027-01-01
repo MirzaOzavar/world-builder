@@ -386,13 +386,15 @@ impl Store {
     }
 
     /// Marks a text as something the players of a campaign do not know, or that
-    /// they learned in a session.
+    /// they learned, in a session or not. They see what they know and nothing else.
     pub fn set_secret(
         &mut self,
         campaign: &str,
         section: &str,
+        known: bool,
         learned_in: Option<&str>,
     ) -> Result<()> {
+        let learned_in = learned_in.filter(|_| known);
         self.atomically(|s| {
             {
                 let view = s.view(Scope::Campaign(campaign), Viewer::Owner)?;
@@ -407,7 +409,8 @@ impl Store {
                     section: section.into(),
                     learned_in: learned_in.map(String::from),
                 },
-            )
+            )?;
+            s.show_parts(Scope::Campaign(campaign), &[(section.into(), known)])
         })
     }
 

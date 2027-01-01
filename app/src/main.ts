@@ -1268,7 +1268,12 @@ async function play(campaign?: string) {
 
 const showKnowledge = (): Promise<void> =>
   showOwn("knowledge", async () =>
-    secretsPage(overview, { overview: () => overview, openRecord, change: (work) => run(work().then(showKnowledge)) }),
+    secretsPage(overview, await backend.opened(), {
+      overview: () => overview,
+      openRecord,
+      show: showToPlayers,
+      change: (work) => run(work().then(showKnowledge)),
+    }),
   );
 const showProposals = (): Promise<void> =>
   showOwn("for-the-world", () => proposalsPage(overview, openRecord, (work) => run(work().then(showProposals))));

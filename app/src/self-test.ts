@@ -6635,6 +6635,7 @@ async function steps() {
     await backend.deleteCombat(combat);
     await backend.setToday(null);
     await openWorld(table);
+    await backend.deleteRecord(feast.record);
   });
 
   await check("a pasted plan becomes steps, whatever its headings and bullets look like", async () => {

@@ -111,6 +111,10 @@ header[data-names="none"] { gap: 5px; }
 [data-names="none"] #status { flex: 1 1 60px; }
 [data-names="none"] #player-view span { display: none; }
 [data-tight] #focus { display: none; }
+/* Room for two or three more tools. */
+[data-tight] #tools { gap: 2px; }
+[data-tight] #tools button { padding: 0; }
+[data-tight] #tools .icon { width: 22px; height: 22px; }
 /* Their words are cut before anything leaves the window. */
 [data-names="none"] :is(#drive, #attention) { flex: 0 1 auto; min-width: 36px; overflow: hidden; }
 
@@ -1285,3 +1289,17 @@ body[data-focus="page"] #page > .head { margin-bottom: 26px; }
 body:not([data-focus]) #leave-focus { display: none; }
 body[data-moved] #leave-focus, #leave-focus:is(:hover, :focus-visible) { opacity: 1; }
 [data-calm] #leave-focus { transition: none; }
+/* What cannot all be true, record by record. */
+.clashes, .clashes ul { list-style: none; margin: 0; padding: 0; }
+.clashes > li { margin-bottom: 10px; padding: 10px 14px; border-left: 3px solid var(--topic, var(--accent)); border-radius: 8px; background: var(--field); }
+.clashes .about-record, .clashes .named { padding: 0; border: 0; background: none; text-align: left; font: inherit; font-weight: 600; overflow-wrap: anywhere; }
+.clashes .about-record { font-size: 1.05em; color: var(--topic, var(--text)); }
+.clashes .named { display: inline; color: var(--accent); }
+.clashes .about-record:hover, .clashes .named:hover { text-decoration: underline; }
+.clashes li li { display: flex; gap: 12px; align-items: baseline; padding-top: 6px; }
+.clashes li li p { flex: 1; min-width: 0; margin: 0; }
+.clashes li li > button { flex: none; padding: 1px 8px; font-size: 13px; }
+.clashes .right p { color: var(--soft); }
+.compared { color: var(--soft); font-size: 13.5px; }
+.offer { margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; }
+.offer p { margin: 0 0 10px; }

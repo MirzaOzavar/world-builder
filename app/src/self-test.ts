@@ -426,25 +426,28 @@ async function steps() {
   await check("the tools stand in the top bar, with their names as far as there is room", async () => {
     const header = document.querySelector<HTMLElement>("header")!;
     const shown = () => [...document.querySelectorAll<HTMLElement>("#tools button")].filter((b) => !b.hidden);
-    equal(shown().map((b) => b.id), ["notes", "timeline", "network", "templates", "similar", "replace", "gaps", "trash"], "tools of a world");
+    equal(shown().map((b) => b.id), ["notes", "timeline", "network", "templates", "similar", "replace", "gaps", "contradictions", "trash"], "tools of a world");
     const fits = () => {
       const edges = [...header.children].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
       edges.forEach((r, i) => {
         if (i && r.left < edges[i - 1].right) throw new Error(`part ${i} of the bar lies over the one before`);
       });
-      if (edges.at(-1)!.right > header.getBoundingClientRect().right) throw new Error("the bar is cut off");
+      if (edges.at(-1)!.right > header.getBoundingClientRect().right) {
+        const parts = [...header.children].map((e) => `${e.id || e.className} ${Math.round(e.getBoundingClientRect().width)}`);
+        throw new Error(`the bar is cut off at ${header.style.width}: ${parts.join(", ")}`);
+      };
     };
     const attention = document.getElementById("attention")!;
     const named = () => shown().filter((b) => b.querySelector("span")!.getClientRects().length).length;
     try {
       const places: string[] = [];
-      for (let width = 2000; width >= 800; width -= 40) {
+      for (let width = 2600; width >= 800; width -= 40) {
         header.style.width = `${width}px`;
         window.dispatchEvent(new Event("resize"));
         fits();
         const place = header.dataset.names!;
         if (places.at(-1) !== place) places.push(place);
-        equal(named(), place === "none" ? 0 : 8, `names in ${width} pixels`);
+        equal(named(), place === "none" ? 0 : shown().length, `names in ${width} pixels`);
       }
       // The widest it can become: a question from the other computer as well.
       attention.hidden = false;
@@ -7127,6 +7130,43 @@ async function steps() {
     await openRecord("Tasköprü");
     equal(titled("Description")?.textContent, "A bridge of stone.", "its own text");
   });
+
+  await check("dates and links that cannot all be true are listed, and can be called right", async () => {
+    const character = (await backend.templates()).find((x) => x.name === "Character")!;
+    const ghost = await backend.addRecord("Ghost of the Mill", character.id);
+    const year = (y: number) => ({ from: { year: y, month: null, day: null }, to: null, certainty: "exact" as const, order: 0, words: "", elsewhere: "" });
+    const feast = await backend.addEvent("Feast of Lamps", year(254));
+    const tookPart = state().overview.relations.find((r) => r.name === "took part in")!.id;
+    await backend.addLink(ghost, tookPart, false, feast);
+    for (const [name, y] of [["Born", 200], ["Died", 250]] as const) {
+      const field = character.fields.find((f) => f.name === name)!;
+      await backend.saveValue(ghost, field.id, null, { type: "date", value: year(y) });
+    }
+    const card = () => [...document.querySelectorAll<HTMLElement>(".clashes > li")].find((c) => c.textContent!.includes("Ghost of the Mill"));
+    const again = async () => {
+      click("#contradictions");
+      await until("the page", () => heading() === texts.contradictions);
+    };
+    await again();
+    const line = (await until("the contradiction", card)).querySelector<HTMLElement>("li li")!;
+    equal(line.querySelector("p")!.textContent, "Took part in Feast of Lamps (254) after dying (250).", "its words");
+    equal(document.getElementById("date-fields"), null, "a new world has the fields");
+    [...line.querySelectorAll("button")].find((b) => b.textContent === texts.contradicting.isRight)!.click();
+    await until("off the list", () => !card() && document.getElementById("right-ones"));
+    click("#right-ones");
+    await until("shown again", () => card()?.querySelector(".right"));
+    click("#right-ones");
+    await until("hidden again", () => !card());
+    // Another date is another question.
+    await backend.saveValue(ghost, character.fields.find((f) => f.name === "Born")!.id, null, { type: "date", value: year(260) });
+    await again();
+    await until("something else is wrong", card);
+    card()!.querySelector<HTMLElement>(".about-record")!.click();
+    await opened("Ghost of the Mill");
+    await backend.removeRecords([ghost, feast]);
+    await again();
+    await until("nothing of it", () => !card());
+  });
   const sample = state().worlds.find((w) => w.name === "Sample World")!.id;
   await network();
   await charts();
@@ -7676,6 +7716,9 @@ async function speed() {
   });
   await check("looking for similar records in it", async () => {
     await timed("looking for similar records", 1500, () => backend.similar());
+  });
+  await check("looking for contradictions in it", async () => {
+    await timed("looking for contradictions", 1500, () => backend.contradictions());
   });
   await check("searching it", async () => {
     await timed("searching", 1500, async () => {

@@ -66,7 +66,7 @@ Eä can read it from your notes. See [Bring in your notes](import).
 
 1. **Your world.** The name at the top left opens the list of worlds and campaigns. Beside it are back and forward. ${show("world")}
 2. **Search.** Finds pages, words in texts, combats, notes and more. ${show("search")}
-3. **Tools.** Quick note, timeline, network, templates, find and replace, gaps, trash. In a campaign also sessions, combats and what the players know. In a small window you see only their signs; rest the pointer on one for a second to read its name and its shortcut. ${show("tools")}
+3. **Tools.** Quick note, timeline, network, templates, find and replace, gaps, contradictions, trash. In a campaign also sessions, combats and what the players know. In a small window you see only their signs; rest the pointer on one for a second to read its name and its shortcut. ${show("tools")}
 4. **The rest at the top right.** Synchronization, the player view, ${b(texts.options)} and ${b(texts.helping.help)}. ${show("top-right")}
 5. **The list.** All records, or your categories. The tabs above it change between the world, its campaigns and the session you play. ${show("list")}
 6. **The page.** Opens over the map when you choose a record. The arrows at its corner make it wider, the cross closes it. ${show("page")}
@@ -289,9 +289,9 @@ Choose the star beside the name on a page. The record then stands above the list
   },
   {
     id: "ideas",
-    title: "Quick notes and gaps",
+    title: "Notes, gaps and contradictions",
     sign: "note",
-    words: "idea memo todo undecided empty missing inspiration",
+    words: "quick idea memo todo undecided empty missing inspiration consistency check error mistake continuity born died birth death founded age",
     text: `
 ## Keep an idea at once
 1. Press \`Ctrl+Shift+N\`, or choose ${b(texts.quickNote)}. ${show("notes")}
@@ -301,6 +301,18 @@ The number on the button says how many notes are waiting. When you have time, ch
 
 ## See what is missing
 ${b(texts.gaps)} lists what you marked with the question mark as not decided yet, and then pages with empty fields or with nothing but a name. It is a good place to start when you want to write and do not know what. ${show("gaps")}
+
+## Find what cannot be true
+${b(texts.contradictions)} compares the dates and links of all pages and lists what does not fit together: somebody who takes part in a battle after their death, a mother younger than her child, a fair in a town that was not founded yet, a dead king who still governs. ${show("contradictions")}
+
+1. Give your characters their dates in the fields **Born** and **Died**, and places and organizations the dates of their founding and end. If your templates have no such fields yet, ${b(texts.contradicting.addFields)} on the page makes them.
+2. Link people to events with **took part in**, and events to places with **happened in**. Give the events their dates.
+3. Open ${b(texts.contradictions)}. Click a name to open its page, and correct there what is wrong.
+
+- Some things are strange and still true, such as a ghost at a wedding. ${b(texts.contradicting.isRight)} takes a line off the list on this computer. The button below the list shows those again.
+- A date that is known only in part counts only if it cannot fit at all. A death in 250 and a feast in 250 are no contradiction.
+- Rumors, false texts and cancelled events are left out.
+- An age counts when it begins a line, such as “Age: 25”.
 `,
   },
 ];

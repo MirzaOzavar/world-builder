@@ -7,6 +7,7 @@ mod atlas;
 pub mod backup;
 pub mod campaign;
 mod combat;
+mod contradictions;
 mod copy;
 mod defaults;
 mod depends;
@@ -42,6 +43,7 @@ pub use atlas::{MapPage, NewRoad, PinOpens, PinRow, PlacePage, RoadChanges, Road
 pub use backup::{Backup, BackupKind};
 pub use campaign::{CampaignLabel, Proposal, Proposed, SessionPage};
 pub use combat::{Combat, FighterChange, Known};
+pub use contradictions::{Clash, Compared, Contradiction, Span};
 pub use copy::Filed;
 pub use defaults::{category_id, relation_id, template_id};
 pub use depends::{Coming, Depends, InPlan, Lost, Quest, Tied, Touched, Untold, Without};

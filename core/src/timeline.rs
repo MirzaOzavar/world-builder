@@ -9,7 +9,7 @@ use std::cmp::Ordering;
 
 impl Date {
     /// Compares only as far as both are known: 256 and spring 256 are equal.
-    fn about(&self, other: &Date) -> Ordering {
+    pub(crate) fn about(&self, other: &Date) -> Ordering {
         self.year
             .cmp(&other.year)
             .then_with(|| match (self.month, other.month) {

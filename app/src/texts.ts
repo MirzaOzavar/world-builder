@@ -1,6 +1,9 @@
 // Every text of the interface, in one place, so that Turkish can be added.
-import type { GoesWith, Heading, Moved } from "./backend";
+import type { Clash, GoesWith, Heading, Moved } from "./backend";
 import type { Setting, Value } from "./settings";
+
+/** What does not fit together: names, and dates in words. */
+type Clashing = { names: string[]; dates: string[]; years: number[]; link: string; lives: [boolean, boolean] };
 
 const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 
@@ -585,6 +588,7 @@ export const texts = {
       "for-the-world": { help: "What this campaign would change in its world", words: "proposals changes" },
       similar: { help: "Records with names that look alike, to join them", words: "duplicates double same merge" },
       gaps: { help: "What is not decided yet, and what is empty", words: "missing undecided empty todo" },
+      contradictions: { help: "Dates and links that cannot all be true", words: "consistency check errors mistakes conflict continuity timeline wrong dead born age" },
       replace: { help: "Correct a word everywhere in this world. You see every place first", words: "change rename correct search" },
       trash: { help: "See what was deleted, and bring it back", words: "deleted restore recover bin" },
     },
@@ -1270,6 +1274,59 @@ export const texts = {
   gapUndecided: (what: string) => `Not decided: ${what}`,
   gapEmpty: (what: string) => `Empty: ${what}`,
   onlyAName: "Only a name so far",
+
+  // Dates and links that cannot all be true
+  contradictions: "Contradictions",
+  contradicting: {
+    text: "These dates and links cannot all be true. Click a name to open its page and correct it there. Nothing is changed by itself.",
+    none: "No dates or links contradict each other.",
+    compared: (beginnings: number, ends: number, events: number, ages: number) =>
+      `Compared: ${beginnings} ${beginnings === 1 ? "record" : "records"} with a date of birth or founding, ${ends} with a date of death or end, ${ages} with an age in the text, ${events} dated ${events === 1 ? "event" : "events"}, and the links between all of them.`,
+    noFields: (templates: string) =>
+      `The more dates your pages have, the more is found. These templates have no fields for all of them yet: ${templates}. Characters get “Born” and “Died”, places and organizations the same for their founding and end.`,
+    addFields: "Add the fields",
+    isRight: "Not a mistake",
+    notRight: "Look at it again",
+    showRight: (count: number) => (count === 1 ? "Show 1 that is not a mistake" : `Show ${count} that are not mistakes`),
+    hideRight: "Hide those that are not mistakes",
+    more: (count: number) => `There is something about ${count} more ${count === 1 ? "record" : "records"}. It comes up when these are done.`,
+    /** Each stands below the name of the record that it is about. */
+    say: {
+      ends_first: ({ dates: [end, begin], lives }) =>
+        lives[0] ? `Died (${end}) before being born (${begin}).` : `Ended (${end}) before it began (${begin}).`,
+      two_beginnings: ({ dates, lives }) => `Has two dates of ${lives[0] ? "birth" : "founding"}: ${dates.join(" and ")}.`,
+      two_ends: ({ dates, lives }) => `Has two dates of ${lives[0] ? "death" : "its end"}: ${dates.join(" and ")}.`,
+      alive_after_end: ({ dates }) => `The status says alive, but there is a date of death: ${dates[0]}.`,
+      two_ages: ({ years }) => `Two ages are written on the page: ${years.join(" and ")}.`,
+      age_and_birth: ({ dates: [born, today], years }) =>
+        `The page says ${years[0]} years old. From the birth (${born}) to today (${today}) it would be about ${years[1]}.`,
+      parent_is_younger: ({ names, dates: [parent, child] }) => `Born (${parent}) after their child ${names[0]} (${child}).`,
+      parent_is_too_young: ({ names, dates: [parent, child], years }) =>
+        `Was ${years[0]} years old or younger when their child ${names[0]} was born (${parent}, and ${child}).`,
+      parent_was_gone: ({ names, dates: [end, child] }) => `Died (${end}) long before their child ${names[0]} was born (${child}).`,
+      ages_of_parent: ({ names, years }) => `Is ${years[0]} years old, and their child ${names[0]} is ${years[1]}.`,
+      event_after_end: ({ names, dates: [event, end], lives }) =>
+        end ? `Took part in ${names[0]} (${event}) after ${lives[0] ? "dying" : "its end"} (${end}).` : `Is dead, but takes part in ${names[0]} later (${event}).`,
+      event_before_beginning: ({ names, dates: [event, begin], lives }) =>
+        `Took part in ${names[0]} (${event}) before ${lives[0] ? "being born" : "it began"} (${begin}).`,
+      place_was_gone: ({ names, dates: [event, end] }) => `Happened (${event}) in ${names[0]}, which was gone by then (${end}).`,
+      place_was_not_there: ({ names, dates: [event, begin] }) => `Happened (${event}) in ${names[0]} before that was founded (${begin}).`,
+      born_before_place: ({ names, dates: [born, begin] }) => `Born (${born}) in ${names[0]} before that was founded (${begin}).`,
+      outside_of_whole: ({ names, dates: [part, whole] }) => `Is part of ${names[0]}, but at another time: ${part}, and ${whole}.`,
+      never_together: ({ names, link, dates: [end, begin], lives }) =>
+        `“${link}” ${names[0]}, but ${lives[0] ? "died" : "ended"} (${end}) before that ${lives[1] ? "person was born" : "began"} (${begin}).`,
+      link_before_beginning: ({ names, link, dates: [time, begin], lives }) =>
+        `“${link}” ${names[0]} (${time}) from before ${lives[0] ? "being born" : "it began"} (${begin}).`,
+      link_after_end: ({ names, link, dates: [time, end], lives }) =>
+        `“${link}” ${names[0]} (${time}) until after ${lives[0] ? "dying" : "its end"} (${end}).`,
+      still_leads: ({ names, link, dates: [end] }) =>
+        `Is dead${end ? ` (${end})` : ""}, but still “${link}” ${names[0]}. The link has no end date.`,
+      made_before_maker: ({ names, dates: [maker, made], lives }) =>
+        `Created ${names[0]} (${made}) before ${lives[0] ? "being born" : "it began"} (${maker}).`,
+      circle_of_parents: ({ names }) => `Is their own ancestor: parent of ${names.join(", parent of ")}, who is a parent of this one again.`,
+      circle_of_places: ({ names }) => `Lies in itself: in ${names.join(", in ")}, which is in this one again.`,
+    } satisfies Record<Clash, (what: Clashing) => string>,
+  },
 
   // Starting
   welcome: "Welcome to Eä the World Builder",

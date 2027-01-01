@@ -132,6 +132,8 @@ const STEPS: &[Step] = &[
     |_| {},
     // 25: what only some players see is a new kind of item. What was open stays open to all.
     |_| {},
+    // 26: the heading under which players find a record is a new kind of item.
+    |_| {},
 ];
 
 const _: () = assert!(STEPS.len() + 1 == DATA_VERSION as usize);

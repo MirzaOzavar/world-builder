@@ -460,7 +460,28 @@ The application must be designed to allow authorized AI tools and agents to acce
 
 The system must support private/worldbuilder-only or DM-only information and player-visible or shareable information. It must distinguish established canon, drafts, rumors and unconfirmed information. Search, map pins, relationship views and AI access must honor the relevant information visibility. Visibility is marked section by section within a page, so a deity's page can be open while a secret on it stays hidden. New content is private until the user opens it. Three questions are recorded separately: whether the information is true in the world, whether its writing is finished, and who may see it. A false but widely believed rumor can therefore be recorded as such. Access-control implementation and multi-user sharing are not yet defined.
 
-**Player view.** The user can switch the screen to a view that hides private sections, for showing it at the table. It gives nobody else access. It looks like the screen for writing: the categories at the left, as a list or as boxes, the map with its 2D and 3D views, and the page over it, with nothing to change. Only categories that hold something open are given to it, and their counts leave out what is hidden. The name of a category can tell something itself, so the question what to show of a page says where players will find it. A sign at the top always tells the two screens apart.
+**Player view.** The user can switch the screen to a view that hides private sections, for showing it at the table. It gives nobody else access. It looks like the screen for writing: the list at the left, as a tree or as boxes, the map with its 2D and 3D views, and the page over it, with nothing to change. A sign at the top always tells the two screens apart.
+
+**Headings for players.** The name of a category can give something away, so the data layer never gives categories to players. They have fixed, general headings instead, and the ready categories of the world and of the campaign lead to them:
+
+| Heading | Ready categories |
+|---|---|
+| Player Characters | Player Characters, Party Management |
+| Characters | Characters & NPCs, Characters |
+| Places | Campaign Locations, World Atlas, Geography & Environment |
+| Nations & Politics | Nations & Politics |
+| Organizations | Factions & Reputation, Organizations & Factions |
+| Peoples & Cultures | Species & Peoples, Society & Cultures |
+| Nature & Creatures | Life & Ecology |
+| History | Campaign Chronicle, Chronological Timeline, History & Chronology |
+| Quests | Quests & Objectives, Party Investigations |
+| Handouts & Rules | Handouts & Player Knowledge, Table & House Rules |
+| World Knowledge | World Overview, Economy & Technology |
+| Beliefs & Magic (asks) | Beliefs & Mythology, Cosmology & Universe, World Systems & Phenomena |
+| Military (asks) | Military & Warfare |
+| Others | No category |
+
+A subcategory goes with the ready category it is in, whoever made it. Storyline & DM Dashboard, DM Workshop, the two archives and the user's own main categories have no heading. "Show to players…" asks "In (…)" when the heading could give something away: for the two that ask, for a page that is only in categories without a heading, and for the templates Deity and Encounter. Until the user chooses, such a page is under its other heading, or under "Others". Everyday pages are not asked about. A page is under one heading only: the chosen one, or else the first in the table that does not ask. The choice is an item of its own, from data version 26 on. One made in the world counts in its campaigns until they choose their own. Headings that players make themselves are left for a later page for players.
 
 ## 6.7 Mandatory Core Rules
 

@@ -419,6 +419,8 @@ fn fill(s: &mut Store) -> Result<()> {
     }
     s.set_star(Scope::World(&world), &town, true)?;
     s.set_star(Scope::Campaign(&campaign), &king, true)?;
+    s.set_heading(Scope::World(&world), &town, Some(Heading::Places))?;
+    s.set_heading(Scope::Campaign(&campaign), &king, Some(Heading::Others))?;
 
     let old = s.save_image(b"an old drawing")?;
     let new = s.save_image(b"a new drawing")?;

@@ -1,6 +1,6 @@
 // The color and sign of what something is about: of categories, records, pins and
 // links. The colors themselves are in `theme.css`.
-import type { Category, Overview } from "./backend";
+import type { Category, ForPlayers, Heading, Overview, RecordRow } from "./backend";
 
 /** Lines in a square of 16. */
 const SIGNS = {
@@ -194,6 +194,24 @@ const CATEGORIES: Record<string, Look> = {
   campaign_archive: look("archive", "box"),
 };
 
+/** Of the headings that players have instead of the categories. */
+const HEADINGS: Record<Heading, Look> = {
+  player_characters: CATEGORIES.player_characters,
+  characters: CATEGORIES.characters,
+  places: CATEGORIES.world_atlas,
+  nations: CATEGORIES.nations_politics,
+  organizations: CATEGORIES.organizations_factions,
+  peoples: CATEGORIES.species_peoples,
+  nature: CATEGORIES.life_ecology,
+  history: CATEGORIES.history_chronology,
+  quests: CATEGORIES.party_investigations,
+  handouts: CATEGORIES.handouts_player_knowledge,
+  knowledge: CATEGORIES.world_overview,
+  beliefs: CATEGORIES.beliefs_mythology,
+  military: CATEGORIES.military_warfare,
+  others: PLAIN,
+};
+
 /** The ready templates say more about a page than where it is filed. */
 const TEMPLATES: Record<string, Look> = {
   character: look("people", "person"),
@@ -224,8 +242,6 @@ export function readLooks({
   maps,
 }: Pick<Overview, "categories" | "templates" | "records" | "maps">) {
   categoryLooks.clear();
-  recordLooks.clear();
-  plainLooks.clear();
   const filed = new Map<string, Look>();
   // Those above come first, and the ones below look like them.
   for (const category of categories) {
@@ -235,10 +251,24 @@ export function readLooks({
     for (const record of category.records) if (!filed.has(record)) filed.set(record, now);
   }
   const ready = new Map(templates.map((t) => [t.id, TEMPLATES[t.key ?? ""]]));
+  lookLike(records, maps, ({ id, template }) => ready.get(template ?? "") ?? filed.get(id));
+}
+
+/** The same for what players see. A category or template can be a secret, so only the
+ * heading gives a color. */
+export function readPlayerLooks({ headings, records, maps }: Pick<ForPlayers, "headings" | "records" | "maps">) {
+  const filed = new Map(headings.flatMap(({ key, records }) => records.map((r) => [r, HEADINGS[key]] as const)));
+  lookLike(records, maps, ({ id }) => (filed.get(id) === PLAIN ? undefined : filed.get(id)));
+}
+
+function lookLike(records: RecordRow[], maps: Overview["maps"], of: (record: RecordRow) => Look | undefined) {
+  recordLooks.clear();
+  plainLooks.clear();
   const pins = new Map(maps.flatMap((m) => m.pins).map((p) => [p.record, p.icon]));
   const drawn = new Set(maps.map((m) => m.record));
-  for (const { id, template } of records) {
-    const known = ready.get(template ?? "") ?? filed.get(id);
+  for (const record of records) {
+    const { id } = record;
+    const known = of(record);
     const pin = pins.get(id);
     const rest = pin !== undefined || drawn.has(id) ? look("place", drawn.has(id) ? "map" : "village") : PLAIN;
     const now = known ?? rest;
@@ -247,6 +277,7 @@ export function readLooks({
   }
 }
 
+export const lookOfHeading = (key: Heading) => HEADINGS[key];
 export const lookOfCategory = (id: string) => categoryLooks.get(id) ?? PLAIN;
 export const lookOf = (record: string | null | undefined) => recordLooks.get(record ?? "") ?? PLAIN;
 

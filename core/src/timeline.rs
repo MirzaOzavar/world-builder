@@ -24,6 +24,11 @@ impl Date {
             })
     }
 
+    /// Whether both can be the same day, as far as they are known.
+    pub(crate) fn is_about(&self, other: &Date) -> bool {
+        self.about(other).is_eq()
+    }
+
     pub(crate) fn fits(&self, months: &[Month]) -> bool {
         let Some(month) = self.month else {
             return self.day.is_none();

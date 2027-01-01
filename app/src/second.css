@@ -81,3 +81,33 @@ body[data-second] #page > :is(h1, .head, p):first-child { padding-right: 80px; }
   #page .head:first-child, #page > .banner + .head { flex-wrap: wrap; }
   #page .head h1 { flex: 1 0 100%; }
 }
+
+/* ---- what depends on a record ---- */
+.depends .kicker { display: flex; gap: 7px; align-items: center; margin: 0 0 4px; padding-right: 122px; color: var(--soft); font-size: 14px; }
+.depends .icon { flex: none; width: 16px; height: 16px; }
+#page .depends h1 { margin: 0 0 6px; font-size: 32px; }
+.depends h1 button { padding: 0; border: 0; background: none; text-align: left; font: inherit; color: inherit; overflow-wrap: anywhere; }
+.depends .hint { margin: 0; color: var(--soft); font-size: 14px; }
+.depends section { margin-top: 18px; }
+.depends h2 { display: flex; gap: 8px; align-items: center; margin: 0 0 6px; font: 600 17px var(--writing); color: var(--topic); }
+.depends h2 :is(small, em) { font: 13px var(--interface); color: var(--soft); }
+.depends h2 em { margin-left: auto; }
+.depends ul { list-style: none; margin: 0; padding: 0; border-radius: 9px; background: var(--field); overflow: hidden; }
+.depends li + li { border-top: 1px solid var(--line); }
+.depends li button { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; width: 100%; padding: 8px 12px; border: 0; border-radius: 0; background: none; text-align: left; }
+.depends li button:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--topic) 15%, var(--field)); }
+.depends li button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.depends li .icon, .depends .tags .icon { color: var(--topic); }
+.depends li strong { font-weight: 600; color: var(--topic); overflow-wrap: anywhere; }
+.depends li .end { max-width: 240px; font-size: 14px; text-align: right; }
+.depends li .end.gone { color: var(--attention); }
+.depends li .below { grid-column: 2 / 4; color: var(--soft); font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.depends li .below b { font-weight: 500; color: var(--text); }
+.depends .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.depends .tags button { display: inline-flex; gap: 7px; align-items: center; margin: 0; padding: 4px 11px; border-color: transparent; border-radius: 9px; background: var(--field); font-size: 14px; text-align: left; }
+.depends .tags button:hover { border-color: var(--topic, var(--accent)); }
+.depends .tags small { color: var(--soft); font-size: inherit; }
+.depends .tags b { font-weight: 600; color: var(--topic); }
+.depends details { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
+.depends summary { margin-bottom: 10px; color: var(--soft); font-size: 14px; cursor: pointer; }
+.depends summary:hover { color: var(--text); }

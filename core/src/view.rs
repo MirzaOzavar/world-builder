@@ -572,12 +572,10 @@ impl View<'_> {
             .collect())
     }
 
-    /// The file of the first picture of each record that has one. Only for the owner.
+    /// The file of the first picture of each record that has one, among those that the
+    /// viewer may see.
     pub fn first_pictures(&self) -> Result<HashMap<Id, String>> {
         let mut found = HashMap::new();
-        if self.viewer == Viewer::Player {
-            return Ok(found);
-        }
         for item in self.store.all("picture")? {
             let Body::Picture { record, .. } = item.body else {
                 continue;

@@ -632,10 +632,13 @@ export const texts = {
   playerViewHelp: "Shows only what players may see",
   leavePlayerView: "Back to writing",
   nothingOpen: "Nothing is open yet",
+  noMapForPlayers: "There is no map here yet.",
   nothingOpenText: "Everything is private until you open it with the eye beside a text, link, map or pin.",
   openMapTitle: (map: string) => `Show “${map}” to players?`,
   openMapText: (pins: number) =>
     `It has ${pins} ${pins === 1 ? "pin" : "pins"}. A pin that players see also shows them the name of its record.`,
+  openMapPicture: "Players see the picture of the map, with every name that is printed on it. To hide those, choose the clean map under “Layers” first.",
+  openMapClean: "Players see the clean map, as you do now, so no name that is printed on the picture.",
   openWithPins: "The map with all pins",
   openWithoutPins: "Only the map",
   showPin: "Show to players",
@@ -658,6 +661,8 @@ export const texts = {
     hide: "Hide everything",
     shown: (name: string) => `Players see what you chose of “${name}”.`,
     hidden: (name: string) => `Players see nothing that is written about “${name}”.`,
+    /** Of an open page. */
+    foundUnder: (categories: string) => `Players find this page under ${categories}. They see the names of these categories.`,
     known: "What is known",
     passage: "Show only these words to players",
     told: (name: string) => `Players see these words of “${name}”. They are under the tab “Players”.`,

@@ -71,12 +71,12 @@ async function show(link: HTMLElement, overview: Overview) {
   card.style.top = `${Math.max(GAP, below ? at.bottom + GAP : at.top - GAP - height)}px`;
 }
 
-/** What kind of page it is. Players do not hear of templates and categories. */
+/** What kind of page it is. Players do not hear of templates. */
 function kindOf(page: Page, { templates, categories, calendar }: Overview, forPlayers: boolean): string {
   const template = templates.find((t) => t.id === page.template)?.name;
   const category = categories.find((c) => page.categories.includes(c.id))?.name;
   const session = page.session && texts.session(page.session.number);
-  const kind = forPlayers ? undefined : (session ?? template ?? category);
+  const kind = forPlayers ? category : (session ?? template ?? category);
   return [kind, page.event && whenText(page.event.when, calendar)].filter(Boolean).join(" · ");
 }
 

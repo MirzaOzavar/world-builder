@@ -3,6 +3,7 @@
 // what is shown; the rest is told to `main`.
 import { backend, type Category, type Filed, type Named, type Overview, type RecordRow } from "./backend";
 import { addBox, folderBox, moveInto, pathLine, recordBox, showBoxes, showsBoxes, viewButtons } from "./boxes";
+import { countIn, without } from "./categories";
 import { carries, type Cargo, type Carried, type Place } from "./carry";
 import { offers, type Entry, type Menu } from "./context-menu";
 import { $, ask, askName, bin, button, make, withIcon } from "./dom";
@@ -820,19 +821,3 @@ export function starButton({ id, name }: Named, on: boolean, change: (work: () =
 
 /** Whether a record is of the open campaign, and not of its world. */
 const isOwn = ({ standing }: RecordRow) => standing === "own" || standing === "not_yet";
-
-/** A record in several of the subcategories counts once. */
-function countIn(overview: Overview, category: Category): number {
-  const start = overview.categories.indexOf(category);
-  const found = new Set(category.records);
-  for (const below of overview.categories.slice(start + 1)) {
-    if (below.depth <= category.depth) break;
-    below.records.forEach((r) => found.add(r));
-  }
-  return found.size;
-}
-
-function without(overview: Overview): RecordRow[] {
-  const somewhere = new Set(overview.categories.flatMap((c) => c.records));
-  return overview.records.filter((r) => !somewhere.has(r.id));
-}

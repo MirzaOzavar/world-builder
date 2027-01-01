@@ -87,7 +87,7 @@ import { setUpListEdge } from "./list-edge";
 import { listenForSteps, lookAgain, onlyFolderDiffers, Steps, type Step } from "./steps";
 import { endShaping, showShaping } from "./shape";
 import { texts } from "./texts";
-import { dropDown, nameTool, pressTool, setUpMapBar, showEditing, type Entry as BarEntry } from "./map-bar";
+import { dropDown, flatOr3d, nameTool, pressTool, setUpMapBar, showEditing, type Entry as BarEntry } from "./map-bar";
 import { dropUndo, offerUndo } from "./undo";
 import { eventLine, timelinePage } from "./timeline";
 import { setUpTips, withKeys } from "./tip";
@@ -1550,18 +1550,13 @@ function showMapTools(view: MapView | undefined) {
   showEditing(!!view);
   pressTools();
   const in3d = !!view && isIn3d(view.id);
-  const flatOr3d = $("map-3d");
-  flatOr3d.hidden = !view;
-  flatOr3d.replaceChildren(
-    ...[false, true].map((to) => {
-      const one = button(to ? texts.show3d : texts.show2d, () => {
-        if (!view || to === in3d) return;
-        setIn3d(view.id, to);
-        run(saveMap().then(refresh));
-      });
-      one.title = to ? texts.show3dHelp : texts.show2dHelp;
-      one.setAttribute("aria-pressed", String(to === in3d));
-      return one;
+  const dimensions = $("map-3d");
+  dimensions.hidden = !view;
+  dimensions.replaceChildren(
+    ...flatOr3d(in3d, (to) => {
+      if (!view) return;
+      setIn3d(view.id, to);
+      run(saveMap().then(refresh));
     }),
   );
   $("layers").hidden = !view;
@@ -1671,8 +1666,10 @@ async function showMap() {
   name.dataset.map = view?.id ?? "";
   $("add-map").hidden = !!view;
   if (view) withIcon(name, "map", view.name);
-  // Whoever shows the screen to players sees at once that they know this map.
-  if (view?.open) name.append(icon("eye"));
+  // Whoever shows the screen to players sees at once whether they know this map.
+  const seen = $("map-seen");
+  seen.hidden = !view;
+  if (view) seen.replaceChildren(eye(view.name, view.open, (to) => openMap(view, to)));
   const in3d = !!view && isIn3d(view.id);
   const clean = !!view && isClean(view.id);
   if (coast && coast.map !== view?.id) {
@@ -2095,10 +2092,12 @@ function openMap(map: MapView, open: boolean) {
     dialog.close();
     run(backend.setOpen(map.id, open, withPins).then(refresh));
   };
-  if (!open || !map.pins.length) return set(false)();
-  ask(texts.openMapTitle(map.name), texts.openMapText(map.pins.length), [
-    button(texts.openWithPins, set(true), "main"),
-    button(texts.openWithoutPins, set(false)),
+  if (!open) return set(false)();
+  const pins = map.pins.length;
+  ask(texts.openMapTitle(map.name), pins ? texts.openMapText(pins) : "", [
+    make("p", isClean(map.id) ? texts.openMapClean : texts.openMapPicture),
+    ...(pins ? [button(texts.openWithPins, set(true), "main")] : []),
+    button(texts.openWithoutPins, set(false), pins ? "" : "main"),
     button(texts.cancel, () => dialog.close()),
   ]);
 }
@@ -2685,7 +2684,7 @@ function setUp() {
   $("player-view").onclick = () => {
     // It has a name that may be secret.
     dropUndo();
-    run(saveAll().then(() => showPlayerView(overview.name, showError, afterPlayerView)));
+    run(saveAll().then(() => showPlayerView({ name: overview.name, inCampaign: !!overview.campaign }, showError, afterPlayerView)));
   };
   document.addEventListener("keydown", (event) => {
     if (!event.shiftKey || !(event.ctrlKey || event.metaKey) || event.code !== "KeyH") return;

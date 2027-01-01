@@ -1,13 +1,17 @@
-// What players may see, on a screen of its own, for showing it at the table.
+// What players may see, on a screen of its own, for showing it at the table. It looks like
+// the one for writing, without anything to change.
 // Everything here comes from the player's side of the core, so a private text
 // never reaches this screen.
 import { backend, type Page } from "./backend";
-import { $, button, make } from "./dom";
+import { $, button, make, withIcon } from "./dom";
 import { KEYS } from "./keys";
-import { icon, lookOf, paint, readLooks } from "./look";
+import { icon, lookOf, lookOfCategory, paint, readLooks } from "./look";
 import { placeOf } from "./lines";
 import type { MapScreen } from "./map";
+import { dropDown, flatOr3d } from "./map-bar";
+import { isWide, nameWiden, widenPage } from "./panel";
 import { readOnlyBanner } from "./pictures";
+import { PlayerList } from "./player-list";
 import { Reading } from "./reading";
 import { chooseByKeys, resultsPage } from "./results";
 import { Coast, drawBridges } from "./coast-map";
@@ -26,10 +30,14 @@ const reading = new Reading();
 const HERE = "";
 
 /** `left` is called when the owner goes back to writing. */
-export async function showPlayerView(world: string, onError: (error: unknown) => void, left: () => void) {
+export async function showPlayerView(
+  { name: world, inCampaign }: { name: string; inCampaign: boolean },
+  onError: (error: unknown) => void,
+  left: () => void,
+) {
   const all = await backend.forPlayers();
-  // A template or category can be a secret, so they give no color here.
-  readLooks({ ...all, categories: [], templates: [] });
+  // A template can be a secret, so it gives no color here.
+  readLooks({ ...all, templates: [] });
   const byName = new Intl.Collator("tr");
   all.records.sort((a, b) => byName.compare(a.name, b.name));
   const run = (work: Promise<unknown>) => void work.catch(onError);
@@ -37,7 +45,7 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
   let turn = 0;
 
   const screen = $("players");
-  const top = make("div", "", "top");
+  const top = make("header", "", "top");
   const search = make("input");
   search.type = "search";
   search.placeholder = texts.search;
@@ -49,49 +57,63 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
   );
   const ways = make("div", "", "steps");
   ways.append(...steps.buttons);
-  top.append(make("strong", world), ways, search, button(texts.leavePlayerView, () => leave(left)));
-  const list = make("ul");
+  const sign = withIcon(make("span", "", "here"), "eye", texts.playerView);
+  top.append(make("strong", world), ways, search, sign, button(texts.leavePlayerView, () => leave(left)));
+  const list = new PlayerList(all, inCampaign, (id) => run(open(id)));
   const area = make("div", "", "area");
   const drawing = make("div", "", "drawing");
-  const maps = make("select");
-  maps.setAttribute("aria-label", texts.mapName);
-  maps.hidden = all.maps.length < 2;
   const panel = make("div", "", "panel");
   const scroll = make("div", "", "scroll");
   const page = make("div", "", "page");
   scroll.append(page);
+  const widen = button("", () => {
+    widenPage(!isWide());
+    nameWiden(widen);
+    show(!panel.hidden);
+  });
+  nameWiden(widen);
   const close = button("", () => closePage(), "close");
   close.append(icon("close"));
   close.title = texts.closePage;
   close.setAttribute("aria-label", texts.closePage);
-  // Without a map there is nothing to see behind the page.
-  close.hidden = !all.maps.length;
-  area.classList.toggle("no-map", !all.maps.length);
-  panel.append(scroll, close);
-  // The same choice as for writing.
-  const other = button("", () => {
-    const view = shownView();
-    setIn3d(view.id, !isIn3d(view.id));
-    run(showMap());
-  });
-  const tools = make("div", "", "tools");
-  tools.append(maps, other);
-  other.hidden = !all.maps.length;
+  const controls = make("div", "", "controls");
+  controls.append(widen, close);
+  panel.append(scroll, controls);
+  /** The map that is shown or about to be. */
+  let chosen = all.maps[0]?.id as string | undefined;
+  // The same buttons as for writing, as far as they change nothing.
+  const bar = make("div", "", "map-bar");
+  const row = make("div", "", "map-row");
+  const maps = button("", () => {});
+  maps.title = texts.chooseMap;
+  const dimensions = make("div", "", "map-3d");
+  dimensions.setAttribute("role", "group");
+  dimensions.setAttribute("aria-label", texts.dimensions);
+  row.append(maps, make("i", "", "between"), dimensions);
+  dropDown(maps, () =>
+    all.maps.map((m) => ({
+      text: m.name,
+      on: m.id === chosen,
+      does: () => {
+        if (m.id === chosen) return;
+        chosen = m.id;
+        steps.changeMap(m.name);
+        run(showMap());
+      },
+    })),
+  );
   const day = todayForPlayers(all, (record) => run(open(record)));
-  area.append(drawing, tools, ...(day ? [day] : []), panel);
-  screen.replaceChildren(top, list, area);
+  bar.append(...(all.maps.length ? [row] : []), ...(day ? [day] : []));
+  area.append(drawing, ...(all.maps.length ? [] : [make("p", texts.noMapForPlayers, "no-map")]), bar, panel);
+  screen.replaceChildren(top, list.element, area);
   screen.hidden = false;
   behind(true);
 
   const show = (open: boolean) => {
     panel.hidden = !open;
+    area.classList.toggle("with-page", open);
     const covers = () => panel.getBoundingClientRect().right - drawing.getBoundingClientRect().left;
     map?.cover(open ? covers() : 0);
-  };
-  const markOpen = (id?: string) => {
-    for (const entry of list.querySelectorAll("button")) {
-      entry.setAttribute("aria-current", String(entry.dataset.record === id));
-    }
   };
   const closePage = () => {
     turn++;
@@ -100,7 +122,7 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
     reading.close();
     page.replaceChildren();
     search.value = "";
-    markOpen();
+    list.mark();
     show(false);
     map?.mark();
     if (back) run(showMapOf(back));
@@ -108,8 +130,8 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
   /** The map as it was when the user left this step. */
   const showMapOf = async (step: Step) => {
     const mine = turn;
-    if (step.map && step.map !== maps.value) {
-      maps.value = step.map;
+    if (step.map && step.map !== chosen) {
+      chosen = step.map;
       await showMap();
     }
     await map?.ready;
@@ -117,14 +139,14 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
   };
   const showItsPin = (record: string, clicked?: string, back?: Step) => {
     const pins = all.maps.flatMap((m) => m.pins.filter((p) => p.record === record).map((p) => ({ id: p.id, map: m.id })));
-    const found = pins.find((p) => p.id === clicked) ?? pins.find((p) => p.map === maps.value) ?? pins[0];
+    const found = pins.find((p) => p.id === clicked) ?? pins.find((p) => p.map === chosen) ?? pins[0];
     if (back?.map) {
       const mine = turn;
       return run(showMapOf(back).then(() => mine === turn && map?.mark(...(found ? [found.id] : []))));
     }
     if (!found) return map?.mark();
-    const change = found.map !== maps.value;
-    if (change) maps.value = found.map;
+    const change = found.map !== chosen;
+    if (change) chosen = found.map;
     const mine = turn;
     run(
       (change ? showMap() : Promise.resolve(map?.ready)).then(() => {
@@ -145,6 +167,15 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
     search.value = what.search;
     run(find(++turn));
   };
+  /** The categories of a page, each of which leads there. */
+  const under = ({ categories }: Page) => {
+    const line = make("div", "", "meta-line");
+    for (const { id, name } of all.categories.filter((c) => categories.includes(c.id))) {
+      const look = lookOfCategory(id);
+      line.append(withIcon(paint(button("", () => list.openCategory(id), "in"), look), look.sign, name));
+    }
+    return line.childElementCount ? [line] : [];
+  };
   const open = async (id: string, pin?: string) => {
     const mine = ++turn;
     const found: Page = await backend.page(id, true);
@@ -152,31 +183,21 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
     steps.leave();
     const back = steps.arrive({ record: id }, HERE, found.name);
     search.value = "";
-    markOpen(id);
+    list.mark(id);
     reading.close();
     const [first, ...pictures] = found.pictures;
     paint(page, lookOf(id));
     page.replaceChildren(
       ...(first ? [readOnlyBanner(first)] : []),
       make("h1", found.name),
+      ...under(found),
       ...reading.show({ ...found, pictures }, all, (to) => run(open(to))),
     );
     scroll.scrollTop = back?.scroll ?? 0;
     show(true);
     showItsPin(id, pin, back);
   };
-  list.replaceChildren(
-    ...all.records.map((record) => {
-      const look = lookOf(record.id);
-      const item = paint(make("li"), look);
-      const entry = button("", () => run(open(record.id)));
-      entry.append(icon(look.sign), make("span", record.name));
-      entry.dataset.record = record.id;
-      item.append(entry);
-      return item;
-    }),
-  );
-  const shownView = () => all.maps.find((m) => m.id === maps.value) ?? all.maps[0];
+  const shownView = () => all.maps.find((m) => m.id === chosen) ?? all.maps[0];
   /** Counts the maps, because loading what 3D needs can take a moment. */
   let drawn = 0;
   let drawnMap: string | undefined;
@@ -187,8 +208,13 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
     map = drawnMap = undefined;
     if (!view) return;
     const in3d = isIn3d(view.id);
-    other.textContent = in3d ? texts.show2d : texts.show3d;
-    other.title = in3d ? texts.show2dHelp : texts.show3dHelp;
+    withIcon(maps, "map", view.name);
+    dimensions.replaceChildren(
+      ...flatOr3d(in3d, (to) => {
+        setIn3d(view.id, to);
+        run(showMap());
+      }),
+    );
     if (in3d) await load3d();
     if (mine !== drawn || screen.hidden) return;
     // As it is shown to the owner, if there is a clean map already.
@@ -221,16 +247,11 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
       if (view.party) now.stand({ at: placeOf(view.party), title: texts.party });
     }
     // Only one that players may see is among these.
-    const chosen = coast && view.political.find((p) => p.id === politicalOf(view.id));
-    if (!chosen) return;
-    const political = await Political.open(chosen, coast, { onError: () => {} });
+    const painted = coast && view.political.find((p) => p.id === politicalOf(view.id));
+    if (!painted) return;
+    const political = await Political.open(painted, coast, { onError: () => {} });
     political.close();
     if (map === now) now.lay(political);
-  };
-  maps.append(...all.maps.map((m) => new Option(m.name, m.id)));
-  maps.onchange = () => {
-    steps.changeMap(shownView().name);
-    run(showMap());
   };
   run(showMap());
   search.oninput = () => run(find(++turn));
@@ -250,7 +271,7 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
     steps.leave();
     const back = steps.arrive({ search: query }, HERE, texts.searchFor(query));
     reading.close();
-    markOpen();
+    list.mark();
     page.style.removeProperty("--topic");
     page.replaceChildren(...resultsPage(query, hits, (hit) => run(open(hit.id))));
     searched = query;
@@ -261,14 +282,13 @@ export async function showPlayerView(world: string, onError: (error: unknown) =>
   if (all.maps.length) {
     steps.arrive("nothing", HERE, shownView().name);
     show(false);
-  }
-  else if (all.records[0]) await open(all.records[0].id);
+  } else if (all.records[0]) await open(all.records[0].id);
   else page.replaceChildren(make("h1", texts.nothingOpen), make("p", texts.nothingOpenText));
 }
 
 /** What is behind the screen cannot be reached with the keyboard either. */
 function behind(covered: boolean) {
-  document.querySelectorAll<HTMLElement>("header, nav, main").forEach((part) => (part.inert = covered));
+  document.querySelectorAll<HTMLElement>("body > :is(header, nav, main)").forEach((part) => (part.inert = covered));
 }
 
 function leave(then: () => void) {

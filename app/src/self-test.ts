@@ -419,13 +419,13 @@ async function steps() {
     const named = () => shown().filter((b) => b.querySelector("span")!.getClientRects().length).length;
     try {
       const places: string[] = [];
-      for (let width = 2000; width >= 800; width -= 40) {
+      for (let width = 2400; width >= 800; width -= 40) {
         header.style.width = `${width}px`;
         window.dispatchEvent(new Event("resize"));
         fits();
         const place = header.dataset.names!;
         if (places.at(-1) !== place) places.push(place);
-        equal(named(), place === "none" ? 0 : 9, `names in ${width} pixels`);
+        equal(named(), place === "none" ? 0 : shown().length, `names in ${width} pixels`);
       }
       // The widest it can become: a question from the other computer as well.
       attention.hidden = false;

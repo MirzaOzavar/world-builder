@@ -25,6 +25,7 @@ const TOOLS = {
   replace: { color: "nature", sign: "replace", text: texts.replace, keys: KEYS.replace },
   gaps: { color: "faith", sign: "gap", text: texts.gaps },
   contradictions: { color: "war", sign: "unequal", text: texts.contradictions },
+  random: { color: "economy", sign: "die", text: texts.randomGenerator },
   trash: { color: "archive", sign: "trash", text: texts.trash },
 } satisfies Record<string, Tool>;
 export type ToolName = keyof typeof TOOLS;

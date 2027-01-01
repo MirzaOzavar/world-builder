@@ -15,6 +15,7 @@ pub enum MatchKind {
     Record,
     Combat,
     Creature,
+    RandomTable,
     Category,
     Campaign,
     Note,
@@ -224,6 +225,18 @@ impl View<'_> {
             {
                 let text = format!("{about}\n{text}");
                 add(MatchKind::Creature, &creature.id, name, text);
+            }
+        }
+        for table in self.random_tables()? {
+            if let Body::RandomTable {
+                name,
+                people,
+                entries,
+                ..
+            } = &table.body
+            {
+                let text = format!("{people}\n{entries}");
+                add(MatchKind::RandomTable, &table.id, name, text);
             }
         }
         for row in self.categories()? {

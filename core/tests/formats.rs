@@ -64,6 +64,7 @@ fn every_version_has_a_sample_with_every_kind_of_item() {
         // of a session with 19, the place of the party with 20, and the date of
         // today with 21. What only some players see came with 25,
         // and the headings under which they find records with 26.
+        // Random tables came with 27.
         let expected = match version {
             ..4 => 19,
             4 => 20,
@@ -77,7 +78,8 @@ fn every_version_has_a_sample_with_every_kind_of_item() {
             20 => 31,
             21..25 => 32,
             25 => 33,
-            _ => 34,
+            26 => 34,
+            _ => 35,
         };
         assert_eq!(kinds.len(), expected, "version {version}: {kinds:?}");
     }
@@ -396,7 +398,7 @@ fn what_was_open_stays_open_to_every_player_since_the_twenty_fifth_version() {
 }
 
 #[test]
-fn the_name_of_a_pin_can_be_written_over_the_map_since_the_twenty_seventh_version() {
+fn the_name_of_a_pin_can_be_written_over_the_map_since_the_twenty_eighth_version() {
     for version in 1..=DATA_VERSION {
         let s = setup();
         let dir = s.dir.path().join("old");
@@ -409,7 +411,7 @@ fn the_name_of_a_pin_can_be_written_over_the_map_since_the_twenty_seventh_versio
                 unreachable!()
             };
             let curve = lettering.map(|l| l.curve);
-            assert_eq!(curve, (version >= 27).then_some(-40));
+            assert_eq!(curve, (version >= 28).then_some(-40));
         }
     }
 }

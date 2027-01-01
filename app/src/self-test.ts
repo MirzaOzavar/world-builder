@@ -5986,15 +5986,22 @@ async function steps() {
     await until("undone", waits);
 
     // Only one of two players learns it, and the other does not hear of it.
-    const heroes = state().overview.categories.find((c) => c.key === "player_characters")!.id;
-    const [mira, toren] = [await backend.addRecord("Mira", null, heroes), await backend.addRecord("Toren", null, heroes)];
+    const [mira, toren] = [await backend.addRecord("Mira"), await backend.addRecord("Toren")];
     click("#timeline");
     await until("another page", () => heading() !== texts.playersKnow);
     click("#knowledge");
-    await until("the players", () => heading() === texts.playersKnow && state().overview.campaign!.players.length >= 2);
+    await until("the list", () => heading() === texts.playersKnow && state().overview.records.some((r) => r.id === toren));
+    const before = state().overview.campaign!.players.length;
     const who = (name: string) => [...document.querySelectorAll<HTMLElement>("#ask[open] .who label")].find((l) => l.textContent === name)!.querySelector("input")!;
     click(".secrets button", texts.learnedWhen);
     await until("who they are", () => document.querySelector("#ask[open] .who"));
+    // They are no players yet, and become some right here.
+    for (const name of ["Mira", "Toren"]) {
+      fill("#ask .add-player input", name);
+      click("#ask .add-player button", texts.add);
+      await until(name, () => [...document.querySelectorAll("#ask[open] .who .one")].some((l) => l.textContent === name));
+    }
+    await until("the players", () => state().overview.campaign!.players.length === before + 2);
     equal([who(texts.who.all).checked, who("Mira").checked], [true, true], "all of them at first");
     for (const { name } of state().overview.campaign!.players) if (name !== "Mira") who(name).click();
     equal([who(texts.who.all).checked, who("Mira").checked, who("Toren").checked], [false, true, false], "only one");

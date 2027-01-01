@@ -31,7 +31,7 @@ const HERE = "";
 
 /** `left` is called when the owner goes back to writing. */
 export async function showPlayerView(
-  who: { name: string; inCampaign: boolean; players: Named[] },
+  who: { name: string; inCampaign: boolean; players: Named[] | undefined },
   onError: (error: unknown) => void,
   left: () => void,
   /** The player through whose eyes it is, and what was open through those before. */
@@ -63,9 +63,10 @@ export async function showPlayerView(
   ways.append(...steps.buttons);
   const sign = withIcon(make("span", "", "here"), "eye", texts.playerView);
   const eyes = make("select");
-  eyes.append(new Option(texts.who.all, ""), ...who.players.map((p) => new Option(p.name, p.id)));
+  eyes.append(new Option(texts.who.all, ""), ...(who.players ?? []).map((p) => new Option(p.name, p.id)));
   eyes.value = player ?? "";
-  eyes.title = texts.who.eyes;
+  eyes.disabled = !who.players?.length;
+  eyes.title = eyes.disabled ? texts.who.noEyes : texts.who.eyes;
   eyes.setAttribute("aria-label", texts.who.eyes);
   eyes.onchange = () => {
     turn++;
@@ -74,7 +75,7 @@ export async function showPlayerView(
     map = undefined;
     run(showPlayerView(who, onError, left, { player: eyes.value || undefined, record: opened, map: chosen }));
   };
-  if (who.players.length) sign.append(eyes);
+  if (who.players) sign.append(eyes);
   top.append(make("strong", world), ways, search, sign, button(texts.leavePlayerView, () => leave(left)));
   const list = new PlayerList(all, inCampaign, (id) => run(open(id)));
   const area = make("div", "", "area");

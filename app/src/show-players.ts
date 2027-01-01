@@ -84,7 +84,7 @@ export async function askShow(page: Page, { overview, campaigns, change }: Optio
   // Everyday pages go where they belong without a question.
   const headings = parts.length && (asks || byHand) ? headingList(page.name, heading, (to) => ((heading = to), adapt())) : undefined;
   const moves = () => !!headings && chosen.size > 0 && heading !== foundNow;
-  const who = whoList(players, common(), (to) => {
+  const who = whoList(players ?? [], common(), (to) => {
     for (const id of chosen.keys()) chosen.set(id, to);
     forNew = to;
     adapt();
@@ -136,7 +136,7 @@ export async function askShow(page: Page, { overview, campaigns, change }: Optio
   const form = make("form");
   const found = headings ? [] : [texts.showing.foundUnder(texts.headings[foundNow])];
   const hints = parts.length ? [...found, texts.showing.later, ...(campaigns ? [texts.showing.world(campaigns)] : [])] : [];
-  form.append(...(parts.length && players.length ? [who.element] : []), ...(headings ? [headings] : []), list, ...hints.map((h) => make("small", h)), buttons);
+  form.append(...(parts.length && players ? [who.element] : []), ...(headings ? [headings] : []), list, ...hints.map((h) => make("small", h)), buttons);
   form.onsubmit = (event) => {
     event.preventDefault();
     dialog.close();
@@ -167,7 +167,7 @@ function headingList(name: string, start: Heading, changed: (to: Heading) => voi
 }
 
 /** Shows some words of a page to players, and nothing else of it. */
-export function tellPlayers(page: { id: string; name: string }, words: string, players: Named[], change: Options["change"]) {
+export function tellPlayers(page: { id: string; name: string }, words: string, players: Named[] | undefined, change: Options["change"]) {
   const tell = (to: Seen) =>
     change(async () => {
       const [section, before] = await backend.tellPlayers(page.id, words, to);
@@ -175,6 +175,6 @@ export function tellPlayers(page: { id: string; name: string }, words: string, p
       const some = namesOf(to, players);
       offerUndo(some ? texts.who.told(some, page.name) : texts.showing.told(page.name), () => change(undo));
     });
-  if (!players.length) return tell(EVERYONE);
+  if (!players) return tell(EVERYONE);
   askWho(texts.who.passage, `“${words.trim()}”`, players, EVERYONE, tell, false);
 }

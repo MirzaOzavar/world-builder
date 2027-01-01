@@ -468,6 +468,8 @@ export const backend = {
   /** All or none. `under` also changes where players find the record. */
   showParts: (parts: [id: string, to: Seen][], under?: { record: string; heading: Heading | null }) =>
     call<void>("show_parts", { parts, under: under ?? null }),
+  /** Makes a page the character of a player of the open campaign. */
+  addPlayer: (record: string) => call<void>("add_player", { record }),
   /** Gives back the text that the passage is in now, and what it said before, if it was there. */
   tellPlayers: (record: string, passage: string, to: Seen) =>
     call<[section: string, before: string | null]>("tell_players", { record, passage, to }),

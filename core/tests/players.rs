@@ -389,6 +389,32 @@ fn only_the_chosen_players_see_it_and_nobody_else_hears_of_it() {
 }
 
 #[test]
+fn a_page_becomes_a_player_also_without_the_category() {
+    let mut t = table();
+    let [first, second] = t.campaigns.clone();
+    let pc = &mut t.s.pc;
+    let hero = pc.add(record(&t.world, "Mira")).unwrap();
+    let names = |pc: &Store, campaign: &str| -> Vec<String> {
+        let view = pc.view(Scope::Campaign(campaign), Viewer::Owner).unwrap();
+        let all = view.player_characters().unwrap().into_iter();
+        all.map(|p| p.name).collect()
+    };
+    assert!(names(pc, &first).is_empty());
+    pc.add_player(&first, &hero).unwrap();
+    assert_eq!(names(pc, &first), ["Mira"]);
+    assert!(names(pc, &second).is_empty(), "another party");
+
+    pc.delete(&category_id(&second, "player_characters"))
+        .unwrap();
+    for name in ["Mira", "Toren"] {
+        let hero = pc.add(record(&t.world, name)).unwrap();
+        pc.add_player(&second, &hero).unwrap();
+    }
+    assert_eq!(names(pc, &second), ["Mira", "Toren"]);
+    assert!(pc.add_player(&second, "nobody").is_err());
+}
+
+#[test]
 fn some_players_can_know_a_secret_or_a_passage() {
     let mut t = table();
     let [first, _] = t.campaigns.clone();

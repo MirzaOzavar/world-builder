@@ -7,6 +7,7 @@ use crate::model::{
     Body, CampaignMode, Change, Content, Home, Id, Item, Progress, Standing, Visibility, id_for,
     new_id,
 };
+use crate::players::Audience;
 use crate::store::Store;
 use crate::view::{Named, Scope, Shown, View, Viewer};
 use crate::{Error, Result, index};
@@ -386,15 +387,15 @@ impl Store {
     }
 
     /// Marks a text as something the players of a campaign do not know, or that
-    /// they learned, in a session or not. They see what they know and nothing else.
+    /// all or some of them learned, in a session or not. They see what they know and nothing else.
     pub fn set_secret(
         &mut self,
         campaign: &str,
         section: &str,
-        known: bool,
+        known_to: Audience,
         learned_in: Option<&str>,
     ) -> Result<()> {
-        let learned_in = learned_in.filter(|_| known);
+        let learned_in = learned_in.filter(|_| known_to != Audience::Nobody);
         self.atomically(|s| {
             {
                 let view = s.view(Scope::Campaign(campaign), Viewer::Owner)?;
@@ -410,7 +411,7 @@ impl Store {
                     learned_in: learned_in.map(String::from),
                 },
             )?;
-            s.show_parts(Scope::Campaign(campaign), &[(section.into(), known)])
+            s.show_parts(Scope::Campaign(campaign), &[(section.into(), known_to)])
         })
     }
 
@@ -1111,6 +1112,7 @@ impl View<'_> {
                 | Body::Card { .. }
                 | Body::Happening { .. }
                 | Body::Secret { .. }
+                | Body::ShownTo { .. }
                 | Body::Party { .. }
                 | Body::Today { .. }
                 | Body::Star { .. }
@@ -1130,7 +1132,7 @@ impl View<'_> {
     /// in a campaign its own. Players see none.
     pub fn campaign_labels(&self, record: &str) -> Result<Vec<CampaignLabel>> {
         let mut found = vec![];
-        if self.viewer() == Viewer::Player || self.item(record)?.is_none() {
+        if self.viewer() != Viewer::Owner || self.item(record)?.is_none() {
             return Ok(found);
         }
         for membership in self.store.children("membership", record)? {

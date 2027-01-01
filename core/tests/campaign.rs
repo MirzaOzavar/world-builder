@@ -714,9 +714,11 @@ fn a_campaign_knows_what_its_players_learned_and_when() {
         secrets.map(|s| (title(&s), s.learned_in)).collect()
     };
     let pair = |title: &str, learned: Option<&Id>| (title.to_string(), learned.cloned());
-    pc.set_secret(&main, &truth, false, None).unwrap();
-    pc.set_secret(&main, &clue, false, None).unwrap();
-    pc.set_secret(&main, &truth, true, Some(&session)).unwrap();
+    pc.set_secret(&main, &truth, Audience::Nobody, None)
+        .unwrap();
+    pc.set_secret(&main, &clue, Audience::Nobody, None).unwrap();
+    pc.set_secret(&main, &truth, Audience::Everyone, Some(&session))
+        .unwrap();
     let expected = [pair("The truth", Some(&session)), pair("The ring", None)];
     assert_eq!(list(pc, &main), expected);
     let page = pc
@@ -728,14 +730,21 @@ fn a_campaign_knows_what_its_players_learned_and_when() {
     assert_eq!(page.learned[0].record.id, x.king);
 
     // Each campaign has its own players, and nobody else hears of it.
-    pc.set_secret(&second, &truth, false, None).unwrap();
+    pc.set_secret(&second, &truth, Audience::Nobody, None)
+        .unwrap();
     assert_eq!(list(pc, &second), [pair("The truth", None)]);
-    assert!(pc.set_secret(&second, &clue, false, None).is_err());
     assert!(
-        pc.set_secret(&second, &truth, true, Some(&session))
+        pc.set_secret(&second, &clue, Audience::Nobody, None)
             .is_err()
     );
-    assert!(pc.set_secret(&main, &truth, true, Some(&x.king)).is_err());
+    assert!(
+        pc.set_secret(&second, &truth, Audience::Everyone, Some(&session))
+            .is_err()
+    );
+    assert!(
+        pc.set_secret(&main, &truth, Audience::Everyone, Some(&x.king))
+            .is_err()
+    );
     let players = pc.view(scope, Viewer::Player).unwrap();
     assert!(players.secrets().unwrap().is_empty());
     let known: Vec<_> = pc
@@ -752,7 +761,7 @@ fn a_campaign_knows_what_its_players_learned_and_when() {
     pc.restore_from_trash(&truth).unwrap();
     pc.forget_secret(&main, &clue).unwrap();
     assert_eq!(list(pc, &main), expected[..1]);
-    pc.set_secret(&main, &clue, false, None).unwrap();
+    pc.set_secret(&main, &clue, Audience::Nobody, None).unwrap();
     assert_eq!(list(pc, &main), expected);
     x.s.pc.sync(&x.s.cloud).unwrap();
     x.s.mac.sync(&x.s.cloud).unwrap();

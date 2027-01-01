@@ -3,7 +3,7 @@ import { backend, type OtherName, type Page } from "./backend";
 import { detailsText, NOTHING_SAID, periodInputs } from "./details";
 import { $, ask, button, labelled, make } from "./dom";
 import type { FieldsOptions } from "./fields";
-import { eye } from "./marks";
+import { eyeOf } from "./marks";
 import { texts } from "./texts";
 
 export function namesLine(page: Page, options: FieldsOptions): HTMLElement {
@@ -17,7 +17,7 @@ export function namesLine(page: Page, options: FieldsOptions): HTMLElement {
     chip.append(
       button(other.name, () => askOtherName(page, other, options)),
       ...(said ? [make("small", said)] : []),
-      eye(other.name, other.open, (open) => options.change(() => backend.setOpen(other.id, open))),
+      eyeOf(other.name, other, options),
       remove,
     );
     line.append(chip);

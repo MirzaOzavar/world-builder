@@ -613,7 +613,7 @@ ${b(texts.startOver)}, behind the three dots, gives everybody their hit points b
     id: "players",
     title: "What players see and know",
     sign: "eye",
-    words: "secret hidden private visible share screen reveal clue player view show hide",
+    words: "secret hidden private visible share screen reveal clue player view show hide single one some who",
     text: `
 **Everything is private until you open it.** Nothing you write is shown to players by accident.
 
@@ -627,6 +627,12 @@ Without any chosen part the page is hidden again. Do it in a campaign, and only 
 ## Show only what they found out
 A large page often says much more than the players know. Select the words they learned and click the eye in the small bar above them. Eä puts a copy under the tab **Players** of the page, in the text “${texts.showing.known}”. Players see that text and nothing else of the page. You can write in it as in any other.
 
+## Show something to some players only
+In a campaign with pages under **Player Characters**, ${b(texts.showing.open)} and the eye above selected words also ask who sees it. So does a secret that was learned.
+- **${texts.who.all}** is everybody, also those who join later.
+- Remove that tick and choose single players below it. The others do not hear of it: not in the lists, not in the search.
+- Beside a text, link, date, picture or map, click the eye with the right mouse button to choose. An eye with a number is open to that many players; a click on it shows who they are.
+
 ## Show single things
 - Click the crossed-out eye beside a text, link, date or picture. An open eye means that players may see it.
 - The eye among the buttons above a map asks whether to show the map alone or with all of its pins. Names that are printed on the picture are seen with it. The clean map, under ${b(texts.layers)}, has none of them.
@@ -635,7 +641,7 @@ A large page often says much more than the players know. Select the words they l
 ## The player view
 ${b(texts.playerView)} at the top right shows only what is open. You can turn your screen to the table or show it on a second one. ${b(texts.leavePlayerView)} ends it. ${show("player-view")}
 
-It looks like your own screen, without anything to change. A green sign at the top says which of the two you see.
+It looks like your own screen, without anything to change. A green sign at the top says which of the two you see. In a campaign you choose there through whose eyes you look: **${texts.who.all}** shows only what everybody sees, a name also what that player alone knows.
 
 - On the left are your categories, as a list or as boxes. Only those in which something is open are there, and the numbers count only what is open. Players read the names of these categories, so a page in “Traitors” says a lot. ${b(texts.showing.open)} tells you where they will find a page.
 - The maps that are open can be moved, zoomed and seen in 2D and 3D, with the pins that are open.
@@ -646,7 +652,7 @@ Look at it before a session: what you do not see there, your players do not see 
 ## Secrets and clues
 1. In a campaign, click the key beside a text to mark it as a secret or clue. The player view hides it.
 2. ${b(texts.playersKnow)} lists all of them, first those that are still secret. ${show("knowledge")}
-3. When the players find one out, choose ${b(texts.learnedWhen)} and the session, or ${b(texts.known)}. From then on the player view shows it to all players.
+3. When the players find one out, choose ${b(texts.learnedWhen)} and the session, or ${b(texts.known)}. From then on the player view shows it, to all players or to those you ticked.
 
 ${b(texts.notLearned)} hides it again. A secret that you open with the eye counts as known too.
 

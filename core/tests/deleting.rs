@@ -85,7 +85,7 @@ impl Sample {
         pc.create(scope, link, false).unwrap();
         let session = pc.create_session(&campaign, "First evening").unwrap();
         pc.add_stop(&campaign, &session, &guest).unwrap();
-        pc.set_secret(&campaign, &text, true, Some(&session))
+        pc.set_secret(&campaign, &text, Audience::Everyone, Some(&session))
             .unwrap();
         pc.add(Body::Note {
             world: Some(self.world.clone()),

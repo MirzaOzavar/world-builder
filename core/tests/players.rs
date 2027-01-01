@@ -2,6 +2,7 @@
 //! invented.
 
 mod common;
+use Audience::{Everyone, Nobody, Only};
 use common::*;
 use world_builder_core::*;
 
@@ -55,7 +56,7 @@ fn only_the_chosen_parts_are_shown_and_only_to_the_players_of_this_campaign() {
     let [first, second] = t.campaigns.clone();
     let [description, cellar] = t.parts.clone();
     let here = Scope::Campaign(&first);
-    let shown = vec![(description.clone(), true), (cellar.clone(), false)];
+    let shown = vec![(description.clone(), Everyone), (cellar.clone(), Nobody)];
     t.s.pc.show_parts(here, &shown).unwrap();
     let seen = |t: &Table, scope| texts(&t.s.pc, scope, Viewer::Player, &t.town);
     assert_eq!(
@@ -67,14 +68,14 @@ fn only_the_chosen_parts_are_shown_and_only_to_the_players_of_this_campaign() {
     assert!(seen(&t, Scope::World(&t.world)).is_empty());
 
     // One that is not there leaves the others as they were.
-    let wrong = vec![(description, false), ("nothing".into(), true)];
+    let wrong = vec![(description, Nobody), ("nothing".into(), Everyone)];
     assert!(t.s.pc.show_parts(here, &wrong).is_err());
     assert_eq!(seen(&t, here).len(), 1);
 
     // In the world it holds for every campaign that follows it.
     let world = t.world.clone();
     t.s.pc
-        .show_parts(Scope::World(&world), &[(cellar, true)])
+        .show_parts(Scope::World(&world), &[(cellar, Everyone)])
         .unwrap();
     assert_eq!(
         seen(&t, Scope::Campaign(&second)),
@@ -90,7 +91,7 @@ fn a_passage_is_told_alone_and_stays_in_its_campaign() {
     let town = t.town.clone();
     let told =
         t.s.pc
-            .tell_players(here, &town, " It has a well. ")
+            .tell_players(here, &town, " It has a well. ", Everyone)
             .unwrap();
     assert_eq!(told.before, None);
     let seen = |t: &Table, scope| texts(&t.s.pc, scope, Viewer::Player, &t.town);
@@ -102,7 +103,7 @@ fn a_passage_is_told_alone_and_stays_in_its_campaign() {
 
     // The next one joins it, and the same one again changes nothing.
     for passage in ["It has", "It has"] {
-        let next = t.s.pc.tell_players(here, &town, passage).unwrap();
+        let next = t.s.pc.tell_players(here, &town, passage, Everyone).unwrap();
         assert_eq!(next.section, told.section);
     }
     assert_eq!(
@@ -126,9 +127,12 @@ fn what_the_world_tells_stays_apart_from_what_a_campaign_tells() {
     let here = Scope::Campaign(&first);
     let of_world =
         t.s.pc
-            .tell_players(Scope::World(&world), &town, "It is old.")
+            .tell_players(Scope::World(&world), &town, "It is old.", Everyone)
             .unwrap();
-    let own = t.s.pc.tell_players(here, &town, "It burned.").unwrap();
+    let own =
+        t.s.pc
+            .tell_players(here, &town, "It burned.", Everyone)
+            .unwrap();
     assert_ne!(own.section, of_world.section);
     assert_eq!(
         texts(&t.s.pc, here, Viewer::Player, &town),
@@ -140,9 +144,12 @@ fn what_the_world_tells_stays_apart_from_what_a_campaign_tells() {
 
     // What the user hid is not opened by something new.
     t.s.pc
-        .show_parts(here, &[(own.section.clone(), false)])
+        .show_parts(here, &[(own.section.clone(), Nobody)])
         .unwrap();
-    let next = t.s.pc.tell_players(here, &town, "It has a well.").unwrap();
+    let next =
+        t.s.pc
+            .tell_players(here, &town, "It has a well.", Everyone)
+            .unwrap();
     assert_ne!(next.section, own.section);
     let seen = texts(&t.s.pc, here, Viewer::Player, &town);
     assert!(seen.iter().all(|(_, text)| text != "It burned."));
@@ -169,7 +176,8 @@ fn players_get_only_the_categories_in_which_something_is_open() {
             .collect()
     };
     assert!(tree(pc).is_empty(), "nothing is open yet");
-    pc.show_parts(here, &[(t.parts[0].clone(), true)]).unwrap();
+    pc.show_parts(here, &[(t.parts[0].clone(), Everyone)])
+        .unwrap();
     // The hidden record is neither counted nor does its category exist for them.
     assert_eq!(tree(pc), [(places, 0, 1), (towns.clone(), 1, 1)]);
     let view = pc.view(here, Viewer::Player).unwrap();
@@ -193,22 +201,141 @@ fn players_see_a_secret_as_long_as_they_know_it() {
         (false, Some(&session)),
     ] {
         t.s.pc
-            .set_secret(&first, &cellar, known, learned_in.map(|s| s.as_str()))
+            .set_secret(
+                &first,
+                &cellar,
+                if known { Everyone } else { Nobody },
+                learned_in.map(|s| s.as_str()),
+            )
             .unwrap();
         assert_eq!(seen(&t, here), usize::from(known));
         let secrets = t.s.pc.view(here, Viewer::Owner).unwrap().secrets().unwrap();
         assert_eq!(secrets[0].learned_in.as_ref(), learned_in.filter(|_| known));
     }
-    t.s.pc.set_secret(&first, &cellar, true, None).unwrap();
+    t.s.pc.set_secret(&first, &cellar, Everyone, None).unwrap();
     assert_eq!(seen(&t, Scope::Campaign(&second)), 0, "another party");
     assert_eq!(seen(&t, Scope::World(&t.world)), 0);
 
     // A text that was open is hidden once it is a secret.
     let world = t.world.clone();
     t.s.pc
-        .show_parts(Scope::World(&world), &[(cellar.clone(), true)])
+        .show_parts(Scope::World(&world), &[(cellar.clone(), Everyone)])
         .unwrap();
     assert_eq!(seen(&t, Scope::Campaign(&second)), 1);
-    t.s.pc.set_secret(&second, &cellar, false, None).unwrap();
+    t.s.pc.set_secret(&second, &cellar, Nobody, None).unwrap();
     assert_eq!(seen(&t, Scope::Campaign(&second)), 0);
+}
+
+#[test]
+fn only_the_chosen_players_see_it_and_nobody_else_hears_of_it() {
+    let mut t = table();
+    let [first, second] = t.campaigns.clone();
+    let here = Scope::Campaign(&first);
+    let town = t.town.clone();
+    let [description, cellar] = t.parts.clone();
+    let pc = &mut t.s.pc;
+    let heroes = category_id(&first, "player_characters");
+    let [mira, toren, gone] = ["Mira", "Toren", "Ilse"].map(|name| {
+        let hero = pc.add(record(&t.world, name)).unwrap();
+        pc.set_category(&hero, &heroes, true).unwrap();
+        hero
+    });
+    let only = |who: &[&Id]| Only(who.iter().map(|w| w.to_string()).collect());
+    pc.show_parts(here, &[(cellar.clone(), only(&[&mira, &gone, &mira]))])
+        .unwrap();
+
+    let seen = |pc: &Store, viewer| texts(pc, here, viewer, &town);
+    let dragon = [both("Cellar", "A dragon.")];
+    assert_eq!(seen(pc, Viewer::One(&mira)), dragon);
+    assert_eq!(seen(pc, Viewer::Anyone), dragon);
+    for viewer in [Viewer::One(&toren), Viewer::Player] {
+        assert!(seen(pc, viewer).is_empty());
+        // Neither its name nor what it says can be found.
+        let view = pc.view(here, viewer).unwrap();
+        assert!(view.records().unwrap().is_empty());
+        assert!(pc.search(&first, viewer, "dragon", 9).unwrap().is_empty());
+    }
+    let found = pc.search(&first, Viewer::One(&mira), "dragon", 9).unwrap();
+    assert_eq!(found.len(), 1);
+    // It is a matter of this campaign, and nothing to propose.
+    for scope in [Scope::World(&t.world), Scope::Campaign(&second)] {
+        assert!(texts(pc, scope, Viewer::One(&mira), &town).is_empty());
+    }
+    assert!(pc.proposals(&first).unwrap().is_empty());
+    let some = |pc: &Store| {
+        let view = pc.view(here, Viewer::Owner).unwrap();
+        view.shown_to_some()
+            .unwrap()
+            .into_iter()
+            .collect::<Vec<_>>()
+    };
+    let mut both_of_them = vec![mira.clone(), gone.clone()];
+    both_of_them.sort();
+    assert_eq!(some(pc), [(cellar.clone(), both_of_them)]);
+
+    // One who left the party is no player any more.
+    pc.set_category(&gone, &heroes, false).unwrap();
+    assert_eq!(some(pc), [(cellar.clone(), vec![mira.clone()])]);
+
+    // What all see, each of them sees, and what nobody sees, nobody.
+    pc.show_parts(here, &[(description.clone(), Everyone)])
+        .unwrap();
+    assert_eq!(seen(pc, Viewer::One(&mira)).len(), 2);
+    assert_eq!(seen(pc, Viewer::One(&toren)).len(), 1);
+    pc.show_parts(here, &[(description, Nobody), (cellar.clone(), Everyone)])
+        .unwrap();
+    assert!(some(pc).is_empty());
+    assert_eq!(seen(pc, Viewer::One(&toren)), dragon);
+    pc.show_parts(here, &[(cellar.clone(), Nobody)]).unwrap();
+    assert!(seen(pc, Viewer::One(&mira)).is_empty());
+    assert!(seen(pc, Viewer::Anyone).is_empty());
+
+    // Only a campaign has players, and nobody is the same as no player.
+    let world = t.world.clone();
+    let to_one = [(cellar.clone(), only(&[&mira]))];
+    assert!(pc.show_parts(Scope::World(&world), &to_one).is_err());
+    pc.show_parts(here, &[(cellar, only(&[]))]).unwrap();
+    assert!(some(pc).is_empty());
+}
+
+#[test]
+fn some_players_can_know_a_secret_or_a_passage() {
+    let mut t = table();
+    let [first, _] = t.campaigns.clone();
+    let here = Scope::Campaign(&first);
+    let town = t.town.clone();
+    let [_, cellar] = t.parts.clone();
+    let pc = &mut t.s.pc;
+    let [mira, toren] = ["Mira", "Toren"].map(|n| pc.add(record(&t.world, n)).unwrap());
+    let session = pc.create_session(&first, "The feast").unwrap();
+    pc.set_secret(&first, &cellar, Only(vec![mira.clone()]), Some(&session))
+        .unwrap();
+    let count = |pc: &Store, viewer| texts(pc, here, viewer, &town).len();
+    assert_eq!(count(pc, Viewer::One(&mira)), 1);
+    assert_eq!(count(pc, Viewer::One(&toren)), 0);
+    let secrets = pc.view(here, Viewer::Owner).unwrap().secrets().unwrap();
+    assert_eq!(secrets[0].learned_in.as_ref(), Some(&session));
+    pc.set_secret(&first, &cellar, Nobody, None).unwrap();
+    assert_eq!(count(pc, Viewer::One(&mira)), 0);
+
+    let both_of_them = Only(vec![toren.clone(), mira.clone()]);
+    for (passage, to) in [
+        ("All hear this.", Everyone),
+        ("Mira hears this.", Only(vec![mira.clone()])),
+        ("Two hear this.", both_of_them.clone()),
+        ("And this.", Only(vec![mira.clone(), toren.clone()])),
+    ] {
+        pc.tell_players(here, &town, passage, to).unwrap();
+    }
+    assert!(pc.tell_players(here, &town, "Nobody.", Nobody).is_err());
+    let all = both("What is known", "All hear this.");
+    let two = both(
+        "What is known to Mira, Toren",
+        "Two hear this.\n\nAnd this.",
+    );
+    let one = both("What is known to Mira", "Mira hears this.");
+    let seen = |viewer| texts(pc, here, viewer, &town);
+    assert_eq!(seen(Viewer::Player), std::slice::from_ref(&all));
+    assert_eq!(seen(Viewer::One(&toren)), [all.clone(), two.clone()]);
+    assert_eq!(seen(Viewer::One(&mira)), [all, one, two]);
 }

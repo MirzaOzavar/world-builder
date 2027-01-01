@@ -1,7 +1,7 @@
 // A small card with the beginning of a page, for a link that the pointer rests on.
 import { backend, imageUrl, type Overview, type Page } from "./backend";
 import { whenText } from "./dates";
-import { make } from "./dom";
+import { $, make } from "./dom";
 import { plainText } from "./history";
 import { icon, lookOf, paint } from "./look";
 import { recordOf as recordIn } from "./record-links";
@@ -58,7 +58,7 @@ export function setUpPreviews(overview: () => Overview, onError: (error: unknown
 async function show(link: HTMLElement, overview: Overview) {
   const forPlayers = !!link.closest("#players");
   // It may have been deleted.
-  const page = await backend.page(recordOf(link), forPlayers).catch(() => undefined);
+  const page = await backend.page(recordOf(link), forPlayers, $("players").dataset.player).catch(() => undefined);
   if (over !== link || !link.isConnected || !page) return;
   card = draw(page, overview, forPlayers);
   // What is open as a dialog lies over everything else.

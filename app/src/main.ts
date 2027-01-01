@@ -95,6 +95,7 @@ import { TodayBox } from "./today";
 import { daylight, setHour } from "./daylight";
 import { fitTools, setUpTools, showTools, toolText, type ToolName } from "./tool-bar";
 import { lookForUpdates, updateFirst } from "./updates";
+import { EVERYONE, isSeen, NOBODY, playersOf, audienceOf, type Seen } from "./who";
 
 /** The choice screen does not open over somebody who is writing. */
 const STILL_WRITING = 5000;
@@ -837,7 +838,7 @@ export async function open(record: string) {
     openRecord: (id) => run(open(id)),
     recordAdded: () => run(refresh()),
     own: page.id,
-    tell: page.session ? undefined : (words) => tellPlayers(page, words, options.change),
+    tell: page.session ? undefined : (words) => tellPlayers(page, words, playersOf(overview), options.change),
     onState: (state) => {
       if (state === "saving") return showStatus(state);
       saves++;
@@ -1626,7 +1627,7 @@ function mapEntries(): BarEntry[] {
       sign: "eye",
       on: view.open,
       title: view.open ? texts.playersSee(view.name) : texts.playersDoNotSee(view.name),
-      does: () => openMap(view, !view.open),
+      does: () => openMap(view, view.open ? NOBODY : EVERYONE),
     },
     { text: texts.deleteThisMap, sign: "trash", title: texts.deleteMap(view.name), does: () => deleteRecord(record) },
   ];
@@ -1674,7 +1675,11 @@ async function showMap() {
   // Whoever shows the screen to players sees at once whether they know this map.
   const seen = $("map-seen");
   seen.hidden = !view;
-  if (view) seen.replaceChildren(eye(view.name, view.open, (to) => openMap(view, to)));
+  if (view) seen.replaceChildren(eye(view.name, view.open, (open) => openMap(view, open ? EVERYONE : NOBODY), {
+        players: playersOf(overview),
+        seen: audienceOf(overview, view),
+        set: (to) => openMap(view, to),
+      }));
   const in3d = !!view && isIn3d(view.id);
   const clean = !!view && isClean(view.id);
   if (coast && coast.map !== view?.id) {
@@ -2091,13 +2096,14 @@ const pinOf = (pin: string) => overview.maps.flatMap((m) => m.pins).find((p) => 
 const labelOf = (pin: string) => pinOf(pin)?.label ?? "";
 
 /** Shows a map to players, and asks about its pins; or hides it from them. */
-function openMap(map: MapView, open: boolean) {
+function openMap(map: MapView, to: Seen) {
   const dialog = $<HTMLDialogElement>("ask");
   const set = (withPins: boolean) => () => {
     dialog.close();
-    run(backend.setOpen(map.id, open, withPins).then(refresh));
+    const all = [map, ...(withPins ? [...map.pins, ...map.roads] : [])];
+    run(backend.showParts(all.map((i) => [i.id, to])).then(refresh));
   };
-  if (!open) return set(false)();
+  if (!isSeen(to)) return set(false)();
   const pins = map.pins.length;
   ask(texts.openMapTitle(map.name), pins ? texts.openMapText(pins) : "", [
     make("p", isClean(map.id) ? texts.openMapClean : texts.openMapPicture),
@@ -2689,7 +2695,7 @@ function setUp() {
   $("player-view").onclick = () => {
     // It has a name that may be secret.
     dropUndo();
-    run(saveAll().then(() => showPlayerView({ name: overview.name, inCampaign: !!overview.campaign }, showError, afterPlayerView)));
+    run(saveAll().then(() => showPlayerView({ name: overview.name, inCampaign: !!overview.campaign, players: playersOf(overview) }, showError, afterPlayerView)));
   };
   document.addEventListener("keydown", (event) => {
     if (!event.shiftKey || !(event.ctrlKey || event.metaKey) || event.code !== "KeyH") return;

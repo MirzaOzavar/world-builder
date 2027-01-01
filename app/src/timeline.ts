@@ -3,7 +3,7 @@ import { backend, type Calendar, type Overview, type Page, type Progress, type T
 import { dateInput, dayNumber, dayText, isWhole, modulo, NO_DATE, weekdayOf, whenText, type Day } from "./dates";
 import { $, ask, bin, button, labelled, make, withIcon } from "./dom";
 import type { FieldsOptions } from "./fields";
-import { detailsMark, eye } from "./marks";
+import { detailsMark, eyeOf } from "./marks";
 import { leads } from "./preview";
 import { texts } from "./texts";
 import { deleteWithUndo } from "./undo";
@@ -66,7 +66,7 @@ export function eventLine(page: Page, options: FieldsOptions): HTMLElement {
   const aside = make("div", "", "aside");
   aside.append(
     detailsMark(texts.onTimeline, event, options, "truth"),
-    eye(texts.onTimeline, event.open, (open) => options.change(() => backend.setOpen(event.id, open))),
+    eyeOf(texts.onTimeline, event, options),
     button(texts.removeDate, () => options.change(() => backend.removeEvent(event.id))),
   );
   lines.append(aside);

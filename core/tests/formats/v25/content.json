@@ -1,0 +1,1107 @@
+[
+  [
+    "000055b9-13fd-4657-b91e-2b3bcf718014",
+    {
+      "kind": "step",
+      "session": "1e4a6cd7-e5c3-426f-a1cd-131297a457ae",
+      "name": "Up the stairs with [Kral Orhun](record:bd011e69-4ba2-4ca8-b607-54bb21dee9a4)",
+      "text": "",
+      "level": 1,
+      "progress": "planned",
+      "position": 2097152
+    },
+    false
+  ],
+  [
+    "0ff1b7e0-8748-4122-b7a3-7e6a9f8c0c6e",
+    {
+      "kind": "campaign",
+      "world": "b7c17cbc-22ff-4496-9e55-2ed6fba7c8e4",
+      "name": "Direct",
+      "mode": "change_world"
+    },
+    false
+  ],
+  [
+    "162d6b9e-659e-4dc8-b04e-4d6664a91de0",
+    {
+      "kind": "creature",
+      "world": "b7c17cbc-22ff-4496-9e55-2ed6fba7c8e4",
+      "name": "Drowned Guard",
+      "about": "Medium Undead",
+      "armor": 18,
+      "hp": 103,
+      "initiative": -1,
+      "challenge": "1/2",
+      "text": "Speed 20 ft.\n\nActions\nRusty Halberd. It hits."
+    },
+    false
+  ],
+  [
+    "19a6419f-e304-46b9-94ef-68e5c0e09867",
+    {
+      "kind": "step",
+      "session": "1e4a6cd7-e5c3-426f-a1cd-131297a457ae",
+      "name": "The dark lighthouse",
+      "text": "Ask [Kral Orhun](record:bd011e69-4ba2-4ca8-b607-54bb21dee9a4) about the oil.",
+      "level": 0,
+      "progress": "happened",
+      "position": 1048576
+    },
+    false
+  ],
+  [
+    "1e4a6cd7-e5c3-426f-a1cd-131297a457ae",
+    {
+      "kind": "record",
+      "world": "b7c17cbc-22ff-4496-9e55-2ed6fba7c8e4",
+      "name": "The Grey Heron",
+      "template": "869e7009-a98c-4a7e-a1b4-e43f5dcee7bf",
+      "home": {
+        "in": "campaign",
+        "campaign": "32c94519-dc80-4d3d-96b0-12215a1e8e96",
+        "standing": "proposed"
+      },
+      "copy_of": null,
+      "created": 1798000000000
+    },
+    false
+  ],
+  [
+    "1fe80271-2a7a-4a4e-aef3-be4a2e4121fa",
+    {
+      "kind": "difference",
+      "campaign": "32c94519-dc80-4d3d-96b0-12215a1e8e96",
+      "item": "7c71963b-b6f0-4275-865b-6c0e6a4b85d1",
+      "change": {
+        "instead": {
+          "kind": "section",
+          "record": "bd011e69-4ba2-4ca8-b607-54bb21dee9a4",
+          "field": null,
+          "tab": "Secrets",
+          "title": "Fate",
+          "content": {
+            "type": "text",
+            "value": "Dead."
+          },
+          "period": {
+            "from": {
+              "year": -12,
+              "month": null,
+              "day": null
+            },
+            "to": {
+              "year": 256,
+              "month": 3,
+              "day": 14
+            },
+            "note": "until the flood"
+          },
+          "position": 2048,
+          "visibility": "private",
+          "truth": "true",
+          "believed_by": "the people of the coast",
+          "writing": "finished",
+          "home": {
+            "in": "world"
+          }
+        }
+      },
+      "world_version": {
+        "kind": "section",
+        "record": "bd011e69-4ba2-4ca8-b607-54bb21dee9a4",
+        "field": null,
+        "tab": "Secrets",
+        "title": "Fate",
+        "content": {
+          "type": "text",
+          "value": "**Alive**, seen in [Akçakale](record:775d00f7-5c5f-4190-899a-7ab37b21033f) and near [the white town](record:775d00f7-5c5f-4190-899a-7ab37b21033f#written).\n\n- ğüşıöç İ"
+        },
+        "period": {
+          "from": {
+            "year": -12,
+            "month": null,
+            "day": null
+          },
+          "to": {
+            "year": 256,
+            "month": 3,
+            "day": 14
+          },
+          "note": "until the flood"
+        },
+        "position": 2048,
+        "visibility": "private",
+        "truth": "true",
+        "believed_by": "the people of the coast",
+        "writing": "finished",
+        "home": {
+          "in": "world"
+        }
+      }
+    },
+    false
+  ],
+  [
+    "2398087b-e18d-435d-8620-59274c8a2368",
+    {
+      "kind": "secret",
+      "campaign": "32c94519-dc80-4d3d-96b0-12215a1e8e96",
+      "section": "7c71963b-b6f0-4275-865b-6c0e6a4b85d1",
+      "learned_in": "1e4a6cd7-e5c3-426f-a1cd-131297a457ae"
+    },
+    false
+  ],
+  [
+    "25e8b054-c8c1-42b4-ba0f-e42acea74a45",
+    {
+      "kind": "pin",
+      "map": "e07695dd-1255-4318-8a15-2a6605f2ba89",
+      "record": "775d00f7-5c5f-4190-899a-7ab37b21033f",
+      "title": "Cove",
+      "note": "Smugglers land here.",
+      "x": 250000,
+      "y": 1000000,
+      "icon": "anchor",
+      "color": "#2266aa",
+      "from_zoom": 150,
+      "size": 65,
+      "style": "wooden",
+      "visibility": "private",
+      "home": {
+        "in": "world"
+      }
+    },
+    false
+  ],
+  [
+    "2851ebd0-26ca-45e3-ae27-0879f0d96bfd",
+    {
+      "kind": "name",
+      "record": "bd011e69-4ba2-4ca8-b607-54bb21dee9a4",
+      "name": "Orhun the Younger",
+      "note": "before the crown",
+      "period": {
+        "from": {
+          "year": -12,
+          "month": null,
+          "day": null
+        },
+        "to": {
+          "year": 256,
+          "month": 3,
+          "day": 14
+        },
+        "note": "until the flood"
+      },
+      "visibility": "open",
+      "home": {
+        "in": "world"
+      }
+    },
+    false
+  ],
+  [
+    "2c7b1f40-1937-4abc-a83a-3714e48b37e1",
+    {
+      "kind": "section",
+      "record": "bd011e69-4ba2-4ca8-b607-54bb21dee9a4",
+      "field": "40cbafae-925d-4b59-bf0f-04e310ab4667",
+      "tab": "Secrets",
+      "title": "Fate",
+      "content": {
+        "type": "yes_no",
+        "value": true
+      },
+      "period": {
+        "from": {
+          "year": -12,
+          "month": null,
+          "day": null
+        },
+        "to": {
+          "year": 256,
+          "month": 3,
+          "day": 14
+        },
+        "note": "until the flood"
+      },
+      "position": 2048,
+      "visibility": "private",
+      "truth": "false",
+      "believed_by": "the people of the coast",
+      "writing": "undecided",
+      "home": {
+        "in": "campaign",
+        "campaign": "32c94519-dc80-4d3d-96b0-12215a1e8e96",
+        "standing": "canon"
+      }
+    },
+    false
+  ],
+  [
+    "3203e72e-6590-4380-89d9-dfdac61799e5",
+    {
+      "kind": "section",
+      "record": "bd011e69-4ba2-4ca8-b607-54bb21dee9a4",
+      "field": "d1ed239b-ffdd-4254-8a6b-0386b7db5620",
+      "tab": "Secrets",
+      "title": "Fate",
+      "content": {
+        "type": "date",
+        "value": {
+          "from": {
+            "year": 256,
+            "month": 1,
+            "day": null
+          },
+          "to": {
+            "year": 256,
+            "month": 4,
+            "day": null
+          },
+          "certainty": "estimated",
+          "order": 3,
+          "words": "early 256",
+          "elsewhere": "one night in the Hollow"
+        }
+      },
+      "period": {
+        "from": {
+          "year": -12,
+          "month": null,
+          "day": null
+        },
+        "to": {
+          "year": 256,
+          "month": 3,
+          "day": 14
+        },
+        "note": "until the flood"
+      },
+      "position": 2048,
+      "visibility": "private",
+      "truth": "true",
+      "believed_by": "the people of the coast",
+      "writing": "draft",
+      "home": {
+        "in": "campaign",
+        "campaign": "32c94519-dc80-4d3d-96b0-12215a1e8e96",
+        "standing": "own"
+      }
+    },
+    false
+  ],
+  [
+    "32c94519-dc80-4d3d-96b0-12215a1e8e96",
+    {
+      "kind": "campaign",
+      "world": "b7c17cbc-22ff-4496-9e55-2ed6fba7c8e4",
+      "name": "The Salt Road",
+      "mode": "keep_differences"
+    },
+    false
+  ],
+  [
+    "38f8c419-3dca-475d-bd07-c729cef9490e",
+    {
+      "kind": "field",
+      "template": "869e7009-a98c-4a7e-a1b4-e43f5dcee7bf",
+      "name": "Field 1",
+      "key": null,
+      "expects": {
+        "type": "text"
+      },
+      "position": 0
+    },
+    false
+  ],
+  [
+    "3af3741a-fa03-4748-b938-10bd3f4711cb",
+    {
+      "kind": "fighter",
+      "combat": "767f25c4-0d68-44dd-aec2-065e20509deb",
+      "part": "lair",
+      "record": null,
+      "creature": null,
+      "name": "Lair Action",
+      "group": null,
+      "number": null,
+      "initiative": 20,
+      "armor": null,
+      "hp": null,
+      "max_hp": null,
+      "temp_hp": 13,
+      "conditions": [],
+      "position": 2097152
+    },
+    false
+  ],
+  [
+    "3eab34c9-ae23-4b94-8be0-fb4c8c5ce8b5",
+    {
+      "kind": "card",
+      "session": "1e4a6cd7-e5c3-426f-a1cd-131297a457ae",
+      "step": "19a6419f-e304-46b9-94ef-68e5c0e09867",
+      "what": "encounter",
+      "name": "At the old lighthouse",
+      "about": "Knows the way inside",
+      "record": null,
+      "combat": "767f25c4-0d68-44dd-aec2-065e20509deb",
+      "position": 1048576
+    },
+    false
+  ],
+  [
+    "3fd92661-8fe0-4eb8-83c5-7ce168a79a0f",
+    {
+      "kind": "political_map",
+      "map": "e07695dd-1255-4318-8a15-2a6605f2ba89",
+      "name": "Before the war",
+      "colors": "5f40adcebbde4df07cbe0c8c995d6a8a2b538edb838313103acedd7ac6e68b32",
+      "position": 2,
+      "visibility": "open",
+      "home": {
+        "in": "world"
+      }
+    },
+    false
+  ],
+  [
+    "40cbafae-925d-4b59-bf0f-04e310ab4667",
+    {
+      "kind": "field",
+      "template": "869e7009-a98c-4a7e-a1b4-e43f5dcee7bf",
+      "name": "Field 3",
+      "key": null,
+      "expects": {
+        "type": "yes_no"
+      },
+      "position": 2
+    },
+    false
+  ],
+  [
+    "454785ea-d12b-4b23-b1c9-a9262e37e5b3",
+    {
+      "kind": "pin",
+      "map": "e07695dd-1255-4318-8a15-2a6605f2ba89",
+      "record": null,
+      "title": "Cove",
+      "note": "Smugglers land here.",
+      "x": 250000,
+      "y": 1000000,
+      "icon": "anchor",
+      "color": "#2266aa",
+      "from_zoom": 150,
+      "size": 65,
+      "style": "wooden",
+      "visibility": "private",
+      "home": {
+        "in": "world"
+      }
+    },
+    false
+  ],
+  [
+    "487cf777-d43c-40d8-ab92-0ad8d5a2405a",
+    {
+      "kind": "card",
+      "session": "1e4a6cd7-e5c3-426f-a1cd-131297a457ae",
+      "step": "000055b9-13fd-4657-b91e-2b3bcf718014",
+      "what": "person",
+      "name": "Old Kerem",
+      "about": "Knows the way inside",
+      "record": null,
+      "combat": null,
+      "position": 1048576
+    },
+    false
+  ],
+  [
+    "4a660a66-aa77-4653-8877-2587e3964f9a",
+    {
+      "kind": "stop",
+      "session": "1e4a6cd7-e5c3-426f-a1cd-131297a457ae",
+      "place": "bd011e69-4ba2-4ca8-b607-54bb21dee9a4",
+      "position": 1048576
+    },
+    false
+  ],
+  [
+    "541c2c9b-1a4c-4b70-9e02-581ea4a1a614",
+    {
+      "kind": "difference",
+      "campaign": "32c94519-dc80-4d3d-96b0-12215a1e8e96",
+      "item": "d3adac12-79df-4562-b157-02a4bbf0a462",
+      "change": "removed",
+      "world_version": {
+        "kind": "link",
+        "from": "bd011e69-4ba2-4ca8-b607-54bb21dee9a4",
+        "to": "775d00f7-5c5f-4190-899a-7ab37b21033f",
+        "relation": "92734a0a-ec34-411c-b983-e6c28dcfb49d",
+        "note": "in the old tower",
+        "period": {
+          "from": {
+            "year": -12,
+            "month": null,
+            "day": null
+          },
+          "to": {
+            "year": 256,
+            "month": 3,
+            "day": 14
+          },
+          "note": "until the flood"
+        },
+        "visibility": "open",
+        "truth": "true",
+        "home": {
+          "in": "world"
+        }
+      }
+    },
+    false
+  ],
+  [
+    "59883ace-1669-4567-9099-45799435b174",
+    {
+      "kind": "record",
+      "world": "b7c17cbc-22ff-4496-9e55-2ed6fba7c8e4",
+      "name": "In the trash",
+      "template": "869e7009-a98c-4a7e-a1b4-e43f5dcee7bf",
+      "home": {
+        "in": "world"
+      },
+      "copy_of": null,
+      "created": 1798000000000
+    },
+    true
+  ],
+  [
+    "698d938a-928b-443c-ac66-dde022d7e103",
+    {
+      "kind": "happening",
+      "session": "1e4a6cd7-e5c3-426f-a1cd-131297a457ae",
+      "step": "19a6419f-e304-46b9-94ef-68e5c0e09867",
+      "text": "They drank with Old Kerem",
+      "written": 1798804800000
+    },
+    false
+  ],
+  [
+    "7312060c-63a4-4d37-8378-bb2f8213fc71",
+    {
+      "kind": "road",
+      "map": "e07695dd-1255-4318-8a15-2a6605f2ba89",
+      "from": "454785ea-d12b-4b23-b1c9-a9262e37e5b3",
+      "to": "25e8b054-c8c1-42b4-ba0f-e42acea74a45",
+      "name": "The Salt Road",
+      "points": [
+        [
+          250000,
+          1000000
+        ],
+        [
+          300000,
+          900000
+        ],
+        [
+          250000,
+          1000000
+        ]
+      ],
+      "joints": [
+        [
+          300000,
+          900000
+        ]
+      ],
+      "automatic": true,
+      "style": "paved",
+      "visibility": "private",
+      "home": {
+        "in": "world"
+      }
+    },
+    false
+  ],
+  [
+    "767f25c4-0d68-44dd-aec2-065e20509deb",
+    {
+      "kind": "combat",
+      "campaign": "32c94519-dc80-4d3d-96b0-12215a1e8e96",
+      "name": "At the old lighthouse",
+      "position": 1048576,
+      "round": 2,
+      "turn": "7b7d296f-dd02-4e8b-9808-38c020cc06f0"
+    },
+    false
+  ],
+  [
+    "775d00f7-5c5f-4190-899a-7ab37b21033f",
+    {
+      "kind": "record",
+      "world": "b7c17cbc-22ff-4496-9e55-2ed6fba7c8e4",
+      "name": "Akçakale",
+      "template": "869e7009-a98c-4a7e-a1b4-e43f5dcee7bf",
+      "home": {
+        "in": "world"
+      },
+      "copy_of": null,
+      "created": 1798000000000
+    },
+    false
+  ],
+  [
+    "7b7d296f-dd02-4e8b-9808-38c020cc06f0",
+    {
+      "kind": "fighter",
+      "combat": "767f25c4-0d68-44dd-aec2-065e20509deb",
+      "part": "enemy",
+      "record": null,
+      "creature": "162d6b9e-659e-4dc8-b04e-4d6664a91de0",
+      "name": "Drowned Guard 1",
+      "group": "drowned guards",
+      "number": 1,
+      "initiative": -1,
+      "armor": 18,
+      "hp": 74,
+      "max_hp": 103,
+      "temp_hp": 0,
+      "conditions": [
+        {
+          "name": "Exhaustion",
+          "round": 1,
+          "level": 2
+        },
+        {
+          "name": "Prone",
+          "round": 2,
+          "level": null
+        }
+      ],
+      "position": 1048576
+    },
+    false
+  ],
+  [
+    "7c71963b-b6f0-4275-865b-6c0e6a4b85d1",
+    {
+      "kind": "section",
+      "record": "bd011e69-4ba2-4ca8-b607-54bb21dee9a4",
+      "field": null,
+      "tab": "Secrets",
+      "title": "Fate",
+      "content": {
+        "type": "text",
+        "value": "**Alive**, seen in [Akçakale](record:775d00f7-5c5f-4190-899a-7ab37b21033f) and near [the white town](record:775d00f7-5c5f-4190-899a-7ab37b21033f#written).\n\n- ğüşıöç İ"
+      },
+      "period": {
+        "from": {
+          "year": -12,
+          "month": null,
+          "day": null
+        },
+        "to": {
+          "year": 256,
+          "month": 3,
+          "day": 14
+        },
+        "note": "until the flood"
+      },
+      "position": 2048,
+      "visibility": "private",
+      "truth": "true",
+      "believed_by": "the people of the coast",
+      "writing": "finished",
+      "home": {
+        "in": "world"
+      }
+    },
+    false
+  ],
+  [
+    "7d2ed080-ad8f-458b-8654-7b4b98330a09",
+    {
+      "kind": "card",
+      "session": "1e4a6cd7-e5c3-426f-a1cd-131297a457ae",
+      "step": null,
+      "what": "place",
+      "name": "Akçakale",
+      "about": "Knows the way inside",
+      "record": "775d00f7-5c5f-4190-899a-7ab37b21033f",
+      "combat": null,
+      "position": 1048576
+    },
+    false
+  ],
+  [
+    "800db900-58ed-40db-a7e9-2b0a906d1e74",
+    {
+      "kind": "field",
+      "template": "869e7009-a98c-4a7e-a1b4-e43f5dcee7bf",
+      "name": "Field 5",
+      "key": null,
+      "expects": {
+        "type": "choice",
+        "options": [
+          "alive",
+          "dead"
+        ]
+      },
+      "position": 4
+    },
+    false
+  ],
+  [
+    "856b9c6b-ced1-423a-b210-dd430574e1e3",
+    {
+      "kind": "field",
+      "template": "869e7009-a98c-4a7e-a1b4-e43f5dcee7bf",
+      "name": "Field 2",
+      "key": null,
+      "expects": {
+        "type": "number"
+      },
+      "position": 1
+    },
+    false
+  ],
+  [
+    "869e7009-a98c-4a7e-a1b4-e43f5dcee7bf",
+    {
+      "kind": "template",
+      "world": "b7c17cbc-22ff-4496-9e55-2ed6fba7c8e4",
+      "name": "Character",
+      "key": "character",
+      "position": 0
+    },
+    false
+  ],
+  [
+    "92734a0a-ec34-411c-b983-e6c28dcfb49d",
+    {
+      "kind": "relation",
+      "world": "b7c17cbc-22ff-4496-9e55-2ed6fba7c8e4",
+      "name": "lives in",
+      "inverse": "home of",
+      "key": "lives_in"
+    },
+    false
+  ],
+  [
+    "96fda679-d778-4252-af84-fa30f01ebb1f",
+    {
+      "kind": "field",
+      "template": "869e7009-a98c-4a7e-a1b4-e43f5dcee7bf",
+      "name": "Field 6",
+      "key": null,
+      "expects": {
+        "type": "records",
+        "relation": "92734a0a-ec34-411c-b983-e6c28dcfb49d",
+        "inverse": true
+      },
+      "position": 5
+    },
+    false
+  ],
+  [
+    "a6220276-73de-4392-8214-34aea061f74c",
+    {
+      "kind": "note",
+      "world": null,
+      "campaign": null,
+      "text": "Not sent yet: ışık, İğde, çöl"
+    },
+    false
+  ],
+  [
+    "a820b706-5e9e-4e61-8611-7486dde12d30",
+    {
+      "kind": "event",
+      "record": "1e4a6cd7-e5c3-426f-a1cd-131297a457ae",
+      "when": {
+        "from": {
+          "year": 256,
+          "month": 1,
+          "day": null
+        },
+        "to": {
+          "year": 256,
+          "month": 4,
+          "day": null
+        },
+        "certainty": "estimated",
+        "order": 3,
+        "words": "early 256",
+        "elsewhere": "one night in the Hollow"
+      },
+      "progress": "happened",
+      "truth": "rumor",
+      "visibility": "private",
+      "home": {
+        "in": "campaign",
+        "campaign": "32c94519-dc80-4d3d-96b0-12215a1e8e96",
+        "standing": "proposed"
+      }
+    },
+    false
+  ],
+  [
+    "ae365636-eafa-4da6-b29c-319f329c2420",
+    {
+      "kind": "category",
+      "world": "b7c17cbc-22ff-4496-9e55-2ed6fba7c8e4",
+      "campaign": null,
+      "parent": "d7e85598-4b06-4533-9603-8ec7024f5f23",
+      "name": "Biographies",
+      "key": null,
+      "position": 1024,
+      "hidden": true,
+      "maps_to": null
+    },
+    false
+  ],
+  [
+    "b5abfa8e-a555-4f74-be48-5e01cd34e28a",
+    {
+      "kind": "session",
+      "record": "1e4a6cd7-e5c3-426f-a1cd-131297a457ae",
+      "number": 12,
+      "played_on": "2026-11-30",
+      "progress": "cancelled"
+    },
+    false
+  ],
+  [
+    "b7c17cbc-22ff-4496-9e55-2ed6fba7c8e4",
+    {
+      "kind": "world",
+      "name": "Sample World"
+    },
+    false
+  ],
+  [
+    "bb3f8eff-9a71-4893-95e3-eb7b55cf0186",
+    {
+      "kind": "picture",
+      "record": "775d00f7-5c5f-4190-899a-7ab37b21033f",
+      "image": "abfe0ebb146616e952d05842b1ccf236648050c88eb9977d11a8d32fffa57c25",
+      "caption": "The lighthouse",
+      "position": 0,
+      "visibility": "private",
+      "home": {
+        "in": "world"
+      }
+    },
+    false
+  ],
+  [
+    "bd011e69-4ba2-4ca8-b607-54bb21dee9a4",
+    {
+      "kind": "record",
+      "world": "b7c17cbc-22ff-4496-9e55-2ed6fba7c8e4",
+      "name": "Kral Orhun",
+      "template": "869e7009-a98c-4a7e-a1b4-e43f5dcee7bf",
+      "home": {
+        "in": "world"
+      },
+      "copy_of": null,
+      "created": 1798000000000
+    },
+    false
+  ],
+  [
+    "c164daa1-485d-4f8b-a06c-fea93d3a3a94",
+    {
+      "kind": "membership",
+      "record": "bd011e69-4ba2-4ca8-b607-54bb21dee9a4",
+      "category": "d517fca3-9d26-46ba-9747-f8349d8939e0"
+    },
+    false
+  ],
+  [
+    "cf79d311-df2a-4041-aed5-01d768935894",
+    {
+      "kind": "campaign",
+      "world": "b7c17cbc-22ff-4496-9e55-2ed6fba7c8e4",
+      "name": "Copy",
+      "mode": "separate_copy"
+    },
+    false
+  ],
+  [
+    "d12b71df-b980-4d62-bbb2-9a4cb6211428",
+    {
+      "kind": "record",
+      "world": "b7c17cbc-22ff-4496-9e55-2ed6fba7c8e4",
+      "name": "Kral Orhun",
+      "template": "869e7009-a98c-4a7e-a1b4-e43f5dcee7bf",
+      "home": {
+        "in": "campaign",
+        "campaign": "32c94519-dc80-4d3d-96b0-12215a1e8e96",
+        "standing": "own"
+      },
+      "copy_of": "bd011e69-4ba2-4ca8-b607-54bb21dee9a4",
+      "created": 1798000000000
+    },
+    false
+  ],
+  [
+    "d1ed239b-ffdd-4254-8a6b-0386b7db5620",
+    {
+      "kind": "field",
+      "template": "869e7009-a98c-4a7e-a1b4-e43f5dcee7bf",
+      "name": "Field 4",
+      "key": null,
+      "expects": {
+        "type": "date"
+      },
+      "position": 3
+    },
+    false
+  ],
+  [
+    "d3adac12-79df-4562-b157-02a4bbf0a462",
+    {
+      "kind": "link",
+      "from": "bd011e69-4ba2-4ca8-b607-54bb21dee9a4",
+      "to": "775d00f7-5c5f-4190-899a-7ab37b21033f",
+      "relation": "92734a0a-ec34-411c-b983-e6c28dcfb49d",
+      "note": "in the old tower",
+      "period": {
+        "from": {
+          "year": -12,
+          "month": null,
+          "day": null
+        },
+        "to": {
+          "year": 256,
+          "month": 3,
+          "day": 14
+        },
+        "note": "until the flood"
+      },
+      "visibility": "open",
+      "truth": "true",
+      "home": {
+        "in": "world"
+      }
+    },
+    false
+  ],
+  [
+    "d517fca3-9d26-46ba-9747-f8349d8939e0",
+    {
+      "kind": "category",
+      "world": "b7c17cbc-22ff-4496-9e55-2ed6fba7c8e4",
+      "campaign": "32c94519-dc80-4d3d-96b0-12215a1e8e96",
+      "parent": null,
+      "name": "Characters & NPCs",
+      "key": "characters",
+      "position": 1024,
+      "hidden": false,
+      "maps_to": "d7e85598-4b06-4533-9603-8ec7024f5f23"
+    },
+    false
+  ],
+  [
+    "d7e85598-4b06-4533-9603-8ec7024f5f23",
+    {
+      "kind": "category",
+      "world": "b7c17cbc-22ff-4496-9e55-2ed6fba7c8e4",
+      "campaign": null,
+      "parent": null,
+      "name": "Characters",
+      "key": "characters",
+      "position": 1024,
+      "hidden": false,
+      "maps_to": null
+    },
+    false
+  ],
+  [
+    "e07695dd-1255-4318-8a15-2a6605f2ba89",
+    {
+      "kind": "map",
+      "record": "775d00f7-5c5f-4190-899a-7ab37b21033f",
+      "name": "Harbour",
+      "image": "890a347ac7d5de1fb3f88848be8be0dea0fc6fdaf86e376a0368aa38e47dfb85",
+      "relief": "27b01c0c45541db5717dd818163649f98422b536bcd1d64ca8b03220f683c117",
+      "coast": "23c075a035f3889718034dcf3b77008cf38c1714b8940712a77962a01d4ed508",
+      "size": [
+        1200000,
+        800500
+      ],
+      "pin_size": 80,
+      "styles": {
+        "forest": "autumn",
+        "water": "cartoon"
+      },
+      "painted": "69eac68c8b5f51c6166303a70da21860a2ac59e91d4a64c26b3e8a24d1adae86",
+      "position": 1,
+      "visibility": "open",
+      "home": {
+        "in": "world"
+      }
+    },
+    false
+  ],
+  [
+    "e807d8dc-31de-419d-93a1-983f2db00882",
+    {
+      "kind": "membership",
+      "record": "bd011e69-4ba2-4ca8-b607-54bb21dee9a4",
+      "category": "d7e85598-4b06-4533-9603-8ec7024f5f23"
+    },
+    false
+  ],
+  [
+    "f409b774-6e8f-4626-a33c-5fc7a17e3a38",
+    {
+      "kind": "fighter",
+      "combat": "767f25c4-0d68-44dd-aec2-065e20509deb",
+      "part": "player",
+      "record": "bd011e69-4ba2-4ca8-b607-54bb21dee9a4",
+      "creature": null,
+      "name": "Orhun",
+      "group": null,
+      "number": null,
+      "initiative": 20,
+      "armor": 18,
+      "hp": 74,
+      "max_hp": 103,
+      "temp_hp": 13,
+      "conditions": [],
+      "position": 0
+    },
+    false
+  ],
+  [
+    "f58ee302-2004-4fa0-a53a-f8727032d941",
+    {
+      "kind": "section",
+      "record": "bd011e69-4ba2-4ca8-b607-54bb21dee9a4",
+      "field": "856b9c6b-ced1-423a-b210-dd430574e1e3",
+      "tab": "Secrets",
+      "title": "Fate",
+      "content": {
+        "type": "number",
+        "value": "41.50"
+      },
+      "period": {
+        "from": {
+          "year": -12,
+          "month": null,
+          "day": null
+        },
+        "to": {
+          "year": 256,
+          "month": 3,
+          "day": 14
+        },
+        "note": "until the flood"
+      },
+      "position": 2048,
+      "visibility": "private",
+      "truth": "rumor",
+      "believed_by": "the people of the coast",
+      "writing": "draft",
+      "home": {
+        "in": "world"
+      }
+    },
+    false
+  ],
+  [
+    "f7a72728-44de-4e7b-ba2b-5112cfb58f54",
+    {
+      "kind": "calendar",
+      "world": "b7c17cbc-22ff-4496-9e55-2ed6fba7c8e4",
+      "months": [
+        {
+          "name": "Frost",
+          "days": 40
+        },
+        {
+          "name": "Bloom",
+          "days": 41
+        },
+        {
+          "name": "Ember",
+          "days": 39
+        }
+      ],
+      "week": {
+        "days": [
+          "Tideday",
+          "Saltday",
+          "Restday"
+        ],
+        "first": 2
+      }
+    },
+    false
+  ],
+  [
+    "party-9e81a6295a72bbdcd9dd6d1dcf852910",
+    {
+      "kind": "party",
+      "campaign": "32c94519-dc80-4d3d-96b0-12215a1e8e96",
+      "map": "e07695dd-1255-4318-8a15-2a6605f2ba89",
+      "x": 310000,
+      "y": 905000,
+      "moved": 1798804800000,
+      "hidden": true,
+      "visibility": "private"
+    },
+    false
+  ],
+  [
+    "shown_to-a69bab0f40066be4ae940a687d0557aa",
+    {
+      "kind": "shown_to",
+      "campaign": "32c94519-dc80-4d3d-96b0-12215a1e8e96",
+      "item": "7c71963b-b6f0-4275-865b-6c0e6a4b85d1",
+      "of": "section",
+      "players": [
+        "bd011e69-4ba2-4ca8-b607-54bb21dee9a4"
+      ]
+    },
+    false
+  ],
+  [
+    "star-9c7bc47bb4636495a36f599dde6ed4ba",
+    {
+      "kind": "star",
+      "record": "bd011e69-4ba2-4ca8-b607-54bb21dee9a4",
+      "campaign": "32c94519-dc80-4d3d-96b0-12215a1e8e96"
+    },
+    false
+  ],
+  [
+    "star-b8ab474d141b62a3c13643ba2497df45",
+    {
+      "kind": "star",
+      "record": "775d00f7-5c5f-4190-899a-7ab37b21033f",
+      "campaign": null
+    },
+    false
+  ],
+  [
+    "today-319ccb77ebd99ede1ee75fe1716d21a6",
+    {
+      "kind": "today",
+      "world": "b7c17cbc-22ff-4496-9e55-2ed6fba7c8e4",
+      "campaign": "32c94519-dc80-4d3d-96b0-12215a1e8e96",
+      "date": {
+        "year": 256,
+        "month": 2,
+        "day": 9
+      },
+      "hour": "evening"
+    },
+    false
+  ]
+]

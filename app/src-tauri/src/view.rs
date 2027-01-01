@@ -963,9 +963,9 @@ fn categories(view: &View) -> Result<Vec<CategoryView>> {
     Ok(categories)
 }
 
-/// What players may see of a world or campaign.
-pub fn for_players(store: &Store, scope: Scope) -> Result<ForPlayers> {
-    let view = store.view(scope, Viewer::Player)?;
+/// What players may see of a world or campaign, or one of them.
+pub fn for_players(store: &Store, scope: Scope, viewer: Viewer) -> Result<ForPlayers> {
+    let view = store.view(scope, viewer)?;
     let (records, maps) = records_and_maps(&view, store)?;
     Ok(ForPlayers {
         records,

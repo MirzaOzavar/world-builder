@@ -36,8 +36,8 @@ use tauri::{
 use update::{Check, Updates};
 use view::{Found, Named, Overview, PageView, Sent, TieView};
 use world_builder_core::{
-    Body, CampaignMode, Choice, Chosen, Content, Draft, DriveTransport, Error, FieldKind, Filed,
-    FolderTransport, Home, Id, Joined, Month, NewRoad, Outcome, Period, PinOpens, Progress,
+    Audience, Body, CampaignMode, Choice, Chosen, Content, Draft, DriveTransport, Error, FieldKind,
+    Filed, FolderTransport, Home, Id, Joined, Month, NewRoad, Outcome, Period, PinOpens, Progress,
     Recovered, RoadChanges, Scope, Store, SystemClock, Today, Transport, Truth, Viewer, Visibility,
     Wanted, Week, When, Writing, new_section,
 };
@@ -424,20 +424,46 @@ fn sent(app: State<App>) -> Answer<Sent> {
 }
 
 #[tauri::command(async)]
-fn page(app: State<App>, place: Id, record: Id, for_players: bool) -> Answer<PageView> {
+fn page(
+    app: State<App>,
+    place: Id,
+    record: Id,
+    for_players: bool,
+    player: Option<Id>,
+) -> Answer<PageView> {
     read(&app, |s| {
         view::page(
             s,
-            &s.view(s.scope_of(&place)?, viewer(for_players))?,
+            &s.view(s.scope_of(&place)?, viewer(for_players, player.as_deref()))?,
             &record,
         )
     })
 }
 
-fn viewer(for_players: bool) -> Viewer {
-    match for_players {
-        true => Viewer::Player,
-        false => Viewer::Owner,
+/// Without a player it is what every one of them sees.
+fn viewer(for_players: bool, player: Option<&str>) -> Viewer<'_> {
+    match (for_players, player) {
+        (false, _) => Viewer::Owner,
+        (true, None) => Viewer::Player,
+        (true, Some(player)) => Viewer::One(player),
+    }
+}
+
+/// Who may see something, as the window says it.
+#[derive(Deserialize)]
+struct Seen {
+    open: bool,
+    /// Only these, if it is not open to all.
+    #[serde(default)]
+    players: Vec<Id>,
+}
+
+impl From<Seen> for Audience {
+    fn from(seen: Seen) -> Audience {
+        match seen.open {
+            true => Audience::Everyone,
+            false => Audience::Only(seen.players),
+        }
     }
 }
 
@@ -570,25 +596,26 @@ fn set_star(app: State<App>, place: Id, record: Id, on: bool) -> Answer<()> {
     })
 }
 
-/// Marks a text as one that the players do not know, or know, in a session or not.
+/// Marks a text as one that the players do not know, or that all or some of them know,
+/// in a session or not.
 #[tauri::command(async)]
 fn set_secret(
     app: State<App>,
     place: Id,
     section: Id,
-    known: bool,
+    known_to: Seen,
     learned_in: Option<Id>,
 ) -> Answer<()> {
     write(&app, |s| {
-        s.set_secret(&place, &section, known, learned_in.as_deref())
+        s.set_secret(&place, &section, known_to.into(), learned_in.as_deref())
     })
 }
 
-/// What players can read or look at, by the record it is about.
+/// What any of the players can read or look at, by the record it is about.
 #[tauri::command(async)]
 fn opened(app: State<App>, place: Id) -> Answer<Vec<campaigns::OpenedView>> {
     read(&app, |s| {
-        campaigns::opened(&s.view(s.scope_of(&place)?, Viewer::Player)?, s)
+        campaigns::opened(&s.view(s.scope_of(&place)?, Viewer::Anyone)?, s)
     })
 }
 
@@ -710,8 +737,8 @@ fn pass_days(app: State<App>, place: Id, days: i64) -> Answer<Option<Today>> {
 #[tauri::command(async)]
 fn set_open(app: State<App>, place: Id, item: Id, open: bool, with_pins: bool) -> Answer<()> {
     let to = match open {
-        true => Visibility::Open,
-        false => Visibility::Private,
+        true => Audience::Everyone,
+        false => Audience::Nobody,
     };
     write(&app, |s| {
         s.atomically(|s| {
@@ -722,17 +749,16 @@ fn set_open(app: State<App>, place: Id, item: Id, open: bool, with_pins: bool) -
                 let roads = s.view(scope, Viewer::Owner)?.parts("road", &items[0])?;
                 items.extend(pins.into_iter().chain(roads).map(|p| p.id));
             }
-            for item in items {
-                change(s, scope, &item, |body| body.set_visibility(to))?;
-            }
-            Ok(())
+            let parts: Vec<_> = items.into_iter().map(|i| (i, to.clone())).collect();
+            s.show_parts(scope, &parts)
         })
     })
 }
 
 /// Shows parts of a page to players or hides them, all or none.
 #[tauri::command(async)]
-fn show_parts(app: State<App>, place: Id, parts: Vec<(Id, bool)>) -> Answer<()> {
+fn show_parts(app: State<App>, place: Id, parts: Vec<(Id, Seen)>) -> Answer<()> {
+    let parts: Vec<_> = parts.into_iter().map(|(id, to)| (id, to.into())).collect();
     write(&app, |s| s.show_parts(s.scope_of(&place)?, &parts))
 }
 
@@ -744,9 +770,10 @@ fn tell_players(
     place: Id,
     record: Id,
     passage: String,
+    to: Seen,
 ) -> Answer<(Id, Option<String>)> {
     let told = write(&app, |s| {
-        s.tell_players(s.scope_of(&place)?, &record, &passage)
+        s.tell_players(s.scope_of(&place)?, &record, &passage, to.into())
     })?;
     Ok((told.section, told.before))
 }
@@ -777,8 +804,10 @@ fn set_details(app: State<App>, place: Id, item: Id, details: Details) -> Answer
 }
 
 #[tauri::command(async)]
-fn for_players(app: State<App>, place: Id) -> Answer<view::ForPlayers> {
-    read(&app, |s| view::for_players(s, s.scope_of(&place)?))
+fn for_players(app: State<App>, place: Id, player: Option<Id>) -> Answer<view::ForPlayers> {
+    read(&app, |s| {
+        view::for_players(s, s.scope_of(&place)?, viewer(true, player.as_deref()))
+    })
 }
 
 // ---- templates and types of links --------------------------------------------------------
@@ -1480,9 +1509,20 @@ fn trash(app: State<App>, place: Id) -> Answer<Vec<view::Deleted>> {
 const MOST_FOUND: usize = 100;
 
 #[tauri::command(async)]
-fn search(app: State<App>, place: Id, query: String, for_players: bool) -> Answer<Vec<Found>> {
+fn search(
+    app: State<App>,
+    place: Id,
+    query: String,
+    for_players: bool,
+    player: Option<Id>,
+) -> Answer<Vec<Found>> {
     read(&app, |s| {
-        let found = s.search(&place, viewer(for_players), &query, MOST_FOUND)?;
+        let found = s.search(
+            &place,
+            viewer(for_players, player.as_deref()),
+            &query,
+            MOST_FOUND,
+        )?;
         Ok(found.into_iter().map(Found::from).collect())
     })
 }

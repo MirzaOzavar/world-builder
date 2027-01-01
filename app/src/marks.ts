@@ -1,10 +1,11 @@
 // Small marks on a text, link, map or pin: who may see it, and whether it is
 // decided.
-import { backend, type Marks, type Overview } from "./backend";
+import { backend, type Marks, type Named, type Overview } from "./backend";
 import { askDetails, detailsText } from "./details";
 import { $, ask, button, make } from "./dom";
 import { secretMark } from "./secrets";
 import { texts } from "./texts";
+import { askWho, isSame, namesOf, playersOf, audienceOf, type Seen } from "./who";
 
 const EYE = "M1.5 8S4 3.5 8 3.5 14.500 8 14.500 8 12 12.500 8 12.500 1.500 8 1.500 8Z M8 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z";
 const CROSSED = `${EYE} M2.500 13.500 13.500 2.500`;
@@ -20,15 +21,43 @@ export function mark(label: string, on: boolean, inside: Node, change: () => voi
   return element;
 }
 
+/** Who sees something, if it can be shown to some players alone. */
+type Who = { players: Named[]; seen: Seen; set: (to: Seen) => void };
+
 /** Shows whether players may see something, and changes it. */
-export function eye(name: string, open: boolean, change: (open: boolean) => void): HTMLButtonElement {
+export function eye(name: string, open: boolean, change: (open: boolean) => void, who?: Who): HTMLButtonElement {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 16 16");
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
   path.setAttribute("d", open ? EYE : CROSSED);
   svg.append(path);
-  return mark(open ? texts.playersSee(name) : texts.playersDoNotSee(name), open, svg, () => change(!open));
+  if (!who?.players.length) return mark(open ? texts.playersSee(name) : texts.playersDoNotSee(name), open, svg, () => change(!open));
+  const { players, seen, set } = who;
+  const choose = () => askWho(texts.who.title(name), "", players, seen, (to) => isSame(to, seen) || set(to));
+  const some = namesOf(seen, players);
+  const label = some ? texts.who.someSee(name, some) : open ? texts.playersSee(name) : texts.playersDoNotSee(name);
+  if (some) path.setAttribute("d", EYE);
+  const element = mark(label, open || !!some, svg, () => (some ? choose() : change(!open)));
+  element.title = some ? label : `${label} ${texts.who.rightClick}`;
+  if (some) {
+    element.classList.add("some");
+    element.append(make("small", String(seen.players.length)));
+  }
+  element.oncontextmenu = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    choose();
+  };
+  return element;
 }
+
+/** The eye of a part of a page. */
+export const eyeOf = (name: string, item: { id: string; open: boolean }, { overview, change }: MarkOptions) =>
+  eye(name, item.open, (open) => change(() => backend.setOpen(item.id, open)), {
+    players: playersOf(overview()),
+    seen: audienceOf(overview(), item),
+    set: (to) => change(() => backend.showParts([[item.id, to]])),
+  });
 
 /** The campaign's own text is lost with it, so it asks first. */
 export function followWorld(
@@ -101,7 +130,7 @@ export function marks(
   if (now) both.append(...secretMark(name, now, options));
   if (now) {
     both.append(detailsMark(name, now, options));
-    both.append(eye(name, now.open, (open) => change(async () => backend.setOpen(await identity(), open))));
+    both.append(eyeOf(name, now, options));
   }
   return both;
 }

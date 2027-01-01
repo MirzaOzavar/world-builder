@@ -27,6 +27,10 @@ pub struct CombatView {
     pub fighters: Vec<FighterView>,
     /// Player characters who are not in it yet, by name.
     pub players: Vec<Named>,
+    /// Its record, if it is on the timeline.
+    pub event: Option<Id>,
+    /// This step put it there.
+    pub told: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -52,18 +56,41 @@ pub struct FighterView {
 #[serde(tag = "do", rename_all = "snake_case")]
 pub enum Step {
     Look,
-    Rename { name: String },
-    AddPlayers { records: Vec<Id> },
-    AddEnemies { count: usize },
-    AddKnown { known: Known, count: usize },
-    AddLair { name: String },
-    Change { fighter: Id, change: FighterChange },
-    Move { fighter: Id, after: Option<Id> },
-    Remove { fighter: Id },
-    BringBack { fighter: Id },
+    Rename {
+        name: String,
+    },
+    AddPlayers {
+        records: Vec<Id>,
+    },
+    AddEnemies {
+        count: usize,
+    },
+    AddKnown {
+        known: Known,
+        count: usize,
+    },
+    AddLair {
+        name: String,
+    },
+    Change {
+        fighter: Id,
+        change: FighterChange,
+    },
+    Move {
+        fighter: Id,
+        after: Option<Id>,
+    },
+    Remove {
+        fighter: Id,
+    },
+    BringBack {
+        fighter: Id,
+    },
     NextTurn,
     PreviousTurn,
     StartOver,
+    /// Puts it on the timeline.
+    Tell,
 }
 
 pub fn list(store: &Store, campaign: &str) -> Result<Vec<CombatRow>> {
@@ -141,6 +168,8 @@ pub fn combat(store: &Store, campaign: &str, id: &str) -> Result<CombatView> {
         turn: combat.turn,
         fighters,
         players: players.into_iter().map(Named::from).collect(),
+        event: view.combat_event(id)?,
+        told: false,
     })
 }
 
@@ -161,7 +190,23 @@ fn take(s: &mut Store, campaign: &str, combat: &str, step: Step) -> Result<()> {
         Step::NextTurn => s.next_turn(campaign, combat),
         Step::PreviousTurn => s.previous_turn(campaign, combat),
         Step::StartOver => s.start_over(campaign, combat),
+        Step::Tell => s.tell_combat(campaign, combat).map(drop),
     }
+}
+
+/// Does a step. With `tells`, the fight goes on the timeline when the last enemy falls.
+fn step(s: &mut Store, campaign: &str, id: &str, step: Step, tells: bool) -> Result<CombatView> {
+    let over = |s: &Store| {
+        let view = s.view(Scope::Campaign(campaign), Viewer::Owner)?;
+        view.all_enemies_fell(id)
+    };
+    let may_end = tells && matches!(step, Step::Change { .. }) && !over(s)?;
+    take(s, campaign, id, step)?;
+    let told = may_end && over(s)? && s.tell_combat(campaign, id)?.is_some();
+    Ok(CombatView {
+        told,
+        ..combat(s, campaign, id)?
+    })
 }
 
 #[tauri::command(async)]
@@ -190,15 +235,18 @@ pub fn delete_combat(app: State<App>, place: Id, combat: Id) -> Answer<()> {
 
 /// Does one step and shows what the fight is like then.
 #[tauri::command(async)]
-pub fn step_combat(app: State<App>, place: Id, combat: Id, step: Step) -> Answer<CombatView> {
+pub fn step_combat(
+    app: State<App>,
+    place: Id,
+    combat: Id,
+    step: Step,
+    tells: bool,
+) -> Answer<CombatView> {
     if matches!(step, Step::Look) {
         return read(&app, |s| self::combat(s, &place, &combat));
     }
     write(&app, |s| {
-        s.atomically(|s| {
-            take(s, &place, &combat, step)?;
-            self::combat(s, &place, &combat)
-        })
+        s.atomically(|s| self::step(s, &place, &combat, step, tells))
     })
 }
 
@@ -373,6 +421,40 @@ mod tests {
             [("combat", "At the ferry".to_string())]
         );
         assert!(names(&store, &world).is_empty());
+    }
+
+    #[test]
+    fn a_fight_goes_on_the_timeline_when_the_last_enemy_falls() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open(dir.path(), "PC", Arc::new(SystemClock)).unwrap();
+        let world = store.create_world("Sample World").unwrap();
+        let mode = CampaignMode::KeepDifferences;
+        let campaign = store
+            .create_campaign(&world, "The Salt Road", mode)
+            .unwrap();
+        let today = json!({"date": {"year": 259, "month": 1, "day": 2}, "hour": null});
+        let today = serde_json::from_value(today).unwrap();
+        store.set_today(&campaign, Some(today)).unwrap();
+        let fight = store.add_combat(&campaign, "At the ferry").unwrap();
+        let mut act = |step: serde_json::Value, tells| {
+            let step = serde_json::from_value(step).unwrap();
+            super::step(&mut store, &campaign, &fight, step, tells).unwrap()
+        };
+        let now = act(json!({"do": "add_enemies", "count": 1}), true);
+        let wolf = now.fighters[0].id.clone();
+        let hp = |to: i64| {
+            let change = json!({"what": "hp", "to": to});
+            json!({"do": "change", "fighter": wolf, "change": change})
+        };
+        act(hp(5), true);
+        let now = act(hp(0), false);
+        assert_eq!((now.told, now.event), (false, None));
+        act(hp(5), true);
+        let now = act(hp(0), true);
+        assert!(now.told && now.event.is_some());
+        act(hp(5), true);
+        let again = act(hp(0), true);
+        assert_eq!((again.told, again.event), (false, now.event));
     }
 
     #[test]

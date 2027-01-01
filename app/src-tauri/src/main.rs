@@ -42,11 +42,11 @@ use tauri::{
 use update::{Check, Updates};
 use view::{Found, Named, Overview, PageView, Sent, TieView};
 use world_builder_core::{
-    Audience, Body, CampaignMode, Choice, Chosen, Compared, Content, Depends, Draft,
+    Arrival, Audience, Body, CampaignMode, Choice, Chosen, Compared, Content, Depends, Draft,
     DriveTransport, Error, FieldKind, Filed, FolderTransport, Heading, Home, Id, Joined, Lettering,
-    Month, NewRoad, Outcome, Period, PinOpens, PlayerCopy, Progress, Recovered, RoadChanges, Scope,
-    Steps, Store, SystemClock, Today, Transport, Truth, Viewer, Visibility, Wanted, Week, When,
-    Writing, Written as Changed, new_section,
+    Month, NewRoad, Outcome, Passed, Period, PinOpens, PlayerCopy, Progress, Recovered,
+    RoadChanges, Scope, Source, Steps, Store, SystemClock, Today, Transport, Truth, Viewer,
+    Visibility, Wanted, Week, When, Writing, Written as Changed, new_section,
 };
 
 type Answer<T> = Result<T, String>;
@@ -747,6 +747,7 @@ fn new_event(record: &str, when: When, progress: Progress) -> Body {
         record: record.into(),
         when,
         progress,
+        source: None,
         truth: Truth::default(),
         visibility: Visibility::Private,
         home: Home::World,
@@ -786,12 +787,17 @@ fn save_event(
             Body::Event {
                 when: now,
                 progress,
+                source,
                 ..
             } => {
                 // Its place among events of the same date is not on the page.
                 let order = now.order;
                 *now = When { order, ..when };
                 *progress = state;
+                // It did not come after all.
+                if state != Progress::Happened && *source == Some(Source::Day) {
+                    *source = None;
+                }
                 true
             }
             _ => false,
@@ -819,16 +825,58 @@ fn set_calendar(app: State<App>, world: Id, months: Vec<Month>, week: Week) -> A
     write(&app, |s| s.set_calendar(&world, months, week))
 }
 
-/// Says which day it is in a world or campaign, and gives back what it was before.
+/// Says which day it is in a world or campaign, and gives back what it was before. With
+/// `events`, planned events whose day came have happened then.
 #[tauri::command(async)]
-fn set_today(app: State<App>, place: Id, to: Option<Today>) -> Answer<Option<Today>> {
-    write(&app, |s| s.set_today(&place, to))
+fn set_today(app: State<App>, place: Id, to: Option<Today>, events: bool) -> Answer<Passed> {
+    write(&app, |s| match events {
+        true => s.go_to_day(&place, to),
+        false => s.set_today(&place, to).map(only_before),
+    })
 }
 
-/// Goes some days on, or back, and gives back what it was before.
+fn only_before(before: Option<Today>) -> Passed {
+    Passed {
+        before,
+        came: vec![],
+    }
+}
+
+/// Goes some days on, or back, in the same way.
 #[tauri::command(async)]
-fn pass_days(app: State<App>, place: Id, days: i64) -> Answer<Option<Today>> {
-    write(&app, |s| s.pass_days(&place, days))
+fn pass_days(app: State<App>, place: Id, days: i64, events: bool) -> Answer<Passed> {
+    write(&app, |s| match events {
+        true => s.go_days(&place, days),
+        false => s.pass_days(&place, days).map(only_before),
+    })
+}
+
+/// Undoes both.
+#[tauri::command(async)]
+fn day_back(app: State<App>, place: Id, before: Passed) -> Answer<()> {
+    write(&app, |s| s.take_back(&place, &before))
+}
+
+/// Puts lines of sessions on the timeline, and gives back their records.
+#[tauri::command(async)]
+fn take_lines(app: State<App>, place: Id, lines: Vec<timeline::Taken>) -> Answer<Vec<Id>> {
+    write(&app, |s| {
+        s.atomically(|s| {
+            let take = |l: timeline::Taken| s.take_line(&place, &l.id, &l.name, l.date);
+            lines.into_iter().map(take).collect()
+        })
+    })
+}
+
+/// Leaves lines of sessions out of the timeline, or asks about them again.
+#[tauri::command(async)]
+fn leave_lines(app: State<App>, place: Id, lines: Vec<Id>, leave: bool) -> Answer<()> {
+    write(&app, |s| {
+        s.atomically(|s| {
+            let mut all = lines.iter();
+            all.try_for_each(|line| s.leave_line(&place, line, leave))
+        })
+    })
 }
 
 // ---- who may see what ------------------------------------------------------------------
@@ -2241,15 +2289,32 @@ fn move_party(
     })
 }
 
-/// Where the party was, and which day it was.
-type Travelled = (Option<view::PartyView>, Option<Today>);
+/// Where the party was, what the days brought, and the record of its arrival.
+type Travelled = (Option<view::PartyView>, Passed, Option<Id>);
 
-/// The same after a journey of some days, which pass in the campaign too.
+/// The same after a journey.
+#[derive(serde::Deserialize)]
+struct Journey {
+    to: [u32; 2],
+    /// They pass in the campaign too.
+    days: i64,
+    /// Whether planned events happen when their day comes.
+    events: bool,
+    /// What to write on the timeline about its end.
+    arrival: Option<Arrival>,
+}
+
 #[tauri::command(async)]
-fn travel(app: State<App>, place: Id, map: Id, x: u32, y: u32, days: i64) -> Answer<Travelled> {
+fn travel(app: State<App>, place: Id, map: Id, journey: Journey) -> Answer<Travelled> {
     write(&app, |s| {
-        let (party, today) = s.travel(&place, &map, [x, y], days)?;
-        Ok((party.map(view::PartyView::from), today))
+        let Journey {
+            to,
+            days,
+            events,
+            arrival,
+        } = journey;
+        let (party, passed, record) = s.travel_and_tell(&place, &map, to, days, events, arrival)?;
+        Ok((party.map(view::PartyView::from), passed, record))
     })
 }
 
@@ -2257,8 +2322,8 @@ fn travel(app: State<App>, place: Id, map: Id, x: u32, y: u32, days: i64) -> Ans
 #[tauri::command(async)]
 fn travel_back(app: State<App>, place: Id, map: Id, before: Travelled) -> Answer<()> {
     write(&app, |s| {
-        let (party, today) = before;
-        s.travel_back(&place, &map, (party.map(Into::into), today))
+        let (party, passed, record) = before;
+        s.travel_back(&place, &map, (party.map(Into::into), passed, record))
     })
 }
 
@@ -2738,6 +2803,9 @@ fn main() {
             set_calendar,
             set_today,
             pass_days,
+            day_back,
+            take_lines,
+            leave_lines,
             overview,
             sent,
             set_open,

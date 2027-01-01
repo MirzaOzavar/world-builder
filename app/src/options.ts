@@ -23,7 +23,7 @@ const SECTIONS: Record<keyof typeof texts.optionSections, Section> = {
   maps: { sign: "map", settings: ["distances", "newMaps", "wheel"] },
   appearance: { sign: "eye", settings: ["size", "reading", "toolNames", "animations"] },
   colors: { sign: "palette", colors: ["sides", "tools", "categories", "tabs"] },
-  pages: { sign: "page", settings: ["previews", "undoStays", "start"] },
+  pages: { sign: "page", settings: ["previews", "undoStays", "start", "tellTravels", "tellCombats", "tellDays"] },
   sync: { sign: "cloud", actions: ["drive", "backups", "files"] },
   about: { sign: "keyboard", actions: ["updates", "shortcuts"] },
 };
@@ -37,7 +37,8 @@ let openCategories: () => Category[];
 /** More choices than this do not stand well beside each other. */
 const MOST_BESIDE = 4;
 
-function control<S extends Setting>(name: S, title: string): HTMLElement {
+/** What sets it. */
+export function control<S extends Setting>(name: S, title: string): HTMLElement {
   const names = (texts.settings[name] as { values?: Record<string, string> }).values ?? {};
   const now = setting(name);
   if (isSwitch(name)) {

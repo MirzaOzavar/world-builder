@@ -316,6 +316,7 @@ fn at_random(seed: u64) {
                     ..When::default()
                 },
                 progress: Progress::Happened,
+                source: None,
                 truth: Truth::False,
                 visibility,
                 home,
@@ -457,6 +458,7 @@ fn at_random(seed: u64) {
         step: None,
         text: w.later(),
         written: 0,
+        left_out: false,
     })
     .unwrap();
 

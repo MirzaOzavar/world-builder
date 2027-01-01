@@ -1,11 +1,12 @@
 // Which day it is in the story: a box that is always seen on the map, and the month
 // behind it, where another day is chosen. A world and each campaign have their own.
-import { backend, type Hour, type Near, type Overview, type Timeline, type Today, type When } from "./backend";
+import { backend, type Hour, type Near, type Overview, type Passed, type Timeline, type Today, type When } from "./backend";
 import { dayNumber, dayText, isWhole, weekdayOf, type Day } from "./dates";
 import { $, ask, button, make, withIcon } from "./dom";
 import { icon, type Sign } from "./look";
 import { texts } from "./texts";
 import { editCalendar } from "./timeline";
+import { setting } from "./settings";
 import { offerUndo } from "./undo";
 
 type Told = Pick<Overview, "calendar" | "week" | "today" | "near">;
@@ -132,21 +133,23 @@ export class TodayBox {
   // ---- changing it -------------------------------------------------------------------------
 
   private pass(days: number) {
-    this.change(backend.passDays(days));
+    this.change(backend.passDays(days, setting("tellDays") === "on"));
   }
   private set(to: Today | null) {
-    this.change(backend.setToday(to));
+    this.change(backend.setToday(to, setting("tellDays") === "on"));
   }
-  private change(work: Promise<Today | null>) {
+  private change(work: Promise<Passed>) {
     const { run, refresh } = this.window;
     const all = async () => {
-      const before = await work;
+      const passed = await work;
+      const { before, came } = passed;
       await refresh();
       // The hour is seen, and changed back with one click.
       const now = this.window.overview()?.today;
       if (before && now && JSON.stringify(before.date) === JSON.stringify(now.date)) return;
       const { text } = this;
-      offerUndo(text ? texts.todayIs(text) : texts.todayRemoved, () => run(backend.setToday(before).then(refresh)));
+      const says = [text ? texts.todayIs(text) : texts.todayRemoved, ...(came.length ? [texts.haveHappened(came.length)] : [])];
+      offerUndo(says.join(" "), () => run(backend.dayBack(passed).then(refresh)));
     };
     run(all());
   }

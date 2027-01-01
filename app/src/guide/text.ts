@@ -595,6 +595,16 @@ const TIME: Topic[] = [
 
 A year alone is enough. You can also say that a date is only estimated, or describe it in your own words, such as “${texts.whenWordsExample}”.
 
+## What is written by itself
+The timeline of a campaign keeps itself up to date. Each such line tells where it comes from, and ${b(texts.undo)} takes it back.
+
+- ${b(texts.sources.party[0])}: the party arrives at a pin with ${b(texts.travel)} in ${b(texts.measure)}.
+- ${b(texts.sources.combat[0])}: the last enemy of a combat falls. If enemies fled, choose ${b(texts.combatToTimeline)} below the combat.
+- ${b(texts.sources.day[0])}: the date comes to the day of an event that is ${b(texts.progress.planned)}. It is then ${b(texts.progress.happened)}.
+- ${b(texts.sources.line[0])}: what you wrote under ${b(texts.whatHappened)} in a session waits until you say yes.
+
+The switches under ${b(texts.byItself)} turn each of them off on this computer. All of it needs to know which day it is.
+
 ## Your own calendar
 Choose ${b(texts.calendar)} on the timeline of your world. Name the months, say how many days they have, and name the days of the week.
 

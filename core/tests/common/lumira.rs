@@ -209,6 +209,7 @@ pub fn lumira(s: &mut Store) -> Lumira {
             ..When::default()
         },
         progress: Progress::Happened,
+        source: None,
         truth: Truth::True,
         visibility: Visibility::Open,
         home: Home::World,

@@ -26,6 +26,7 @@ fn event(record: &str, when: When) -> Body {
         record: record.into(),
         when,
         progress: Progress::Happened,
+        source: None,
         truth: Truth::True,
         visibility: Visibility::Private,
         home: Home::World,

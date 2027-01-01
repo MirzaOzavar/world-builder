@@ -2,8 +2,10 @@
 
 use crate::campaigns;
 use crate::view::{Marks, Named, marks};
-use serde::Serialize;
-use world_builder_core::{Body, Certainty, Date, Id, Month, Progress, Result, Shown, View, When};
+use serde::{Deserialize, Serialize};
+use world_builder_core::{
+    Body, Certainty, Date, Id, Month, Progress, Result, Shown, Source, View, WaitingLine, When,
+};
 
 #[derive(Debug, Serialize)]
 pub struct TimelineView {
@@ -11,6 +13,16 @@ pub struct TimelineView {
     pub events: Vec<EventRow>,
     /// Records with a date that the calendar does not have.
     pub outside: Vec<Named>,
+    /// Lines of sessions that the user may want on it.
+    pub waiting: Vec<WaitingLine>,
+}
+
+/// A line of a session that the user takes over.
+#[derive(Debug, Deserialize)]
+pub struct Taken {
+    pub id: Id,
+    pub name: String,
+    pub date: Date,
 }
 
 #[derive(Debug, Serialize)]
@@ -29,16 +41,24 @@ pub struct EventView {
     pub marks: Marks,
     pub when: When,
     pub progress: Progress,
+    /// What wrote it down, if it was not the user.
+    pub source: Option<Source>,
 }
 
 pub fn event(shown: Shown) -> Option<EventView> {
     let marks = marks(&shown);
     match shown.body {
-        Body::Event { when, progress, .. } => Some(EventView {
+        Body::Event {
+            when,
+            progress,
+            source,
+            ..
+        } => Some(EventView {
             id: shown.id,
             marks,
             when,
             progress,
+            source,
         }),
         _ => None,
     }
@@ -73,7 +93,11 @@ pub fn timeline(view: &View) -> Result<TimelineView> {
             });
         }
     }
-    Ok(TimelineView { events, outside })
+    Ok(TimelineView {
+        events,
+        outside,
+        waiting: view.waiting_lines()?,
+    })
 }
 
 /// A date as a person would write it, such as "about 12 Harvest 256".

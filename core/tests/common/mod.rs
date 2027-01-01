@@ -340,4 +340,11 @@ pub fn as_now(version: u32, body: &mut serde_json::Value) {
         ];
         body["week"] = serde_json::json!({ "days": days, "first": 0 });
     }
+    // An event tells what wrote it down since version 30, and a line whether it was left out.
+    if version < 30 && body["kind"] == "event" {
+        body["source"] = serde_json::Value::Null;
+    }
+    if version < 30 && body["kind"] == "happening" {
+        body["left_out"] = false.into();
+    }
 }

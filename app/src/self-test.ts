@@ -3864,6 +3864,8 @@ async function steps() {
       const name = "Akçakale";
       const now = () => pinNamed(name)!.lettering;
       const written = () => relief()!.written.find((w) => w.pin === pinNamed(name)!.id);
+      // Seeing the name from near moves the map.
+      const seen = relief()!.viewNow()!;
       if (pageShown()) click("#close-page");
       fromMenu(pinIn3d(name), texts.lettering.write);
       await until("the name", () => now() && written()?.visible);
@@ -3885,6 +3887,9 @@ async function steps() {
       click("#close-page");
       await openRecord("The Grey Heron");
       await until("the building again", () => !now() && !written() && relief()!.standing === standing);
+      await wait(700);
+      relief()!.showView(seen);
+      await wait(200);
     });
 
     await check("in 3D the menu of the right button opens too, unless the map was moved, and a record is carried there", async () => {

@@ -14,6 +14,7 @@ mod player_pages;
 mod sample;
 mod sessions;
 mod small;
+mod tables;
 mod timeline;
 mod update;
 mod view;
@@ -40,7 +41,7 @@ use tauri::{
 use update::{Check, Updates};
 use view::{Found, Named, Overview, PageView, Sent, TieView};
 use world_builder_core::{
-    Arrival, Audience, Body, CampaignMode, Choice, Chosen, Compared, Content, Draft,
+    Arrival, Audience, Body, CampaignMode, Choice, Chosen, Compared, Content, Depends, Draft,
     DriveTransport, Error, FieldKind, Filed, FolderTransport, Heading, Home, Id, Joined, Lettering,
     Month, NewRoad, Outcome, Passed, Period, PinOpens, PlayerCopy, Progress, Recovered,
     RoadChanges, Scope, Source, Steps, Store, SystemClock, Today, Transport, Truth, Viewer,
@@ -1145,6 +1146,15 @@ fn file_note(app: State<App>, place: Id, note: Id, record: Id, title: String) ->
 #[tauri::command(async)]
 fn delete_note(app: State<App>, note: Id) -> Answer<()> {
     write(&app, |s| s.delete(&note))
+}
+
+/// What is touched when a record is gone.
+#[tauri::command(async)]
+fn depends_on(app: State<App>, place: Id, record: Id) -> Answer<Depends> {
+    read(&app, |s| {
+        s.view(s.scope_of(&place)?, Viewer::Owner)?
+            .depends_on(&record)
+    })
 }
 
 /// Pairs of records that may be the same thing.
@@ -2768,6 +2778,9 @@ fn main() {
             combats::add_combat,
             combats::delete_combat,
             combats::step_combat,
+            tables::random_tables,
+            tables::save_random_table,
+            tables::delete_random_table,
             combats::creatures,
             combats::save_creature,
             combats::delete_creature,
@@ -2806,6 +2819,7 @@ fn main() {
             file_note,
             delete_note,
             similar,
+            depends_on,
             join_records,
             separate_records,
             find_words,

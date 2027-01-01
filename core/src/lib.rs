@@ -11,6 +11,7 @@ mod combat;
 mod contradictions;
 mod copy;
 mod defaults;
+mod depends;
 mod draft;
 pub mod drive;
 mod export;
@@ -28,6 +29,7 @@ mod similar;
 pub mod store;
 mod structure;
 pub mod sync;
+mod tables;
 mod term;
 mod things;
 mod timeline;
@@ -47,6 +49,7 @@ pub use combat::{Combat, FighterChange, Known};
 pub use contradictions::{Clash, Compared, Contradiction, Span};
 pub use copy::Filed;
 pub use defaults::{category_id, relation_id, template_id};
+pub use depends::{Coming, Depends, InPlan, Lost, Quest, Tied, Touched, Untold, Without};
 pub use draft::{Draft, DraftLink, DraftRecord};
 pub use drive::{Connection, DriveTransport, Request, Response};
 pub use headings::{Found, Heading};
@@ -78,7 +81,7 @@ pub use words::{Chosen, MOST_PASSAGES, Passage, Wanted};
 
 /// Version of the stored and synchronized data. A computer that meets a higher
 /// number stops writing until the application is updated.
-pub const DATA_VERSION: u32 = 29;
+pub const DATA_VERSION: u32 = 30;
 
 pub const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 /// Record history and extra backups are kept this long.

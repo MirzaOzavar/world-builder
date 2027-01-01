@@ -134,16 +134,18 @@ const STEPS: &[Step] = &[
     |_| {},
     // 26: the heading under which players find a record is a new kind of item.
     |_| {},
-    // 27: the name of a pin can be written over the map.
+    // 27: random tables are a new kind of item. Nothing that was there changes.
+    |_| {},
+    // 28: the name of a pin can be written over the map.
     |body| {
         if body["kind"] == "pin" {
             body["lettering"] = Value::Null;
         }
     },
-    // 28: a text can hold tables, which earlier versions would lose. Nothing that was
+    // 29: a text can hold tables, which earlier versions would lose. Nothing that was
     // there changes.
     |_| {},
-    // 29: an event tells what wrote it down, and a line of a session whether the user left
+    // 30: an event tells what wrote it down, and a line of a session whether the user left
     // it out of the timeline. All that is there was written by the user, and not left out.
     |body| {
         if body["kind"] == "event" {

@@ -487,6 +487,19 @@ pub enum Body {
         /// Everything else, a line for each ability or action.
         text: String,
     },
+    /// A list of the user's own from which one entry is taken by chance, such as names,
+    /// rumors or loot. Every campaign of the world can use it.
+    RandomTable {
+        world: Id,
+        name: String,
+        /// What its entries are, such as "people" or "loot". Another version may know
+        /// more of them than this one.
+        gives: String,
+        /// Whose names they are, if they are names of people.
+        people: String,
+        /// One on each line.
+        entries: String,
+    },
     /// Somebody who takes part in a fight. Its position is its place in the order.
     Fighter {
         combat: Id,
@@ -701,6 +714,7 @@ impl Body {
             Body::ShownTo { .. } => "shown_to",
             Body::Heading { .. } => "heading",
             Body::Creature { .. } => "creature",
+            Body::RandomTable { .. } => "random_table",
             Body::Combat { .. } => "combat",
             Body::Fighter { .. } => "fighter",
             Body::Membership { .. } => "membership",
@@ -727,6 +741,7 @@ impl Body {
             | Body::Relation { world, .. }
             | Body::Template { world, .. }
             | Body::Creature { world, .. }
+            | Body::RandomTable { world, .. }
             | Body::Campaign { world, .. } => refs.push((world, "world")),
             Body::Category {
                 world,

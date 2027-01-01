@@ -66,7 +66,7 @@ Eä can read it from your notes. See [Bring in your notes](import).
 
 1. **Your world.** The name at the top left opens the list of worlds and campaigns. Beside it are back and forward. ${show("world")}
 2. **Search.** Finds pages, words in texts, combats, notes and more. ${show("search")}
-3. **Tools.** Quick note, timeline, network, templates, find and replace, gaps, contradictions, trash. In a campaign also sessions, combats and what the players know. In a small window you see only their signs; rest the pointer on one for a second to read its name and its shortcut. ${show("tools")}
+3. **Tools.** Quick note, timeline, network, templates, find and replace, gaps, contradictions, random generator, trash. In a campaign also sessions, combats and what the players know. In a small window you see only their signs; rest the pointer on one for a second to read its name and its shortcut. ${show("tools")}
 4. **The rest at the top right.** Synchronization, the player view, ${b(texts.options)} and ${b(texts.helping.help)}. ${show("top-right")}
 5. **The list.** All records, or your categories. The tabs above it change between the world, its campaigns and the session you play. ${show("list")}
 6. **The page.** Opens over the map when you choose a record. The arrows at its corner make it wider, the cross closes it. ${show("page")}
@@ -99,7 +99,7 @@ const WRITING: Topic[] = [
     id: "records",
     title: "Records and pages",
     sign: "page",
-    words: "create add new character person place item rename delete remove image photo portrait section heading alias tab copy duplicate fold collapse format bold italic list table row column cell price print pdf paper printer document side by side split two pages compare",
+    words: "create add new character person place item rename delete remove image photo portrait section heading alias tab copy duplicate fold collapse format bold italic list table row column cell price print pdf paper printer document side by side split two pages compare depends die dead death kill destroy",
     text: `
 ## Make a record
 1. Type its name into ${b(texts.newRecord)} at the top left. ${show("new-record")}
@@ -152,6 +152,11 @@ Every text, link and date can carry these small marks:
 
 ## Make a copy
 ${b(texts.makeCopyOf)} is behind the three dots at the top right of the page too. It is handy for ten guards who are nearly the same. The copy gets the fields and texts, and you choose which links come along. It is hidden from players at first.
+
+## When somebody dies
+Right-click a record, or choose the three dots at the top right of its page, and then ${b(texts.depends.title)} It lists what is touched when this person, place or organization is gone, with the most urgent first: plans of sessions that are not played yet, who is left without a leader, secrets that the players do not know, quests, events to come and family. Pages that only mention it are folded at the end.
+
+Nothing is changed by it. It knows what you linked and where the name is written, so a guild is only “without a leader” if the leader is linked to it. When you set the ${b("Status")} of a character to “Dead”, a line at the bottom offers the same list.
 
 ## On paper, or as a PDF
 ${b(texts.printing.open)} is behind the three dots of a page, and in the menu of the right mouse button for a page, for several chosen ones and for a category. \`Ctrl+P\` opens it for the page or session you see.
@@ -323,6 +328,51 @@ ${b(texts.contradictions)} compares the dates and links of all pages and lists w
 - A date that is known only in part counts only if it cannot fit at all. A death in 250 and a feast in 250 are no contradiction.
 - Rumors, false texts and cancelled events are left out.
 - An age counts when it begins a line, such as “Age: 25”.
+`,
+  },
+  {
+    id: "random",
+    title: "Random generator",
+    sign: "die",
+    words: "dice roll chance generate invent npc character city town village tavern dungeon guild god item quest name table loot rumor road event",
+    text: `
+When you need somebody or something at once, ${b(texts.randomGenerator)} makes it by chance. ${show("random")}
+
+## Make a page
+1. Choose ${b(texts.randomGenerator)} at the top, then what you need: a character, a settlement, a place, an organization, a nation, a deity, an item or a quest.
+2. If you like, choose below the boxes where it lies or who lives there. With ${b(texts.random.any)} chance decides that too.
+3. Choose the kind, such as **City** or **Village**. The page is there, and its parts fit each other.
+
+## Until you like it
+- The small die beside a part makes only that part anew.
+- ${b(texts.random.makeAnother)} makes another page of the same kind.
+- Click the name to type your own.
+
+## Keep it
+1. In the field under the button you can say where it lies or lives, with the name of a record. Then both are linked.
+2. Tick ${b(texts.random.savePerson)} beside a ruler, an innkeeper or a leader, and that person gets a page too.
+3. Choose ${b(texts.random.save)}. The record goes to the category that is named there, and you can change everything on it. ${b(texts.undo)} takes it back.
+
+Nothing is added to your world before that. The texts are in English and come from lists inside Eä, so it also works without the internet.
+
+> In a campaign the record goes into the campaign, for example to the potential quests.
+
+## Random tables
+Below the kinds stand lists from which one entry comes at a time: names of people, places and taverns, rumors, loot, and what happens on the road. They are quick enough for the table.
+1. Choose a table, then ${b(texts.random.roll)}. The newest result stands at the top.
+2. ${b(texts.random.keep)} makes a record of a result you like. A long one gets a short name, and the whole text stands on its page.
+
+## Your own tables
+1. Choose ${b(texts.random.newTable)}, or open one that comes with Eä and choose ${b(texts.random.copy)}.
+2. Say what it holds. That decides where its records go.
+3. Write one entry on each line, and save the table.
+
+- \`{2d6}\` in an entry rolls dice, and \`{red|green|blue}\` chooses one of these.
+- \`{Loot}\` takes an entry from the table of that name, yours or one of Eä.
+- Names of people can belong to a people, such as **Elf** or one of your own world. Then you find it under ${b(texts.random.people)} in the generator as well.
+- Your rumors, tavern names and names of places also come up on the pages of the generator.
+
+Your tables belong to the world and are there in all its campaigns. Players do not see them. The search finds them by their name and by their entries.
 `,
   },
 ];

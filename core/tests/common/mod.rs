@@ -323,8 +323,8 @@ pub fn as_now(version: u32, body: &mut serde_json::Value) {
     if version < 18 && body["kind"] == "road" {
         body["joints"] = serde_json::Value::Null;
     }
-    // The name of a pin can be written over the map since version 27.
-    if version < 27 && body["kind"] == "pin" {
+    // The name of a pin can be written over the map since version 28.
+    if version < 28 && body["kind"] == "pin" {
         body["lettering"] = serde_json::Value::Null;
     }
     // A calendar has weekdays since version 21. The samples have no Turkish months.
@@ -340,11 +340,11 @@ pub fn as_now(version: u32, body: &mut serde_json::Value) {
         ];
         body["week"] = serde_json::json!({ "days": days, "first": 0 });
     }
-    // An event tells what wrote it down since version 29, and a line whether it was left out.
-    if version < 29 && body["kind"] == "event" {
+    // An event tells what wrote it down since version 30, and a line whether it was left out.
+    if version < 30 && body["kind"] == "event" {
         body["source"] = serde_json::Value::Null;
     }
-    if version < 29 && body["kind"] == "happening" {
+    if version < 30 && body["kind"] == "happening" {
         body["left_out"] = false.into();
     }
 }

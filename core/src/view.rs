@@ -348,6 +348,7 @@ impl View<'_> {
             | Body::Template { world, .. }
             | Body::Record { world, .. }
             | Body::Creature { world, .. }
+            | Body::RandomTable { world, .. }
             | Body::Campaign { world, .. } => *world == self.world,
             Body::Category {
                 world, campaign, ..
@@ -459,6 +460,7 @@ impl View<'_> {
             | Body::Heading { .. }
             | Body::Star { .. }
             | Body::Creature { .. }
+            | Body::RandomTable { .. }
             | Body::Combat { .. }
             | Body::Fighter { .. }
             | Body::Note { .. }

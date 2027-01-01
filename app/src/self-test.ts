@@ -322,6 +322,10 @@ export async function run() {
 const press = (key: string, at: Element = document.body) =>
   at.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
 
+/** The color that something is drawn with, and one of `theme.css`. */
+const ofTopic = (element: Element) => getComputedStyle(element).getPropertyValue("--topic").trim();
+const ofVariable = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
+
 /** Every "Show me" of the guide finds what it speaks of, where one of these is true. */
 async function showsAll(...needs: (typeof TARGETS)[Target][1][]) {
   const lost: string[] = [];
@@ -6708,7 +6712,7 @@ async function steps() {
     await backend.setCategory(recordId("Akçakale"), atlas.id, true);
     await openRecord("Yelda");
     await openRecord("Akçakale");
-    equal(document.getElementById("page")!.style.getPropertyValue("--topic"), "var(--people)", "color for the owner");
+    equal(ofTopic(document.getElementById("page")!), ofVariable("people"), "color for the owner");
     click("#player-view");
     const players = document.getElementById("players")!;
     const panel = await until("the player view", () => players.querySelector<HTMLElement>(".panel"));
@@ -6729,7 +6733,7 @@ async function steps() {
     click("#players .category button", `${atlas.name}1`);
     click("#players .record", "Akçakale");
     await until("its page", () => !panel.hidden && panel.querySelector("h1")?.textContent === "Akçakale");
-    equal(panel.querySelector<HTMLElement>(".page")!.style.getPropertyValue("--topic"), "var(--place)", "color for players");
+    equal(ofTopic(panel.querySelector(".page")!), ofVariable("place"), "color for players");
     const under = [...panel.querySelectorAll(".meta-line .in")].map((e) => e.textContent);
     equal(under.includes(atlas.name), true, "where it is");
     // The same as boxes, and back.

@@ -109,6 +109,8 @@ pub struct Sent {
 pub struct ForPlayers {
     pub records: Vec<RecordRow>,
     pub maps: Vec<MapView>,
+    /// Only those that hold something open.
+    pub categories: Vec<CategoryView>,
     pub calendar: Vec<Month>,
     pub week: Week,
     /// Which day it is, if the user said so.
@@ -929,24 +931,8 @@ fn records_and_maps(view: &View, store: &Store) -> Result<(Vec<RecordRow>, Vec<M
     Ok((records, maps))
 }
 
-/// What players may see of a world or campaign.
-pub fn for_players(store: &Store, scope: Scope) -> Result<ForPlayers> {
-    let view = store.view(scope, Viewer::Player)?;
-    let (records, maps) = records_and_maps(&view, store)?;
-    Ok(ForPlayers {
-        records,
-        maps,
-        calendar: store.calendar(view.world())?,
-        week: store.week(view.world())?,
-        today: view.today()?,
-        near: view.near_today()?,
-    })
-}
-
-pub fn overview(store: &Store, place: &str, revision: String) -> Result<Overview> {
-    let view = store.view(store.scope_of(place)?, Viewer::Owner)?;
-    let world = view.world();
-    let (records, maps) = records_and_maps(&view, store)?;
+/// The tree of categories that the viewer may see, with the records in each.
+fn categories(view: &View) -> Result<Vec<CategoryView>> {
     let mut categories: Vec<CategoryView> = vec![];
     // Those above the one at hand, from the main category down.
     let mut above: Vec<Id> = vec![];
@@ -974,6 +960,28 @@ pub fn overview(store: &Store, place: &str, revision: String) -> Result<Overview
         });
         above.push(id);
     }
+    Ok(categories)
+}
+
+/// What players may see of a world or campaign.
+pub fn for_players(store: &Store, scope: Scope) -> Result<ForPlayers> {
+    let view = store.view(scope, Viewer::Player)?;
+    let (records, maps) = records_and_maps(&view, store)?;
+    Ok(ForPlayers {
+        records,
+        maps,
+        categories: categories(&view)?,
+        calendar: store.calendar(view.world())?,
+        week: store.week(view.world())?,
+        today: view.today()?,
+        near: view.near_today()?,
+    })
+}
+
+pub fn overview(store: &Store, place: &str, revision: String) -> Result<Overview> {
+    let view = store.view(store.scope_of(place)?, Viewer::Owner)?;
+    let world = view.world();
+    let (records, maps) = records_and_maps(&view, store)?;
     let relations = view.parts("relation", world)?.into_iter();
     let templates = view.parts("template", world)?.into_iter();
     Ok(Overview {
@@ -982,7 +990,7 @@ pub fn overview(store: &Store, place: &str, revision: String) -> Result<Overview
         campaign: campaigns::campaign(&view, store)?,
         records,
         maps,
-        categories,
+        categories: categories(&view)?,
         templates: templates
             .map(|t| TemplateRow {
                 name: name_of(&t.body),

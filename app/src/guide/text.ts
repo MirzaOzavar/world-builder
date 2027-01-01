@@ -629,11 +629,17 @@ A large page often says much more than the players know. Select the words they l
 
 ## Show single things
 - Click the crossed-out eye beside a text, link, date or picture. An open eye means that players may see it.
-- Beside the map, the eye asks whether to show the map alone or with all of its pins.
+- The eye among the buttons above a map asks whether to show the map alone or with all of its pins. Names that are printed on the picture are seen with it. The clean map, under ${b(texts.layers)}, has none of them.
 - Click a pin and choose ${b(texts.showPin)}.
 
 ## The player view
 ${b(texts.playerView)} at the top right shows only what is open. You can turn your screen to the table or show it on a second one. ${b(texts.leavePlayerView)} ends it. ${show("player-view")}
+
+It looks like your own screen, without anything to change. A green sign at the top says which of the two you see.
+
+- On the left are your categories, as a list or as boxes. Only those in which something is open are there, and the numbers count only what is open. Players read the names of these categories, so a page in “Traitors” says a lot. ${b(texts.showing.open)} tells you where they will find a page.
+- The maps that are open can be moved, zoomed and seen in 2D and 3D, with the pins that are open.
+- A name whose own page is hidden is plain text there, and no link.
 
 Look at it before a session: what you do not see there, your players do not see either.
 

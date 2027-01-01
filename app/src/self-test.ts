@@ -6426,7 +6426,8 @@ async function steps() {
       const all = document.querySelectorAll<HTMLButtonElement>("#players .steps button");
       return all.length ? all : undefined;
     });
-    const names = [...document.querySelectorAll<HTMLElement>("#players > ul button")];
+    click("#players .lists button", texts.allRecordsShort);
+    const names = [...document.querySelectorAll<HTMLElement>("#players .record")];
     if (names.length > 1) {
       const [first, second] = names;
       first.click();
@@ -6568,6 +6569,8 @@ async function steps() {
     await backend.setTemplate(recordId("Akçakale"), character);
     const { sections } = await backend.page(recordId("Akçakale"));
     await backend.setOpen(sections[0].id, true);
+    const atlas = state().overview.categories.find((c) => c.key === "world_atlas")!;
+    await backend.setCategory(recordId("Akçakale"), atlas.id, true);
     await openRecord("Yelda");
     await openRecord("Akçakale");
     equal(document.getElementById("page")!.style.getPropertyValue("--topic"), "var(--people)", "color for the owner");
@@ -6582,9 +6585,24 @@ async function steps() {
     };
     const [image, area] = [".leaflet-image-layer", ".drawing"].map((s) => middle(players.querySelector(s)!));
     if (Math.hypot(image[0] - area[0], image[1] - area[1]) > 5) throw new Error("the map is not in the middle");
-    click("#players ul button", "Akçakale");
+    const rows = () => [...players.querySelectorAll<HTMLElement>(".category")].map((e) => e.textContent);
+    equal(rows().includes(`${atlas.name}1`), true, "its category, with one record");
+    const all = await backend.forPlayers();
+    equal(rows().length <= all.categories.length + 1, true, "no other categories");
+    equal(all.categories.every((c) => c.records.length || all.categories.some((b) => b.parent === c.id)), true, "none is empty");
+    equal(!!players.querySelector(".record"), false, "they are closed at first");
+    click("#players .category button", `${atlas.name}1`);
+    click("#players .record", "Akçakale");
     await until("its page", () => !panel.hidden && panel.querySelector("h1")?.textContent === "Akçakale");
     equal(panel.querySelector<HTMLElement>(".page")!.style.getPropertyValue("--topic"), "var(--place)", "color for players");
+    equal(panel.querySelector(".meta-line")?.textContent, atlas.name, "where it is");
+    // The same as boxes, and back.
+    click(`#players .views [aria-label="${texts.asBoxes}"]`);
+    equal(players.querySelector(".path strong")?.textContent, atlas.name, "the open box");
+    equal(players.querySelector(".boxes .record")?.getAttribute("aria-current"), "true", "its box is marked");
+    click("#players .path .up");
+    equal(!!players.querySelector(".boxes .folder"), true, "the categories as boxes");
+    click(`#players .views [aria-label="${texts.asList}"]`);
     const pin = await until("the marked pin", () => players.querySelector(".pin.marked"));
     equal(pin.textContent, "Akçakale", "marked pin");
     await until("the pin beside the page", () => {
@@ -6594,16 +6612,26 @@ async function steps() {
     click("#players .close");
     equal(panel.hidden, true, "closed");
     if (has3d) {
-      click("#players .tools button", texts.show3d);
+      click("#players .map-3d button", texts.show3d);
       const pin3d = await until("the pin in 3D", () => players.querySelector<HTMLElement>(".relief .pin"));
       pin3d.click();
       await until("its page", () => !panel.hidden);
-      click("#players .tools button", texts.show2d);
+      click("#players .map-3d button", texts.show2d);
       await until("the flat map", () => players.querySelector(".leaflet-image-layer"));
     }
     click("#players button", texts.leavePlayerView);
     await backend.setTemplate(recordId("Akçakale"), null);
+    await backend.setCategory(recordId("Akçakale"), atlas.id, false);
     await openRecord("Yelda");
+    // The eye beside the map says and changes whether players see it.
+    const shown = () => state().overview.maps[0].open;
+    click("#map-seen button");
+    await until("hidden from players", () => !shown());
+    click("#map-seen button");
+    await until("the question", () => dialog("ask").open);
+    equal(dialog("ask").textContent!.includes(texts.openMapPicture), true, "what is printed on it");
+    click("#ask button", texts.openWithoutPins);
+    await until("open again", shown);
   });
 
   await check("records with names that look alike can be joined, and separated again", async () => {

@@ -456,7 +456,7 @@ The application must be designed to allow authorized AI tools and agents to acce
 
 The system must support private/worldbuilder-only or DM-only information and player-visible or shareable information. It must distinguish established canon, drafts, rumors and unconfirmed information. Search, map pins, relationship views and AI access must honor the relevant information visibility. Visibility is marked section by section within a page, so a deity's page can be open while a secret on it stays hidden. New content is private until the user opens it. Three questions are recorded separately: whether the information is true in the world, whether its writing is finished, and who may see it. A false but widely believed rumor can therefore be recorded as such. Access-control implementation and multi-user sharing are not yet defined.
 
-**Player view.** The user can switch the screen to a view that hides private sections, for showing it at the table. It gives nobody else access.
+**Player view.** The user can switch the screen to a view that hides private sections, for showing it at the table. It gives nobody else access. It looks like the screen for writing: the categories at the left, as a list or as boxes, the map with its 2D and 3D views, and the page over it, with nothing to change. Only categories that hold something open are given to it, and their counts leave out what is hidden. The name of a category can tell something itself, so the question what to show of a page says where players will find it. A sign at the top always tells the two screens apart.
 
 ## 6.7 Mandatory Core Rules
 

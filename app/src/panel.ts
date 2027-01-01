@@ -6,10 +6,13 @@ import { texts } from "./texts";
 const WIDE = "wide page";
 
 const panel = () => $("panel");
-const isWide = () => localStorage.getItem(WIDE) === "yes";
+export const isWide = () => localStorage.getItem(WIDE) === "yes";
 
 /** Lets the map be seen beside the page. */
 export let narrowPage: () => void = () => {};
+
+/** Wide for writing or reading, or narrow. */
+export let widenPage: (wide: boolean) => void = () => {};
 
 /** Tells how much of the map is behind the page, whenever that changes. */
 export function setUpPanel(close: () => void, covers: () => void) {
@@ -18,20 +21,25 @@ export function setUpPanel(close: () => void, covers: () => void) {
   closing.title = texts.closePage;
   closing.setAttribute("aria-label", texts.closePage);
   closing.onclick = close;
-  const widen = (wide: boolean) => {
+  widenPage = (wide) => {
     localStorage.setItem(WIDE, wide ? "yes" : "no");
     draw();
     covers();
   };
-  $("widen-page").onclick = () => widen(!isWide());
-  narrowPage = () => isWide() && widen(false);
+  $("widen-page").onclick = () => widenPage(!isWide());
+  narrowPage = () => isWide() && widenPage(false);
   draw();
 }
 
 function draw() {
   const wide = isWide();
   document.body.toggleAttribute("data-wide", wide);
-  const button = $("widen-page");
+  nameWiden($("widen-page"));
+}
+
+/** What the button does now. */
+export function nameWiden(button: HTMLElement) {
+  const wide = isWide();
   button.replaceChildren(icon(wide ? "narrow" : "widen"));
   button.title = wide ? texts.narrowPage : texts.widenPage;
   button.setAttribute("aria-label", button.title);

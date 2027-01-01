@@ -68,7 +68,9 @@ export class Reading {
       return said ? `${name} (${said})` : name;
     });
     const also = names.length ? [make("p", `${texts.alsoCalled}: ${names.join("; ")}`, "when-text")] : [];
-    return [...also, ...dated, ...readOnlyGallery(page.pictures), ...fields, ...sections, ...rest];
+    const facts = fields.length ? [make("div", "", "facts")] : [];
+    facts[0]?.append(...fields);
+    return [...also, ...dated, ...readOnlyGallery(page.pictures), ...facts, ...sections, ...rest];
   }
 
   close() {

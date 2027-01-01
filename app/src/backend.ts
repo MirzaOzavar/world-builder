@@ -230,7 +230,7 @@ export type Hour = "morning" | "day" | "evening" | "night";
 export type Today = { date: { year: number; month: number; day: number }; hour: Hour | null };
 /** `days` is 0 for what is today or going on. */
 export type Near = { record: string; name: string; days: number };
-export type ForPlayers = Pick<Overview, "records" | "maps" | "calendar" | "week" | "today" | "near">;
+export type ForPlayers = Pick<Overview, "records" | "maps" | "categories" | "calendar" | "week" | "today" | "near">;
 export type FieldKind =
   | { type: "text" | "number" | "yes_no" | "date" }
   | { type: "choice"; options: string[] }

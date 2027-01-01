@@ -1,6 +1,6 @@
 // What the players may see of one record, chosen in one place. The eyes on its page
 // change the same marks one by one.
-import { backend, type Details, type Overview, type Page } from "./backend";
+import { backend, type Category, type Details, type Overview, type Page } from "./backend";
 import { whenText } from "./dates";
 import { $, ask, button, make } from "./dom";
 import { asText } from "./fields";
@@ -100,7 +100,9 @@ export async function askShow(page: Page, { overview, campaigns, change }: Optio
   const buttons = make("div", "", "buttons");
   buttons.append(...(parts.length ? [save] : []), button(texts.cancel, () => dialog.close()));
   const form = make("form");
-  const hints = parts.length ? [texts.showing.later, ...(campaigns ? [texts.showing.world(campaigns)] : [])] : [];
+  const under = now.categories.filter((c) => page.categories.includes(c.id)).map((c) => `“${pathOf(c, now.categories)}”`);
+  const found = under.length ? [texts.showing.foundUnder(under.join(", "))] : [];
+  const hints = parts.length ? [...found, texts.showing.later, ...(campaigns ? [texts.showing.world(campaigns)] : [])] : [];
   form.append(list, ...hints.map((h) => make("small", h)), buttons);
   form.onsubmit = (event) => {
     event.preventDefault();
@@ -115,6 +117,12 @@ export async function askShow(page: Page, { overview, campaigns, change }: Optio
   ask(texts.showing.title(page.name), parts.length ? texts.showing.text : texts.showing.nothing, [form]);
 }
 const MOST_NAMED = 12;
+
+/** A category with those above it, whose names players see too. */
+function pathOf(category: Category, categories: Category[]): string {
+  const above = categories.find((c) => c.id === category.parent);
+  return above ? `${pathOf(above, categories)} › ${category.name}` : category.name;
+}
 
 /** Shows some words of a page to players, and nothing else of it. */
 export function tellPlayers(page: { id: string; name: string }, words: string, change: Options["change"]) {

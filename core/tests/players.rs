@@ -147,3 +147,31 @@ fn what_the_world_tells_stays_apart_from_what_a_campaign_tells() {
     let seen = texts(&t.s.pc, here, Viewer::Player, &town);
     assert!(seen.iter().all(|(_, text)| text != "It burned."));
 }
+
+#[test]
+fn players_get_only_the_categories_in_which_something_is_open() {
+    let mut t = table();
+    let world = t.world.clone();
+    let here = Scope::World(&world);
+    let pc = &mut t.s.pc;
+    let places = pc.add_category(here, None, "Old Places").unwrap();
+    let towns = pc.add_category(here, Some(&places), "Towns").unwrap();
+    let plots = pc.add_category(here, None, "Secret Plots").unwrap();
+    let plot = pc.add(record(&world, "The plot")).unwrap();
+    pc.set_category(&t.town, &towns, true).unwrap();
+    pc.set_category(&plot, &plots, true).unwrap();
+    pc.set_category(&plot, &towns, true).unwrap();
+    let tree = |pc: &Store| -> Vec<(Id, usize, usize)> {
+        let view = pc.view(here, Viewer::Player).unwrap();
+        let count = |id: &str| view.records_in(id, true).unwrap().len();
+        let rows = view.categories().unwrap().into_iter();
+        rows.map(|r| (r.category.id.clone(), r.depth, count(&r.category.id)))
+            .collect()
+    };
+    assert!(tree(pc).is_empty(), "nothing is open yet");
+    pc.show_parts(here, &[(t.parts[0].clone(), true)]).unwrap();
+    // The hidden record is neither counted nor does its category exist for them.
+    assert_eq!(tree(pc), [(places, 0, 1), (towns.clone(), 1, 1)]);
+    let view = pc.view(here, Viewer::Player).unwrap();
+    assert_eq!(view.page(&t.town).unwrap().categories, [towns]);
+}

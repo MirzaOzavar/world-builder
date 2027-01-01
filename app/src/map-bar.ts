@@ -83,6 +83,15 @@ export function dropDown(start: HTMLElement, entries: () => Entry[]) {
   };
 }
 
+/** Two buttons for how a map is shown. */
+export const flatOr3d = (in3d: boolean, change: (in3d: boolean) => void): HTMLElement[] =>
+  [false, true].map((to) => {
+    const one = button(to ? texts.show3d : texts.show2d, () => to !== in3d && change(to));
+    one.title = to ? texts.show3dHelp : texts.show2dHelp;
+    one.setAttribute("aria-pressed", String(to === in3d));
+    return one;
+  });
+
 /** Whether the strip of tools is open. It stays so on every map. */
 let editing = false;
 

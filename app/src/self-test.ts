@@ -411,13 +411,16 @@ async function steps() {
       edges.forEach((r, i) => {
         if (i && r.left < edges[i - 1].right) throw new Error(`part ${i} of the bar lies over the one before`);
       });
-      if (edges.at(-1)!.right > header.getBoundingClientRect().right) throw new Error("the bar is cut off");
+      if (edges.at(-1)!.right > header.getBoundingClientRect().right) {
+        const parts = [...header.children].map((e) => `${e.id || e.className} ${Math.round(e.getBoundingClientRect().width)}`);
+        throw new Error(`the bar is cut off at ${header.style.width}: ${parts.join(", ")}`);
+      };
     };
     const attention = document.getElementById("attention")!;
     const named = () => shown().filter((b) => b.querySelector("span")!.getClientRects().length).length;
     try {
       const places: string[] = [];
-      for (let width = 2000; width >= 800; width -= 40) {
+      for (let width = 2600; width >= 800; width -= 40) {
         header.style.width = `${width}px`;
         window.dispatchEvent(new Event("resize"));
         fits();

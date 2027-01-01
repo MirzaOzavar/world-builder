@@ -111,6 +111,10 @@ header[data-names="none"] { gap: 5px; }
 [data-names="none"] #status { flex: 1 1 60px; }
 [data-names="none"] #player-view span { display: none; }
 [data-tight] #focus { display: none; }
+/* Room for two or three more tools. */
+[data-tight] #tools { gap: 2px; }
+[data-tight] #tools button { padding: 0; }
+[data-tight] #tools .icon { width: 22px; height: 22px; }
 /* Their words are cut before anything leaves the window. */
 [data-names="none"] :is(#drive, #attention) { flex: 0 1 auto; min-width: 36px; overflow: hidden; }
 

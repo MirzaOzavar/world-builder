@@ -446,6 +446,7 @@ mod tests {
             let change = json!({"what": "hp", "to": to});
             json!({"do": "change", "fighter": wolf, "change": change})
         };
+        act(hp(5), true);
         let now = act(hp(0), false);
         assert_eq!((now.told, now.event), (false, None));
         act(hp(5), true);

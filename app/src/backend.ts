@@ -306,6 +306,20 @@ export type Picture = Marks & { id: string; image: string; caption: string };
 export type Section = Marks & { id: string; tab: string; title: string; content: Content };
 /** An earlier text. `here` means it was written on this computer. */
 export type Version = { section: string; title: string; content: Content; at: number; here: boolean };
+/** The copy that was made for a player. */
+export type ForPlayer = {
+  /** Opens the copy. */
+  key: string;
+  records: number;
+  maps: number;
+  pictures: number;
+  /** Files that are not on this computer. */
+  missing: number;
+  /** Hidden pages whose names stand in texts that are open. */
+  named: string[];
+  /** An address of this computer, or a file. */
+  at: string;
+};
 export type Backup = { name: string; kind: "full" | "this_computer" | "other_computer" | "before_return"; at: number };
 /** Whether a record is in a category, or shall be. */
 export type Filed = { record: string; category: string; member: boolean };
@@ -562,6 +576,9 @@ export const backend = {
   backUpNow: () => invoke<void>("back_up_now"),
   returnToBackup: (name: string) => invoke<void>("return_to_backup", { name }),
   /** Gives back the folder it made. */
+  /** Opens the page of a player in the browser of this computer, or the one that asks for a saved copy. */
+  openPlayerPage: (player?: string) => call<ForPlayer | null>("open_player_page", { player: player ?? null }),
+  savePlayerCopy: (player: string, time: string) => call<ForPlayer>("save_player_copy", { player, time }),
   export: (time: string) => invoke<string>("export", { time }),
   removeLink: (link: string) => call<void>("remove_link", { link }),
   setCategory: (record: string, category: string, member: boolean) =>

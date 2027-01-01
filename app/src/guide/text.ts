@@ -624,7 +624,7 @@ ${b(texts.startOver)}, behind the three dots, gives everybody their hit points b
     id: "players",
     title: "What players see and know",
     sign: "eye",
-    words: "secret hidden private visible share screen reveal clue player view show hide single one some who",
+    words: "secret hidden private visible share phone web browser file copy screen reveal clue player view show hide single one some who",
     text: `
 **Everything is private until you open it.** Nothing you write is shown to players by accident.
 
@@ -661,6 +661,16 @@ It looks like your own screen, without anything to change. A green sign at the t
 - On the left are general headings such as ${b(texts.headings.characters)} and ${b(texts.headings.places)}, as a list or as boxes. Players never see the names of your own categories. A page goes under the heading that fits its ready category, or under ${b(texts.headings.others)}. Only headings with something open are there.
 - The maps that are open can be moved, zoomed and seen in 2D and 3D, with the pins that are open.
 - A name whose own page is hidden is plain text there, and no link.
+
+## A page for each player
+In a campaign, ${b(texts.playerPages.button)} at the top of the player view makes a page of their own for each player. It is made for a phone: the maps in 2D and 3D, a search and the lists, with only what that player sees. Nothing can be changed there.
+
+- ${b(texts.playerPages.open)} shows it on this computer, so that you can look at it alone. Make the window narrow to see it as on a phone.
+- ${b(texts.playerPages.save)} writes an encrypted file into Documents and shows its code. Nobody can read the file without the code. ${b(texts.playerPages.openSaved)} opens such a file again.
+- The page shows things as they were when it was made. Open it again after changes.
+- If a text that is open names a hidden page, the window tells you. The player can read that name, as in the player view, but not open the page.
+
+For now this works on this computer only, and nothing goes online. Sending a page to a phone comes later.
 
 Look at it before a session: what you do not see there, your players do not see either.
 

@@ -70,6 +70,7 @@ import { setUpOptions } from "./options";
 import { covered, narrowPage, setUpPanel, showPanel } from "./panel";
 import { linkNames, linkNamesButton } from "./linking";
 import { prepare, replacePage } from "./replace";
+import { showPlayerPages } from "./player-pages";
 import { showPlayerView, stepInPlayerView } from "./players";
 import { askShow, tellPlayers } from "./show-players";
 import { sections } from "./sections";
@@ -1401,6 +1402,7 @@ async function search(query: string) {
     newCampaign: addCampaign,
     importWorld,
     linkNames: () => findNames(editors, openPage),
+    playerPages: () => run(saveAll().then(() => showPlayerPages(playersOf(overview) ?? []))),
     addMap: askMap,
   });
   const back = steps.arrive({ search: query }, place!, texts.searchFor(query.trim()));

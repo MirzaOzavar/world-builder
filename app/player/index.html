@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Eä for players</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#080d18" />
+    <meta name="robots" content="noindex" />
+    <!-- It can load nothing from elsewhere and send nothing away. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data:; connect-src 'self' blob:; base-uri 'none'; form-action 'none'" />
+    <meta name="referrer" content="no-referrer" />
+  </head>
+  <body>
+    <main id="stage" hidden>
+      <section id="map" aria-label="Map">
+        <div id="flat"><div id="drawn"></div><canvas id="roads"></canvas><div id="pins"></div><div id="party" hidden></div></div>
+        <div id="relief" hidden></div>
+        <p id="loading" hidden role="status"><b>Building the 3D map</b><span>This takes a few seconds the first time.</span></p>
+        <div id="tools">
+          <div id="view" role="group" aria-label="Map view"><button type="button" data-view="2d">2D</button><button type="button" data-view="3d">3D</button></div>
+          <label id="maps" class="choice"><span id="map-name"></span><select aria-label="Which map"></select></label>
+          <label id="layers" class="choice" hidden><span></span><select aria-label="How the map is drawn"></select></label>
+          <button id="whole" class="round" type="button">Whole map</button>
+        </div>
+        <p id="hint" hidden></p>
+        <p id="no-map" hidden>No map was shown to you yet.</p>
+      </section>
+      <section id="search" hidden aria-label="Search">
+        <div class="bar"><input id="words" type="search" placeholder="Search what you know" aria-label="Search what you know" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" /></div>
+        <div id="found" class="scroller"></div>
+      </section>
+      <section id="records" hidden aria-label="Records">
+        <div id="home" class="scroller"></div>
+        <div id="list" hidden>
+          <div class="bar"><button id="up" type="button" class="icon-button" aria-label="All headings"></button><h1 id="list-name"></h1><span id="list-count"></span></div>
+          <div id="rows" class="scroller" tabindex="-1"><div id="tall"></div></div>
+          <div id="rail" aria-hidden="true"></div>
+        </div>
+      </section>
+      <article id="sheet" hidden aria-label="Record">
+        <header id="grip"><i></i>
+          <button id="back" type="button" class="icon-button" aria-label="Back"></button><strong id="small-name"></strong>
+          <button id="close" type="button" class="icon-button" aria-label="Close"></button>
+        </header>
+        <div id="page" class="scroller" tabindex="-1"></div>
+      </article>
+    </main>
+    <nav id="tabs" aria-label="Main" hidden><button type="button" data-tab="map"></button><button type="button" data-tab="search"></button><button type="button" data-tab="records"></button></nav>
+    <form id="enter" hidden>
+      <h1>Open your copy</h1>
+      <p>Your game master gave you a file and a code that opens it. Nothing leaves this device.</p>
+      <label>File<input id="file" type="file" required /></label>
+      <label>Code<input id="code" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required /></label>
+      <p id="wrong" role="alert" hidden></p>
+      <button type="submit">Open</button>
+    </form>
+    <div id="viewer" hidden role="dialog" aria-label="Picture"><img id="large" alt="" draggable="false" /><p id="caption"></p><button id="viewer-close" type="button" class="icon-button" aria-label="Close the picture"></button></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

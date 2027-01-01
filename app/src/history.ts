@@ -45,13 +45,18 @@ export function showRecovered({ backup, kept_in }: { backup: number | null; kept
   ]);
 }
 
+/** The time here, in words that every system takes for the name of a file. */
+export function timeForFiles(): string {
+  const now = new Date();
+  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString();
+  return local.slice(0, 19).replace("T", " ").replaceAll(":", ".");
+}
+
 /** Saves everything as files, and tells where. */
 export async function saveAsFiles() {
   ask(texts.exporting, "", []);
   try {
-    const now = new Date();
-    const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString();
-    const folder = await backend.export(local.slice(0, 19).replace("T", " ").replaceAll(":", "."));
+    const folder = await backend.export(timeForFiles());
     ask(texts.exported, folder, [button(texts.close, close)]);
   } catch (error) {
     close();

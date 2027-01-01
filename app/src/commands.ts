@@ -49,6 +49,7 @@ type Window = {
   newCampaign: () => void;
   importWorld: () => void;
   linkNames: () => void;
+  playerPages: () => void;
   addMap: () => void;
 };
 
@@ -127,6 +128,7 @@ function allCommands(window: Window): Command[] {
     elsewhere("new-campaign", "book", words.onLeft, window.newCampaign),
     elsewhere("import", "page", words.onTop, window.importWorld),
     elsewhere("player-view", "eye", words.onTop, () => $("player-view").click()),
+    { ...elsewhere("player-pages", "people", `${words.onTop} › ${texts.playerView}`, window.playerPages), off: campaign ? undefined : words.noCampaign },
     elsewhere("focus", "focus", words.onTop, () => $("focus").click(), KEYS.focus),
     elsewhere("sync", "sync", words.onTop, () => $("sync").click()),
     elsewhere("guide", "book", `${words.onTop} › ${texts.helping.help}`, () => void openGuide(), KEYS.guide),

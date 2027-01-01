@@ -277,6 +277,28 @@ pub(crate) fn with_addresses(text: &str, address_of: impl Fn(&str) -> Option<Str
     result
 }
 
+/// Keeps only the links to records for which `target_of` knows a new identity. Of the
+/// others the words stay, and nothing tells that there was a record. Also of a link that
+/// is not whole.
+pub(crate) fn with_known_targets(text: &str, target_of: impl Fn(&str) -> Option<Id>) -> String {
+    let text = with_addresses(text, |id| Some(format!("record:{}", target_of(id)?)));
+    let mut parts = text.split(LINK);
+    let mut result = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        match part.split_once(')') {
+            Some(_) => {
+                result.push_str(LINK);
+                result.push_str(part);
+            }
+            None => {
+                let rest = part.trim_start_matches(|c: char| c.is_ascii_hexdigit() || c == '-');
+                result.push_str(rest);
+            }
+        }
+    }
+    result
+}
+
 /// A name in which records can be linked, such as that of a step, in its parts: the words
 /// as they are read, and the record they lead to. All but the links is plain text.
 pub(crate) fn linked_parts(text: &str) -> Vec<(String, Option<Id>)> {

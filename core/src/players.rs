@@ -7,7 +7,7 @@ use crate::view::{Scope, Shown, View, Viewer};
 use crate::{Error, Result, turkish};
 
 /// The text of a record that holds what the players learned of it, and its tab.
-const KNOWN: &str = "What is known";
+pub(crate) const KNOWN: &str = "What is known";
 const TAB: &str = "Players";
 
 /// Which of the players may see something.

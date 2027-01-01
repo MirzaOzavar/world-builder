@@ -16,7 +16,9 @@ mod headings;
 mod index;
 pub mod model;
 mod party;
+mod picture_remarks;
 mod plan;
+mod player_copy;
 mod players;
 mod recover;
 pub mod search;
@@ -51,6 +53,7 @@ pub use model::{
 };
 pub use party::PartyPlace;
 pub use plan::{CardChange, NewCard, Plan, StepChange};
+pub use player_copy::{Contents, OpenCopy, PlayerCopy};
 pub use players::{Audience, Told};
 pub use recover::Recovered;
 pub use search::{Hit, Place, Through};

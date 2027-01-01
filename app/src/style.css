@@ -1108,6 +1108,18 @@ dialog small { color: var(--soft); }
 #ask button + button { margin-left: 8px; }
 #ask :is(.row, .learned-in) button + button, #ask form > button + button { margin-left: 0; }
 #ask form { margin: 12px 0; }
+#ask:has(.player-page) { width: min(600px, 100vw - 40px); max-width: none; }
+.player-page { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.player-page strong { display: flex; flex: 1; gap: 8px; align-items: center; min-width: 160px; overflow-wrap: anywhere; }
+.player-page > button { margin: 0 !important; }
+.player-page .said { flex-basis: 100%; overflow-wrap: anywhere; }
+.player-page .said:empty { display: none; }
+.player-page .said p { margin: 4px 0; }
+.player-page .code { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 8px 0; }
+.player-page .code label { flex: 1; min-width: 220px; }
+.player-page .code input { width: 100%; font-family: ui-monospace, monospace; font-size: 13px; }
+#ask .player-page + .warning[hidden] + button, #ask .player-page + .warning[hidden] + button + button { margin-top: 16px; }
+#ask .warning { color: var(--attention); }
 h3 { margin: 16px 0 6px; font-size: 15px; color: var(--soft); }
 .message { color: var(--error); }
 .message:empty { display: none; }

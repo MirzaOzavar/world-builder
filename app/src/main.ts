@@ -12,6 +12,7 @@ import {
   type Found, Named,
   type Opens,
   type Overview,
+  type Moved,
   type PinLook,
   type Page,
   type Question,
@@ -90,7 +91,7 @@ import { listenForSteps, lookAgain, onlyFolderDiffers, Steps, type Step } from "
 import { endShaping, showShaping } from "./shape";
 import { texts } from "./texts";
 import { dropDown, flatOr3d, nameTool, pressTool, setUpMapBar, showEditing, type Entry as BarEntry } from "./map-bar";
-import { dropUndo, offerUndo } from "./undo";
+import { asOne, dropUndo, offerUndo, sayMoved, setUpTakingBack, takingBack } from "./undo";
 import { eventLine, timelinePage } from "./timeline";
 import { setUpTips, withKeys } from "./tip";
 import { TodayBox } from "./today";
@@ -172,7 +173,8 @@ const showError = (error: unknown) => {
   $("status").textContent = String(error);
   $("status").classList.add("error");
 };
-const run = (work: Promise<unknown>) => void work.catch(showError);
+/** Gives back when it is over, which only a few have to know. */
+const run = (work: Promise<unknown>) => work.then(() => {}, showError);
 
 // ---- status ------------------------------------------------------------------
 
@@ -752,8 +754,12 @@ function showTracker(now: Tracker | undefined) {
   document.body.toggleAttribute("data-tracker", !!now);
 }
 
+/** The record whose page says that it is in the trash. */
+let deletedPage: string | undefined;
+
 /** Shows something in the panel over the map. */
 function fillPage(...content: HTMLElement[]) {
+  deletedPage = undefined;
   showTracker(ready && content.includes(ready.element) ? ready : undefined);
   $("page").replaceChildren(...content);
   document.body.toggleAttribute("data-session", inSession());
@@ -1029,8 +1035,9 @@ function deleteRecord(record: Named) {
     await closeEditors();
     await backend.deleteRecord(record.id);
     openPage = undefined;
-    const undo = button(texts.undo, () => run(bringBack(record.id)));
+    const undo = button(texts.undo, () => run(takingBack(() => bringBack(record.id))));
     fillPage(make("p", texts.inTrash(record.name)), undo);
+    deletedPage = record.id;
     await refresh();
   };
   const maps = overview.maps.filter((m) => m.record === record.id).map((m) => m.name);
@@ -1059,6 +1066,7 @@ function deleteRecords(records: Named[], done: () => void) {
       await closeEditors();
       openPage = shownPage = undefined;
       fillPage(make("p", said));
+      deletedPage = shown;
       await refresh();
     } else await showAgain();
     offerUndo(said, () =>
@@ -1297,6 +1305,41 @@ async function showAgain(): Promise<void> {
   return (ownPages[shownOwn] ?? refresh)();
 }
 
+/** One after the other, however fast the key is pressed. */
+let moving = Promise.resolve();
+
+/** Takes back the last change, whatever it was, or does it again. */
+function takeBack(again: boolean): Promise<void> {
+  return (moving = moving.then(() => run(moveBack(again))));
+}
+
+async function moveBack(again: boolean) {
+  if (!place) return;
+  const world = worldHere();
+  // What was just written is the last change.
+  await saveAll();
+  const moved = await backend.takeBack(again);
+  if (moved && ["campaign", "world"].includes(moved.kind)) {
+    await readWorlds();
+    if (!isThere(place)) await leaveDeleted(world);
+  }
+  if (moved) await showMoved(moved);
+  sayMoved(moved, again, () => void takeBack(!again));
+}
+
+/** Shows everything as it is after a step was taken back, with the pin that it was about. */
+async function showMoved({ id, kind }: Moved) {
+  const gone = deletedPage;
+  await refresh();
+  if (gone && !openPage) {
+    if (recordWith(gone)) await open(gone);
+  } else await showAgain();
+  if (mapIsBusy()) return;
+  if (kind !== "pin" || !pinOf(id) || journey.row().length) return showMapFoot();
+  markPins(id);
+  showPinFoot(id);
+}
+
 const ownPages: Record<string, () => Promise<void>> = {
   templates: showTemplates,
   similar: showSimilar,
@@ -1398,6 +1441,7 @@ async function search(query: string) {
     enter: (campaign, then) => run(enter(campaign, {}).then(then)),
     drawClean,
     light: (to) => run(changeLight(to)),
+    takeBack: (again) => void takeBack(again),
     worlds: showWorlds,
     newCampaign: addCampaign,
     importWorld,
@@ -1486,7 +1530,7 @@ function drawMap(view: MapView, in3d: boolean) {
       clickMap: (x, y) => namePins?.putAt(x, y) || party.putAt(x, y) || measure.place(x, y),
       openParty: () => party.open(),
       moveParty: (to) => run(party.move(to)),
-      movePin: (pin, x, y) => namePins?.move(pin, x, y) || run(backend.movePin(pin, x, y).then(refresh).then(() => roads.follow(pin))),
+      movePin: (pin, x, y) => namePins?.move(pin, x, y) || run(movePin(pin, x, y)),
       // Two quick strokes are no double-click.
       addPin: (x, y) => (!endCorrecting || icons) && !measure.isOpen && !party.isBusy && askPinName(view, x, y),
       menu: (on, at) => mapMenu(view, on, at),
@@ -1872,10 +1916,12 @@ function startIcons() {
   if (!map) return;
   closeTools();
   const change = async (to: Map<string, IconAndSize>) => {
-    for (const [id, { icon, size }] of to) {
-      const pin = pinOf(id);
-      if (pin) await backend.changePin(id, { title: null, note: pin.note, icon, color: pin.color, from_zoom: pin.from_zoom, size });
-    }
+    await asOne(async () => {
+      for (const [id, { icon, size }] of to) {
+        const pin = pinOf(id);
+        if (pin) await backend.changePin(id, { title: null, note: pin.note, icon, color: pin.color, from_zoom: pin.from_zoom, size });
+      }
+    }, PIN_AND_ROADS);
     await refresh();
   };
   const all = () => shownView()?.pins ?? [];
@@ -1917,7 +1963,7 @@ function startAutomizer() {
     done: (made) => {
       putToolsAway();
       if (!made) return showMapFoot();
-      const undo = () => run(made.undo().then(() => showMapFoot()));
+      const undo = () => run(takingBack(made.undo).then(() => showMapFoot()));
       showMapFoot(make("span", made.text), button(texts.undo, undo));
     },
   });
@@ -1959,7 +2005,7 @@ function startNamePins() {
     done: (made) => {
       putToolsAway();
       if (!made) return showMapFoot();
-      const undo = () => run(made.undo().then(() => showMapFoot()));
+      const undo = () => run(takingBack(made.undo).then(() => showMapFoot()));
       showMapFoot(make("span", made.text), button(texts.undo, undo));
     },
   });
@@ -2001,7 +2047,7 @@ async function changeLight(light: Value<"light">) {
   offerUndo(texts.commands.lightIs(texts.settings.light.values[light]), () => {
     if (byHour) setSetting("hourLight", "on");
     run(wear(before));
-  });
+  }, texts.undo, true);
 }
 
 /** Only the map in 3D has these looks, so that is shown first. */
@@ -2043,7 +2089,7 @@ function startForester(relief: ReliefMap) {
     done: (made) => {
       putToolsAway();
       if (!made) return run(startEnvironment());
-      const undo = () => run(made.undo().then(() => showMapFoot()));
+      const undo = () => run(takingBack(made.undo).then(() => showMapFoot()));
       showMapFoot(make("span", made.text), button(texts.undo, undo));
     },
   });
@@ -2092,8 +2138,20 @@ async function removePolitical(id: string, name: string) {
     await refresh();
     showMapFoot();
   };
-  showMapFoot(make("span", texts.politicalRemoved(name)), button(texts.undo, () => run(undo())));
+  showMapFoot(make("span", texts.politicalRemoved(name)), button(texts.undo, () => run(takingBack(undo))));
 }
+
+/** What moving a pin changes. What a campaign has of its own is a difference. */
+const PIN_AND_ROADS = ["pin", "road", "difference"];
+
+/** Its roads go to its new place. Finding their ways can take a while. */
+const movePin = (pin: string, x: number, y: number, moved = () => {}) =>
+  asOne(async () => {
+    await backend.movePin(pin, x, y);
+    await refresh();
+    moved();
+    await roads.follow(pin);
+  }, PIN_AND_ROADS);
 
 const pinOf = (pin: string) => overview.maps.flatMap((m) => m.pins).find((p) => p.id === pin);
 const labelOf = (pin: string) => pinOf(pin)?.label ?? "";
@@ -2266,14 +2324,10 @@ function askPins(view: MapView, records: Named[], places: Place[]) {
       run(work());
     };
     const move = async () => {
-      const to = async ([x, y]: Place) => {
-        await backend.movePin(known.id, x, y);
-        await refresh();
-        roads.follow(known.id);
-      };
-      await to(places[0]);
+      // The line under the map does not wait for its roads.
+      await new Promise<void>((shown, failed) => movePin(known.id, ...places[0], shown).catch(failed));
       showNewPins([known.id]);
-      offerUndo(texts.pinMoved(first.name), () => run(to([known.x, known.y])));
+      offerUndo(texts.pinMoved(first.name), () => run(movePin(known.id, known.x, known.y)));
     };
     ask(texts.hasPin(first.name), "", [
       button(texts.movePinHere, does(move), "main"),
@@ -2438,7 +2492,7 @@ async function removePin(pin: string) {
     await refresh();
     showMapFoot();
   };
-  showMapFoot(make("span", texts.pinRemoved(name)), button(texts.undo, () => run(undo())));
+  showMapFoot(make("span", texts.pinRemoved(name)), button(texts.undo, () => run(takingBack(undo))));
   markPins();
 }
 
@@ -2763,6 +2817,7 @@ function setUp() {
   setUpPreviews(() => overview, showError);
   setUpRecent(input, () => ({ place, records: overview?.records ?? [], openPage }), openRecord);
   setUpShortcuts();
+  setUpTakingBack(takeBack);
   setUpResetCamera();
   setUpFocus(closeTools);
   setUpOptions({

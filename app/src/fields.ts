@@ -11,6 +11,7 @@ import { relationChoices } from "./templates";
 import { otherLinksOf } from "./tabs";
 import { leads } from "./preview";
 import { texts } from "./texts";
+import { asOne } from "./undo";
 
 export type FieldsOptions = EditorOptions & {
   overview: () => Overview;
@@ -276,7 +277,7 @@ export function recordPicker(
     const dialog = $<HTMLDialogElement>("ask");
     const link = (find: () => Promise<string>) => {
       dialog.close();
-      options.change(async () => connect(await find()));
+      options.change(() => asOne(async () => connect(await find())));
     };
     const found = offered.filter((r) => r.name.toLocaleLowerCase("tr") === name.toLocaleLowerCase("tr"));
     if (found.length === 1) return link(async () => found[0].id);

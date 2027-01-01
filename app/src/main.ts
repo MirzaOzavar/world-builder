@@ -103,6 +103,7 @@ import { setUpListEdge } from "./list-edge";
 import { listenForSteps, lookAgain, onlyFolderDiffers, Steps, type Step } from "./steps";
 import { endShaping, showShaping } from "./shape";
 import { texts } from "./texts";
+import { askMatching } from "./match-maps";
 import { dropDown, flatOr3d, nameTool, pressTool, setUpMapBar, showEditing, type Entry as BarEntry } from "./map-bar";
 import { asOne, dropUndo, offerUndo, sayMoved, setUpTakingBack, takingBack } from "./undo";
 import { eventLine, timelinePage } from "./timeline";
@@ -1521,6 +1522,7 @@ async function search(query: string) {
     linkNames: () => findNames(editors, openPage),
     playerPages: () => run(saveAll().then(() => showPlayerPages(playersOf(overview) ?? []))),
     addMap: askMap,
+    matchMaps: canMatch() ? matchMaps : undefined,
     print: printedNow() && (() => {
       const what = printedNow();
       if (what) print(what);
@@ -1748,6 +1750,7 @@ function mapEntries(): BarEntry[] {
     ...overview.maps.map((m) => ({ text: m.name, on: m.id === view.id, does: () => run(chooseMap(m.id)) })),
     "rule",
     { text: texts.addMap, sign: "plus", does: askMap },
+    ...(canMatch() ? [{ text: texts.matching.open, sign: "sync", title: texts.matching.openHelp, does: matchMaps } satisfies BarEntry] : []),
     {
       text: texts.seenByPlayers,
       sign: "eye",
@@ -1757,6 +1760,36 @@ function mapEntries(): BarEntry[] {
     },
     { text: texts.deleteThisMap, sign: "trash", title: texts.deleteMap(view.name), does: () => deleteRecord(record) },
   ];
+}
+
+/** Whether a campaign could have another version of the maps than its world. */
+function canMatch() {
+  const { campaign, maps } = overview;
+  const world = worlds.find((w) => w.id === worldHere());
+  return !!maps.length && (campaign ? campaign.mode === "keep_differences" : !!world?.campaigns.length);
+}
+
+/** Lets the user make a map the same in the world and in a campaign. */
+function matchMaps() {
+  const open = shownView();
+  if (!open) return;
+  const { campaign, name } = overview;
+  putToolsAway();
+  endShaping($("shaping"), asRelief(map));
+  const done = async (said: string) => {
+    const step = await backend.stepsNow();
+    await refresh();
+    const undo = async () => {
+      if ((await backend.stepsNow()) !== step) return showError(texts.matching.undoneLater);
+      await takeBack(false);
+    };
+    offerUndo(said, () => run(undo()), texts.undo, true);
+  };
+  run(
+    saveAll().then(refresh).then(() =>
+      askMatching({ map: open, world: campaign?.world.name ?? name, campaign: campaign ? name : undefined, done: (said) => run(done(said)) }),
+    ),
+  );
 }
 
 /** Shows the clean map, or the picture. */

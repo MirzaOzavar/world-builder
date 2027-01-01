@@ -22,7 +22,7 @@ type Fields = Map<String, Value>;
 /// What says where an item belongs. A campaign cannot change these.
 const FIXED: [&str; 4] = ["kind", "home", "created", "copy_of"];
 /// Changing only these is arrangement. It is not something to approve.
-const ARRANGEMENT: [&str; 11] = [
+pub(crate) const ARRANGEMENT: [&str; 11] = [
     "visibility",
     "position",
     "tab",
@@ -70,7 +70,7 @@ pub(crate) fn overlay(onto: &Body, base: &Body, version: &Body) -> Result<Body> 
 }
 
 /// The campaign's version and the world version it departs from.
-struct Departure {
+pub(crate) struct Departure {
     base: Body,
     instead: Body,
 }
@@ -78,7 +78,7 @@ struct Departure {
 /// What must be stored so that the campaign shows `target` while the world has
 /// `world`. Nothing, if they are the same. An older departure keeps its base,
 /// which tells later that the world has moved on since.
-fn departure(
+pub(crate) fn departure(
     earlier: Option<&Departure>,
     world: &Body,
     target: &Body,
@@ -169,7 +169,7 @@ fn home_of(body: &mut Body) -> Option<&mut Home> {
     }
 }
 
-fn visibility_of(body: &mut Body) -> Option<&mut Visibility> {
+pub(crate) fn visibility_of(body: &mut Body) -> Option<&mut Visibility> {
     match body {
         Body::Name { visibility, .. }
         | Body::Section { visibility, .. }
@@ -185,7 +185,7 @@ fn visibility_of(body: &mut Body) -> Option<&mut Visibility> {
 }
 
 /// The kinds of items that others are a part of, or lead to.
-fn is_whole(kind: &str) -> bool {
+pub(crate) fn is_whole(kind: &str) -> bool {
     matches!(kind, "record" | "map" | "pin")
 }
 
@@ -651,7 +651,7 @@ impl Store {
         self.delete(&id_for("difference", campaign, item))
     }
 
-    fn departure_of(&self, campaign: &str, item: &str) -> Result<Option<Departure>> {
+    pub(crate) fn departure_of(&self, campaign: &str, item: &str) -> Result<Option<Departure>> {
         Ok(match self.get(&id_for("difference", campaign, item)) {
             Ok(Item {
                 body:
@@ -715,7 +715,7 @@ impl Store {
         Ok(())
     }
 
-    fn save_departure(
+    pub(crate) fn save_departure(
         &mut self,
         campaign: &str,
         item: &str,
@@ -974,7 +974,7 @@ impl Store {
         })
     }
 
-    fn approve_new(&mut self, id: &str, parts: &[Id], keep: &[&Id]) -> Result<()> {
+    pub(crate) fn approve_new(&mut self, id: &str, parts: &[Id], keep: &[&Id]) -> Result<()> {
         let body = self.get(id)?.body;
         for (whole, kind) in body.refs() {
             if is_whole(kind)
@@ -1030,19 +1030,31 @@ impl Store {
         let Body::Difference { item, .. } = self.get(difference)?.body else {
             return Err(Error::NotFound(difference.into()));
         };
-        // These go on as they are: the campaign itself, as far as it still
-        // differs (it may show the item to its players), and those kept.
         let campaign = campaign.to_string();
-        for one in keep.iter().copied().chain([&campaign]) {
-            let earlier = self.departure_of(one, &item)?;
+        let goes_on: Vec<_> = keep.iter().copied().chain([&campaign]).collect();
+        self.change_world(&item, before, after, &goes_on)
+    }
+
+    /// Changes an item of the world. `goes_on` with it as they see it now: the campaign
+    /// that it came from, as far as it still differs (it may show the item to its
+    /// players), and others that the user wants to keep as they are.
+    pub(crate) fn change_world(
+        &mut self,
+        item: &str,
+        before: &Body,
+        after: &Body,
+        goes_on: &[&Id],
+    ) -> Result<()> {
+        for one in goes_on {
+            let earlier = self.departure_of(one, item)?;
             let sees = match &earlier {
                 Some(d) => overlay(before, &d.base, &d.instead)?,
                 None => before.clone(),
             };
             let new = departure(earlier.as_ref(), after, &sees)?;
-            self.save_departure(one, &item, new, false)?;
+            self.save_departure(one, item, new, false)?;
         }
-        self.put(&item, after)
+        self.put(item, after)
     }
 
     fn approve_removal(&mut self, difference: &str, body: &Body, keep: &[&Id]) -> Result<()> {

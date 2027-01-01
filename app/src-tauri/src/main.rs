@@ -9,6 +9,7 @@ mod data;
 mod details;
 mod google;
 mod map_names;
+mod match_maps;
 mod paper;
 mod player_pages;
 mod sample;
@@ -1918,12 +1919,16 @@ const RELIEF: &[u8] = b"WBR4";
 /// Far more than the heights of the finest relief need.
 const LARGEST_RELIEF: usize = 8 << 20;
 
+fn is_relief(file: &[u8]) -> bool {
+    file.starts_with(RELIEF) && file.len() <= LARGEST_RELIEF
+}
+
 /// Keeps the heights that the user corrected. They are the body of the request.
 /// The answer is the name of their file.
 #[tauri::command(async)]
 fn save_relief(app: State<App>, request: Request) -> Answer<Option<String>> {
     let heights = match request.body() {
-        InvokeBody::Raw(h) if h.starts_with(RELIEF) && h.len() <= LARGEST_RELIEF => h,
+        InvokeBody::Raw(h) if is_relief(h) => h,
         _ => return Err("the heights did not arrive".into()),
     };
     let (place, map) = (sent_name(&request, "place")?, sent_name(&request, "map")?);
@@ -2767,6 +2772,10 @@ fn main() {
             follow_world,
             proposals,
             approve,
+            match_maps::map_partners,
+            match_maps::preview_match,
+            match_maps::match_maps,
+            match_maps::keep_mixed,
             add_session,
             add_stop,
             set_secret,

@@ -1347,7 +1347,8 @@ async function steps() {
     const angles = () => [...drawn()!.querySelectorAll("g g:last-of-type text")].map((l) => Number(/rotate\((.+)\)/.exec(l.getAttribute("transform")!)![1]));
     equal([now(), drawn()], [null, null], "before");
     fromMenu(marker(name), texts.lettering.write);
-    await until("the name", () => now() && drawn());
+    // The name is on the map a moment before the panel opens.
+    await until("the name and its panel", () => now() && drawn() && document.querySelector("#shaping.lettering"));
     equal(letters(), name, "what is written");
     // A town stands there, which stays.
     equal([now()!.alone, marker(name).classList.contains("written")], [false, true], "the pin stays, without its small name");
@@ -3868,7 +3869,8 @@ async function steps() {
       const seen = relief()!.viewNow()!;
       if (pageShown()) click("#close-page");
       fromMenu(pinIn3d(name), texts.lettering.write);
-      await until("the name", () => now() && written()?.visible);
+      // The name is on the map a moment before the panel opens.
+      await until("the name and its panel", () => now() && written()?.visible && document.querySelector("#shaping.lettering"));
       const standing = relief()!.standing;
       document.querySelector<HTMLInputElement>('#shaping input[type="checkbox"]')!.click();
       await until("only the name, without the building", () => now()!.alone && relief()!.standing === standing - 1 && pinIn3d(name).hidden);

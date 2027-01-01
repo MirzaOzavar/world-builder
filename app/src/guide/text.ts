@@ -99,7 +99,7 @@ const WRITING: Topic[] = [
     id: "records",
     title: "Records and pages",
     sign: "page",
-    words: "create add new character person place item rename delete remove image photo portrait section heading alias tab copy duplicate fold collapse format bold italic list print pdf paper printer document table row column cell price side by side split two pages compare",
+    words: "create add new character person place item rename delete remove image photo portrait section heading alias tab copy duplicate fold collapse format bold italic list table row column cell price print pdf paper printer document side by side split two pages compare",
     text: `
 ## Make a record
 1. Type its name into ${b(texts.newRecord)} at the top left. ${show("new-record")}

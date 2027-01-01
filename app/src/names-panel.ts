@@ -5,8 +5,16 @@ import type { Held } from "./letters-flat";
 import { PARTS } from "./lines";
 import { kindOf, RANGES, within, type Kind } from "./lettering";
 import { texts } from "./texts";
+import { takesStroke, takingBack } from "./undo";
 
-export type NamesPanel = { readonly pin: string; /** The pin was changed elsewhere, or is gone. */ refresh: () => void; end: () => void };
+export type NamesPanel = {
+  readonly pin: string;
+  /** The pin was changed elsewhere, or is gone. */
+  refresh: () => void;
+  end: () => void;
+  /** The pins as the map has to show them: what is being changed here is newer than what was read. */
+  shown: (pins: Pin[]) => Pin[];
+};
 
 type Actions = {
   /** The pin as it is kept. */
@@ -30,8 +38,12 @@ export function showNamesPanel(area: HTMLElement, { pin, show, hold, keep, remov
   const undos: Lettering[] = [];
   /** One change after the other. */
   let last: Promise<unknown> = Promise.resolve();
-  const save = (to: Lettering) => {
-    last = last.then(() => keep(to));
+  /** How many changes are not kept yet. */
+  let waiting = 0;
+  const save = (to: Lettering, isBack = false) => {
+    waiting++;
+    // One that could not be kept is told, and does not stop those after it.
+    last = last.catch(() => {}).then(() => (isBack ? takingBack(() => keep(to)) : keep(to))).finally(() => waiting--);
     run(last);
   };
   const look = (to: Lettering) => {
@@ -80,7 +92,7 @@ export function showNamesPanel(area: HTMLElement, { pin, show, hold, keep, remov
       before = undefined;
       commit(from);
     };
-    return { name, input, shown, label };
+    return { name, input, shown, label, moves: () => !!before };
   });
   const alone = make("input");
   alone.type = "checkbox";
@@ -88,12 +100,12 @@ export function showNamesPanel(area: HTMLElement, { pin, show, hold, keep, remov
   const check = make("label", "", "check");
   check.append(alone, make("span", texts.lettering.alone));
 
-  const undo = button(texts.undo, () => {
+  const undo = takesStroke(button(texts.undo, () => {
     const to = undos.pop();
     if (!to) return;
     look(to);
-    save(to);
-  });
+    save(to, true);
+  }));
   const fill = () => {
     for (const { kind, one } of kindButtons) one.setAttribute("aria-pressed", String(kind === kindOf(now)));
     for (const { name, input, shown } of sliders) {
@@ -129,6 +141,10 @@ export function showNamesPanel(area: HTMLElement, { pin, show, hold, keep, remov
 
   return {
     pin: id,
+    shown(pins) {
+      if (!waiting && !sliders.some((s) => s.moves())) return pins;
+      return pins.map((p) => (p.id === id && p.lettering ? { ...p, lettering: now } : p));
+    },
     refresh() {
       const kept = pin();
       if (!kept?.lettering) return done();

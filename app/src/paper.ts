@@ -9,6 +9,7 @@ import { asText } from "./fields";
 import { plainText } from "./history";
 import { isKnown } from "./known";
 import { lookOf, topic } from "./look";
+import { plainShown } from "./plain-tables";
 import { roman } from "./plan-text";
 import { partsOf } from "./record-links";
 import { otherLinksOf, tabOf, titleOfTab } from "./tabs";
@@ -359,7 +360,10 @@ export async function paperOfSession(overview: Overview, session: string, choice
   if (choices.happened && plan.happenings.length) {
     const lines = plan.happenings.map(({ text, written }) => {
       const item = make("li");
-      item.append(make("small", timed.format(written)), ` ${text}`);
+      // The first words stand beside the time, a table below them.
+      const shown = plainShown(text);
+      const first = shown[0]?.tagName === "P" ? shown.shift()!.textContent : "";
+      item.append(make("small", timed.format(written)), ` ${first}`, ...shown);
       return item;
     });
     parts.push(titled(texts.whatHappened, [listOf(lines)]));
@@ -393,7 +397,11 @@ function cardOf(card: PlanCard, combat: Combat | undefined, maker: Maker): HTMLE
   element.append(name);
   // Its page follows, if it is in the document.
   if (card.says && !maker.places.has(card.record ?? "")) element.append(make("p", plainText(card.says), "doc-says"));
-  if (card.about.trim()) element.append(make("p", card.about, "doc-about"));
+  if (card.about.trim()) {
+    const about = make("div", "", "doc-about");
+    about.append(...plainShown(card.about));
+    element.append(about);
+  }
   if (combat?.fighters.length) element.append(fight(combat));
   return element;
 }

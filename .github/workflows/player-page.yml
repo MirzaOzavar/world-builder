@@ -1,0 +1,34 @@
+name: player-page
+
+# Opens the page for players in a browser at the size of two phones, with the copies that
+# the core makes for two invented players.
+on:
+  pull_request:
+    paths: ["app/player/**", "app/src/**", "app/vite.player.config.ts", "core/src/player_copy.rs", "core/tests/common/lumira.rs", ".github/workflows/player-page.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: player-page-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            core/target
+          key: core-${{ runner.os }}-${{ hashFiles('core/Cargo.lock') }}
+      - working-directory: core
+        run: mkdir "$RUNNER_TEMP/copies" && PLAYER_COPIES="$RUNNER_TEMP/copies" cargo test --locked --test player_copy -- --ignored
+      - working-directory: app
+        # The browser itself is the one of the runner.
+        run: npm ci && npm run build && npm install --no-save playwright && CHROME="$(command -v google-chrome)" node player/check.mjs "$RUNNER_TEMP/copies"

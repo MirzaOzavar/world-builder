@@ -10,6 +10,7 @@ import { placeOf } from "./lines";
 import type { MapScreen } from "./map";
 import { dropDown, flatOr3d } from "./map-bar";
 import { isWide, nameWiden, widenPage } from "./panel";
+import { showPlayerPages } from "./player-pages";
 import { readOnlyBanner } from "./pictures";
 import { PlayerList } from "./player-list";
 import { Reading } from "./reading";
@@ -76,7 +77,9 @@ export async function showPlayerView(
     run(showPlayerView(who, onError, left, { player: eyes.value || undefined, record: opened, map: chosen }));
   };
   if (who.players) sign.append(eyes);
-  top.append(make("strong", world), ways, search, sign, button(texts.leavePlayerView, () => leave(left)));
+  const pages = who.players && button(texts.playerPages.button, () => showPlayerPages(who.players!), "pages");
+  if (pages) pages.title = texts.playerPages.help;
+  top.append(make("strong", world), ways, search, sign, ...(pages ? [pages] : []), button(texts.leavePlayerView, () => leave(left)));
   const list = new PlayerList(all, inCampaign, (id) => run(open(id)));
   const area = make("div", "", "area");
   const drawing = make("div", "", "drawing");

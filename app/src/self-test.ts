@@ -6029,6 +6029,23 @@ async function steps() {
       return document.getElementById("players")!.innerText.includes("It burned down.");
     };
     equal([await look(mira), await look(toren), await look("")], [true, false, false], "on their screen");
+
+    // Each of them gets a page of their own. The core of the test reads it instead of a browser.
+    click("#players button", texts.playerPages.button);
+    const pageOf = (name: string) => [...document.querySelectorAll<HTMLElement>("#ask[open] .player-page")].find((p) => p.querySelector("strong")!.textContent === name)!;
+    const press = (name: string, what: string) => [...pageOf(name).querySelectorAll<HTMLButtonElement>(":scope > button")].find((b) => b.textContent === what)!.click();
+    const said = (name: string) => pageOf(name).querySelector<HTMLElement>(".said")!;
+    press("Mira", texts.playerPages.open);
+    await until("the page of Mira", () => said("Mira").textContent!.includes(texts.playerPages.opened) || said("Mira").querySelector(".warning"));
+    equal(said("Mira").querySelector(".warning")?.textContent, undefined, "what is wrong with the page");
+    press("Toren", texts.playerPages.save);
+    await until("the file of Toren", () => said("Toren").querySelector(".code input") || said("Toren").querySelector(".warning"));
+    equal(said("Toren").querySelector<HTMLInputElement>(".code input")?.value.length, 43, "the code of the file");
+    equal(/Toren [\d .-]+\.ea/.test(said("Toren").textContent!), true, "the name of the file");
+    const [hers, his] = [await backend.openPlayerPage(mira), await backend.openPlayerPage(toren)];
+    equal(hers!.records > 0 && his!.records > 0 && hers!.key !== his!.key, true, "a copy for each");
+    click("#ask button", texts.playerPages.openSaved);
+    click("#ask button", texts.close);
     click("#players button", texts.leavePlayerView);
     await backend.setSecret(section, { open: false, players: [] }, null);
     await backend.removeRecords([mira, toren]);

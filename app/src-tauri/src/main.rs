@@ -9,6 +9,7 @@ mod data;
 mod details;
 mod google;
 mod map_names;
+mod player_pages;
 mod sample;
 mod sessions;
 mod small;
@@ -21,9 +22,11 @@ use data::Data;
 use details::Details;
 use google::{Account, Addresses, Google, Link, Vault};
 use map_names::Written;
+use player_pages::PlayerPages;
 use serde::{Deserialize, Serialize};
 use small::SmallImages;
 use std::collections::BTreeMap;
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
@@ -38,8 +41,8 @@ use view::{Found, Named, Overview, PageView, Sent, TieView};
 use world_builder_core::{
     Audience, Body, CampaignMode, Choice, Chosen, Content, Draft, DriveTransport, Error, FieldKind,
     Filed, FolderTransport, Heading, Home, Id, Joined, Month, NewRoad, Outcome, Period, PinOpens,
-    Progress, Recovered, RoadChanges, Scope, Store, SystemClock, Today, Transport, Truth, Viewer,
-    Visibility, Wanted, Week, When, Writing, new_section,
+    PlayerCopy, Progress, Recovered, RoadChanges, Scope, Store, SystemClock, Today, Transport,
+    Truth, Viewer, Visibility, Wanted, Week, When, Writing, new_section,
 };
 
 type Answer<T> = Result<T, String>;
@@ -63,6 +66,7 @@ struct App {
     /// Whether the names on a map are being read. Only one is read at a time.
     reading: AtomicBool,
     small: SmallImages,
+    player_pages: PlayerPages,
     /// Set in the self-test: the folder in place of the cloud and computers.
     self_test: Option<PathBuf>,
 }
@@ -119,16 +123,18 @@ impl App {
             let kept = google.keep_update_token(Some("for the test".into()));
             kept.map_err(Error::NotAllowed)?;
         }
-        let small = match &self_test {
-            Some(dir) => dir.join("small"),
+        let cache = match &self_test {
+            Some(dir) => dir.clone(),
             None => {
                 let dir = handle.path().app_cache_dir();
                 dir.map_err(|e| Error::NotFound(e.to_string()))?
-                    .join("small")
             }
         };
+        let pages = handle.clone();
+        let page = move |path: &str| player_page(&pages, path);
         Ok(App {
-            small: SmallImages::new(small),
+            small: SmallImages::new(cache.join("small")),
+            player_pages: PlayerPages::new(cache.join("player-pages"), Box::new(page)),
             updates,
             recovered,
             data: Data::new(store, open()?)?,
@@ -141,6 +147,18 @@ impl App {
             self_test,
         })
     }
+}
+
+/// A file of the page for players, which is built into the application.
+fn player_page(handle: &AppHandle, path: &str) -> Option<(Vec<u8>, String)> {
+    let path = format!("/player/{path}");
+    let all = handle.asset_resolver();
+    // What is not there would give the window itself.
+    if !all.iter().any(|(known, _)| *known == *path) {
+        return None;
+    }
+    let file = all.get(path)?;
+    Some((file.bytes, file.mime_type))
 }
 
 fn folder(dir: &Path) -> Result<FolderTransport, Error> {
@@ -1221,27 +1239,127 @@ fn return_to_backup(app: State<App>, name: String) -> Answer<()> {
     write(&app, |s| s.return_to(&name).map(|_| ()))
 }
 
-/// Writes everything as files that can be read without the application, into a
-/// new folder in Documents, and shows it. `time` makes its name.
-#[tauri::command(async)]
-fn export(app: State<App>, handle: AppHandle, time: String) -> Answer<String> {
+/// The folder Documents, for a file with this time in its name.
+fn documents(app: &App, handle: &AppHandle, time: &str) -> Answer<PathBuf> {
     if !time
         .chars()
         .all(|c| c.is_ascii_digit() || " -.".contains(c))
     {
         return Err("this is not a time".into());
     }
-    let documents = match &app.self_test {
-        Some(dir) => dir.clone(),
-        None => handle.path().document_dir().map_err(|e| e.to_string())?,
-    };
-    let folder = documents.join(format!("{NAME} {time}"));
+    match &app.self_test {
+        Some(dir) => Ok(dir.clone()),
+        None => handle.path().document_dir().map_err(|e| e.to_string()),
+    }
+}
+
+/// Writes everything as files that can be read without the application, into a
+/// new folder in Documents, and shows it. `time` makes its name.
+#[tauri::command(async)]
+fn export(app: State<App>, handle: AppHandle, time: String) -> Answer<String> {
+    let folder = documents(&app, &handle, &time)?.join(format!("{NAME} {time}"));
     read(&app, |s| s.export(&folder))?;
     if app.self_test.is_none() {
         // The files are there, also when the folder cannot be shown.
         let _ = open::that_detached(&folder);
     }
     Ok(folder.display().to_string())
+}
+
+/// What a player gets, and where it is.
+#[derive(Serialize)]
+struct ForPlayer {
+    #[serde(flatten)]
+    copy: PlayerCopy,
+    /// An address of this computer, or a file.
+    at: String,
+}
+
+fn copy_for_player(
+    app: &App,
+    place: &str,
+    player: &str,
+    file: &mut File,
+) -> Result<PlayerCopy, Error> {
+    app.data.read(|s| {
+        let small = |name: &str| app.small.get(name, || s.image(name).ok());
+        s.write_player_copy(place, player, file, small)
+    })
+}
+
+/// Opens the page of a player in the browser of this computer. Without a player it asks
+/// for the file of a copy.
+#[tauri::command(async)]
+fn open_player_page(app: State<App>, place: Id, player: Option<Id>) -> Answer<Option<ForPlayer>> {
+    let pages = &app.player_pages;
+    let (made, address) = match player {
+        None => (None, pages.address().map_err(|e| e.to_string())?),
+        Some(player) => {
+            let write = |file: &mut File| {
+                let copy = copy_for_player(&app, &place, &player, file)?;
+                let key = copy.key.clone();
+                Ok::<_, Error>((copy, key))
+            };
+            let (copy, address) = pages.show(&player, write)?;
+            (Some(copy), address)
+        }
+    };
+    if app.self_test.is_none() {
+        open::that_detached(&address).map_err(|e| e.to_string())?;
+    } else {
+        let page = player_pages::fetch(&address).map_err(|e| e.to_string())?;
+        if !page.contains("id=\"enter\"") {
+            return Err(format!("the page for players is not there: {page}"));
+        }
+    }
+    Ok(made.map(|copy| ForPlayer { copy, at: address }))
+}
+
+/// Saves the copy of a player as a file in Documents, and shows it.
+#[tauri::command(async)]
+fn save_player_copy(
+    app: State<App>,
+    handle: AppHandle,
+    place: Id,
+    player: Id,
+    time: String,
+) -> Answer<ForPlayer> {
+    let folder = documents(&app, &handle, &time)?.join(format!("{NAME} players"));
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let name = read(&app, |s| match s.get(&player)?.body {
+        Body::Record { name, .. } => Ok(name),
+        _ => Err(Error::NotFound(player.clone())),
+    })?;
+    let path = folder.join(format!("{} {time}.ea", file_name(&name)));
+    let made = File::create(&path)
+        .map_err(|e| e.to_string())
+        .and_then(|mut file| {
+            copy_for_player(&app, &place, &player, &mut file).map_err(|e| e.to_string())
+        });
+    let copy = made.inspect_err(|_| {
+        // Half of a copy is of no use.
+        let _ = std::fs::remove_file(&path);
+    })?;
+    if app.self_test.is_none() {
+        let _ = open::that_detached(&folder);
+    }
+    Ok(ForPlayer {
+        copy,
+        at: path.display().to_string(),
+    })
+}
+
+/// A name that every system takes for a file.
+fn file_name(name: &str) -> String {
+    let plain: String = name
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+        .take(60)
+        .collect();
+    match plain.split_whitespace().collect::<Vec<_>>().join(" ") {
+        name if name.is_empty() => "Player".into(),
+        name => name,
+    }
 }
 
 // ---- sections ------------------------------------------------------------------------
@@ -2487,6 +2605,8 @@ fn main() {
             back_up_now,
             return_to_backup,
             export,
+            open_player_page,
+            save_player_copy,
             add_section,
             rename_section,
             set_tab,

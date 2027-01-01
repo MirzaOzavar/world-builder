@@ -1,11 +1,11 @@
 {
   "name": "world-builder",
   "private": true,
-  "version": "0.82.0",
+  "version": "0.83.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && vite build -c vite.player.config.ts",
     "tauri": "tauri"
   },
   "dependencies": {
@@ -21,6 +21,7 @@
     "@types/three": "^0.187.0",
     "d3-force": "^3.0.1",
     "leaflet": "^1.9.4",
+    "marked": "^17.0.6",
     "pdfjs-dist": "^6.5.438",
     "three": "^0.187.0"
   },

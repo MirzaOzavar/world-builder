@@ -16,13 +16,15 @@
 #match .pictures .head { display: flex; gap: 10px; align-items: center; justify-content: space-between; min-height: 32px; }
 #match .pictures > i { align-self: center; justify-self: center; color: var(--accent); }
 #match .pictures > i svg { transform: scaleX(-1); width: 22px; height: 22px; }
-#match .pane { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 9px; background: var(--water); }
+#match .pane { container-type: size; position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 9px; background: var(--water); }
+/* The bar would be wider than the picture. */
+@container (max-width: 340px) { #match .zoom-bar input { display: none; } }
 #match .pane.new { border-color: var(--accent); }
 #match .pane > .drawing { position: absolute !important; inset: 0; background: var(--water); }
 #match .pane > p { position: absolute; z-index: 1001; inset: auto 0 12px; width: fit-content; margin: 0 auto; padding: 4px 12px; border-radius: 12px; background: var(--paper); color: var(--soft); }
 #match .pane > p:empty { display: none; }
 #match .dimensions { display: flex; }
 #match .dimensions button { padding: 2px 10px; }
-#match .dimensions button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 26%, var(--back)); font-weight: 600; }
+#match .dimensions button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 26%, var(--back)); color: var(--text); font-weight: 600; }
 #match footer { grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; justify-content: end; padding-top: 14px; }
 #match footer .message { flex: 1; margin: 0; }

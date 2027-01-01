@@ -30,6 +30,9 @@ type Asked = {
 
 // ---- one of the two pictures -------------------------------------------------------------
 
+/** From here the far corners are seen in 3D as well, in percent. */
+const WHOLE_3D = 82;
+
 /** A map that is only looked at. */
 class Pane {
   readonly element = make("div", "", "pane");
@@ -73,7 +76,7 @@ class Pane {
       if (!isLate()) map.lay(painted);
     }
     if (isLate()) return;
-    if (before) map.showView(before);
+    if (!before || !map.showView(before)) map.zoomTo(in3d ? WHOLE_3D : 100);
     this.note.textContent = "";
   }
 
@@ -321,9 +324,14 @@ export async function askMatching({ map: open, world, campaign, done }: Asked) {
     const mine = ++turn;
     act.disabled = true;
     message.textContent = "";
-    const which = PARTS.filter((part) => chosen.has(part) || !offered.includes(part));
-    const halves = (["heights", "forests"] as const).filter((part) => chosen.has(part));
-    const half = offered.includes("heights") && offered.includes("forests") && halves.length === 1 ? halves[0] : undefined;
+    const which = [...chosen];
+    let half: "heights" | "forests" | undefined;
+    if (chosen.has("heights") !== chosen.has("forests")) {
+      const [mine, other] = chosen.has("heights") ? (["heights", "forests"] as const) : (["forests", "heights"] as const);
+      // They are in one file. If the other one is the same, all of it can be taken.
+      if (offered.includes(other)) half = mine;
+      else which.push(other);
+    }
     let mixed: string | undefined;
     if (half && grounds) {
       if (!mixes.has(half)) mixes.set(half, toFile(grounds.mixed(half)).then(backend.keepMixed));

@@ -60,7 +60,7 @@ Whatever you delete can be brought back with ${b(texts.undo)} or from the trash,
     id: "window",
     title: "What is where",
     sign: "map",
-    words: "focus full screen distraction free F9 right-click context menu screen interface layout overview toolbar menu buttons panel",
+    words: "color colors paint theme focus full screen distraction free F9 right-click context menu screen interface layout overview toolbar menu buttons panel",
     text: `
 ! window | The Lantern Coast, an invented world, with the page of a town open
 
@@ -82,6 +82,14 @@ Press \`F9\`, or the small frame beside ${b(texts.playerView)}, and everything e
 - Drag the edge between the list and the map to make the list wider or narrower. A double-click gives the usual width.
 - Close the page to see the whole map.
 - In ${b(texts.options)}, ${b(texts.optionSections.appearance)}, you can make everything larger or smaller. ${show("options")}
+
+## Your own colors
+Open ${b(texts.options)}, ${b(texts.optionSections.colors)}. The tabs above the list, the buttons at the top, your main categories and the tabs on a page can each have a color you like. ${show("options")}
+
+- The records of a category, their pins and their dots in the network get its color too. A pin with a color of its own keeps that.
+- Categories are those of the world or campaign that is open. Open a campaign to color its own.
+- The arrow beside a color brings the usual one back, and ${b(texts.allUsualColors)} does it for all of them.
+- Colors that tell you something stay as they are, such as green for allies and red for enemies in the network.
 `,
   },
 ];

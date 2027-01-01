@@ -131,9 +131,15 @@ nav form:not(:focus-within) select { display: none; }
 /* The tab of the sheet in front has no line between them. */
 #sides [aria-pressed="true"] { z-index: 2; margin-bottom: -1px; border-color: var(--edge); background: var(--sheet); font-weight: 600; color: var(--text); }
 #sides .icon { flex: none; color: var(--edge-light); }
+/* A color that the user chose is that of the name too, also while another tab is in front. */
+#world-side { --chosen: var(--side-world); }
+#campaign-side { --chosen: var(--side-campaign); }
+#session-side { --chosen: var(--side-session); }
+#sides button { color: var(--chosen, var(--soft)); }
+#sides :is(button:hover, [aria-pressed="true"]) { color: var(--chosen, var(--text)); }
 /* Without room for all, the signs go first. */
 @container (max-width: 292px) { #sides .icon { display: none; } }
-#world-side, .sheet, #sheets.campaign::before { --sheet: var(--world-sheet); --edge: var(--world-edge); --edge-light: var(--accent); }
+#world-side, .sheet, #sheets.campaign::before { --sheet: var(--world-sheet); --edge: var(--world-edge); --edge-light: var(--world); }
 #campaign-side, .sheet.campaign, #sheets::before, #sheets.playing::before { --sheet: var(--campaign-sheet); --edge: var(--campaign-edge); --edge-light: var(--campaign); }
 #session-side, .sheet.playing { --sheet: var(--session-sheet); --edge: var(--session-edge); --edge-light: var(--session); }
 /* Two sheets of paper: one with the list, and an edge of the other behind it. */
@@ -1218,6 +1224,20 @@ dialog p { margin: 8px 0; }
 .choices button { border: 0; border-radius: 0; padding: 5px 12px; font-size: 14px; }
 .choices button + button { border-left: 1px solid var(--line); }
 .choices button:focus-visible { outline-offset: -2px; }
+.settings > p { margin: 0 0 6px; color: var(--soft); font-size: 14px; }
+.color-group { display: grid; gap: 2px; padding: 13px 0 15px; border-top: 1px solid var(--line); }
+.color-group > small { line-height: 1.4; }
+.color-group > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px 14px; margin-top: 9px; }
+.colored { display: flex; gap: 2px; align-items: center; min-width: 0; }
+.colored label { flex: 1; min-width: 0; display: flex; gap: 9px; align-items: center; padding: 4px 6px; border: 1px solid color-mix(in srgb, var(--topic) 30%, transparent); border-radius: 9px; background: color-mix(in srgb, var(--topic) 9%, var(--paper)); cursor: pointer; }
+.colored label:hover { border-color: var(--topic); }
+.colored span { flex: 1; min-width: 0; color: var(--topic); font-size: 14px; line-height: 1.25; overflow-wrap: anywhere; }
+/* The same pictures as in the bar at the top. */
+.colored label .icon { box-sizing: border-box; width: 26px; height: 26px; padding: 5px; border-radius: 7px; background: linear-gradient(160deg, color-mix(in srgb, var(--topic) 82%, #fff), color-mix(in srgb, var(--topic) 82%, #000)); color: var(--on-accent); fill: rgb(255 255 255 / 28%); }
+.colored input { flex: none; width: 34px; height: 24px; padding: 1px 2px; }
+.colored .back { flex: none; display: grid; place-content: center; width: 28px; height: 28px; padding: 0; border-color: transparent; background: none; color: var(--soft); }
+.colored .back.none { visibility: hidden; }
+.colored .back:hover { color: var(--text); }
 .settings .reset { display: block; margin: 14px 0 6px; }
 #options > .main { position: absolute; right: 22px; bottom: 18px; }
 /* Pictures a second, over the corner of what is drawn in 3D. */

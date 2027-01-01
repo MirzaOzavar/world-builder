@@ -4,13 +4,17 @@ import type { Page, PlaceTabs, Section } from "./backend";
 import { whenText } from "./dates";
 import { button, make } from "./dom";
 import { linkList, type FieldsOptions } from "./fields";
-import { lookOf, paint } from "./look";
+import { lookOf, paint, topic, type Look, type Sign } from "./look";
 import { leads } from "./preview";
 import { texts } from "./texts";
 
 const MAIN = "main";
 /** From `theme.css`; the others have none. */
 const COLORS: Record<string, string> = { main: "accent", people: "people", places: "place", events: "event" };
+const SIGNS: Record<keyof typeof texts.tabs, Sign> = { main: "page", people: "people", places: "map", events: "clock", notes: "note", secrets: "key", map: "pin" };
+const lookOfTab = (key: string): Look => ({ color: COLORS[key] ?? "soft", sign: SIGNS[key as "main"] ?? "page", part: key in texts.tabs ? `tab-${key}` : undefined });
+/** For the options. */
+export const tabLooks = () => ofPlace.map(([key, name]) => ({ name, look: lookOfTab(key) }));
 type Tab = { key: string; title: string; count?: number; parts: HTMLElement[] };
 
 const same = (a: string, b: string) => a.toLocaleLowerCase("tr") === b.toLocaleLowerCase("tr");
@@ -91,7 +95,7 @@ function withBar(tabs: Tab[], chosen: { tab: string }): HTMLElement[] {
   const heads = tabs.map(({ key, title, count }) => {
     const head = button(title, () => show(key));
     head.dataset.tab = key;
-    head.style.setProperty("--topic", `var(--${COLORS[key] ?? "soft"})`);
+    head.style.setProperty("--topic", topic(lookOfTab(key)));
     head.setAttribute("role", "tab");
     head.setAttribute("aria-controls", `tab-${key}`);
     if (count) head.append(make("small", String(count)));

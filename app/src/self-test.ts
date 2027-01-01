@@ -7,7 +7,7 @@ import { backend, type Content } from "./backend";
 import { type Asked, fromFile as coastFromFile, FRESH, LAND, LONGER_SIDE, SEA } from "./coast";
 import { styles } from "./self-test-maps";
 import Finding from "./coast-find?worker";
-import { fromFile as colorsFromFile, toFile as colorsToFile, type Color } from "./colors";
+import { fromFile as colorsFromFile, fromHex, toFile as colorsToFile, type Color } from "./colors";
 import { brushForest, plantForests, middleOf, takenBack, type Wanted } from "./forests";
 import { waysOf } from "./journey";
 import { daylight } from "./daylight";
@@ -20,6 +20,9 @@ import { openWorld, state } from "./main";
 import type { WorldMap } from "./map";
 import { buildingOf } from "./buildings";
 import { signOf } from "./pins";
+import { chosenColor, contrast, READABLE, resetColors, setUpColors } from "./own-colors";
+import { lookOfCategory } from "./look";
+import { colorOfLook } from "./network-draw";
 import { roman, stepsIn } from "./plan-text";
 import { fromFile as regionsOf, PAINTABLE, toFile as regionsToFile } from "./regions";
 import type { ReliefMap } from "./relief";
@@ -235,8 +238,11 @@ const fill = (selector: string, value: string) => {
 };
 const submit = (selector: string) => document.querySelector<HTMLFormElement>(selector)!.requestSubmit();
 const addRecord = async (name: string) => {
+  // A page with the same name may be open already, and is not the new one.
+  const before = state().editors;
   fill("#new-name", name);
   submit("#new-record");
+  await until(`page ${name}`, () => state().editors !== before);
   await opened(name);
 };
 const pins = () => state().overview.maps[0].pins;
@@ -318,6 +324,10 @@ export async function run() {
 
 const press = (key: string, at: Element = document.body) =>
   at.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+
+/** The color that something is drawn with, and one of `theme.css`. */
+const ofTopic = (element: Element) => getComputedStyle(element).getPropertyValue("--topic").trim();
+const ofVariable = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
 
 /** Every "Show me" of the guide finds what it speaks of, where one of these is true. */
 async function showsAll(...needs: (typeof TARGETS)[Target][1][]) {
@@ -1354,6 +1364,61 @@ async function steps() {
     click('#options [data-section="graphics"]');
     click("#options > .main");
     equal(dialog("options").open, false, "closed");
+  });
+
+  await check("tabs, buttons and categories get the colors that are chosen, and their usual ones again", async () => {
+    click("#open-options");
+    await until("the options", () => dialog("options").open);
+    click('#options [data-section="colors"]');
+    const notes = document.getElementById("notes")!;
+    const color = (selector: string) => getComputedStyle(document.querySelector(selector)!).color;
+    const root = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
+    const rgb = (hex: string) => `rgb(${fromHex(hex).join(", ")})`;
+    const part = (name: string) => `#options [data-part="${name}"]`;
+    const pick = (name: string, hex: string) => {
+      const input = document.querySelector<HTMLInputElement>(`${part(name)} input`)!;
+      input.value = hex;
+      input.dispatchEvent(new Event("input"));
+      equal(input.isConnected, true, "the window for the color stays open");
+    };
+    const categories = state().overview.categories.filter((c) => !c.parent);
+    equal(document.querySelectorAll('#options [data-setting="categories"] .colored').length, categories.length, "every main category");
+    const all = [...document.querySelectorAll<HTMLElement>("#options .colored")].map((e) => e.dataset.part!);
+    equal(new Set(all).size, all.length, "each once");
+    const reset = () => document.querySelector<HTMLButtonElement>("#options .reset")!;
+    equal([reset().disabled, localStorage.getItem("colors")], [true, null], "usual colors at first");
+
+    const before = { side: color("#campaign-side .icon"), sheet: root("campaign-sheet"), tool: getComputedStyle(notes).getPropertyValue("--topic"), enemy: root("enemy"), member: root("member") };
+    pick("side-campaign", "#3ddc97");
+    equal(color("#campaign-side .icon"), rgb("#3ddc97"), "the tab");
+    equal(color("#campaign-side"), rgb("#3ddc97"), "its name");
+    if (root("campaign-sheet") === before.sheet) throw new Error("the sheet keeps its color");
+    for (const hex of ["#000000", "#0000ff", "#400000", "#ffffff"]) {
+      pick("tool-notes", hex);
+      const shown = getComputedStyle(notes).getPropertyValue("--topic").trim();
+      if (contrast(fromHex(shown), fromHex(root("field"))) < READABLE) throw new Error(`${hex} cannot be read`);
+    }
+    equal(getComputedStyle(notes).getPropertyValue("--topic").trim(), "#ffffff", "a light color stays");
+    const characters = categories.find((c) => c.key === "characters")!;
+    pick("category-characters", "#ff66cc");
+    equal(colorOfLook(lookOfCategory(characters.id)), "#ff66cc", "in the network");
+    equal([root("enemy"), root("member")], [before.enemy, before.member], "what tells something");
+    equal(JSON.parse(localStorage.getItem("colors")!), { "side-campaign": "#3ddc97", "tool-notes": "#ffffff", "category-characters": "#ff66cc" }, "kept");
+
+    click(`${part("category-characters")} .back`);
+    equal(colorOfLook(lookOfCategory(characters.id)), root("people"), "one has its usual color again");
+    equal(reset().disabled, false, "the others can go back");
+    reset().click();
+    equal([color("#campaign-side .icon"), root("campaign-sheet"), getComputedStyle(notes).getPropertyValue("--topic")], [before.side, before.sheet, before.tool], "all as before");
+    equal([reset().disabled, localStorage.getItem("colors")], [true, null], "nothing is kept");
+
+    // What was chosen is there after a start, and what is no color does no harm.
+    localStorage.setItem("colors", JSON.stringify({ "tool-notes": "red; }", "tool-trash": "#ffcc00" }));
+    setUpColors();
+    equal([chosenColor("tool-notes"), root("tool-trash")], [undefined, "#ffcc00"], "after a start");
+    resetColors();
+    equal(root("tool-trash"), "", "gone");
+    click("#options > .main");
   });
 
   await check("a pin without a record finds one that is made later", async () => {
@@ -6749,7 +6814,7 @@ async function steps() {
     await backend.setCategory(recordId("Akçakale"), atlas.id, true);
     await openRecord("Yelda");
     await openRecord("Akçakale");
-    equal(document.getElementById("page")!.style.getPropertyValue("--topic"), "var(--people)", "color for the owner");
+    equal(ofTopic(document.getElementById("page")!), ofVariable("people"), "color for the owner");
     click("#player-view");
     const players = document.getElementById("players")!;
     const panel = await until("the player view", () => players.querySelector<HTMLElement>(".panel"));
@@ -6772,7 +6837,7 @@ async function steps() {
     click("#players .category button", `${texts.headings.places}${places.records.length}`);
     click("#players .record", "Akçakale");
     await until("its page", () => !panel.hidden && panel.querySelector("h1")?.textContent === "Akçakale");
-    equal(panel.querySelector<HTMLElement>(".page")!.style.getPropertyValue("--topic"), "var(--place)", "color for players");
+    equal(ofTopic(panel.querySelector(".page")!), ofVariable("place"), "color for players");
     const under = [...panel.querySelectorAll(".meta-line .in")].map((e) => e.textContent);
     equal(under, [texts.headings.places], "where it is");
     // The same as boxes, and back.

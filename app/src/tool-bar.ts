@@ -27,6 +27,9 @@ const TOOLS = {
   trash: { color: "archive", sign: "trash", text: texts.trash },
 } satisfies Record<string, Tool>;
 export type ToolName = keyof typeof TOOLS;
+const lookOfTool = (id: ToolName): Look => ({ ...TOOLS[id], part: `tool-${id}` });
+/** For the options. */
+export const toolLooks = () => (Object.keys(TOOLS) as ToolName[]).map((id) => ({ name: TOOLS[id].text, look: lookOfTool(id) }));
 
 export const toolText = (id: string): string | undefined => (TOOLS as Record<string, Tool>)[id]?.text;
 
@@ -48,7 +51,7 @@ function name(id: ToolName, text: string) {
 export function setUpTools(open: Record<ToolName, () => void>) {
   $("tools").setAttribute("aria-label", texts.tools);
   for (const [id, look] of all) {
-    paint($(id), look);
+    paint($(id), lookOfTool(id));
     name(id, look.text);
     $(id).onclick = open[id];
   }

@@ -287,6 +287,11 @@ fn without_table(text: &str) -> String {
     lines.join("\n")
 }
 
+/// Whether the words stand in something that the user wrote.
+pub(crate) fn has_words(body: &mut Body, wanted: &Wanted) -> bool {
+    texts(body).iter().any(|t| !places_in(t, wanted).is_empty())
+}
+
 /// A piece of a text as it is read, without the signs of the stored form.
 fn as_read(text: &str) -> String {
     let mut rest = text;
@@ -494,6 +499,36 @@ impl Store {
         let more = found.len() > MOST_PASSAGES;
         found.truncate(MOST_PASSAGES);
         Ok((found, more))
+    }
+
+    /// Sections and steps that may have some of the words, read once for all of them. A
+    /// campaign's own version stands for the item it changes.
+    pub(crate) fn sections_and_steps_with(&self, wanted: &[Wanted]) -> Result<Vec<Id>> {
+        let mut needles = vec![];
+        for one in wanted {
+            let written = serde_json::to_string(one.words.trim())?;
+            needles.push(written[1..written.len() - 1].to_string());
+        }
+        let mut query = self.db.prepare(
+            "SELECT id, kind, body FROM item
+             WHERE kind IN ('section', 'step', 'difference') AND NOT deleted",
+        )?;
+        let mut rows = query.query([])?;
+        let mut found = vec![];
+        while let Some(row) = rows.next()? {
+            let body = row.get_ref(2)?.as_str().map_err(rusqlite::Error::from)?;
+            if needles.iter().any(|n| body.contains(n.as_str())) {
+                let id: Id = row.get(0)?;
+                found.push(match row.get_ref(1)?.as_str() {
+                    Ok("difference") => match self.get_any(&id)?.map(|i| i.body) {
+                        Some(Body::Difference { item, .. }) => item,
+                        _ => continue,
+                    },
+                    _ => id,
+                });
+            }
+        }
+        Ok(found)
     }
 
     /// Items that may have the words. Most are left out before they are taken apart.

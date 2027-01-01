@@ -279,7 +279,7 @@ export class ReliefMap implements MapScreen {
     });
     box.append(renderer.domElement, this.labels);
     element.append(box);
-    this.bar = new ZoomBar(element, (percent) => this.zoomTo(percent));
+    this.bar = new ZoomBar(element, (percent) => this.zoomTo(percent), () => this.reset());
     this.pinSize = view.pin_size;
     this.labels.style.setProperty("--pins", String(this.pinSize / 100));
     this.controls = new OrbitControls(camera, box);
@@ -1492,6 +1492,10 @@ export class ReliefMap implements MapScreen {
     const away = Math.min(controls.maxDistance, (100 * at.distanceTo(target)) / percent);
     camera.position.sub(controls.target).setLength(away).add(controls.target);
     this.wake();
+  }
+
+  reset() {
+    if (this.loaded) this.fly(...this.home(), 700);
   }
 
   sizePins(percent: number) {

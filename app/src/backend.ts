@@ -150,6 +150,31 @@ export type Timeline = {
   events: (EventView & { record: string; name: string; standing: Standing })[];
   outside: Named[];
 };
+/** What does not fit together, as in the core. `dates` and `lives` begin with that of `about`. */
+export type Clash =
+  | "ends_first" | "two_beginnings" | "two_ends" | "alive_after_end" | "two_ages" | "age_and_birth"
+  | "parent_is_younger" | "parent_is_too_young" | "parent_was_gone" | "ages_of_parent"
+  | "event_after_end" | "event_before_beginning" | "place_was_gone" | "place_was_not_there"
+  | "born_before_place" | "outside_of_whole" | "never_together" | "link_before_beginning" | "link_after_end"
+  | "still_leads" | "made_before_maker" | "circle_of_parents" | "circle_of_places";
+export type Contradiction = {
+  clash: Clash;
+  about: Named;
+  others: Named[];
+  dates: { from: When["from"]; to: When["to"]; about: boolean }[];
+  years: number[];
+  link: string;
+  lives: [boolean, boolean];
+};
+/** With how many records had something to compare, and templates that lack fields for dates. */
+export type Compared = {
+  found: Contradiction[];
+  beginnings: number;
+  ends: number;
+  events: number;
+  ages: number;
+  without_fields: string[];
+};
 /** Something the campaign could make part of its world. */
 export type Proposal = {
   seal: string;
@@ -544,6 +569,8 @@ export const backend = {
     call<string>("file_note", { note, record, title }),
   deleteNote: (note: string) => invoke<void>("delete_note", { note }),
   gaps: () => call<Gap[]>("gaps"),
+  contradictions: () => call<Compared>("contradictions"),
+  addDateFields: () => call<void>("add_date_fields"),
   similar: () => call<[Named, Named][]>("similar"),
   joinRecords: (keep: string, gone: string) => call<void>("join_records", { keep, gone }),
   findWords: (wanted: Wanted) => call<{ passages: Passage[]; more: boolean }>("find_words", { wanted }),

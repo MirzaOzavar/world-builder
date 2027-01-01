@@ -39,10 +39,10 @@ use tauri::{
 use update::{Check, Updates};
 use view::{Found, Named, Overview, PageView, Sent, TieView};
 use world_builder_core::{
-    Audience, Body, CampaignMode, Choice, Chosen, Content, Draft, DriveTransport, Error, FieldKind,
-    Filed, FolderTransport, Heading, Home, Id, Joined, Month, NewRoad, Outcome, Period, PinOpens,
-    PlayerCopy, Progress, Recovered, RoadChanges, Scope, Store, SystemClock, Today, Transport,
-    Truth, Viewer, Visibility, Wanted, Week, When, Writing, new_section,
+    Audience, Body, CampaignMode, Choice, Chosen, Compared, Content, Draft, DriveTransport, Error,
+    FieldKind, Filed, FolderTransport, Heading, Home, Id, Joined, Month, NewRoad, Outcome, Period,
+    PinOpens, PlayerCopy, Progress, Recovered, RoadChanges, Scope, Store, SystemClock, Today,
+    Transport, Truth, Viewer, Visibility, Wanted, Week, When, Writing, new_section,
 };
 
 type Answer<T> = Result<T, String>;
@@ -1074,6 +1074,23 @@ fn put_words_back(app: State<App>) -> Answer<()> {
 fn gaps(app: State<App>, place: Id) -> Answer<Vec<view::GapView>> {
     read(&app, |s| {
         view::gaps(&s.view(s.scope_of(&place)?, Viewer::Owner)?)
+    })
+}
+
+/// Dates and links that cannot all be true.
+#[tauri::command(async)]
+fn contradictions(app: State<App>, place: Id) -> Answer<Compared> {
+    read(&app, |s| {
+        s.view(s.scope_of(&place)?, Viewer::Owner)?.contradictions()
+    })
+}
+
+/// Gives the ready templates their fields for birth, death, founding and end.
+#[tauri::command(async)]
+fn add_date_fields(app: State<App>, place: Id) -> Answer<()> {
+    write(&app, |s| {
+        let world = world_of(s, &place)?;
+        s.add_date_fields(&world)
     })
 }
 
@@ -2591,6 +2608,8 @@ fn main() {
             replace_words,
             put_words_back,
             gaps,
+            contradictions,
+            add_date_fields,
             page,
             save_text,
             add_record,

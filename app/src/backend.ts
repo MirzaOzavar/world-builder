@@ -26,6 +26,8 @@ export type Draft = {
     fields: [string, Content][];
     /** Title and Markdown. */
     sections: [string, string][];
+    /** The title of a section, and the tab it stands on. */
+    tabs?: [string, string][];
   }[];
   links: { from: string; relation: string; to: string }[];
 };
@@ -337,7 +339,10 @@ export type Passage = {
   found: string;
   after: string;
 };
-export type Deleted = Named & { kind: "campaign" | "record" | "section" | "category" | "pin" | "note" | "template" | "field" | "relation" | "link" | "map" | "political_map" | "road" | "name" | "event" | "picture" | "combat" | "fighter" | "creature" | "step" | "card" | "happening" | "world"; at: number };
+export type Deleted = Named & { kind: "campaign" | "record" | "section" | "category" | "pin" | "note" | "template" | "field" | "relation" | "link" | "map" | "political_map" | "road" | "name" | "event" | "picture" | "combat" | "fighter" | "creature" | "step" | "card" | "happening" | "world" | "random_table"; at: number };
+/** A list of the user from which one entry is taken by chance, one on each line. What it
+ * `gives` is a key of `GIVES` in random/tables.ts, and `people` who has such names. */
+export type RandomTable = { id: string; name: string; gives: string; people: string; entries: string };
 export type When = {
   from: { year: number; month: number | null; day: number | null } | null;
   to: When["from"];
@@ -435,7 +440,7 @@ export type PlaceTabs = {
 export type Tie = { id: string; from: string; to: string; key: string | null; name: string; inverse: string; details: Details };
 /** Something that the search found. */
 export type Found = {
-  kind: "record" | "combat" | "creature" | "category" | "campaign" | "note" | "step";
+  kind: "record" | "combat" | "creature" | "category" | "campaign" | "note" | "step" | "random_table";
   id: string;
   name: string;
   /** The part of a page that fits best, with its title. */
@@ -666,6 +671,10 @@ export const backend = {
   copyRecord: (record: string, name: string, links: string[], pictures: boolean) =>
     call<string>("copy_record", { record, name, links, pictures }),
   deleteRecord: (record: string) => call<void>("delete_record", { record }),
+  randomTables: () => call<RandomTable[]>("random_tables"),
+  /** Gives back its id. Without one it is new. */
+  saveRandomTable: (id: string | null, table: Omit<RandomTable, "id">) => call<string>("save_random_table", { id, table }),
+  deleteRandomTable: (id: string) => call<void>("delete_random_table", { id }),
   trash: () => call<Deleted[]>("trash"),
   search: (query: string, forPlayers = false, player?: string) => call<Found[]>("search", { query, forPlayers, player: player ?? null }),
 

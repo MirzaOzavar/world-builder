@@ -46,6 +46,7 @@ import { askLink, fields, otherLinks, recordChoices, recordPicker, type FieldsOp
 import { toFile } from "./heights";
 import { firstTour, openGuide, setUpHelp } from "./help";
 import { openImport } from "./import";
+import type { Draft } from "./backend";
 import { icon, lookOf, paint, readLooks, topic, type Sign } from "./look";
 import { setUpAppearance } from "./appearance";
 import type { Clicked, MapScreen } from "./map";
@@ -1213,6 +1214,32 @@ const showContradictions = (): Promise<void> =>
   showOwn("contradictions", () =>
     contradictionsPage({ overview: () => overview, openRecord, change: (work) => run(work().then(showContradictions)) }),
   );
+const showRandom = (): Promise<void> =>
+  showOwn("random", async () => (await import("./random/page")).randomPage(place!, { overview: () => overview, save: saveRandom, run, show: showRandom }));
+async function showRandomTable(id: string) {
+  (await import("./random/page")).openTable(place!, id);
+  await showRandom();
+}
+function saveRandom(draft: Draft, again: () => void) {
+  const into = place!;
+  run(
+    (async () => {
+      await backend.addDraft(into, "", draft);
+      await refresh();
+      await open(draft.records[0].id);
+      offerUndo(texts.random.added(draft.records.map((r) => r.name).join(", ")), () =>
+        run(
+          (async () => {
+            await closeEditors();
+            await backend.deleteRecords(draft.records.map((r) => r.id));
+            again();
+            await (place === into ? showRandom() : refresh());
+          })(),
+        ),
+      );
+    })(),
+  );
+}
 const showTimeline = (): Promise<void> =>
   showOwn("timeline", () => timelinePage(overview, openRecord, (work) => run(work().then(showTimeline))));
 const showSessions = () => showOwn("sessions", async () => sessionsPage(overview, openRecord, run, deleteRecord));
@@ -1381,6 +1408,7 @@ const ownPages: Record<string, () => Promise<void>> = {
   replace: showReplace,
   gaps: showGaps,
   contradictions: showContradictions,
+  random: showRandom,
   timeline: showTimeline,
   sessions: showSessions,
   knowledge: showKnowledge,
@@ -1541,6 +1569,8 @@ async function openFound({ kind, id, name, item, campaign }: Found) {
     case "note":
       await (openPage ? open(openPage) : closePage());
       return openNotes();
+    case "random_table":
+      return showRandomTable(id);
     case "creature": {
       await (openPage ? open(openPage) : closePage());
       const creature = (await backend.creatures()).find((c) => c.id === id);
@@ -2870,6 +2900,7 @@ function setUp() {
     replace: () => run(openReplace()),
     gaps: () => run(showGaps()),
     contradictions: () => run(showContradictions()),
+    random: () => run(showRandom()),
     trash: () => run(showTrash()),
   });
   $("player-view").title = texts.playerViewHelp;

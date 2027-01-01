@@ -34,6 +34,10 @@ pub struct DraftRecord {
     /// Title and Markdown.
     #[serde(default)]
     pub sections: Vec<(String, String)>,
+    /// The title of a section, and the tab it stands on. The others stand where the
+    /// page puts them.
+    #[serde(default)]
+    pub tabs: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -123,7 +127,12 @@ impl Store {
             self.create(scope, empty, false)?;
         }
         for (title, text) in &record.sections {
-            let section = new_section(&record.id, title, Content::Text(text.clone()));
+            let mut section = new_section(&record.id, title, Content::Text(text.clone()));
+            if let Body::Section { tab, .. } = &mut section
+                && let Some((_, wanted)) = record.tabs.iter().find(|(of, _)| of == title)
+            {
+                *tab = wanted.clone();
+            }
             self.create(scope, section, false)?;
         }
         Ok(())

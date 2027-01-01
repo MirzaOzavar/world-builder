@@ -28,6 +28,8 @@ import { chosenColor, contrast, READABLE, resetColors, setUpColors } from "./own
 import { lookOfCategory } from "./look";
 import { colorOfLook } from "./network-draw";
 import { roman, stepsIn } from "./plan-text";
+import { READY } from "./random/tables";
+import { asDraft, canChange, KINDS, make, makePart, readable } from "./random/kinds";
 import { fromFile as regionsOf, PAINTABLE, toFile as regionsToFile } from "./regions";
 import type { ReliefMap } from "./relief";
 import { pdfOf, wordOf } from "./sample-files";
@@ -438,7 +440,7 @@ async function steps() {
   await check("the tools stand in the top bar, with their names as far as there is room", async () => {
     const header = document.querySelector<HTMLElement>("header")!;
     const shown = () => [...document.querySelectorAll<HTMLElement>("#tools button")].filter((b) => !b.hidden);
-    equal(shown().map((b) => b.id), ["notes", "timeline", "network", "templates", "similar", "replace", "gaps", "contradictions", "trash"], "tools of a world");
+    equal(shown().map((b) => b.id), ["notes", "timeline", "network", "templates", "similar", "replace", "gaps", "contradictions", "random", "trash"], "tools of a world");
     const fits = () => {
       const edges = [...header.children].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
       edges.forEach((r, i) => {
@@ -453,7 +455,7 @@ async function steps() {
     const named = () => shown().filter((b) => b.querySelector("span")!.getClientRects().length).length;
     try {
       const places: string[] = [];
-      for (let width = 2600; width >= 800; width -= 40) {
+      for (let width = 2800; width >= 800; width -= 40) {
         header.style.width = `${width}px`;
         window.dispatchEvent(new Event("resize"));
         fits();
@@ -1398,11 +1400,11 @@ async function steps() {
     const spot = middle(area);
     area.setPointerCapture = () => {};
     const before = now()!;
-    /** Where its middle was put. The box of a drawing that was moved is told wrongly by the
-     * WebKit of macOS, so it is not measured. */
-    const put = () => new DOMMatrix(getComputedStyle(drawn()!).transform).m41 + parseFloat(drawn()!.style.width) / 2;
-    const first = put();
-    const off = () => put() - first;
+    const off = () => middle(drawn()!.querySelector(".name-area")!).clientX - spot.clientX;
+    // The map under it stays as it is. Leaflet takes these for touches of a finger on macOS, and
+    // one that an earlier check left behind for a second one.
+    const corner = () => flat()!.map.latLngToContainerPoint([0, 0]);
+    const [zoom, still] = [flat()!.map.getZoom(), corner()];
     const send = (type: string, x: number) => area.dispatchEvent(new PointerEvent(type, { clientX: spot.clientX + x, clientY: spot.clientY, button: 0, pointerId: 91, bubbles: true }));
     send("pointerdown", 0);
     send("pointermove", -40);
@@ -1414,6 +1416,7 @@ async function steps() {
     }
     if (seen.some((x) => Math.abs(x + 40) > 2)) throw new Error(`it is not where it was let go: ${[...new Set(seen)]}`);
     equal([now()!.dx < before.dx, now()!.kind], [true, "water"], "the place and the letters of water");
+    equal([flat()!.map.getZoom(), corner().distanceTo(still) < 2], [zoom, true], "the map stays as it was");
     // Where the map says that it is, the pointer finds it, and not far beyond its end.
     const finds = (u: number, v: number, x = 0) => {
       const { map, bounds } = flat()! as unknown as { map: import("leaflet").Map; bounds: import("leaflet").LatLngBounds };
@@ -5490,6 +5493,153 @@ async function steps() {
     );
     click(".results button", "Grey Inn");
     await opened("Grey Inn");
+  });
+
+  await check("every kind that is made by chance has a whole page", async () => {
+    for (const kind of KINDS) {
+      for (const sub of kind.subs) {
+        for (let i = 0; i < 20; i++) {
+          const made = make(kind.id, sub.id, { taken: (name) => name.startsWith("The ") && name.length < 9 });
+          if (made.person) made.person.save = i % 2 === 0;
+          for (const part of made.parts.filter(canChange)) makePart(made, part.title);
+          const { records, links } = asDraft(made, { inCampaign: i % 3 === 0, has: () => true });
+          equal(records.length, made.person?.save ? 2 : 1, `records of ${sub.id}`);
+          if (made.person?.save && !links.length) throw new Error(`${made.person.title} has no link`);
+          const texts = [...made.parts.map((p) => readable(p.text, made)), ...records.flatMap((r) => [r.name, r.category!, ...r.sections.flat(), ...r.fields.map(([, c]) => String(c.value))])];
+          const odd = texts.find((t) => !t.trim() || /[{}]|undefined|\.\./.test(t));
+          if (odd !== undefined) throw new Error(`${sub.id}: “${odd}”`);
+        }
+      }
+    }
+  });
+
+  await check("a page made by chance becomes a record with its person, and can be undone", async () => {
+    const before = state().overview.records.length;
+    const t = texts.random;
+    click("#random");
+    await until("the kinds", () => heading() === texts.randomGenerator);
+    equal(document.querySelectorAll("#random .tiles:not(.tables) button").length, KINDS.length, "kinds");
+    click("#random .tiles button", "Settlement");
+    equal(heading(), "Settlement", "the chosen kind");
+    const ground = document.querySelector<HTMLSelectElement>("#random .options select")!;
+    ground.value = "marsh";
+    ground.dispatchEvent(new Event("change"));
+    click("#random .tiles button", "Village");
+    const named = () => document.querySelector<HTMLInputElement>("#random .name")!;
+    const lines = () => [...document.querySelectorAll<HTMLElement>("#random dl > div, #random .title + *")].map((e) => e.textContent);
+    const people = Number(document.querySelectorAll("#random dd")[1].textContent!.replace(/,/g, ""));
+    if (!(people >= 50 && people <= 1000)) throw new Error(`${people} people in a village`);
+    const first = lines();
+    click(`#random [aria-label="${t.another("Trouble")}"]`);
+    equal(lines().filter((l, i) => l !== first[i]).length, 1, "parts that are new");
+    equal(state().overview.records.length, before, "nothing is added yet");
+    named().value = "Lower [Mirefold]";
+    named().dispatchEvent(new Event("change"));
+    click("#random .person input");
+    const ruler = document.querySelector("#random .person span")!.textContent!.split(",")[0];
+    const where = document.querySelector<HTMLInputElement>('#random .foot input')!;
+    where.value = "Nowhere at all";
+    where.dispatchEvent(new Event("input"));
+    click("#random .main");
+    equal(document.querySelector("#random .message")!.textContent, t.noSuchRecord("Nowhere at all"), "a place that is not there");
+    where.value = "grey inn";
+    where.dispatchEvent(new Event("input"));
+    click("#random .main");
+    await opened("Lower [Mirefold]");
+    const { records, categories } = state().overview;
+    equal(records.length, before + 2, "records");
+    const [town, person] = ["Lower [Mirefold]", ruler].map((name) => records.find((r) => r.name === name)!);
+    const keys = (id: string) => categories.filter((c) => c.records.includes(id)).map((c) => c.key);
+    equal([keys(town.id), keys(person.id)], [["world_atlas/settlements_locations"], ["characters/character_directory"]], "categories");
+    const page = (await backend.page(town.id))!;
+    equal(page.fields.find((f) => f.name === "Ruler")!.links.map((l) => l.name), [ruler], "ruler");
+    equal(page.fields.find((f) => f.name === "Region")!.links.map((l) => l.name), ["Grey Inn"], "where it lies");
+    click(".undone button", texts.undo);
+    await until("the page that was made", () => document.querySelector("#random .name"));
+    equal([named().value, state().overview.records.length], ["Lower [Mirefold]", before], "after undoing");
+    click("#random .back button", t.start);
+    await openRecord("Grey Inn");
+  });
+
+  await check("a random table of one's own is written, rolled, found, kept as records and brought back", async () => {
+    const t = texts.random;
+    const before = state().overview.records.length;
+    const write = (key: string, value: string) => {
+      const field = document.querySelector<HTMLInputElement>(`#random form [data-key="${key}"]`)!;
+      field.value = value;
+      field.dispatchEvent(new Event("input"));
+    };
+    const message = () => document.querySelector("#random .message")!.textContent;
+    const gives = (what: string) => {
+      const list = document.querySelector<HTMLSelectElement>("#random form select")!;
+      list.value = what;
+      list.dispatchEvent(new Event("change"));
+    };
+    const results = () => [...document.querySelectorAll("#random .rolled li > div")].map((e) => e.textContent!);
+
+    click("#random");
+    await until("the kinds", () => heading() === texts.randomGenerator);
+    for (const { name } of READY) {
+      click("#random .tables button", name);
+      equal(heading(), name, "a ready table");
+      click("#random .main");
+      click("#random .main");
+      equal(results().length, 2, `results of ${name}`);
+      click("#random .back button", t.start);
+    }
+
+    click("#random .new");
+    submit("#random form");
+    equal(message(), t.needsName, "without a name");
+    write("name", "Finds of the moor");
+    submit("#random form");
+    equal(message(), t.needsEntries, "without entries");
+    gives("loot");
+    write("entries", "A zinc thimble, {1d1+4} of them\n\nA {blue|blue} zinc cup");
+    submit("#random form");
+    await until("the new table", () => heading() === "Finds of the moor");
+    equal(document.querySelectorAll("#random .entries li").length, 2, "entries");
+    click("#random .main");
+    click("#random .main");
+    equal(results().sort(), ["A blue zinc cup", "A zinc thimble, 5 of them"], "what was rolled");
+
+    fill("#search", "thimble");
+    await until("the table among the results", () => document.querySelector(".results button")?.textContent?.includes("Finds of the moor"));
+    click(".results button", "Finds of the moor");
+    await until("the table", () => heading() === "Finds of the moor");
+    const wanted = [...document.querySelectorAll("#random .rolled li")].find((e) => e.textContent!.includes("cup"))!;
+    wanted.querySelector("button")!.click();
+    await opened("A blue zinc cup");
+    const record = state().overview.records.find((r) => r.name === "A blue zinc cup")!;
+    equal(state().overview.categories.filter((c) => c.records.includes(record.id)).map((c) => c.key), ["world_systems_phenomena/special_materials_artifacts"], "where it went");
+    click(".undone button", texts.undo);
+    await until("the table again", () => heading() === "Finds of the moor");
+    equal(state().overview.records.length, before, "after undoing");
+
+    // Names of a people of one's own are used for the pages too.
+    click("#random button", t.edit);
+    gives("people");
+    write("people", "Moorfolk");
+    write("entries", "Pell Underreed");
+    submit("#random form");
+    await until("the names", () => document.querySelector("#random .entries")?.textContent === "Pell Underreed");
+    click("#random .back button", t.start);
+    click("#random .tiles button", "Character");
+    const people = document.querySelector<HTMLSelectElement>("#random .options select")!;
+    people.value = "Moorfolk";
+    people.dispatchEvent(new Event("change"));
+    click("#random .tiles button", "Mage");
+    equal(document.querySelector<HTMLInputElement>("#random .name")!.value, "Pell Underreed", "a name of one's own");
+    click("#random .back button", t.start);
+
+    click("#random .tables button", "Finds of the moor");
+    click(`#random [aria-label="${t.deleteTable("Finds of the moor")}"]`);
+    await until("the kinds", () => heading() === texts.randomGenerator);
+    equal((await backend.randomTables()).length, 0, "tables");
+    click(".undone button", texts.undo);
+    await until("the table that came back", () => heading() === "Finds of the moor");
+    await backend.deleteRandomTable((await backend.randomTables())[0].id);
+    await openRecord("Grey Inn");
   });
 
   await check("the player view shows only what was opened", async () => {

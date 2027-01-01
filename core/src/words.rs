@@ -75,7 +75,7 @@ struct Text<'a> {
 }
 
 const KINDS: &str = "'world','campaign','category','record','name','section','link','event',\
-    'step','card','happening','creature','combat','fighter','map','political_map','picture',\
+    'step','card','happening','creature','random_table','combat','fighter','map','political_map','picture',\
     'pin','road','note','difference'";
 
 /// Everything in an item that the user wrote in their own words. What only repeats the
@@ -151,6 +151,16 @@ fn texts(body: &mut Body) -> Vec<Text<'_>> {
             one("name", Name, name),
             one("about", Plain, about),
             one("text", Plain, text),
+        ],
+        Body::RandomTable {
+            name,
+            people,
+            entries,
+            ..
+        } => vec![
+            one("name", Name, name),
+            one("people", Plain, people),
+            one("entries", Plain, entries),
         ],
         Body::Picture { caption, .. } => vec![one("caption", Plain, caption)],
         Body::Pin {
@@ -422,7 +432,9 @@ impl View<'_> {
                     None => (None, String::new()),
                 }
             }
-            Body::Creature { name, .. } | Body::Combat { name, .. } => (None, name.clone()),
+            Body::Creature { name, .. }
+            | Body::RandomTable { name, .. }
+            | Body::Combat { name, .. } => (None, name.clone()),
             Body::Fighter { combat, .. } => match self.item(combat)?.map(|c| c.body) {
                 Some(Body::Combat { name, .. }) => (None, name),
                 _ => (None, String::new()),

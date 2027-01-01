@@ -134,13 +134,15 @@ const STEPS: &[Step] = &[
     |_| {},
     // 26: the heading under which players find a record is a new kind of item.
     |_| {},
-    // 27: the name of a pin can be written over the map.
+    // 27: random tables are a new kind of item. Nothing that was there changes.
+    |_| {},
+    // 28: the name of a pin can be written over the map.
     |body| {
         if body["kind"] == "pin" {
             body["lettering"] = Value::Null;
         }
     },
-    // 28: a text can hold tables, which earlier versions would lose. Nothing that was
+    // 29: a text can hold tables, which earlier versions would lose. Nothing that was
     // there changes.
     |_| {},
 ];

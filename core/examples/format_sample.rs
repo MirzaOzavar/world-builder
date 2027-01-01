@@ -296,6 +296,11 @@ fn fill(s: &mut Store) -> Result<()> {
         section: fate_id.clone(),
         learned_in: Some(ship.clone()),
     })?;
+    // The fate is private. Only the king's player has read of it.
+    s.show_parts(
+        Scope::Campaign(&campaign),
+        &[(fate_id.clone(), Audience::Only(vec![king.clone()]))],
+    )?;
     let guard = s.add(Body::Creature {
         world: world.clone(),
         name: "Drowned Guard".into(),

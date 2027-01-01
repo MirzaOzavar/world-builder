@@ -62,7 +62,7 @@ fn every_version_has_a_sample_with_every_kind_of_item() {
         // stops with 6, secrets with 7, fights and their fighters with 8,
         // creatures with 9, stars with 12, and the steps, cards and happenings
         // of a session with 19, the place of the party with 20, and the date of
-        // today with 21.
+        // today with 21. What only some players see came with 25.
         let expected = match version {
             ..4 => 19,
             4 => 20,
@@ -74,7 +74,8 @@ fn every_version_has_a_sample_with_every_kind_of_item() {
             12..19 => 27,
             19 => 30,
             20 => 31,
-            _ => 32,
+            21..25 => 32,
+            _ => 33,
         };
         assert_eq!(kinds.len(), expected, "version {version}: {kinds:?}");
     }
@@ -357,5 +358,37 @@ fn a_step_can_link_to_records_by_its_name_since_the_twenty_fourth_version() {
         let now = "Up the stairs with Kral Orhun";
         let read = if version >= 24 { now } else { "Up the stairs" };
         assert_eq!(in_words(up), read);
+    }
+}
+
+#[test]
+fn what_was_open_stays_open_to_every_player_since_the_twenty_fifth_version() {
+    for version in 1..=DATA_VERSION {
+        let s = setup();
+        let dir = s.dir.path().join("old");
+        copy_folder(&sample(version).join("backup"), &dir);
+        let store = Store::open(&dir, "PC", s.pc_clock.clone()).unwrap();
+        let mut told = 0;
+        for campaign in store.all("campaign").unwrap() {
+            let here = Scope::Campaign(&campaign.id);
+            let seen = |viewer| {
+                let view = store.view(here, viewer).unwrap();
+                let records = view.records().unwrap();
+                let pages = records.iter().map(|r| view.page(&r.id).unwrap());
+                (pages.collect::<Vec<_>>(), view.maps().unwrap())
+            };
+            assert_eq!(seen(Viewer::Player), seen(Viewer::One("somebody")));
+            for item in store.children("shown_to", &campaign.id).unwrap() {
+                let Body::ShownTo { item, players, .. } = item.body else {
+                    unreachable!()
+                };
+                let sees = |viewer| store.view(here, viewer).unwrap().item(&item).unwrap();
+                assert!(sees(Viewer::One(&players[0])).is_some());
+                assert!(sees(Viewer::One("somebody")).is_none());
+                assert!(sees(Viewer::Player).is_none());
+                told += 1;
+            }
+        }
+        assert_eq!(told, usize::from(version >= 25));
     }
 }

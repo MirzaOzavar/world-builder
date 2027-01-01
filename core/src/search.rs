@@ -379,7 +379,7 @@ impl View<'_> {
     /// Records in a category that is called so.
     fn in_categories(&self, n: usize, terms: &[Term], found: &mut Candidates) -> Result<()> {
         // The name of a category can be a secret.
-        if self.viewer() == Viewer::Player {
+        if self.viewer() != Viewer::Owner {
             return Ok(());
         }
         let term = &terms[n];

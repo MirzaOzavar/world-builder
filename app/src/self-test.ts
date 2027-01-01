@@ -5961,10 +5961,55 @@ async function steps() {
     await undoChange();
     await until("undone", waits);
 
+    // Only one of two players learns it, and the other does not hear of it.
+    const heroes = state().overview.categories.find((c) => c.key === "player_characters")!.id;
+    const [mira, toren] = [await backend.addRecord("Mira", null, heroes), await backend.addRecord("Toren", null, heroes)];
+    click("#timeline");
+    await until("another page", () => heading() !== texts.playersKnow);
+    click("#knowledge");
+    await until("the players", () => heading() === texts.playersKnow && state().overview.campaign!.players.length >= 2);
+    const who = (name: string) => [...document.querySelectorAll<HTMLElement>("#ask[open] .who label")].find((l) => l.textContent === name)!.querySelector("input")!;
+    click(".secrets button", texts.learnedWhen);
+    await until("who they are", () => document.querySelector("#ask[open] .who"));
+    equal([who(texts.who.all).checked, who("Mira").checked], [true, true], "all of them at first");
+    for (const { name } of state().overview.campaign!.players) if (name !== "Mira") who(name).click();
+    equal([who(texts.who.all).checked, who("Mira").checked, who("Toren").checked], [false, true, false], "only one");
+    click("#ask button", texts.known);
+    await until("known to one", () => secrets()[0].players.length === 1);
+    const { section, record } = secrets()[0];
+    const sees = async (player?: string) => (await backend.page(record.id, true, player).catch(() => undefined))?.sections.some((s) => s.id === section) ?? false;
+    equal([await sees(mira), await sees(toren), await sees()], [true, false, false], "who sees it");
+    equal(document.querySelector(".secrets .mark.some")?.getAttribute("aria-label"), texts.who.someSee("Description", "Mira"), "what the eye says");
+
+    // The player view looks through the eyes of one of them.
+    click("#player-view");
+    const eyes = () => document.querySelector<HTMLSelectElement>("#players .here select");
+    const look = async (player: string) => {
+      const before = await until("whose eyes", eyes);
+      before.value = player;
+      before.dispatchEvent(new Event("change"));
+      await until("their view", () => eyes() && eyes() !== before);
+      click("#players .lists button", texts.allRecordsShort);
+      // The rest of the page may be open to all.
+      const inn = [...document.querySelectorAll<HTMLElement>("#players nav .record")].find((r) => r.textContent === "Grey Inn");
+      if (!inn) return false;
+      inn.click();
+      await until("the page", () => document.querySelector("#players .page h1")?.textContent === "Grey Inn");
+      return document.getElementById("players")!.innerText.includes("It burned down.");
+    };
+    equal([await look(mira), await look(toren), await look("")], [true, false, false], "on their screen");
+    click("#players button", texts.leavePlayerView);
+    await backend.setSecret(section, { open: false, players: [] }, null);
+    await backend.removeRecords([mira, toren]);
+    click("#timeline");
+    await until("another page", () => heading() !== texts.playersKnow);
+    click("#knowledge");
+    await until("not known once more", () => heading() === texts.playersKnow && waits());
+
     // What else is open to them stands below, and is changed from there.
     const inn = (await backend.page(recordId("The Hooded Guest"))).sections[0].id;
     await backend.saveText(inn, "He pays in old coins.");
-    await backend.showParts([[inn, true]]);
+    await backend.showParts([[inn, { open: true, players: [] }]]);
     click("#timeline");
     await until("another page", () => heading() !== texts.playersKnow);
     click("#knowledge");

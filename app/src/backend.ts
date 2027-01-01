@@ -1,5 +1,6 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import type { Seen } from "./who";
 
 export type Named = { id: string; name: string };
 /** Whether players may see it, whether it is marked "not decided yet", and
@@ -49,10 +50,15 @@ export type Campaign = {
   /** The latest first. */
   sessions: (Session & { record: string; name: string; stops: Stop[] })[];
   secrets: Secret[];
+  /** The characters of the players. */
+  players: Named[];
+  /** What only some of them see, with who they are. */
+  shown_to: Record<string, string[]>;
 };
 /** A text that the players do not know at first. `learned_in` is the page of the
- * session in which they learned it. They also know it if it is open to them. */
-export type Secret = { section: string; record: Named; title: string; text: string; open: boolean; learned_in: string | null };
+ * session in which they learned it. They also know it if it is open to them, or some of them
+ * know it if it is open to these. */
+export type Secret = { section: string; record: Named; title: string; text: string; open: boolean; players: string[]; learned_in: string | null };
 /** What players see of a record besides its name, with the beginning of its texts. */
 export type Opened = { record: Named; texts: { section: string; title: string; text: string }[]; pictures: number };
 /** Where the party came during a session. `record` is that of the place. */
@@ -431,13 +437,15 @@ export const backend = {
   /** Nothing if it is still the one that was seen. */
   overview: (seen?: string) => call<Overview | null>("overview", { seen: seen ?? null }),
   sent: () => invoke<Sent>("sent"),
-  page: (record: string, forPlayers = false) => call<Page>("page", { record, forPlayers }),
-  forPlayers: () => call<ForPlayers>("for_players"),
+  /** For players it is what all of them see, or what `player` sees. */
+  page: (record: string, forPlayers = false, player?: string) => call<Page>("page", { record, forPlayers, player: player ?? null }),
+  forPlayers: (player?: string) => call<ForPlayers>("for_players", { player: player ?? null }),
   setOpen: (item: string, open: boolean, withPins = false) => call<void>("set_open", { item, open, withPins }),
   /** All or none. */
-  showParts: (parts: [id: string, open: boolean][]) => call<void>("show_parts", { parts }),
+  showParts: (parts: [id: string, to: Seen][]) => call<void>("show_parts", { parts }),
   /** Gives back the text that the passage is in now, and what it said before, if it was there. */
-  tellPlayers: (record: string, passage: string) => call<[section: string, before: string | null]>("tell_players", { record, passage }),
+  tellPlayers: (record: string, passage: string, to: Seen) =>
+    call<[section: string, before: string | null]>("tell_players", { record, passage, to }),
   setUndecided: (section: string, undecided: boolean) => call<void>("set_undecided", { section, undecided }),
   setDetails: (item: string, details: Details) => call<void>("set_details", { item, details }),
   followWorld: (item: string) => call<void>("follow_world", { item }),
@@ -449,7 +457,7 @@ export const backend = {
   /** Adds a place to the end of the party's way in a session. */
   addStop: (session: string, record: string) => call<string>("add_stop", { session, record }),
   /** Players see it if they know it. They can know it without having learned it in a session. */
-  setSecret: (section: string, known: boolean, learnedIn: string | null) => call<void>("set_secret", { section, known, learnedIn }),
+  setSecret: (section: string, knownTo: Seen, learnedIn: string | null) => call<void>("set_secret", { section, knownTo, learnedIn }),
   opened: () => call<Opened[]>("opened"),
   setStar: (record: string, on: boolean) => call<void>("set_star", { record, on }),
   forgetSecret: (section: string) => call<void>("forget_secret", { section }),
@@ -545,7 +553,7 @@ export const backend = {
     call<string>("copy_record", { record, name, links, pictures }),
   deleteRecord: (record: string) => call<void>("delete_record", { record }),
   trash: () => call<Deleted[]>("trash"),
-  search: (query: string, forPlayers = false) => call<Found[]>("search", { query, forPlayers }),
+  search: (query: string, forPlayers = false, player?: string) => call<Found[]>("search", { query, forPlayers, player: player ?? null }),
 
   addMap: (name: string, image: ArrayBuffer) =>
     invoke<string>("add_map", image, { headers: { place, name: encodeURIComponent(name) } }),

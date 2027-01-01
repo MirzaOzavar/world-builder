@@ -2,7 +2,7 @@
 // the one for writing, without anything to change.
 // Everything here comes from the player's side of the core, so a private text
 // never reaches this screen.
-import { backend, type Page } from "./backend";
+import { backend, type Named, type Page } from "./backend";
 import { $, button, make, withIcon } from "./dom";
 import { KEYS } from "./keys";
 import { icon, lookOf, lookOfCategory, paint, readLooks } from "./look";
@@ -31,11 +31,14 @@ const HERE = "";
 
 /** `left` is called when the owner goes back to writing. */
 export async function showPlayerView(
-  { name: world, inCampaign }: { name: string; inCampaign: boolean },
+  who: { name: string; inCampaign: boolean; players: Named[] },
   onError: (error: unknown) => void,
   left: () => void,
+  /** The player through whose eyes it is, and what was open through those before. */
+  { player, record, map: before }: { player?: string; record?: string; map?: string } = {},
 ) {
-  const all = await backend.forPlayers();
+  const { name: world, inCampaign } = who;
+  const all = await backend.forPlayers(player);
   // A template can be a secret, so it gives no color here.
   readLooks({ ...all, templates: [] });
   const byName = new Intl.Collator("tr");
@@ -45,6 +48,8 @@ export async function showPlayerView(
   let turn = 0;
 
   const screen = $("players");
+  if (player) screen.dataset.player = player;
+  else delete screen.dataset.player;
   const top = make("header", "", "top");
   const search = make("input");
   search.type = "search";
@@ -58,6 +63,19 @@ export async function showPlayerView(
   const ways = make("div", "", "steps");
   ways.append(...steps.buttons);
   const sign = withIcon(make("span", "", "here"), "eye", texts.playerView);
+  const eyes = make("select");
+  eyes.append(new Option(texts.who.all, ""), ...who.players.map((p) => new Option(p.name, p.id)));
+  eyes.value = player ?? "";
+  eyes.title = texts.who.eyes;
+  eyes.setAttribute("aria-label", texts.who.eyes);
+  eyes.onchange = () => {
+    turn++;
+    reading.close();
+    map?.close();
+    map = undefined;
+    run(showPlayerView(who, onError, left, { player: eyes.value || undefined, record: opened, map: chosen }));
+  };
+  if (who.players.length) sign.append(eyes);
   top.append(make("strong", world), ways, search, sign, button(texts.leavePlayerView, () => leave(left)));
   const list = new PlayerList(all, inCampaign, (id) => run(open(id)));
   const area = make("div", "", "area");
@@ -80,7 +98,8 @@ export async function showPlayerView(
   controls.append(widen, close);
   panel.append(scroll, controls);
   /** The map that is shown or about to be. */
-  let chosen = all.maps[0]?.id as string | undefined;
+  let chosen = (all.maps.find((m) => m.id === before) ?? all.maps[0])?.id as string | undefined;
+  let opened: string | undefined;
   // The same buttons as for writing, as far as they change nothing.
   const bar = make("div", "", "map-bar");
   const row = make("div", "", "map-row");
@@ -122,6 +141,7 @@ export async function showPlayerView(
     reading.close();
     page.replaceChildren();
     search.value = "";
+    opened = undefined;
     list.mark();
     show(false);
     map?.mark();
@@ -178,9 +198,10 @@ export async function showPlayerView(
   };
   const open = async (id: string, pin?: string) => {
     const mine = ++turn;
-    const found: Page = await backend.page(id, true);
+    const found: Page = await backend.page(id, true, player);
     if (mine !== turn || screen.hidden) return;
     steps.leave();
+    opened = id;
     const back = steps.arrive({ record: id }, HERE, found.name);
     search.value = "";
     list.mark(id);
@@ -266,7 +287,7 @@ export async function showPlayerView(
       else if (before && "record" in before) await open(before.record);
       return;
     }
-    const hits = await backend.search(query, true);
+    const hits = await backend.search(query, true, player);
     if (mine !== turn) return;
     steps.leave();
     const back = steps.arrive({ search: query }, HERE, texts.searchFor(query));
@@ -279,10 +300,12 @@ export async function showPlayerView(
     scroll.scrollTop = back?.scroll ?? 0;
     if (back) await showMapOf(back);
   };
+  const again = all.records.find((r) => r.id === record)?.id;
   if (all.maps.length) {
     steps.arrive("nothing", HERE, shownView().name);
     show(false);
-  } else if (all.records[0]) await open(all.records[0].id);
+    if (again) await open(again);
+  } else if (all.records[0]) await open(again ?? all.records[0].id);
   else page.replaceChildren(make("h1", texts.nothingOpen), make("p", texts.nothingOpenText));
 }
 

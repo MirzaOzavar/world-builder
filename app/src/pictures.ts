@@ -2,7 +2,7 @@
 import { backend, imageUrl, type Page, type Picture } from "./backend";
 import { $, ask, askName, bin, button, labelled, make, withIcon } from "./dom";
 import type { FieldsOptions } from "./fields";
-import { eye } from "./marks";
+import { eyeOf } from "./marks";
 import { texts } from "./texts";
 import { deleteWithUndo } from "./undo";
 
@@ -61,7 +61,7 @@ export function gallery(page: Page, options: FieldsOptions): { banner: HTMLEleme
       const name = picture.caption || texts.picture;
       const change = button(texts.edit, () => editPicture(picture, place === 0, options));
       change.setAttribute("aria-label", `${texts.edit}: ${name}`);
-      const open = eye(name, picture.open, (to) => options.change(() => backend.setOpen(picture.id, to)));
+      const open = eyeOf(name, picture, options);
       return figure(picture, open, change, bin(texts.deleteThis(name), () => deletePicture(picture, options)));
     });
   first?.classList.add("banner");

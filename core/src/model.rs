@@ -404,6 +404,16 @@ pub enum Body {
         /// The record of the session in which they learned it.
         learned_in: Option<Id>,
     },
+    /// Something that only some players of a campaign may see. It is private itself: what
+    /// is open is open to all of them, also to those who join later.
+    ShownTo {
+        campaign: Id,
+        item: Id,
+        /// What kind of item that is.
+        of: String,
+        /// The records of their characters.
+        players: Vec<Id>,
+    },
     /// A fight of a campaign, prepared or being played.
     Combat {
         campaign: Id,
@@ -600,6 +610,23 @@ pub const LONGEST_ROAD: usize = 4000;
 /// How often a road can be bent by hand.
 pub const MOST_JOINTS: usize = 300;
 
+/// The kinds of items that have a [`Visibility`]. Nothing for the others, which is the
+/// kind of no item.
+fn can_be_hidden(kind: &str) -> &'static str {
+    const KINDS: [&str; 9] = [
+        "name",
+        "section",
+        "link",
+        "event",
+        "map",
+        "political_map",
+        "picture",
+        "pin",
+        "road",
+    ];
+    KINDS.into_iter().find(|k| *k == kind).unwrap_or_default()
+}
+
 impl Body {
     pub fn kind(&self) -> &'static str {
         match self {
@@ -621,6 +648,7 @@ impl Body {
             Body::Card { .. } => "card",
             Body::Happening { .. } => "happening",
             Body::Secret { .. } => "secret",
+            Body::ShownTo { .. } => "shown_to",
             Body::Creature { .. } => "creature",
             Body::Combat { .. } => "combat",
             Body::Fighter { .. } => "fighter",
@@ -719,6 +747,15 @@ impl Body {
             } => {
                 refs.extend([(campaign, "campaign"), (section, "section")]);
                 refs.extend(learned_in.iter().map(|s| (s, "record")));
+            }
+            Body::ShownTo {
+                campaign,
+                item,
+                of,
+                players,
+            } => {
+                refs.extend([(campaign, "campaign"), (item, can_be_hidden(of))]);
+                refs.extend(players.iter().map(|p| (p, "record")));
             }
             // Whose turn it is may be gone by now, so that is not asked for.
             Body::Combat { campaign, .. } => refs.push((campaign, "campaign")),

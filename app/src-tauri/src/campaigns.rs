@@ -6,7 +6,7 @@ use crate::timeline::in_words;
 use crate::view::{Named, name_of, road_name};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use world_builder_core::{
     Body, CampaignMode, Change, Content, Error, Home, Id, Mark, Month, Progress, Proposal,
     Proposed, Result, Scope, Stop, Store, View, Viewer, Visibility, relation_id,
@@ -22,6 +22,10 @@ pub struct CampaignView {
     /// The latest first.
     pub sessions: Vec<SessionRow>,
     pub secrets: Vec<SecretView>,
+    /// The characters of the players.
+    pub players: Vec<Named>,
+    /// What only some of them see, with who they are.
+    pub shown_to: BTreeMap<Id, Vec<Id>>,
 }
 
 /// A text that the players do not know at first.
@@ -34,6 +38,8 @@ pub struct SecretView {
     pub text: String,
     /// Whether the player view shows it.
     pub open: bool,
+    /// Who sees it, if only some of them do.
+    pub players: Vec<Id>,
     /// The record of the session in which they learned it.
     pub learned_in: Option<Id>,
 }
@@ -121,6 +127,12 @@ pub fn campaign(view: &View, store: &Store) -> Result<Option<CampaignView>> {
         session_link,
         sessions,
         secrets: secrets(view, store)?,
+        players: view
+            .player_characters()?
+            .into_iter()
+            .map(Named::from)
+            .collect(),
+        shown_to: view.shown_to_some()?,
     }))
 }
 
@@ -129,6 +141,7 @@ const BEGINNING: usize = 400;
 
 fn secrets(view: &View, store: &Store) -> Result<Vec<SecretView>> {
     let calendar = store.calendar(view.world())?;
+    let mut some = view.shown_to_some()?;
     let secrets = view.secrets()?.into_iter();
     secrets
         .map(|secret| {
@@ -138,6 +151,7 @@ fn secrets(view: &View, store: &Store) -> Result<Vec<SecretView>> {
                 title: name_of(&secret.section.body),
                 text: text.chars().take(BEGINNING).collect(),
                 open: secret.section.body.visibility() == Some(Visibility::Open),
+                players: some.remove(&secret.section.id).unwrap_or_default(),
                 section: secret.section.id,
                 learned_in: secret.learned_in,
             })

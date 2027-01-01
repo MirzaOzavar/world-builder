@@ -130,6 +130,8 @@ const STEPS: &[Step] = &[
     |_| {},
     // 24: the name of a step can have links to records in it. Nothing that was there changes.
     |_| {},
+    // 25: what only some players see is a new kind of item. What was open stays open to all.
+    |_| {},
 ];
 
 const _: () = assert!(STEPS.len() + 1 == DATA_VERSION as usize);

@@ -16,10 +16,14 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Viewer {
+pub enum Viewer<'a> {
     Owner,
     /// The player view. Sees open items, and records that have one.
     Player,
+    /// One player, by the record of their character. Sees also what only they may see.
+    One(&'a str),
+    /// For the owner's list of what has been shown: all that any of the players sees.
+    Anyone,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -166,7 +170,7 @@ pub struct View<'a> {
     pub(crate) store: &'a Store,
     pub(crate) world: Id,
     pub(crate) campaign: Option<(Id, CampaignMode)>,
-    viewer: Viewer,
+    viewer: Viewer<'a>,
     records: RefCell<HashMap<Id, Option<Shown>>>,
     categories: RefCell<Option<Vec<CategoryRow>>>,
     /// The world categories of records, which take several steps to find.
@@ -175,6 +179,8 @@ pub struct View<'a> {
     pub(crate) paths: RefCell<HashMap<Id, Vec<Item>>>,
     /// Whether a campaign is there, and not in the trash.
     campaigns: RefCell<HashMap<Id, bool>>,
+    /// What only some players of the campaign see.
+    shown_to: RefCell<Option<HashMap<Id, Vec<Id>>>>,
 }
 
 impl Store {
@@ -187,7 +193,7 @@ impl Store {
         }
     }
 
-    pub fn view(&self, scope: Scope, viewer: Viewer) -> Result<View<'_>> {
+    pub fn view<'a>(&'a self, scope: Scope, viewer: Viewer<'a>) -> Result<View<'a>> {
         let (world, campaign) = match scope {
             Scope::World(id) => match self.get(id)?.body {
                 Body::World { .. } => (id.to_string(), None),
@@ -208,12 +214,13 @@ impl Store {
             world_categories: RefCell::default(),
             paths: RefCell::default(),
             campaigns: RefCell::default(),
+            shown_to: RefCell::default(),
         })
     }
 }
 
 impl View<'_> {
-    pub fn viewer(&self) -> Viewer {
+    pub fn viewer(&self) -> Viewer<'_> {
         self.viewer
     }
 
@@ -237,7 +244,7 @@ impl View<'_> {
     }
 
     fn for_viewer(&self, mut shown: Shown) -> Result<Option<Shown>> {
-        if self.viewer == Viewer::Player {
+        if self.viewer != Viewer::Owner {
             if !self.open_to_players(&shown)? {
                 return Ok(None);
             }
@@ -374,6 +381,7 @@ impl View<'_> {
             Body::Secret {
                 campaign, section, ..
             } => Some(campaign) == own && here(section)?,
+            Body::ShownTo { campaign, item, .. } => Some(campaign) == own && here(item)?,
             Body::Note {
                 world, campaign, ..
             } => match own {
@@ -423,11 +431,7 @@ impl View<'_> {
     // ---- players -----------------------------------------------------------
 
     fn open_to_players(&self, shown: &Shown) -> Result<bool> {
-        if shown
-            .body
-            .visibility()
-            .is_some_and(|v| v != Visibility::Open)
-        {
+        if shown.body.visibility().is_some() && !self.may_see(shown)? {
             return Ok(false);
         }
         Ok(match &shown.body {
@@ -447,6 +451,7 @@ impl View<'_> {
             | Body::Card { .. }
             | Body::Happening { .. }
             | Body::Secret { .. }
+            | Body::ShownTo { .. }
             | Body::Star { .. }
             | Body::Creature { .. }
             | Body::Combat { .. }
@@ -458,9 +463,75 @@ impl View<'_> {
     }
 
     fn is_open(&self, id: &str) -> Result<bool> {
-        Ok(self
-            .placed(id)?
-            .is_some_and(|s| s.body.visibility() == Some(Visibility::Open)))
+        match self.placed(id)? {
+            Some(shown) => self.may_see(&shown),
+            None => Ok(false),
+        }
+    }
+
+    /// Whether something that can be hidden is not hidden from this viewer.
+    fn may_see(&self, shown: &Shown) -> Result<bool> {
+        if shown.body.visibility() == Some(Visibility::Open) {
+            return Ok(true);
+        }
+        Ok(match self.viewer {
+            Viewer::Player => false,
+            Viewer::Owner => shown.body.visibility().is_some(),
+            Viewer::One(player) => self.only_for(&shown.id)?.iter().any(|p| p == player),
+            Viewer::Anyone => !self.only_for(&shown.id)?.is_empty(),
+        })
+    }
+
+    /// The players who see something that the others do not.
+    pub(crate) fn only_for(&self, item: &str) -> Result<Vec<Id>> {
+        if self.shown_to.borrow().is_none() {
+            let read = self.read_shown_to()?;
+            *self.shown_to.borrow_mut() = Some(read);
+        }
+        let known = self.shown_to.borrow();
+        Ok(known
+            .as_ref()
+            .and_then(|k| k.get(item))
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    fn read_shown_to(&self) -> Result<HashMap<Id, Vec<Id>>> {
+        let Some(campaign) = self.campaign() else {
+            return Ok(HashMap::new());
+        };
+        let all = self.store.children("shown_to", campaign)?.into_iter();
+        Ok(all
+            .filter_map(|i| match i.body {
+                Body::ShownTo { item, players, .. } => Some((item, players)),
+                _ => None,
+            })
+            .collect())
+    }
+
+    /// Everything that only some of the players see, with who they are, for the owner.
+    /// One who is no player of the campaign any more does not count.
+    pub fn shown_to_some(&self) -> Result<BTreeMap<Id, Vec<Id>>> {
+        let mut found = BTreeMap::new();
+        if self.viewer != Viewer::Owner {
+            return Ok(found);
+        }
+        let here: Vec<Id> = self
+            .player_characters()?
+            .into_iter()
+            .map(|p| p.id)
+            .collect();
+        for (item, players) in self.read_shown_to()? {
+            let hidden = |s: Shown| s.body.visibility() == Some(Visibility::Private);
+            if !self.placed(&item)?.is_some_and(hidden) {
+                continue;
+            }
+            let players: Vec<Id> = players.into_iter().filter(|p| here.contains(p)).collect();
+            if !players.is_empty() {
+                found.insert(item, players);
+            }
+        }
+        Ok(found)
     }
 
     /// A player learns that a record exists when any part of it is open, or an
@@ -649,7 +720,7 @@ impl View<'_> {
             open.extend(below.into_iter().rev().map(|c| (depth + 1, c)));
             rows.push(CategoryRow { category, depth });
         }
-        if self.viewer == Viewer::Player {
+        if self.viewer != Viewer::Owner {
             // The name of a category can be a secret too.
             let mut kept = vec![];
             for row in rows {
@@ -796,7 +867,7 @@ impl View<'_> {
                 (row.records, links) = (ours, others);
             }
         }
-        if self.viewer == Viewer::Player {
+        if self.viewer != Viewer::Owner {
             fields.retain(|f| !f.values.is_empty() || !f.records.is_empty());
         }
         Ok(Page {
@@ -1021,7 +1092,7 @@ impl View<'_> {
 
     /// What is marked "not decided yet" or was left empty. For the owner only.
     pub fn gaps(&self) -> Result<Vec<Gap>> {
-        if self.viewer == Viewer::Player {
+        if self.viewer != Viewer::Owner {
             return Ok(vec![]);
         }
         let mut gaps = vec![];

@@ -832,6 +832,16 @@ article:not(:hover, :focus-within) > .aside > button:not(.bin) { opacity: 0; }
 .only-names summary { color: var(--soft); cursor: pointer; }
 .only-names div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .only-names button { padding: 2px 10px; color: var(--topic); }
+.who { display: grid; gap: 2px; max-height: 30vh; margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; overflow: auto; }
+.who legend { padding: 0 6px; color: var(--soft); font-size: 13px; }
+.who label { display: flex; gap: 9px; align-items: center; padding: 4px 0; color: var(--text); cursor: pointer; }
+.who .all { font-weight: 600; }
+.who .one { margin-left: 26px; }
+.who input { flex: none; margin: 0; }
+.mark.some { display: inline-flex; gap: 3px; align-items: center; color: var(--known); }
+.mark.some small { font-size: 11px; }
+#players .top .here select { height: 26px; max-width: 180px; margin-left: 2px; padding: 0 6px; border-color: transparent; border-radius: 13px; background: transparent; color: inherit; font: inherit; }
+#players .top .here select option { background: var(--back); color: var(--text); }
 .showing { max-height: 52vh; overflow: auto; }
 .showing .part { display: flex; gap: 10px; align-items: start; padding: 8px 2px; border-bottom: 1px solid var(--line); cursor: pointer; }
 .showing input { flex: none; margin-top: 5px; }
@@ -1079,7 +1089,7 @@ dialog small { color: var(--soft); }
 .version small { display: block; color: var(--soft); }
 .version button { align-self: start; white-space: nowrap; }
 #ask button + button { margin-left: 8px; }
-#ask .row button + button, #ask form > button + button { margin-left: 0; }
+#ask :is(.row, .learned-in) button + button, #ask form > button + button { margin-left: 0; }
 #ask form { margin: 12px 0; }
 h3 { margin: 16px 0 6px; font-size: 15px; color: var(--soft); }
 .message { color: var(--error); }

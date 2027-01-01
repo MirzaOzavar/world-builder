@@ -6,7 +6,7 @@ import { detailsLine, detailsText } from "./details";
 import { $, ask, button, make, withIcon } from "./dom";
 import { SectionEditor, type EditorOptions } from "./editor";
 import { lookOf, lookOfCategory, paint } from "./look";
-import { detailsMark, eye, marks } from "./marks";
+import { detailsMark, eyeOf, marks } from "./marks";
 import { relationChoices } from "./templates";
 import { otherLinksOf } from "./tabs";
 import { leads } from "./preview";
@@ -208,7 +208,7 @@ export function linkList(links: LinkRow[], options: FieldsOptions, withLabel = f
       if (said) element.append(make("small", said));
       element.children[1].before(
         detailsMark(link.name, link, options),
-        eye(link.name, link.open, (open) => options.change(() => backend.setOpen(link.id, open))),
+        eyeOf(link.name, link, options),
       );
       if (withLabel) element.prepend(make("small", link.label));
       return element;

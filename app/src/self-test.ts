@@ -1285,18 +1285,23 @@ async function steps() {
     const spot = middle(area);
     area.setPointerCapture = () => {};
     const before = now()!;
-    const off = () => middle(drawn()!.querySelector(".name-area")!).clientX - spot.clientX;
+    // The box of the whole drawing is measured, whose middle is that of the name. For what is
+    // in a drawing, the WebKit of macOS counts twice how far the drawing was moved.
+    const box = middle(drawn()!);
+    const off = () => middle(drawn()!).clientX - box.clientX;
     const send = (type: string, x: number) => area.dispatchEvent(new PointerEvent(type, { clientX: spot.clientX + x, clientY: spot.clientY, button: 0, pointerId: 91, bubbles: true }));
     send("pointerdown", 0);
-    send("pointermove", 40);
-    send("pointerup", 40);
+    send("pointermove", -40);
+    send("pointerup", -40);
     const seen: number[] = [];
-    for (let i = 0; i < 200 && !(now()!.dx > before.dx && i > 20); i++) {
+    for (let i = 0; i < 200 && !(now()!.dx < before.dx && i > 20); i++) {
       seen.push(Math.round(off()));
       await wait(10);
     }
-    if (seen.some((x) => Math.abs(x - 40) > 2)) throw new Error(`it is not where it was let go: ${[...new Set(seen)]}`);
-    equal([now()!.dx > before.dx, now()!.kind], [true, "water"], "the place and the letters of water");
+    if (seen.some((x) => Math.abs(x + 40) > 2)) throw new Error(`it is not where it was let go: ${[...new Set(seen)]}`);
+    equal([now()!.dx < before.dx, now()!.kind], [true, "water"], "the place and the letters of water");
+    const there = middle(drawn()!);
+    equal(document.elementsFromPoint(there.clientX, there.clientY).includes(drawn()!.querySelector(".name-area")!), true, "the pointer finds it there");
     document.querySelector<HTMLInputElement>('#shaping input[type="checkbox"]')!.click();
     await until("only the name", () => now()!.alone && !flat()!.map.hasLayer(flat()!.markers.get(pinNamed(name)!.id)!));
     click("#shaping button", texts.shapeDone);

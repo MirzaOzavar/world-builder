@@ -1365,20 +1365,26 @@ async function steps() {
     await until("larger letters", () => now()!.size === 400 && wide() > 1.3 * small);
     click("#shaping button", texts.undo);
     await until("the size before", () => now()!.size < 400);
-    click("#shaping .kinds button", texts.lettering.kinds.water);
-    await until("the letters of water", () => now()!.kind === "water");
 
-    // It is drawn to another place.
+    // It is drawn to another place, while the change before that is still being kept, and
+    // does not jump back.
+    click("#shaping .kinds button", texts.lettering.kinds.water);
     const area = drawn()!.querySelector(".name-area")!;
     const spot = middle(area);
     area.setPointerCapture = () => {};
     const before = now()!;
+    const off = () => middle(drawn()!.querySelector(".name-area")!).clientX - spot.clientX;
     const send = (type: string, x: number) => area.dispatchEvent(new PointerEvent(type, { clientX: spot.clientX + x, clientY: spot.clientY, button: 0, pointerId: 91, bubbles: true }));
     send("pointerdown", 0);
     send("pointermove", 40);
     send("pointerup", 40);
-    await until("another place", () => now()!.dx > before.dx);
-    if (Math.abs(middle(drawn()!.querySelector(".name-area")!).clientX - spot.clientX - 40) > 2) throw new Error("it is not where it was let go");
+    const seen: number[] = [];
+    for (let i = 0; i < 200 && !(now()!.dx > before.dx && i > 20); i++) {
+      seen.push(Math.round(off()));
+      await wait(10);
+    }
+    if (seen.some((x) => Math.abs(x - 40) > 2)) throw new Error(`it is not where it was let go: ${[...new Set(seen)]}`);
+    equal([now()!.dx > before.dx, now()!.kind], [true, "water"], "the place and the letters of water");
     document.querySelector<HTMLInputElement>('#shaping input[type="checkbox"]')!.click();
     await until("only the name", () => now()!.alone && !flat()!.map.hasLayer(flat()!.markers.get(pinNamed(name)!.id)!));
     click("#shaping button", texts.shapeDone);

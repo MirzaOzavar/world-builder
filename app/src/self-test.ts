@@ -322,6 +322,27 @@ export async function run() {
   await backend.finishSelfTest(report, failed.length === 0);
 }
 
+/** Presses the key that takes back the last change, or the one that does it again.
+ * Says whether the window took it, and did not leave it to a field. */
+const keyBack = (again = false) =>
+  !(document.activeElement ?? document.body).dispatchEvent(
+    new KeyboardEvent("keydown", { key: again ? "Z" : "z", shiftKey: again, ctrlKey: !isMac, metaKey: isMac, bubbles: true, cancelable: true }),
+  );
+
+/** Drags a pin to the right with the mouse. */
+async function dragPin(icon: HTMLElement, by: number) {
+  const spot = icon.getBoundingClientRect();
+  const [x, y] = [spot.left + spot.width / 2, spot.top + spot.height / 2];
+  const pointer = (kind: string, dx: number) =>
+    icon.dispatchEvent(new MouseEvent(kind, { bubbles: true, cancelable: true, button: 0, buttons: 1, clientX: x + dx, clientY: y }));
+  pointer("mousedown", 0);
+  for (const part of [0.125, 0.5, 1]) {
+    pointer("mousemove", by * part);
+    await wait(30);
+  }
+  pointer("mouseup", by);
+}
+
 const press = (key: string, at: Element = document.body) =>
   at.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
 
@@ -1275,7 +1296,8 @@ async function steps() {
     const small = wide();
     slide("size", 400);
     await until("larger letters", () => now()!.size === 400 && wide() > 1.3 * small);
-    click("#shaping button", texts.undo);
+    // The key does what the button of the panel does.
+    keyBack();
     await until("the size before", () => now()!.size < 400);
 
     // It is drawn to another place, while the change before that is still being kept, and
@@ -1285,10 +1307,11 @@ async function steps() {
     const spot = middle(area);
     area.setPointerCapture = () => {};
     const before = now()!;
-    // The box of the whole drawing is measured, whose middle is that of the name. For what is
-    // in a drawing, the WebKit of macOS counts twice how far the drawing was moved.
-    const box = middle(drawn()!);
-    const off = () => middle(drawn()!).clientX - box.clientX;
+    /** Where its middle was put. The box of a drawing that was moved is told wrongly by the
+     * WebKit of macOS, so it is not measured. */
+    const put = () => new DOMMatrix(getComputedStyle(drawn()!).transform).m41 + parseFloat(drawn()!.style.width) / 2;
+    const first = put();
+    const off = () => put() - first;
     const send = (type: string, x: number) => area.dispatchEvent(new PointerEvent(type, { clientX: spot.clientX + x, clientY: spot.clientY, button: 0, pointerId: 91, bubbles: true }));
     send("pointerdown", 0);
     send("pointermove", -40);
@@ -1300,8 +1323,17 @@ async function steps() {
     }
     if (seen.some((x) => Math.abs(x + 40) > 2)) throw new Error(`it is not where it was let go: ${[...new Set(seen)]}`);
     equal([now()!.dx < before.dx, now()!.kind], [true, "water"], "the place and the letters of water");
-    const there = middle(drawn()!);
-    equal(document.elementsFromPoint(there.clientX, there.clientY).includes(drawn()!.querySelector(".name-area")!), true, "the pointer finds it there");
+    // Where the map says that it is, the pointer finds it, and not far beyond its end.
+    const finds = (u: number, v: number, x = 0) => {
+      const { map, bounds } = flat()! as unknown as { map: import("leaflet").Map; bounds: import("leaflet").LatLngBounds };
+      const at = map.latLngToContainerPoint([v * bounds.getSouth() + (1 - v) * bounds.getNorth(), u * bounds.getEast()]);
+      const { left, top } = map.getContainer().getBoundingClientRect();
+      return document.elementsFromPoint(left + at.x + x, top + at.y).includes(drawn()!.querySelector(".name-area")!);
+    };
+    const { x, y } = pinNamed(name)!;
+    const [u, v] = [(x + now()!.dx) / WHOLE, (y + now()!.dy) / WHOLE];
+    const long = drawn()!.querySelector<SVGPathElement>(".name-area")!.getTotalLength() * (parseFloat(drawn()!.style.width) / Number(drawn()!.getAttribute("viewBox")!.split(" ")[2]));
+    equal([finds(u, v), finds(u, v, -long / 2 - 20)], [true, false], `the pointer finds it there (${[-80, -40, 40, 80].filter((x) => finds(u, v, x))}; ${JSON.stringify(middle(drawn()!))})`);
     document.querySelector<HTMLInputElement>('#shaping input[type="checkbox"]')!.click();
     await until("only the name", () => now()!.alone && !flat()!.map.hasLayer(flat()!.markers.get(pinNamed(name)!.id)!));
     click("#shaping button", texts.shapeDone);
@@ -2251,16 +2283,7 @@ async function steps() {
       y - (shown.top + (shown.height * before.y) / 1e6),
     );
     if (off > 2) throw new Error(`pin is ${off.toFixed(1)} pixels off`);
-    const pointer = (target: EventTarget, kind: string, dx: number) =>
-      target.dispatchEvent(
-        new MouseEvent(kind, { bubbles: true, cancelable: true, button: 0, buttons: 1, clientX: x + dx, clientY: y }),
-      );
-    pointer(icon, "mousedown", 0);
-    for (const dx of [5, 20, 40]) {
-      pointer(icon, "mousemove", dx);
-      await wait(30);
-    }
-    pointer(icon, "mouseup", 40);
+    await dragPin(icon, 40);
     await until("moved pin", () => pinNamed("Karanlık Koru")!.x > before.x);
   });
 
@@ -2311,7 +2334,7 @@ async function steps() {
     pointer("pointerup", 0.55, 0.5);
     note("a step of a stroke on the clean map", (performance.now() - started) / 11, 120);
     equal([at(0.45, 0.5), at(0.5, 0.5), at(0.55, 0.5)], [SEA, SEA, SEA], "painted");
-    click("#shaping button", texts.undoStroke);
+    keyBack();
     equal(same(kinds().kinds, before), true, "undone");
 
     click("#shaping button", texts.wholeArea);
@@ -2483,7 +2506,7 @@ async function steps() {
     tool("sea");
     const sea = paint(0, 0);
     equal([at(sea[0].u, sea[0].v), map.heightAt(sea[0].u, sea[0].v) < 0], [SEA, true], "sea at the height of the sea");
-    click("#shaping button", texts.undoStroke);
+    keyBack();
     click("#shaping button", texts.undoStroke);
     await until("undone in 3D", () => same(kinds().kinds, before));
     tool("river");
@@ -4774,6 +4797,79 @@ async function steps() {
     equal(listed(".record").length, state().overview.records.length, "all records");
   });
 
+  await check("the key takes back the last change, whatever it was, and does it again", async () => {
+    await openRecord("Akçakale");
+    (document.activeElement as HTMLElement | null)?.blur();
+    const said = (did: string) => until(did, () => document.querySelector(".undone")?.textContent?.startsWith(did));
+    const pinAt = () => pinNamed("Akçakale")!.x;
+    const chips = () => document.querySelectorAll(".about .chip").length;
+    const linked = () => [...document.querySelectorAll('#page .chip')].some((c) => c.textContent!.includes("Eski Liman"));
+    const [at, had] = [pinAt(), chips()];
+    const other = [...document.querySelector<HTMLSelectElement>("#add-category")!.options].at(-1)!.text.trim();
+
+    await dragPin(marker("Akçakale"), 40);
+    await until("the pin elsewhere", () => pinAt() > at);
+    const moved = pinAt();
+    await until("its page again", () => heading() === "Akçakale");
+    choose("#add-category", other);
+    await until("the category", () => chips() === had + 1);
+    click("#add-link");
+    choose('[data-field="links"] select', "home of");
+    field(texts.links).querySelector("input")!.value = "Eski Liman";
+    field(texts.links).querySelector("form")!.requestSubmit();
+    await until("the link", linked);
+
+    (document.activeElement as HTMLElement | null)?.blur();
+    keyBack();
+    await until("no link", () => !linked());
+    await said("Undone");
+    equal(chips(), had + 1, "the category before it");
+    keyBack();
+    await until("no category", () => chips() === had);
+    keyBack();
+    await until("the pin where it was", () => pinAt() === at);
+    keyBack(true);
+    await until("the pin moved again", () => pinAt() === moved);
+    await said("Done again");
+    keyBack(true);
+    await until("the category again", () => chips() === had + 1);
+    keyBack(true);
+    await until("the link again", linked);
+    keyBack(true);
+    await said(texts.steps.nothingAgain);
+    for (const gone of [() => !linked(), () => chips() === had, () => pinAt() === at]) {
+      keyBack();
+      await until("all as before", gone);
+    }
+
+    // What is taken back with a button is not taken back once more with the key.
+    choose("#add-category", other);
+    await until("the category", () => chips() === had + 1);
+    const records = state().overview.records.length;
+    point("Eski Liman");
+    click("#records .pointed .bin");
+    await until("deleted", () => state().overview.records.length === records - 1);
+    click(".undone button", texts.undo);
+    await until("back", () => state().overview.records.length === records);
+    await openRecord("Akçakale");
+    keyBack();
+    await until("the step before that", () => chips() === had);
+    equal(state().overview.records.length, records, "records");
+
+    // A field keeps the key for its own words.
+    const search = document.querySelector<HTMLInputElement>("#search")!;
+    search.focus();
+    search.value = "Ak";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    equal(keyBack(), false, "taken from the field");
+    search.value = "";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    press("Escape", search);
+    search.blur();
+    await wait(200);
+    equal([chips(), pinAt()], [had, at], "the world while a field is used");
+  });
+
   await check("a second world is apart from the first, and the first is as it was", async () => {
     const [records, first] = [state().overview.records.length, world()];
     click("#world");
@@ -6372,6 +6468,11 @@ async function steps() {
     await until("the damage", () => cell(0, "hp").value === "42" && cell(0, "temp_hp").value === "");
     count(0, "", ".heal");
     await until("one more", () => cell(0, "hp").value === "43");
+    (document.activeElement as HTMLElement | null)?.blur();
+    keyBack();
+    await until("the one is taken back", () => cell(0, "hp").value === "42");
+    keyBack(true);
+    await until("and given again", () => cell(0, "hp").value === "43");
     count(2, "9", ".hurt");
     await until("it falls", () => cell(2, "hp").value === "0" && rows()[2].classList.contains("fallen"));
     await next(3, 1);

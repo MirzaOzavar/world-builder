@@ -5,6 +5,7 @@ import type { Held } from "./letters-flat";
 import { PARTS } from "./lines";
 import { kindOf, RANGES, within, type Kind } from "./lettering";
 import { texts } from "./texts";
+import { takesStroke, takingBack } from "./undo";
 
 export type NamesPanel = {
   readonly pin: string;
@@ -39,10 +40,10 @@ export function showNamesPanel(area: HTMLElement, { pin, show, hold, keep, remov
   let last: Promise<unknown> = Promise.resolve();
   /** How many changes are not kept yet. */
   let waiting = 0;
-  const save = (to: Lettering) => {
+  const save = (to: Lettering, isBack = false) => {
     waiting++;
     // One that could not be kept is told, and does not stop those after it.
-    last = last.catch(() => {}).then(() => keep(to)).finally(() => waiting--);
+    last = last.catch(() => {}).then(() => (isBack ? takingBack(() => keep(to)) : keep(to))).finally(() => waiting--);
     run(last);
   };
   const look = (to: Lettering) => {
@@ -99,12 +100,12 @@ export function showNamesPanel(area: HTMLElement, { pin, show, hold, keep, remov
   const check = make("label", "", "check");
   check.append(alone, make("span", texts.lettering.alone));
 
-  const undo = button(texts.undo, () => {
+  const undo = takesStroke(button(texts.undo, () => {
     const to = undos.pop();
     if (!to) return;
     look(to);
-    save(to);
-  });
+    save(to, true);
+  }));
   const fill = () => {
     for (const { kind, one } of kindButtons) one.setAttribute("aria-pressed", String(kind === kindOf(now)));
     for (const { name, input, shown } of sliders) {

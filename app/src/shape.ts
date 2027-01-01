@@ -6,6 +6,7 @@ import type { Brush, ReliefMap } from "./relief";
 import { setSetting, setting } from "./settings";
 import { brushSize, paintOn } from "./strokes";
 import { texts } from "./texts";
+import { takesStroke } from "./undo";
 import { inTheWater, reachSliders, usualReach, WATER_TOOLS, waterTool, type WaterTool } from "./water-tools";
 
 type Window = {
@@ -79,10 +80,10 @@ export function showShaping(area: HTMLElement, map: ReliefMap, { run, view, toCl
   };
   const size = labelled(texts.brushSize, brushSize(map.brushSize, (to) => (map.brushSize = to), FINEST));
   const strength = slider(0, 150, map.strength, (value) => (map.strength = value));
-  const undo = button(texts.undoStroke, () => {
+  const undo = takesStroke(button(texts.undoStroke, () => {
     wet.textContent = "";
     run(map.undo());
-  });
+  }));
   const again = button(texts.estimateAgain, () => {
     again.disabled = true;
     wet.textContent = texts.estimating;

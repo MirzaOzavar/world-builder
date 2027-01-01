@@ -118,6 +118,7 @@ fn a_places_tabs_fill_themselves_from_links() {
                 ..When::default()
             },
             progress: Progress::Happened,
+            source: None,
             truth: Truth::True,
             visibility: Visibility::Private,
             home: Home::World,

@@ -6,6 +6,7 @@
 mod atlas;
 pub mod backup;
 pub mod campaign;
+mod chronicle;
 mod combat;
 mod copy;
 mod defaults;
@@ -39,6 +40,7 @@ mod words;
 pub use atlas::{MapPage, NewRoad, PinOpens, PinRow, PlacePage, RoadChanges, RoadRow};
 pub use backup::{Backup, BackupKind};
 pub use campaign::{CampaignLabel, Proposal, Proposed, SessionPage};
+pub use chronicle::{Arrival, Passed, WaitingLine};
 pub use combat::{Combat, FighterChange, Known};
 pub use copy::Filed;
 pub use defaults::{category_id, relation_id, template_id};
@@ -48,8 +50,8 @@ pub use headings::{Found, Heading};
 pub use index::in_words;
 pub use model::{
     Body, CampaignMode, CardKind, Certainty, Change, Condition, Content, Date, FieldKind, Home,
-    Hour, Id, Item, Lettering, Month, Part, Period, Progress, Standing, Truth, Visibility, Week,
-    When, Writing,
+    Hour, Id, Item, Lettering, Month, Part, Period, Progress, Source, Standing, Truth, Visibility,
+    Week, When, Writing,
 };
 pub use party::PartyPlace;
 pub use plan::{CardChange, NewCard, Plan, StepChange};
@@ -72,7 +74,7 @@ pub use words::{Chosen, MOST_PASSAGES, Passage, Wanted};
 
 /// Version of the stored and synchronized data. A computer that meets a higher
 /// number stops writing until the application is updated.
-pub const DATA_VERSION: u32 = 28;
+pub const DATA_VERSION: u32 = 29;
 
 pub const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 /// Record history and extra backups are kept this long.

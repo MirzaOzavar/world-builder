@@ -178,6 +178,20 @@ pub enum Progress {
     Cancelled,
 }
 
+/// What wrote an event down, if it was not the user. What it came from may be gone by now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "by", rename_all = "snake_case")]
+pub enum Source {
+    /// The party came to a place.
+    Party,
+    /// The user planned it, and its day came.
+    Day,
+    /// A fight was over.
+    Combat { combat: Id },
+    /// A line of what happened in a session, which the user took over.
+    Line { happening: Id },
+}
+
 /// How somebody takes part in a fight.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -363,6 +377,7 @@ pub enum Body {
         record: Id,
         when: When,
         progress: Progress,
+        source: Option<Source>,
         truth: Truth,
         visibility: Visibility,
         home: Home,
@@ -420,6 +435,8 @@ pub enum Body {
         text: String,
         /// When it was written, in milliseconds since 1970.
         written: i64,
+        /// The user does not want it on the timeline, and is not asked again.
+        left_out: bool,
     },
     /// A secret or clue: a text that the players of a campaign do not know at first.
     Secret {

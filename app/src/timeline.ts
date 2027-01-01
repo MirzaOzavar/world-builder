@@ -1,12 +1,14 @@
 // The timeline, the date of a record on its page, and the calendar.
-import { backend, type Calendar, type Overview, type Page, type Progress, type Timeline, type When } from "./backend";
+import { backend, type Calendar, type Overview, type Page, type Progress, type Source, type Timeline, type WaitingLine, type When } from "./backend";
 import { dateInput, dayNumber, dayText, isWhole, modulo, NO_DATE, weekdayOf, whenText, type Day } from "./dates";
 import { $, ask, bin, button, labelled, make, withIcon } from "./dom";
 import type { FieldsOptions } from "./fields";
+import { icon, paint, type Look } from "./look";
 import { detailsMark, eyeOf } from "./marks";
+import { control } from "./options";
 import { leads } from "./preview";
 import { texts } from "./texts";
-import { deleteWithUndo } from "./undo";
+import { deleteWithUndo, offerUndo } from "./undo";
 
 /** What can be said about when something happened. */
 function whenInputs(when: When, calendar: Calendar) {
@@ -86,12 +88,133 @@ const key = ({ when }: Row) => {
   return date ? [date.year, date.month ?? 0, date.day ?? 0].join() : "";
 };
 
+/** What can write an event down, as in the tool bar and on the map. */
+const SOURCES: Record<Source["by"], Look> = {
+  party: { color: "party", sign: "people" },
+  day: { color: "event", sign: "calendar" },
+  combat: { color: "war", sign: "battle" },
+  line: { color: "session", sign: "book" },
+};
+
+function sourceTag({ by }: Source): HTMLElement {
+  const [name, help] = texts.sources[by];
+  const tag = withIcon(paint(make("span", "", "source"), SOURCES[by]), SOURCES[by].sign, name);
+  tag.title = help;
+  return tag;
+}
+
+/** Whether the user wants to see what is written by itself. */
+const FOLDED = "by itself is folded";
+
+/** What is written on the timeline by itself, and what waits for the user. A world has no
+ * party and no combats. */
+function byItself(overview: Overview, waiting: WaitingLine[], change: Change, askDay: () => void): HTMLElement {
+  const area = make("details", "", "by-itself");
+  area.open = localStorage.getItem(FOLDED) === null;
+  area.ontoggle = () => (area.open ? localStorage.removeItem(FOLDED) : localStorage.setItem(FOLDED, ""));
+  const title = make("summary", texts.byItself);
+  area.append(title);
+  const line = (by: Source["by"], text: string, element: HTMLElement) => {
+    const row = paint(make("div", "", "row"), SOURCES[by]);
+    row.append(icon(SOURCES[by].sign), make("span", text), element);
+    area.append(row);
+  };
+  const { byItselfParts: parts } = texts;
+  if (overview.campaign) {
+    line("party", parts.tellTravels, control("tellTravels", parts.tellTravels));
+    line("combat", parts.tellCombats, control("tellCombats", parts.tellCombats));
+  }
+  line("day", parts.tellDays, control("tellDays", parts.tellDays));
+  if (waiting.length) {
+    const look = button(texts.linesWait(waiting.length), () => askLines(overview, waiting, change), "waiting");
+    line("line", texts.fromSessions, look);
+    // Folded, it still tells that something waits.
+    title.append(make("small", texts.linesWait(waiting.length)));
+  }
+  if (!overview.today) {
+    const row = make("div", "", "row needs-day");
+    row.append(make("span", texts.byItselfNeedsDay), button(texts.setToday, askDay));
+    area.append(row);
+  }
+  return area;
+}
+
+/** Lines of sessions, of which the user takes some and leaves others out. */
+function askLines(overview: Overview, waiting: WaitingLine[], change: Change) {
+  const dialog = $<HTMLDialogElement>("ask");
+  const form = make("form", "", "take-lines");
+  const list = make("div", "", "lines");
+  let session = "";
+  const rows = waiting.map((line) => {
+    if (line.session !== session) list.append(make("h3", line.session_name));
+    session = line.session;
+    const row = make("div", "", "line");
+    const tick = make("input");
+    tick.type = "checkbox";
+    tick.setAttribute("aria-label", texts.takeThis(line.text));
+    const name = make("input");
+    name.value = line.text;
+    name.title = line.text;
+    name.setAttribute("aria-label", texts.nameOnTimeline);
+    // Whoever changes the words wants the line.
+    name.oninput = () => {
+      tick.checked = true;
+      tell();
+    };
+    row.append(tick, name);
+    list.append(row);
+    return { line, tick, name };
+  });
+  const day = dateInput(texts.dayOfLines, overview.today?.date ?? null, overview.calendar);
+  const ticked = () => rows.filter(({ tick }) => tick.checked);
+  const all = button(texts.takeAll, () => {
+    const on = ticked().length < rows.length;
+    for (const { tick } of rows) tick.checked = on;
+    tell();
+  }, "all");
+  const add = make("button", "", "main");
+  const leave = button(texts.leaveLines, () => {
+    const ids = ticked().map(({ line }) => line.id);
+    dialog.close();
+    change(async () => {
+      await backend.leaveLines(ids, true);
+      offerUndo(texts.linesLeft(ids.length), () => change(() => backend.leaveLines(ids, false)));
+    });
+  });
+  leave.title = texts.leaveLinesHelp;
+  const tell = () => {
+    const count = ticked().length;
+    add.textContent = texts.addLines(count);
+    // An event without a year would stand at the end, among those without a date.
+    add.disabled = !count || !day.read() || ticked().some(({ name }) => !name.value.trim());
+    leave.disabled = !count;
+  };
+  form.onchange = form.oninput = tell;
+  const actions = make("div", "", "actions");
+  actions.append(button(texts.cancel, () => dialog.close()), leave, add);
+  form.append(...(rows.length > 1 ? [all] : []), list, labelled(texts.dayOfLines, day.element), actions);
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    const date = day.read();
+    if (!date) return;
+    const lines = ticked().map(({ line, name }) => ({ id: line.id, name: name.value, date }));
+    dialog.close();
+    change(async () => {
+      const records = await backend.takeLines(lines);
+      offerUndo(texts.linesAdded(records.length), () => change(() => backend.deleteRecords(records)));
+    });
+  };
+  tell();
+  ask(texts.takeLines, texts.takeLinesText, [form]);
+}
+
 export async function timelinePage(
   overview: Overview,
   open: (record: string) => void,
   change: Change,
+  askDay: () => void,
 ): Promise<HTMLElement[]> {
-  const { events, outside } = await backend.timeline();
+  const { events, outside, waiting } = await backend.timeline();
   const buttons = make("div", "", "buttons");
   buttons.append(button(texts.newEvent, () => newEvent(overview, change), "main"));
   // The calendar belongs to the world.
@@ -109,7 +232,9 @@ export async function timelinePage(
     const name = leads(event.record, button(event.name, () => open(event.record), "name"));
     const said = [whenText(event.when, overview.calendar), event.progress !== "happened" && texts.progress[event.progress]];
     const what = make("div");
-    what.append(name, make("small", said.filter(Boolean).join(", ")));
+    const small = make("small", said.filter(Boolean).join(", "));
+    if (event.source) small.append(sourceTag(event.source));
+    what.append(name, small);
     item.append(what);
     const same = (other: Row | undefined) => !!other && key(other) === key(event);
     const [before, after] = [events[i - 1], events[i + 1]];
@@ -137,6 +262,7 @@ export async function timelinePage(
     make("h1", texts.timeline),
     ...(events.length ? [] : [make("p", texts.noEvents)]),
     buttons,
+    byItself(overview, waiting, change, askDay),
     ...lost,
     list,
   ];

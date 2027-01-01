@@ -40,7 +40,7 @@ fn length(months: &[Month]) -> i128 {
 
 /// Counts the days from the first one of the year 1, which is 0. A date that the calendar
 /// does not have any more counts as the last day before it.
-fn number(date: &Date, months: &[Month]) -> i128 {
+pub(crate) fn number(date: &Date, months: &[Month]) -> i128 {
     let year = (i128::from(date.year) - 1) * length(months);
     let month = usize::from(date.month.unwrap_or(1).max(1)) - 1;
     let Some(within) = months.get(month) else {
@@ -175,7 +175,7 @@ impl Store {
 
     /// Moves the party on a map and lets the days pass that it travelled. Gives back where
     /// it was and which day it was.
-    pub fn travel(
+    pub(crate) fn travel(
         &mut self,
         campaign: &str,
         map: &str,
@@ -186,19 +186,6 @@ impl Store {
             // First, because it refuses a world, which has no party.
             let place = s.move_party(campaign, map, to)?;
             Ok((place, s.pass_days(campaign, days)?))
-        })
-    }
-
-    /// Undoes [`Store::travel`].
-    pub fn travel_back(
-        &mut self,
-        campaign: &str,
-        map: &str,
-        (place, today): (Option<PartyPlace>, Option<Today>),
-    ) -> Result<()> {
-        self.atomically(|s| {
-            s.set_party(campaign, map, place)?;
-            s.set_today(campaign, today).map(|_| ())
         })
     }
 }

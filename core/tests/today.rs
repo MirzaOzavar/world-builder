@@ -59,6 +59,7 @@ impl Table {
                     ..When::default()
                 },
                 progress: Progress::Planned,
+                source: None,
                 truth: Truth::True,
                 visibility: if open {
                     Visibility::Open
@@ -179,7 +180,10 @@ fn the_date_follows_the_party_and_both_go_back_together() {
     let map = t.s.pc.add_map(&record, "Coast", b"a drawing").unwrap();
     t.s.pc.set_today(&salt, on(259, 7, 29)).unwrap();
     t.s.pc.move_party(&salt, &map, [1, 2]).unwrap();
-    let before = t.s.pc.travel(&salt, &map, [30, 40], 3).unwrap();
+    let before =
+        t.s.pc
+            .travel_and_tell(&salt, &map, [30, 40], 3, false, None)
+            .unwrap();
     assert_eq!(t.today(&salt), on(259, 8, 2));
     t.s.pc.travel_back(&salt, &map, before).unwrap();
     assert_eq!(t.today(&salt), on(259, 7, 29));
@@ -188,9 +192,16 @@ fn the_date_follows_the_party_and_both_go_back_together() {
     drop(view);
     // Moved by hand, or where no day is known, there is only the place.
     t.s.pc.set_today(&salt, None).unwrap();
-    let before = t.s.pc.travel(&salt, &map, [30, 40], 3).unwrap();
-    assert_eq!((before.1, t.today(&salt)), (None, None));
-    assert!(t.s.pc.travel(&world, &map, [3, 4], 1).is_err());
+    let before =
+        t.s.pc
+            .travel_and_tell(&salt, &map, [30, 40], 3, false, None)
+            .unwrap();
+    assert_eq!((before.1.before, t.today(&salt)), (None, None));
+    assert!(
+        t.s.pc
+            .travel_and_tell(&world, &map, [3, 4], 1, false, None)
+            .is_err()
+    );
 }
 
 #[test]

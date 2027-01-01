@@ -571,6 +571,26 @@ body[data-campaign] #world { color: var(--campaign); }
 .timeline .name { display: block; border: 0; background: none; padding: 0; text-align: left; font-weight: 600; overflow-wrap: anywhere; }
 .timeline small { color: var(--soft); }
 .timeline li > button:not(.bin) { padding: 1px 8px; font-size: 13px; }
+.timeline .source { display: inline-flex; gap: 4px; align-items: center; margin-left: 8px; padding: 1px 8px; border-radius: 99px; background: color-mix(in srgb, var(--topic) 14%, transparent); color: color-mix(in srgb, var(--topic) 75%, var(--text)); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.timeline .source .icon { width: 12px; height: 12px; }
+/* What is written on the timeline by itself. */
+.by-itself { margin: 14px 0 0; padding: 8px 14px; border: 1px solid color-mix(in srgb, var(--system) 35%, var(--line)); border-radius: 10px; background: color-mix(in srgb, var(--system) 6%, var(--paper)); }
+.by-itself summary { font-weight: 600; cursor: pointer; }
+.by-itself summary small { margin-left: 10px; font-weight: 400; color: var(--soft); }
+.by-itself[open] summary small { display: none; }
+.by-itself .row { display: flex; gap: 10px; align-items: center; min-height: 34px; font-size: 14px; }
+.by-itself .row > .icon { flex: none; width: 16px; height: 16px; color: var(--topic); }
+.by-itself .row > span { flex: 1; min-width: 0; }
+.by-itself .row > button { flex: none; padding: 3px 11px; font-size: 13px; }
+.by-itself .needs-day { color: var(--attention); }
+#ask:has(.take-lines) { width: min(640px, 100vw - 40px); max-width: none; }
+.take-lines .all { justify-self: start; }
+.take-lines .lines { max-height: 46vh; overflow-y: auto; }
+.take-lines h3 { color: var(--session); }
+.take-lines .line { display: flex; gap: 10px; align-items: center; padding: 3px 0; }
+.take-lines .line input:last-child { flex: 1; min-width: 0; }
+.take-lines .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+#ask .take-lines .actions button { margin: 0; }
 .field > .when { display: grid; gap: 6px; grid-column: 1 / -1; }
 .date input[type="number"] { min-width: 68px; }
 .date select { min-width: 0; flex: 1; }

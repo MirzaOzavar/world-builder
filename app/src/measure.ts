@@ -1,10 +1,11 @@
 // Measuring on the map: choosing two places, and what lies between them.
-import { backend, type MapView } from "./backend";
+import { backend, type Arrival, type MapView } from "./backend";
 import { kindsOf } from "./coast-map";
 import { $, ask, button, make } from "./dom";
 import { groundOf } from "./ground";
 import { PARTS, pathOf, placeOf, type Place } from "./lines";
 import type { MapScreen } from "./map";
+import { setting } from "./settings";
 import { texts } from "./texts";
 import { daysOf, distanceInWords, LARGEST, measure, milesOf, paceOf, PER_MILE, placeAfter, sizeInWords, timeInWords, TRAVELLERS, unit, type Found, type Measured, type Traveller, type Way } from "./travel";
 
@@ -20,7 +21,7 @@ type Window = {
   /** Puts away what else is done with the map. */
   begin: () => void;
   /** Moves the party on this map, and the date by whole days. Nothing where there is none, as in a world. */
-  moveParty: () => ((to: Place, text: string, days?: number) => Promise<void>) | undefined;
+  moveParty: () => ((to: Place, text: string, days?: number, arrival?: Arrival) => Promise<void>) | undefined;
   run: (work: Promise<unknown>) => void;
 };
 
@@ -247,11 +248,11 @@ export class Measure {
     if (!move || !from || !to || "party" in to) return [];
     const area = make("div", "", "for-party");
     const name = this.nameOf(to);
-    const arrive = (text: string, days = 0) => {
+    const arrive = (text: string, days = 0, arrival?: Arrival) => {
       const end = this.placeOf(to)!;
       // From there it can go on.
       this.now!.ends = [{ party: true }];
-      this.window.run(move(end, text, days));
+      this.window.run(move(end, text, days, arrival));
     };
     const there = button(texts.movePartyHere, () => arrive(texts.partyMoved));
     if (!("party" in from)) {
@@ -268,7 +269,13 @@ export class Measure {
     who.append(...travellers.map((t) => new Option(texts.travellers[t], t, false, t === this.who)));
     const go = button(texts.travel, () => {
       const [spent, whole] = [this.days, daysOf(chosen, this.who)];
-      if (spent >= whole) return arrive(texts.partyArrived(name, timeInWords(whole, paceOf(this.who))), wholeDays(whole));
+      if (spent >= whole) {
+        // A place without a name is none that a timeline could tell of.
+        const pin = "pin" in to ? this.pinOf(to) : undefined;
+        const tells = pin?.label && setting("tellTravels") === "on";
+        const arrival = tells ? { name: texts.partyReaches(pin.label), place: pin.record } : undefined;
+        return arrive(texts.partyArrived(name, timeInWords(whole, paceOf(this.who))), wholeDays(whole), arrival);
+      }
       this.window.run(move(placeAfter(chosen, this.who, spent), texts.partyTravelled(spent), wholeDays(spent)));
     }, "main");
     const says = make("small");

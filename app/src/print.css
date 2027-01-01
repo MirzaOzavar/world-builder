@@ -1,0 +1,130 @@
+/* Documents for paper, and the window in which they are looked at. Paper is light
+ * whatever the window looks like, so these colors are its own. */
+#print { width: min(1180px, 100vw - 40px); max-width: none; height: min(900px, 100vh - 40px); max-height: none; padding: 0; overflow: hidden; }
+#print[open] { display: grid; grid-template: minmax(0, 1fr) / 290px minmax(0, 1fr); }
+#print form { display: flex; flex-direction: column; min-height: 0; padding: 20px; border-right: 1px solid var(--line); }
+#print form h2 { margin: 0 0 12px; }
+#print .print-choices { display: grid; flex: 1; gap: 12px; align-content: start; min-height: 0; margin: 0 -6px; padding: 0 6px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#print .print-choices label:not(.tick) { display: grid; gap: 4px; margin: 0; }
+#print .print-choices :is(select, input:not([type="checkbox"])) { width: 100%; height: 34px; }
+#print .print-choices small { margin-top: -6px; color: var(--soft); }
+#print .tick { display: flex; gap: 10px; align-items: start; margin: 0; cursor: pointer; }
+#print .tick input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--accent); }
+#print form .hint { margin: 0; padding: 8px 12px; border-left: 3px solid var(--attention); border-radius: 4px; background: var(--field); }
+#print form .said { min-height: 0; margin: 12px 0 0; overflow-wrap: anywhere; color: var(--soft); font-size: 14px; }
+#print form .said:empty { display: none; }
+#print .buttons { display: grid; gap: 8px; margin-top: 14px; }
+#print .buttons button { display: flex; gap: 8px; align-items: center; justify-content: center; height: 36px; }
+#print .beside-it { overflow: auto; padding: 26px; background: var(--back); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#print .beside-it > .doc { width: 794px; max-width: 100%; min-height: 1123px; margin: 0 auto; padding: 68px 64px 76px; box-shadow: 0 6px 30px rgb(0 0 0 / 45%); }
+
+#paper { display: none; }
+
+.doc {
+  --ink: #1d2330;
+  --faint: #5c667a;
+  --rule: #c9cfda;
+  --deep: #27507d;
+  --pt: 1pt;
+  color-scheme: light;
+  background: #fff;
+  color: var(--ink);
+  font: calc(10.5 * var(--pt)) / 1.5 var(--writing);
+  overflow-wrap: break-word;
+  /* Joined letters like fi cannot be found or copied in some PDFs. */
+  font-variant-ligatures: none;
+}
+.doc.doc-small { --pt: 0.88pt; }
+.doc.doc-large { --pt: 1.22pt; }
+.doc * { scrollbar-width: none; }
+.doc a { color: var(--deep); text-decoration: none; }
+.doc :is(h1, h2, h3, h4, h5, h6) { margin: 0; color: var(--ink); font-family: var(--writing); font-weight: 650; line-height: 1.25; break-after: avoid; break-inside: avoid; }
+.doc h1 { font-size: calc(23 * var(--pt)); }
+.doc h2 { font-size: calc(16 * var(--pt)); }
+.doc h3 { font-size: calc(12 * var(--pt)); }
+.doc p { margin: calc(4 * var(--pt)) 0; orphans: 2; widows: 2; }
+.doc small { color: var(--faint); font: calc(8.5 * var(--pt)) / 1.4 var(--interface); }
+.doc .doc-under { margin: calc(3 * var(--pt)) 0 0; color: var(--faint); font: calc(9 * var(--pt)) / 1.4 var(--interface); break-after: avoid; }
+.doc .doc-head { margin-bottom: calc(14 * var(--pt)); padding-bottom: calc(10 * var(--pt)); border-bottom: 1.5pt solid var(--ink); }
+
+/* One record. */
+.doc .doc-record { display: flow-root; }
+.doc .doc-record + .doc-record { margin-top: calc(16 * var(--pt)); padding-top: calc(14 * var(--pt)); border-top: 0.75pt solid var(--rule); }
+.doc .doc-record .doc-section { margin-top: calc(11 * var(--pt)); }
+.doc .doc-record .doc-together + .doc-section:not(:has(h3)) { margin-top: 0; }
+.doc .doc-record .doc-section h3 { color: var(--deep); }
+.doc h3 small { margin-left: 8px; padding: 1px 6px; border: 0.75pt solid var(--rule); border-radius: 4px; vertical-align: middle; }
+.doc .doc-said { margin: 2px 0; color: var(--faint); font: italic calc(9 * var(--pt)) / 1.4 var(--interface); }
+.doc .doc-tab { margin: calc(14 * var(--pt)) 0 0; padding-bottom: 2px; border-bottom: 0.75pt solid var(--rule); color: var(--faint); font: 600 calc(8.5 * var(--pt)) / 1.4 var(--interface); letter-spacing: 0.08em; text-transform: uppercase; break-after: avoid; }
+.doc .doc-chapter { margin: 0 0 calc(10 * var(--pt)); padding: calc(5 * var(--pt)) 0; border-block: 0.75pt solid var(--ink); }
+.doc .doc-record:has(.doc-chapter):not(.doc-new-page) { margin-top: calc(22 * var(--pt)); padding-top: 0; border-top: 0; }
+.doc.doc-new-pages :is(.doc-head, .doc-contents, .doc-record) + .doc-record, .doc .doc-new-page { margin-top: 0; padding-top: 0; border-top: 0; break-before: page; }
+.doc .doc-together { break-inside: avoid; }
+
+/* Pictures stay whole. A high one stands beside the text. */
+.doc figure { margin: 0; break-inside: avoid; }
+.doc figure img { display: block; max-width: 100%; border-radius: 3px; }
+.doc figcaption { margin-top: 3px; color: var(--faint); font: calc(8.5 * var(--pt)) / 1.35 var(--interface); text-align: center; }
+.doc .doc-first { float: right; width: min-content; margin: 2px 0 8px 18px; }
+.doc .doc-first img { width: auto; max-width: 62mm; max-height: 82mm; }
+.doc .doc-first.doc-wide { float: none; width: auto; margin: 10px 0; }
+.doc .doc-first.doc-wide img { max-width: 100%; max-height: 78mm; margin: 0 auto; }
+.doc .doc-pictures { display: block; clear: both; margin-top: 12px; }
+.doc .doc-pictures figure { display: inline-block; max-width: 100%; margin: 0 10px 10px 0; vertical-align: top; }
+.doc .doc-pictures img { max-height: 52mm; }
+
+.doc table { width: auto; margin: calc(9 * var(--pt)) 0; border-collapse: collapse; font-size: calc(9.5 * var(--pt)); }
+.doc .tableWrapper { overflow: visible; }
+.doc thead { display: table-header-group; }
+.doc tr { break-inside: avoid; }
+.doc :is(th, td) { padding: calc(3 * var(--pt)) calc(7 * var(--pt)); border: 0.75pt solid var(--rule); text-align: left; vertical-align: top; }
+.doc th { background: #eef1f6; font-family: var(--interface); font-weight: 600; }
+.doc .doc-facts :is(th, td) { border-width: 0 0 0.75pt; }
+.doc .doc-facts th { width: 1%; padding-left: 0; background: none; color: var(--faint); font-size: calc(9 * var(--pt)); white-space: nowrap; }
+.doc .doc-facts td small { display: block; }
+.doc :is(td, th) p { margin: 0; }
+
+.doc .doc-text :is(h1, h2, h3, h4, h5, h6) { margin: calc(9 * var(--pt)) 0 calc(2 * var(--pt)); font-size: calc(11 * var(--pt)); }
+.doc .doc-text > :first-child { margin-top: calc(2 * var(--pt)); }
+.doc :is(ul, ol) { margin: calc(4 * var(--pt)) 0; padding-left: calc(18 * var(--pt)); }
+.doc li > p { margin: 0; }
+.doc blockquote { margin: calc(7 * var(--pt)) 0; padding: 2px 0 2px 12px; border-left: 2pt solid var(--rule); break-inside: avoid; }
+.doc pre { white-space: pre-wrap; }
+.doc hr { height: 0; margin: 12px 0; border: 0; border-top: 0.75pt solid var(--rule); }
+
+.doc .doc-contents { margin-bottom: calc(18 * var(--pt)); }
+.doc .doc-contents h3 { margin-top: calc(9 * var(--pt)); color: var(--faint); font-size: calc(10.5 * var(--pt)); }
+.doc .doc-contents ul { margin: 4px 0; padding: 0; list-style: none; }
+.doc .doc-contents li { display: inline-block; width: 48%; margin-right: 1%; vertical-align: top; }
+
+/* The plan of a session, to be read and ticked at the table. */
+.doc .doc-plan { margin-top: calc(10 * var(--pt)); }
+.doc .doc-step { margin-top: calc(13 * var(--pt)); }
+.doc .doc-level-1 { margin: calc(9 * var(--pt)) 0 0 7mm; }
+.doc .doc-level-2 { margin: calc(7 * var(--pt)) 0 0 14mm; }
+.doc .doc-step h2 { font-size: calc(14 * var(--pt)); }
+.doc .doc-box { display: inline-block; position: relative; width: 0.72em; height: 0.72em; margin-right: 0.5em; border: 1pt solid var(--ink); border-radius: 2px; }
+.doc .doc-box.doc-done::after { content: ""; position: absolute; top: -0.14em; left: 0.2em; width: 0.24em; height: 0.56em; border: solid var(--ink); border-width: 0 1.5pt 1.5pt 0; rotate: 40deg; }
+.doc .doc-card { margin: calc(6 * var(--pt)) 0; padding: calc(4 * var(--pt)) calc(9 * var(--pt)); border-left: 2pt solid var(--rule); break-inside: avoid; }
+.doc .doc-card p { margin: 0; }
+.doc .doc-card p small { margin-left: 7px; }
+.doc .doc-card .doc-says { color: var(--faint); font-size: calc(9.5 * var(--pt)); }
+.doc .doc-card .doc-about, .doc li > .tableWrapper { white-space: pre-wrap; }
+.doc .doc-fight { width: 100%; }
+.doc .doc-fight :is(th, td):is(:nth-child(1), :nth-child(3), :nth-child(4)) { width: 13%; text-align: center; }
+.doc .doc-fight :is(th, td):last-child { width: 34%; }
+.doc .doc-part { margin-top: calc(20 * var(--pt)); }
+.doc .doc-lines li { margin: calc(4 * var(--pt)) 0; }
+
+/* The system puts these margins around each page, see `paper.rs`. */
+@page {
+  size: A4;
+  margin: 51pt 48pt 57pt;
+  @bottom-center { content: counter(page); color: #5c667a; font: 8.5pt Figtree, sans-serif; }
+}
+@media print {
+  html, body { display: block; height: auto; overflow: visible; background: #fff; }
+  body > :not(#paper) { display: none !important; }
+  #paper { display: block; }
+  .doc { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}

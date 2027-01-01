@@ -51,6 +51,8 @@ type Window = {
   linkNames: () => void;
   playerPages: () => void;
   addMap: () => void;
+  /** Nothing if there is nothing to print. */
+  print: (() => void) | undefined;
 };
 
 const words = texts.commands;
@@ -124,6 +126,7 @@ function allCommands(window: Window): Command[] {
     ...($("select-records").checkVisibility() ? [elsewhere("select", "tick", words.onLeft, () => use("select-records"))] : []),
     { ...elsewhere("beside", "columns", words.onPage, () => use("read-beside")), off: window.page() ? undefined : words.noPage },
     { ...elsewhere("link-names", "link", words.onPage, window.linkNames), off: window.page() ? undefined : words.noPage },
+    { ...elsewhere("print", "print", words.onPage, () => window.print?.(), KEYS.print), off: window.print ? undefined : words.noPage },
     elsewhere("worlds", "globe", words.onTop, window.worlds),
     elsewhere("new-campaign", "book", words.onLeft, window.newCampaign),
     elsewhere("import", "page", words.onTop, window.importWorld),

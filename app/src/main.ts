@@ -18,6 +18,7 @@ import {
   type Question,
   type Sync,
   type World,
+  type Category,
 } from "./backend";
 import { aboutLine } from "./about";
 import { showNamePins, type NamePins } from "./name-pins";
@@ -78,6 +79,8 @@ import { covered, narrowPage, setUpPanel, showPanel } from "./panel";
 import { linkNames, linkNamesButton } from "./linking";
 import { prepare, replacePage } from "./replace";
 import { showPlayerPages } from "./player-pages";
+import { chaptersOf } from "./paper";
+import { askPrint, oneRecord, type Printed } from "./print";
 import { showPlayerView, stepInPlayerView } from "./players";
 import { askShow, tellPlayers } from "./show-players";
 import { sections } from "./sections";
@@ -994,6 +997,7 @@ function pageHead(page: Page, sections: Iterable<HTMLElement>) {
           ),
         ]),
     button(texts.showing.open, () => showToPlayers(page.id)),
+    button(texts.printing.open, () => print(printedOf(page))),
     button(texts.history, () =>
       run(saveAll().then(() => showHistory(page, overview, (work) => run(changePage(page.id, work))))),
     ),
@@ -1237,6 +1241,7 @@ async function showSession(wanted?: string, step?: string): Promise<void> {
       overview: () => overview,
       openRecord,
       openCombat: (combat) => run(showCombat(combat)),
+      print: (id) => print(printedOf({ id, name: recordWith(id)?.name ?? texts.sessionSide })),
       show: (session, of) => run(showSession(session, of)),
       newSession,
       run,
@@ -1413,6 +1418,10 @@ async function search(query: string) {
     linkNames: () => findNames(editors, openPage),
     playerPages: () => run(saveAll().then(() => showPlayerPages(playersOf(overview) ?? []))),
     addMap: askMap,
+    print: printedNow() && (() => {
+      const what = printedNow();
+      if (what) print(what);
+    }),
   });
   const back = steps.arrive({ search: query }, place!, texts.searchFor(query.trim()));
   $("page").style.removeProperty("--topic");
@@ -2197,11 +2206,32 @@ const menuOf = (record: Named, from?: string, select?: () => void): Menu =>
       return () => run(saveAll().then(askIt));
     },
     showPlayers: showToPlayers,
+    print: (record) => print(printedOf(record)),
     select,
     arrange: (records, to) => navigation.arrange(records, to),
     change: changeAround,
     remove: deleteRecord,
   });
+
+/** Shows a document before it is saved as a PDF or printed. */
+const print = (what: Printed) => run(saveAll().then(refresh).then(() => askPrint(what, overview)));
+
+/** Of a session it is the plan. */
+const printedOf = (record: Named): Printed =>
+  overview.campaign?.sessions.some((s) => s.record === record.id) ? { title: record.name, session: record.id } : oneRecord(record);
+
+const printedOfAll = (what: Category | Named[]): Printed =>
+  Array.isArray(what)
+    ? what.length === 1
+      ? printedOf(what[0])
+      : { title: overview.name, chapters: [{ name: "", depth: 0, records: what }] }
+    : { title: what.name, chapters: chaptersOf(overview, what) };
+
+/** What is on the screen, if that can be printed. */
+function printedNow(): Printed | undefined {
+  if (inSession()) return table && { title: table.name, session: table.id };
+  return openPage && shownPage ? printedOf({ id: openPage, name: shownPage.name }) : undefined;
+}
 
 function showToPlayers(record: string) {
   const campaigns = worlds.find((w) => w.id === place)?.campaigns.length ?? 0;
@@ -2608,6 +2638,7 @@ function setUp() {
     deleteRecord,
     recordMenu: menuOf,
     deleteRecords,
+    print: (what) => print(printedOfAll(what)),
     campaigns: () => worlds.find((w) => w.id === worldHere())?.campaigns ?? [],
     enter: (id) => run(enter(id)),
     play: (campaign) => run(play(campaign)),
@@ -2779,6 +2810,15 @@ function setUp() {
     const field = $("players").hidden ? input : $("players").querySelector("input");
     field?.focus();
     field?.select();
+  });
+  // Without this the system would print the window as it is.
+  document.addEventListener("keydown", (event) => {
+    if (event.shiftKey || event.altKey || !(event.ctrlKey || event.metaKey) || event.code !== "KeyP") return;
+    event.preventDefault();
+    if (document.querySelector("dialog[open]") || !$("players").hidden || !place) return;
+    const what = printedNow();
+    if (what) return print(what);
+    ask(texts.printing.title, texts.printing.nothingOpen, [button(texts.close, () => $<HTMLDialogElement>("ask").close())]);
   });
   setUpMapBar(closeEditing);
   dropDown($("maps"), mapEntries);

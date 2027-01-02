@@ -773,7 +773,7 @@ ${b(texts.sessions)} at the top lists them with their dates. On the page of a se
     id: "combats",
     title: "Combats",
     sign: "swords",
-    words: "encounter tracker initiative fight battle hp hit points ac armor monster creature condition turn round dnd",
+    words: "encounter tracker initiative fight battle hp hit points ac armor monster creature condition turn round dnd link website import",
     text: `
 ${b(texts.combats)} is an encounter tracker. It belongs to a campaign, and you can prepare as many combats as you like. ${show("combats")}
 
@@ -784,6 +784,7 @@ ${b(texts.combats)} is an encounter tracker. It belongs to a campaign, and you c
 2. ${b(texts.addAllPlayers)} brings in everybody from the category **Player Characters** of your campaign.
 3. Choose ${b(texts.addFighter)} and look for a creature by name, kind or challenge rating, for example “goblin” or “CR 5”. 331 creatures of the D&D 2024 rules are ready.
 4. ${b(texts.writeCreature)} makes one of your own. Paste a whole stat block, and Eä takes AC and HP from it.
+5. ${b(texts.creatureFromLink)} fills in that form from a page on the internet that describes one creature. Look it over, then save it. Some sites do not allow this; there, copy the text and paste it into the same window.
 
 ## Play
 1. Write the initiative of everybody. The rows sort themselves.

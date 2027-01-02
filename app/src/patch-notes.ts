@@ -19,6 +19,16 @@ export type Note = {
 
 export const NOTES: Note[] = [
   {
+    version: "0.105.0",
+    date: "2027-01-02",
+    title: "A creature from a link",
+    added: [
+      "Add from a link, in the Add panel of a combat: paste the link of a page that describes a creature, and Eä fills in its name, AC, HP, initiative, CR and the whole stat block.",
+      "You look it over and save it. It is then one of your own creatures, in every campaign of the world, also without internet.",
+      "D&D Beyond and Roll20 do not allow this. Copy the text there and paste it into the same window.",
+    ],
+  },
+  {
     version: "0.104.0",
     date: "2027-01-02",
     title: "Species and languages found in your texts",

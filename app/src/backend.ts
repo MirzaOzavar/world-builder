@@ -643,6 +643,11 @@ export const backend = {
   stepCombat: (combat: string, step: CombatStep, tells = false) => call<Combat>("step_combat", { combat, step, tells }),
   /** Those the user wrote in this world. */
   creatures: () => call<Creature[]>("creatures"),
+  /** What a page says of a creature. It opens in a window of its own for that time. */
+  readPage: (address: string) => invoke<{ heading: string; text: string }>("read_page", { address }),
+  stopReadingPage: () => invoke<void>("stop_reading_page"),
+  /** Only in the self-test: a page on this computer. */
+  pageForTest: (html: string) => invoke<string>("page_for_test", { html }),
   /** Without `id` it is a new one. */
   saveCreature: (id: string | null, creature: Omit<Creature, "id">) => call<string>("save_creature", { id, creature }),
   deleteCreature: (id: string) => call<void>("delete_creature", { id }),

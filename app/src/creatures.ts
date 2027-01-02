@@ -1,6 +1,7 @@
 // What enemies can be: the ready creatures of the open rules, and those the user wrote.
 import { backend, type Creature, type Known } from "./backend";
 import "./creatures.css";
+import { isLink } from "./creature-link";
 import { $, ask, bin, button, labelled, make, withIcon } from "./dom";
 import { icon } from "./look";
 import { PlainArea } from "./plain-area";
@@ -347,6 +348,8 @@ export function finder(creatures: Creatures, doing: {
   look: (creature: Creature) => void;
   /** Only the user's own can be deleted. */
   remove: (creature: Creature) => void;
+  /** A link instead of a name. */
+  read: (link: string) => void;
   most: number;
 }) {
   const form = make("form", "", "find");
@@ -372,7 +375,7 @@ export function finder(creatures: Creatures, doing: {
   };
   const draw = () => {
     found = creatures.search(input.value);
-    hint.textContent = found.length ? "" : input.value.trim() ? texts.noCreature : texts.creatureHint;
+    hint.textContent = found.length ? "" : isLink(input.value) ? texts.linkInSearch : input.value.trim() ? texts.noCreature : texts.creatureHint;
     hint.hidden = found.length > 0;
     list.hidden = !found.length;
     list.replaceChildren(
@@ -395,6 +398,7 @@ export function finder(creatures: Creatures, doing: {
   form.append(input, make("span", "×"), count);
   form.onsubmit = (event) => {
     event.preventDefault();
+    if (isLink(input.value)) return doing.read(input.value.trim());
     if (input.value.trim() && found[0]) add(found[0]);
   };
   draw();

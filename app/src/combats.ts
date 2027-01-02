@@ -2,6 +2,7 @@
 // The core decides about order, hit points and turns; this draws what it answers.
 import { backend, type Combat, type CombatRow, type CombatStep, type Creature, type Fighter, type FighterChange, type Named, type RecordRow } from "./backend";
 import "./combats.css";
+import { askLink } from "./creature-link";
 import { asKnown, askCreature, closeBeside, Creatures, finder, nothingYet, showBeside, shownBeside, signed } from "./creatures";
 import { $, ask, askName, bin, button, make, menu, withIcon } from "./dom";
 import { recordPicker } from "./fields";
@@ -279,10 +280,12 @@ export class Tracker {
       add: (creature, count) => this.step({ do: "add_known", known: asKnown(creature), count }),
       look: (creature) => this.look(creature),
       remove: (creature) => this.removeCreature(creature),
+      read: (link) => this.readLink(link),
     });
     this.found = find.draw;
     const write = withIcon(button("", () => this.write()), "plus", texts.writeCreature);
-    creatures.append(make("h3", texts.enemy), ...find.elements, write);
+    const read = withIcon(button("", () => this.readLink()), "link", texts.creatureFromLink);
+    creatures.append(make("h3", texts.enemy), ...find.elements, write, read);
     this.adding.replaceChildren(creatures, players, others);
     find.input.focus();
   }
@@ -326,6 +329,11 @@ export class Tracker {
     const acts = this.combat.fighters.find((f) => f.id === this.combat.turn);
     const creature = acts && this.creatureOf(acts);
     if (creature && shownBeside() && shownBeside() !== creature.id) this.look(creature);
+  }
+
+  /** A new creature, filled in from a page. It is kept once the user saves it. */
+  private readLink(link?: string) {
+    askLink((found) => this.write(undefined, found), link);
   }
 
   /** Writes one of the user's creatures anew, or a new one, which `of` becomes. */

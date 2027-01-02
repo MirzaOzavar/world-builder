@@ -7434,6 +7434,77 @@ async function steps() {
     equal([open(), document.body.hasAttribute("data-beside")], [null, false], "closed with the fight");
   });
 
+  await check("a creature is read from the page of a link", async () => {
+    await openWorld(state().worlds.find((w) => w.id === table)!.campaigns.find((c) => c.name === "The Long Road")!.id);
+    click("#combats");
+    await until("the combats", () => heading() === texts.combats);
+    click("#page > button", texts.addCombat);
+    fill("#ask form input", "By the web");
+    submit("#ask form");
+    await until("the combat", () => heading() === "By the web" && document.querySelector(".tracker"));
+    click(".tracker .add");
+    await until("the field", () => document.querySelector(".find input"));
+    const fields = () => [...document.querySelectorAll<HTMLInputElement>("form.creature input")].map((f) => f.value);
+    const told = () => document.querySelector("form.creature .told")?.textContent;
+    const filled = (name: string) => until(name, () => fields().length === 6 && fields()[0] === name, 20);
+
+    // The rules of 2024. The page draws it only after a while, and has a list beside it.
+    const table24 = ["Str 8 −1 −1", "Int 11 +0 +0", "Dex 18 +4 +6", "Wis 14 +2 +2", "Con 12 +1 +1", "Cha 15 +2 +4"];
+    const cells = table24.map((row) => `<tr>${row.split(" ").map((cell) => `<td>${cell}</td>`).join("")}</tr>`).join("");
+    const block = `<h2>Fog Warden</h2><p><i>Medium Undead, Neutral</i></p><p><b>AC</b> 15 <b>Initiative</b> +6 (16)</p><p><b>HP</b> 44 (8d8 + 8)</p><p><b>Speed</b> 30 ft.</p><table><tr><th></th><th></th><th>MOD</th><th>SAVE</th></tr>${cells}</table><p><b>Senses</b> Passive Perception 12</p><p><b>CR</b> 3 (XP 700; PB +2)</p><h3>Actions</h3><p><b>Cold Light.</b> It shines.</p>`;
+    const late = `<title>Bestiary</title><nav>Moss Rat CR 1</nav><div id="list">Moss Rat<br>Fog Warden</div><main id="here"></main><script>setTimeout(() => { document.getElementById("here").innerHTML = ${JSON.stringify(block)}; }, 900);</script>`;
+    click(".tracker .creatures > button", texts.creatureFromLink);
+    await until("asked for a link", () => document.querySelector("form.creature .told"));
+    fill("form.creature input", "https://www.dndbeyond.com/monsters/1-fog-warden");
+    submit("form.creature");
+    await until("not read", () => told() === texts.linkNotRead("dndbeyond.com"));
+    fill("form.creature input", "https://localhost/fog");
+    submit("form.creature");
+    await until("not a page of the web", () => told() === texts.linkProblems.address);
+    const first = await backend.pageForTest(late);
+    fill("form.creature input", first);
+    submit("form.creature");
+    await filled("Fog Warden");
+    equal(fields(), ["Fog Warden", "Medium Undead, Neutral", "15", "44", "+6", "3"], "its numbers");
+    const words = linesIn("form.creature");
+    equal(words.includes("STR 8 -1 -1 DEX 18 +4 +6 CON 12 +1 +1 INT 11 +0 +0 WIS 14 +2 +2 CHA 15 +2 +4"), true, `abilities in ${words}`);
+    equal([words.includes("Cold Light. It shines."), words.includes(first), words.includes("Moss Rat")], [true, true, false], "its text");
+    submit("form.creature");
+    await until("it is kept", () => document.querySelector("#beside h2")?.textContent === "Fog Warden");
+    equal(document.querySelectorAll("#beside .abilities > div").length, 6, "a table of abilities");
+
+    // The rules of 2014, with a link typed where a creature is looked for.
+    const heads = ["STR", "DEX", "CON", "INT", "WIS", "CHA"].map((name) => `<th>${name}</th>`).join("");
+    const scores = ["21 (+5)", "9 (-1)", "15 (+2)", "18 (+4)", "15 (+2)", "8 (-1)"].map((score) => `<td>${score}</td>`).join("");
+    const old = `<title>Bog Strider | Some monsters</title><h1>Bog Strider</h1><div><em>Large beast, unaligned</em><div><b>Armor Class</b> 17 (natural armor)</div><div><b>Hit Points</b> 135 (18d10 + 36)</div><div><b>Speed</b> 10 ft.</div><table><tr>${heads}</tr><tr>${scores}</tr></table><div><b>Saving Throws</b> Con +6, Int +8</div><div><b>Challenge</b> 10 (5,900 XP)</div><h3>Actions</h3><p><b>Slam.</b> It hits.</p></div>`;
+    const second = await backend.pageForTest(old);
+    fill(".find input", second);
+    document.querySelector(".find input")!.dispatchEvent(new Event("input"));
+    await until("seen as a link", () => document.querySelector(".creatures > p")?.textContent === texts.linkInSearch);
+    submit(".find");
+    await filled("Bog Strider");
+    equal(fields(), ["Bog Strider", "Large beast, unaligned", "17", "135", "−1", "10"], "its numbers");
+    const gone = () => document.querySelector<HTMLDialogElement>("#ask")!.close();
+    equal(linesIn("form.creature").includes("STR 21 +5 +5 DEX 9 -1 -1 CON 15 +2 +6 INT 18 +4 +8 WIS 15 +2 +2 CHA 8 -1 -1"), true, `abilities in ${linesIn("form.creature")}`);
+    gone();
+
+    // Copied by hand, with labels and names alone in their lines.
+    click(".tracker .creatures > button", texts.creatureFromLink);
+    await until("asked again", () => document.querySelector("form.creature textarea"));
+    document.querySelector<HTMLTextAreaElement>("form.creature textarea")!.value =
+      "Reed Giant\nAdd to Encounter\nHuge Plant, chaotic good SRD-2024\nArmor Class\n16 (bark)\nInitiative Bonus\n+3\nHit Points\n138 (12d12 + 60)\nSpeed\n30 ft.\nPhysical Abilities\nAbility\n\t\nScore\n\tMOD\tSAVE\nSTR\t23\t+6\t+6\nDEX\t8\t-1\t-1\nCON\t21\t+5\t+5\nMental Abilities\nAbility\n\t\nScore\n\tMOD\tSAVE\nINT\t12\t+1\t+1\nWIS\t16\t+3\t+3\nCHA\t12\t+1\t+1\nSkills\nHistory +12Perception +10\nChallenge\n9 (5,000 XP)\nActions\nReed Slap (1/Day). \n\nIt hits twice.";
+    submit("form.creature");
+    await filled("Reed Giant");
+    equal(fields(), ["Reed Giant", "Huge Plant, chaotic good", "16", "138", "+3", "9"], "its numbers");
+    equal(
+      linesIn("form.creature").split("\n").filter(Boolean),
+      ["Armor Class 16 (bark)", "Initiative +3", "Hit Points 138 (12d12 + 60)", "Speed 30 ft.", "STR 23 +6 +6 DEX 8 -1 -1 CON 21 +5 +5 INT 12 +1 +1 WIS 16 +3 +3 CHA 12 +1 +1", "Skills History +12, Perception +10", "Challenge 9 (5,000 XP)", "Actions", "Reed Slap (1/Day). It hits twice."],
+      "its text",
+    );
+    gone();
+    await openWorld(table);
+  });
+
   await check("the search finds what has no page, also in the campaigns of a world", async () => {
     const results = () => [...document.querySelectorAll<HTMLElement>(".results button")];
     const row = (name: string) => results().find((e) => e.querySelector("strong")!.textContent === name);

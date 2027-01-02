@@ -1,5 +1,5 @@
 // The templates of a world with their fields, and its types of links.
-import { backend, type FieldKind, type Named, type Overview, type Template, type TemplateField } from "./backend";
+import { backend, type FieldKind, type Named, type Overview, type Template, type TemplateField, type WordList } from "./backend";
 import { $, ask, askName, bin, button, labelled, make } from "./dom";
 import { texts } from "./texts";
 import { deleteWithUndo } from "./undo";
@@ -8,10 +8,11 @@ type Tell = {
   overview: () => Overview;
   /** Runs a change, then draws this page anew. */
   change: (work: () => Promise<unknown>) => void;
-  /** Opens the list of species. */
-  openSpecies: () => void;
+  openList: (list: WordList) => void;
 };
 
+/** Some fields of a character have a page for their list. */
+const LISTS: WordList[] = ["species", "languages"];
 /** So many choices of a field are told beside it. */
 const NAMED = 12;
 
@@ -58,7 +59,7 @@ function card(template: Template, tell: Tell): HTMLElement {
       name,
       move(texts.moveUp, template.fields[place - 2]?.id ?? null, place > 0),
       move(texts.moveDown, template.fields[place + 1]?.id ?? null, place < template.fields.length - 1),
-      ...(field.id === tell.overview().species?.field ? [button(texts.species.title, tell.openSpecies)] : []),
+      ...LISTS.filter((list) => field.id === tell.overview()[list]?.field).map((list) => button(texts.wordLists[list].title, () => tell.openList(list))),
       button(texts.edit, () => editField(field, tell)),
       bin(texts.deleteThis(field.name), () => deleteKind(field, tell)),
     );

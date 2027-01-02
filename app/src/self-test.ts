@@ -7803,7 +7803,7 @@ async function steps() {
     await until("nothing of them", () => !people.some(row));
   });
   await check("the species of characters come from one list, and what was typed is sorted by hand", async () => {
-    const t = texts.species;
+    const t = { ...texts.wordLists, ...texts.wordLists.species };
     const character = (await backend.templates()).find((x) => x.name === "Character")!;
     const field = character.fields.find((f) => f.name === "Species")!;
     const ids: string[] = [];
@@ -7819,23 +7819,23 @@ async function steps() {
     card.open = true;
     [...card.querySelectorAll("button")].find((b) => b.textContent === t.title)!.click();
     await until("the list", () => heading() === t.title);
-    [...document.querySelectorAll<HTMLElement>(".add-species button")].find((b) => b.textContent === t.several)!.click();
+    [...document.querySelectorAll<HTMLElement>(".add-word button")].find((b) => b.textContent === t.several)!.click();
     const area = await until("room for many", () => document.querySelector<HTMLTextAreaElement>("#ask textarea"));
     area.value = "- Marshling\n- Reedfolk\n\nMARSHLING";
     area.form!.requestSubmit();
-    const row = (name: string) => document.querySelector<HTMLElement>(`[data-species="${name}"]`);
+    const row = (name: string) => document.querySelector<HTMLElement>(`[data-word="${name}"]`);
     await until("both are listed", () => row("Reedfolk") && row("Marshling"));
     equal(state().overview.species!.listed.filter((l) => l !== "Human"), ["Marshling", "Reedfolk"], "nothing twice");
     const what = (name: string) => row(name)!.querySelector("select")!;
     equal(what("marshling").value, "Marshling", "the other spelling is recognized");
     equal(await said(ids[0]), "marshling", "nothing was changed yet");
-    for (const select of document.querySelectorAll<HTMLSelectElement>("#species-by-hand select")) {
-      const name = select.closest<HTMLElement>("li")!.dataset.species!;
+    for (const select of document.querySelectorAll<HTMLSelectElement>("#by-hand select")) {
+      const name = select.closest<HTMLElement>("li")!.dataset.word!;
       if (name === "marshling" || name === "Marsh Giant") continue;
       select.value = select.options[1].value;
       select.dispatchEvent(new Event("change"));
     }
-    const go = document.querySelector<HTMLButtonElement>("#apply-species")!;
+    const go = document.querySelector<HTMLButtonElement>("#apply-words")!;
     equal(go.textContent, t.apply(2), "how many");
     go.click();
     await until("applied", () => !row("marshling") && row("Marsh Giant") && !row("Marsh Giant")!.querySelector("select"));
@@ -7844,6 +7844,13 @@ async function steps() {
     document.querySelector<HTMLElement>(".undone button")!.click();
     await until("taken back", () => row("marshling") && row("Marsh Giant")!.querySelector("select"));
     equal(await said(ids[0]), "marshling", "as it was typed");
+
+    const before = state().overview.species!.listed.length;
+    click("#ready-words");
+    await until("the ready ones", () => row("Dragonborn") && !document.getElementById("ready-words"));
+    equal(state().overview.species!.listed.length >= before + 49, true, "all of them");
+    document.querySelector<HTMLElement>(".undone button")!.click();
+    await until("without them", () => !row("Dragonborn") && document.getElementById("ready-words"));
 
     await openRecord("Una of the Reeds");
     const select = () => document.querySelector<HTMLSelectElement>(`[data-field="${field.id}"] select`)!;
@@ -7861,7 +7868,45 @@ async function steps() {
     await until("the new one", () => select()?.value === "Otterkin" && state().overview.species!.listed.includes("Otterkin"));
     equal(await said(ids[2]), "Otterkin", "saved");
     await backend.removeRecords(ids);
-    await backend.changeSpecies([], ["Marshling", "Reedfolk", "Otterkin", "Marsh Giant"]);
+    await backend.changeWordList("species", [], ["Marshling", "Reedfolk", "Otterkin", "Marsh Giant"]);
+  });
+  await check("a character knows languages of the list, and new ones can be typed", async () => {
+    const t = texts.wordLists.languages;
+    const character = (await backend.templates()).find((x) => x.name === "Character")!;
+    const field = character.fields.find((f) => f.name === "Known Languages")!.id;
+    const id = await backend.addRecord("Ferrywoman Isk", character.id);
+    // A page of the window knows what was written past it.
+    click("#templates");
+    await until("the templates", () => heading() === texts.templates);
+    await openRecord("Ferrywoman Isk");
+    const area = () => document.querySelector<HTMLElement>(`[data-field="${field}"]`)!;
+    const chips = () => [...area().querySelectorAll(".chip > span:first-child")].map((c) => c.textContent);
+    const choose = (text: string) => {
+      const select = area().querySelector("select")!;
+      [...select.options].find((o) => o.text === text)!.selected = true;
+      select.dispatchEvent(new Event("change"));
+    };
+    equal([...area().querySelectorAll("option")].some((o) => o.text === t.ready(50)), true, "an empty list offers the ready one");
+    choose(t.newOne);
+    const name = await until("its name", () => document.querySelector<HTMLInputElement>("#ask input"));
+    name.value = "Tidespeech, Old Reed";
+    name.form!.requestSubmit();
+    await until("both", () => chips().length === 2);
+    equal(chips(), ["Tidespeech", "Old Reed"], "what she knows");
+    equal(state().overview.languages!.listed, ["Old Reed", "Tidespeech"], "the list has them");
+    area().querySelector<HTMLElement>(`[aria-label="${t.forget("Tidespeech")}"]`)!.click();
+    await until("one is gone", () => chips().length === 1);
+    choose("Tidespeech");
+    await until("chosen from the list", () => chips().length === 2);
+    choose(texts.wordLists.openList);
+    await until("the list", () => heading() === t.title);
+    equal(document.querySelector('[data-word="Old Reed"] summary')?.textContent, texts.wordLists.characters(1), "who knows it");
+    click("#ready-words");
+    await until("the ready ones", () => document.querySelector('[data-word="Undercommon"]'));
+    document.querySelector<HTMLElement>(".undone button")!.click();
+    await until("without them", () => !document.querySelector('[data-word="Undercommon"]'));
+    await backend.removeRecords([id]);
+    await backend.changeWordList("languages", [], ["Tidespeech", "Old Reed"]);
   });
   const sample = state().worlds.find((w) => w.name === "Sample World")!.id;
   await network();

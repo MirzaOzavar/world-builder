@@ -2,7 +2,7 @@
 import type { Overview, Pin } from "./backend";
 import { button, make } from "./dom";
 import { byHeading, byKind, type Group } from "./filter";
-import { bySpecies } from "./species";
+import { bySpecies } from "./word-lists";
 import { icon, isSign, lookOf, plainLookOf, topic, type Sign } from "./look";
 import { buildingOf, type Building } from "./buildings";
 import { texts } from "./texts";

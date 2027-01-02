@@ -45,8 +45,8 @@ use world_builder_core::{
     Approved, Arrival, Audience, Body, CampaignMode, Choice, Chosen, Compared, Content, Depends,
     Draft, DriveTransport, Error, FieldKind, Filed, FolderTransport, Heading, Home, Id, Joined,
     Lettering, Month, NewRoad, Offers, Outcome, Passed, Period, PinOpens, PlayerCopy, Progress,
-    Recovered, RoadChanges, Scope, Source, SpeciesPage, Steps, Store, SystemClock, Today,
-    Transport, Truth, Viewer, Visibility, Wanted, Week, When, Writing, Written as Changed,
+    Recovered, RoadChanges, Scope, Source, Steps, Store, SystemClock, Today, Transport, Truth,
+    Viewer, Visibility, Wanted, Week, When, WordList, WordListPage, Writing, Written as Changed,
     new_section,
 };
 
@@ -1234,25 +1234,44 @@ fn told(app: State<App>, place: Id, year: Option<i64>) -> Answer<Offers> {
     })
 }
 
-/// The species of this world: the list, and what pages say that is not on it.
+/// The species or languages of this world: the list, and what pages say that is not on it.
 #[tauri::command(async)]
-fn species_page(app: State<App>, place: Id) -> Answer<SpeciesPage> {
+fn word_list_page(app: State<App>, place: Id, list: WordList) -> Answer<WordListPage> {
     read(&app, |s| {
-        s.view(s.scope_of(&place)?, Viewer::Owner)?.species_page()
+        s.view(s.scope_of(&place)?, Viewer::Owner)?
+            .word_list_page(list)
     })
 }
 
-/// Says how many characters got another one.
+/// Says how many pages changed.
 #[tauri::command(async)]
-fn change_species(
+fn change_word_list(
     app: State<App>,
     place: Id,
+    list: WordList,
     add: Vec<String>,
     remove: Vec<String>,
     changes: Vec<(String, String)>,
 ) -> Answer<usize> {
     write(&app, |s| {
-        s.change_species(s.scope_of(&place)?, &add, &remove, &changes)
+        s.change_word_list(s.scope_of(&place)?, list, &add, &remove, &changes)
+    })
+}
+
+/// Gives a character languages. New ones are put on the list.
+#[tauri::command(async)]
+fn add_languages(app: State<App>, place: Id, record: Id, names: Vec<String>) -> Answer<()> {
+    write(&app, |s| {
+        s.add_languages(s.scope_of(&place)?, &record, &names)
+    })
+}
+
+/// The field for languages in a world from before there was one.
+#[tauri::command(async)]
+fn add_languages_field(app: State<App>, place: Id) -> Answer<()> {
+    write_unasked(&app, |s| {
+        let world = world_of(s, &place)?;
+        s.add_languages_field(&world)
     })
 }
 
@@ -2875,8 +2894,10 @@ fn main() {
             contradictions,
             told,
             write_told,
-            species_page,
-            change_species,
+            word_list_page,
+            change_word_list,
+            add_languages,
+            add_languages_field,
             add_date_fields,
             page,
             save_text,

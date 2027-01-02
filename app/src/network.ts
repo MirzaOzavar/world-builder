@@ -8,7 +8,7 @@ import { detailsText } from "./details";
 import { $, make, withIcon } from "./dom";
 import { familyTree } from "./family";
 import { byHeading, Filter } from "./filter";
-import { bySpecies } from "./species";
+import { bySpecies } from "./word-lists";
 import { KEYS } from "./keys";
 import { icon, lookOf, plainLookOf } from "./look";
 import { onColors } from "./own-colors";

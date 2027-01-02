@@ -19,6 +19,16 @@ export type Note = {
 
 export const NOTES: Note[] = [
   {
+    version: "0.102.0",
+    date: "2027-01-02",
+    title: "Known Languages, and ready lists of D&D",
+    added: [
+      "Characters have Known Languages: choose them from the list of your world, or type a new one with Custom language…",
+      "Open the list… in that field: all languages of your world and who knows them.",
+      "Species and Languages each have a button that puts the 50 usual ones of D&D on your list at once. Custom species… adds your own.",
+    ],
+  },
+  {
     version: "0.101.0",
     date: "2027-01-02",
     title: "Species from a list",

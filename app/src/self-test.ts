@@ -7679,6 +7679,53 @@ async function steps() {
     await again();
     await until("nothing of it", () => !card());
   });
+  await check("dates in the texts are offered, and written once they are approved", async () => {
+    const character = (await backend.templates()).find((x) => x.name === "Character")!;
+    const people = ["Ivo of the Ferry", "Ana of the Ferry"];
+    const ids: string[] = [];
+    for (const [i, name] of people.entries()) {
+      const id = await backend.addRecord(name, character.id);
+      ids.push(id);
+      const text = (await backend.page(id)).sections[0];
+      await backend.saveText(text.id, `Age: ${i ? 60 : 30}`);
+    }
+    const t = texts.contradicting.told;
+    const again = async () => {
+      click("#contradictions");
+      await until("the page", () => heading() === texts.contradictions);
+    };
+    const row = (name: string) => [...document.querySelectorAll<HTMLElement>(".told-dates li")].find((r) => r.textContent!.includes(name));
+    await again();
+    const year = await until("the year of the ages", () => document.querySelector<HTMLInputElement>("#year-of-ages"));
+    year.value = "260";
+    year.dispatchEvent(new Event("change"));
+    await until("counted from it", () => row(people[0])?.textContent!.includes("Born about 230"));
+    equal(row(people[1])!.querySelector("q")!.textContent, "Age: 60", "its words");
+    // Only one of them is right.
+    const all = document.querySelector<HTMLInputElement>(".told .replace-bar input")!;
+    if (!all.checked) all.click();
+    all.click();
+    const write = () => document.querySelector<HTMLButtonElement>("#write-told")!;
+    equal(write().disabled, true, "nothing is ticked");
+    row(people[0])!.querySelector<HTMLInputElement>("input")!.click();
+    equal(write().textContent, t.write(1), "one is ticked");
+    [...row(people[1])!.querySelectorAll("button")].find((b) => b.textContent === t.wrong)!.click();
+    await until("left out", () => !row(people[1]) && document.getElementById("left-out"));
+    write().click();
+    await until("written", () => document.querySelector(".undone")?.textContent!.includes(t.written(1)) && !row(people[0]));
+    const born = async () => (await backend.page(ids[0])).fields.find((f) => f.name === "Born")!.values.length;
+    equal(await born(), 1, "the field has it");
+    document.querySelector<HTMLElement>(".undone button")!.click();
+    await until("offered again", () => row(people[0]));
+    equal(await born(), 0, "taken back");
+    write().click();
+    await until("written again", () => !row(people[0]));
+    await openRecord(people[0]);
+    equal(document.querySelector(".date .estimated")?.textContent, `about 230 (${t.oldIn([30, 30], 260)})`, "the page tells where it is from");
+    await backend.removeRecords(ids);
+    await again();
+    await until("nothing of them", () => !people.some(row));
+  });
   const sample = state().worlds.find((w) => w.name === "Sample World")!.id;
   await network();
   await charts();
@@ -8242,6 +8289,9 @@ async function speed() {
   });
   await check("looking for contradictions in it", async () => {
     await timed("looking for contradictions", 1500, () => backend.contradictions());
+  });
+  await check("looking for dates in its texts", async () => {
+    await timed("looking for dates in the texts", 1500, () => backend.told(260));
   });
   await check("searching it", async () => {
     await timed("searching", 1500, async () => {

@@ -1214,7 +1214,12 @@ const showDepends = (record: string): Promise<void> =>
   );
 const showContradictions = (): Promise<void> =>
   showOwn("contradictions", () =>
-    contradictionsPage({ overview: () => overview, openRecord, change: (work) => run(work().then(showContradictions)) }),
+    contradictionsPage({
+      overview: () => overview,
+      openRecord,
+      change: (work) => run(work().then(showContradictions)),
+      takeBack: () => void takeBack(false),
+    }),
   );
 const showRandom = (): Promise<void> =>
   showOwn("random", async () => (await import("./random/page")).randomPage(place!, { overview: () => overview, save: saveRandom, run, show: showRandom }));

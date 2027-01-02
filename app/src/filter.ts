@@ -190,12 +190,20 @@ export class Filter {
     for (const [{ id }, state] of this.rows()) if (state === "some") this.unfolded.add(id);
     this.draw();
     // What is open as a dialog lies over everything else.
-    (this.button.closest("dialog") ?? document.body).append(panel);
+    this.lay();
     this.stand();
-    panel.querySelector("input")?.focus({ preventScroll: true });
     addEventListener("pointerdown", this.outside, true);
     addEventListener("keydown", this.keys, true);
     addEventListener("resize", this.close);
+  }
+
+  /** Puts the open list over the dialog or the window. A dialog that is filled anew, as the
+   * trash is after each choice, has lost it. */
+  lay() {
+    const { panel } = this;
+    if (!panel || panel.isConnected) return;
+    (this.button.closest("dialog") ?? document.body).append(panel);
+    panel.querySelector("input")?.focus({ preventScroll: true });
   }
 
   readonly close = () => {

@@ -7855,6 +7855,8 @@ async function network() {
     tickIn(inside.name);
     equal(net().state.names, ["Green Realm", "Grey Hill", "Old Duke"], "with one of the atlas");
     equal(filterRow(atlas.name).querySelector("input")!.indeterminate, true, "a part of the atlas");
+    document.querySelector(".filter-list")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    equal([document.querySelector(".filter-list"), area.hidden], [null, false], "only the list is closed");
     // It is the same after the world was opened again.
     await openWorld(realms);
     await until("the same", () => net().state.names.length === 3);
@@ -7870,8 +7872,7 @@ async function network() {
     equal([net().state.names.length, document.getElementById("web-empty")!.hidden], [0, false], "nothing, and why");
     click(".filter-list .reset");
     equal(net().state.names.length, 6, "all at last");
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    equal([document.querySelector(".filter-list"), area.hidden], [null, false], "only the list is closed");
+    open();
   });
 
   await check("the same filter leaves things out of the lists", async () => {
@@ -7889,16 +7890,21 @@ async function network() {
     equal(counts("#records .record"), all, "all records");
     click("#by-category");
 
+    // What is linked to them is found too, after them.
+    const found = () => names(".results .found-name strong");
+    const isFound = () => heading() === texts.results("realm") && found().includes("Red Realm");
     fill("#search", "realm");
-    await until("the results", () => counts(".results li") === 2);
+    await until("the results", isFound);
+    const whole = found();
     click("#page .filter");
     onlyIn(people);
-    equal(names(".results .found-name strong"), ["Green Realm"], "results");
+    equal(found(), whole.filter((name) => ["Green Realm", "Old Duke"].includes(name!)), "results");
     close();
     fill("#search", "");
     await until("no results", () => !counts(".results"));
     fill("#search", "realm");
-    await until("all results of a new search", () => counts(".results li") === 2);
+    await until("all results of a new search", isFound);
+    equal(found(), whole, "the same as at first");
     fill("#search", "");
     await until("no results again", () => !counts(".results"));
 

@@ -1145,6 +1145,7 @@ async function showTrash() {
     ...rows,
     button(texts.close, () => dialog.close()),
   ]);
+  trashFilter.lay();
 }
 
 const openNotes = () =>

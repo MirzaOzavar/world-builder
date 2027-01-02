@@ -8,6 +8,7 @@ import { SectionEditor, type EditorOptions } from "./editor";
 import { lookOf, lookOfCategory, paint } from "./look";
 import { detailsMark, eyeOf, marks } from "./marks";
 import { relationChoices } from "./templates";
+import { speciesField } from "./species";
 import { otherLinksOf } from "./tabs";
 import { leads } from "./preview";
 import { texts } from "./texts";
@@ -23,6 +24,10 @@ export type FieldsOptions = EditorOptions & {
   dated: () => void;
   /** The status of a character was set to dead. */
   died: () => void;
+  /** What the lists and filters around the page show of it was changed. */
+  sorted: () => void;
+  /** Opens the list of species. */
+  openSpecies: () => void;
   /** The tab with this section opens with the page next time. */
   follow: (section: string) => void;
 };
@@ -120,6 +125,17 @@ function holds(page: Page, field: Field, options: FieldsOptions, editors: Sectio
       if (kept.id) line.append(...detailsLine(kept, options.overview()));
       return line;
     };
+    if (field.id === options.overview().species?.field && (!content || content.type === "text")) {
+      const select = speciesField(content?.type === "text" ? content.value : "", options.overview(), {
+        save: (name) => options.keep(save({ type: "text", value: name }).then(options.sorted)),
+        add: (name) => options.change(() => asOne(async () => {
+          await backend.changeSpecies([name]);
+          await save({ type: "text", value: name });
+        })),
+        openList: options.openSpecies,
+      });
+      return withMarks(labelled(select, field.name));
+    }
     if (field.expects.type === "text" && (!content || content.type === "text")) {
       const text = content?.type === "text" ? content.value : "";
       const editor = new SectionEditor({ id: kept.id, title: field.name, text }, options, {

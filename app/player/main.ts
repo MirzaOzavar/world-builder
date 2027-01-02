@@ -56,7 +56,7 @@ function fill() {
   for (const r of records) filed.set(r.heading, [...(filed.get(r.heading) ?? []), r.id]);
   readPlayerLooks({
     headings: [...filed].map(([key, records]) => ({ key, records })),
-    records: records.map(({ id, name }) => ({ id, name, standing: null, template: null, picture: null })),
+    records: records.map(({ id, name }) => ({ id, name, standing: null, template: null, species: null, picture: null })),
     maps: maps.map(asView),
   });
   for (const r of records) {

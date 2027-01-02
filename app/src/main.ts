@@ -93,6 +93,7 @@ import { sections } from "./sections";
 import { chooseSession, noSession, Table } from "./session";
 import { askOther, similarPage } from "./similar";
 import { tabOf, tabs } from "./tabs";
+import { speciesPage } from "./species";
 import { templatesPage } from "./templates";
 import { secretsOfSession, secretsPage } from "./secrets";
 import { asRelief, isClean, isIn3d, load3d, politicalOf, setClean, setIn3d, setPolitical, showScreen } from "./screens";
@@ -880,6 +881,8 @@ export async function open(record: string) {
     keep: (saving) => keep(saving, () => options.onState("saved")),
     change: (work) => run(changePage(page.id, work)),
     dated: () => run(readOverview().then(() => today.draw())),
+    sorted: () => run(refresh()),
+    openSpecies: () => run(showSpecies()),
     follow: (section) => (toFollow = section),
     died: () => offerUndo(texts.depends.died(page.name), () => run(showDepends(page.id)), texts.depends.title),
   };
@@ -1182,7 +1185,7 @@ async function showOwn(what: string, read: () => Promise<HTMLElement[]>, beside:
 }
 
 const nameOfOwn = (what: string) =>
-  what.startsWith(DEPENDS) ? texts.depends.of(recordWith(what.slice(DEPENDS.length))?.name ?? "") : toolText(what) ?? (isSession(what) ? (table?.name ?? texts.sessionSide) : (ready?.name ?? ""));
+  what.startsWith(DEPENDS) ? texts.depends.of(recordWith(what.slice(DEPENDS.length))?.name ?? "") : toolText(what) ?? (what === "species" ? texts.species.title : isSession(what) ? (table?.name ?? texts.sessionSide) : (ready?.name ?? ""));
 
 /** The button at the top whose page is shown. One combat is a page of its own. */
 const openTool = () =>
@@ -1191,7 +1194,16 @@ const openTool = () =>
 const openRecord = (id: string) => run(open(id));
 const showTemplates = (): Promise<void> =>
   showOwn("templates", () =>
-    templatesPage({ overview: () => overview, change: (work) => run(work().then(showTemplates)) }),
+    templatesPage({ overview: () => overview, change: (work) => run(work().then(showTemplates)), openSpecies: () => run(showSpecies()) }),
+  );
+const showSpecies = (): Promise<void> =>
+  showOwn("species", () =>
+    speciesPage({
+      overview: () => overview,
+      openRecord,
+      change: (work) => run(work().then(showSpecies)),
+      takeBack: () => void takeBack(false),
+    }),
   );
 const showSimilar = (): Promise<void> =>
   showOwn("similar", () => similarPage({ overview: () => overview, openRecord, change: (work) => run(join(work)) }));
@@ -1423,6 +1435,7 @@ async function showMoved({ id, kind }: Moved) {
 
 const ownPages: Record<string, () => Promise<void>> = {
   templates: showTemplates,
+  species: showSpecies,
   similar: showSimilar,
   replace: showReplace,
   gaps: showGaps,
@@ -1534,6 +1547,7 @@ async function search(query: string) {
     drawClean,
     light: (to) => run(changeLight(to)),
     takeBack: (again) => void takeBack(again),
+    species: () => run(showSpecies()),
     worlds: showWorlds,
     newCampaign: addCampaign,
     importWorld,

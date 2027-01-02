@@ -19,6 +19,17 @@ export type Note = {
 
 export const NOTES: Note[] = [
   {
+    version: "0.101.0",
+    date: "2027-01-02",
+    title: "Species from a list",
+    added: [
+      "Characters choose their Species from a list of your world. New species… in that field adds one.",
+      "Open the list… in the same field: add many at once, rename one on all its characters, or take it off.",
+      "Typed by hand: what stood in Species before, with a proposal for other spellings. Nothing changes until you choose Apply.",
+      "Filter has All species: in All records, on the map and in the network.",
+    ],
+  },
+  {
     version: "0.100.0",
     date: "2027-01-02",
     title: "Random Generator: no page twice, and like your world",

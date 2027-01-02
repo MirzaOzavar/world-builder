@@ -47,6 +47,7 @@ type Window = {
   light: (to: Value<"light">) => void;
   takeBack: (again: boolean) => void;
   /** Those that only open a window. */
+  species: () => void;
   worlds: () => void;
   newCampaign: () => void;
   importWorld: () => void;
@@ -132,6 +133,7 @@ function allCommands(window: Window): Command[] {
     { ...elsewhere("beside", "columns", words.onPage, () => use("read-beside")), off: window.page() ? undefined : words.noPage },
     { ...elsewhere("link-names", "link", words.onPage, window.linkNames), off: window.page() ? undefined : words.noPage },
     { ...elsewhere("print", "print", words.onPage, () => window.print?.(), KEYS.print), off: window.print ? undefined : words.noPage },
+    { ...elsewhere("species", "people", `${words.onTop} › ${texts.templates}`, window.species), opens: true },
     elsewhere("worlds", "globe", words.onTop, window.worlds),
     elsewhere("new-campaign", "book", words.onLeft, window.newCampaign),
     elsewhere("import", "page", words.onTop, window.importWorld),

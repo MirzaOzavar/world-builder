@@ -2,6 +2,7 @@
 import type { Overview, Pin } from "./backend";
 import { button, make } from "./dom";
 import { byHeading, byKind, type Group } from "./filter";
+import { bySpecies } from "./species";
 import { icon, isSign, lookOf, plainLookOf, topic, type Sign } from "./look";
 import { buildingOf, type Building } from "./buildings";
 import { texts } from "./texts";
@@ -109,6 +110,7 @@ export function pinGroups(pins: Pin[], overview: Overview): Group[] {
   return [
     byHeading(overview, pins.map((p) => [p.id, p.record])),
     byKind("template", t.allTemplates, [...overview.templates.map((t) => [t.id, t.name] as const), ["", texts.noTemplate]], pins.map((p) => [p.id, p.template ?? ""])),
+    bySpecies(overview, pins.map((p) => [p.id, p.record])),
     byKind("sign", t.allSigns, [...signs, ["", t.signOfPage]], pins.map((p) => [p.id, p.icon in texts.signs ? p.icon : ""])),
   ];
 }

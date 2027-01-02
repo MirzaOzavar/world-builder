@@ -30,7 +30,7 @@ export function dropUndo() {
 
 /** Says something over everything, with a button or without one. Gives back what takes
  * this line away, but no later one. */
-function say(text: string, offer?: HTMLButtonElement): () => void {
+export function say(text: string, offer?: HTMLButtonElement): () => void {
   dropUndo();
   const mine = (line = make("div", "", "undone"));
   line.setAttribute("role", "status");

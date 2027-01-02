@@ -318,16 +318,19 @@ The number on the button says how many notes are waiting. When you have time, ch
 ${b(texts.gaps)} lists what you marked with the question mark as not decided yet, and then pages with empty fields or with nothing but a name. It is a good place to start when you want to write and do not know what. ${show("gaps")}
 
 ## Find what cannot be true
-${b(texts.contradictions)} compares the dates and links of all pages and lists what does not fit together: somebody who takes part in a battle after their death, a mother younger than her child, a fair in a town that was not founded yet, a dead king who still governs. ${show("contradictions")}
+${b(texts.contradictions)} finds mistakes in your story before your players do. It compares the dates and links of all pages and lists what does not fit together: somebody who takes part in a battle after their death, a mother younger than her child, a dead king who still governs, two rulers of one town at the same time. ${show("contradictions")}
 
-1. Give your characters their dates in the fields **Born** and **Died**, and places and organizations the dates of their founding and end. If your templates have no such fields yet, ${b(texts.contradicting.addFields)} on the page makes them.
-2. Link people to events with **took part in**, and events to places with **happened in**. Give the events their dates.
-3. Open ${b(texts.contradictions)}. Click a name to open its page, and correct there what is wrong.
+1. Open ${b(texts.contradictions)}. Below the list stand **${texts.contradicting.told.title}**: ages, births, deaths and foundings that Eä found in what you wrote, such as “Age: 25” or an event called “Death of Ada”.
+2. Look through them. Take away the tick where something is not right, or choose ${b(texts.contradicting.told.wrong)}. An age needs a year to count from, which you can change above the list.
+3. Press the button with the number of dates. They are written into the fields **Born**, **Died** and **Founded**, and compared at once. \`Ctrl+Z\` takes all of them back.
+4. Where a line says that something cannot be true, click the name to open its page, and correct what is wrong.
 
+- A date counted from an age is “about”, and has some years of room. The page says what it was counted from.
+- Link people to events with **took part in**, and events to places with **happened in**. Then the dates of events are compared too.
 - Some things are strange and still true, such as a ghost at a wedding. ${b(texts.contradicting.isRight)} takes a line off the list on this computer. The button below the list shows those again.
 - A date that is known only in part counts only if it cannot fit at all. A death in 250 and a feast in 250 are no contradiction.
-- Rumors, false texts and cancelled events are left out.
-- An age counts when it begins a line, such as “Age: 25”.
+- Rumors, false texts and cancelled events are left out. So is the death of somebody whose page tells that they came back to life.
+- A campaign offers only what the campaign itself says. What stands in the world is offered in the world.
 `,
   },
   {

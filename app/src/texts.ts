@@ -3,6 +3,7 @@ import type { Clash, GoesWith, Heading, Moved } from "./backend";
 import type { Setting, Value } from "./settings";
 
 /** What does not fit together: names, and dates in words. */
+const and = (names: string[]) => `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 type Clashing = { names: string[]; dates: string[]; years: number[]; link: string; lives: [boolean, boolean] };
 
 const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -1447,6 +1448,32 @@ export const texts = {
   contradicting: {
     text: "These dates and links cannot all be true. Click a name to open its page and correct it there. Nothing is changed by itself.",
     none: "No dates or links contradict each other.",
+    what: "This page finds what cannot be true in your story, before your players do. Each time you open it, it compares the dates and links of all pages. It only tells you, and changes nothing by itself. For example:",
+    examples: [
+      "Somebody died in 240, but took part in a battle in 250.",
+      "A mother is younger than her daughter.",
+      "Two people who are not related govern the same town at the same time.",
+    ],
+    told: {
+      title: "Dates your texts already tell",
+      text: "The more dates are known, the more can be compared. These were found in what you wrote. Only what is ticked is written into the fields of the pages, when you press the button.",
+      year: "The ages are from the year",
+      noYear: (count: number) =>
+        `${count === 1 ? "One page tells an age" : `${count} pages tell an age`}. Say in which year that was, and the year of birth can be counted.`,
+      facts: { begins: ["Founded", "Born"], ends: ["Ended", "Died"], dead: ["Ended", "Dead"], happened: ["Happened", "Happened"] },
+      oldIn: ([from, to]: [number, number], year: number) => `${from === to ? from : `${from} to ${to}`} years old in ${year}`,
+      fromEvent: (name: string) => `the event “${name}”`,
+      write: (count: number) => (count === 1 ? "Write 1 date" : `Write ${count} dates`),
+      written: (count: number) => (count === 1 ? "1 date was written." : `${count} dates were written.`),
+      takeBack: "Take it back",
+      changedSince: "Something else was changed since then. Ctrl+Z takes back one change after another.",
+      wrong: "Leave out",
+      showWrong: (count: number) => `Show ${count} that you left out`,
+      hideWrong: "Hide those that you left out",
+      inWorld: (count: number) =>
+        `The world's own texts tell ${count === 1 ? "one more date" : `${count} more dates`}. Open the world and choose Contradictions there to see ${count === 1 ? "it" : "them"}.`,
+      more: (count: number) => `Show more (${count})`,
+    },
     compared: (beginnings: number, ends: number, events: number, ages: number) =>
       `Compared: ${beginnings} ${beginnings === 1 ? "record" : "records"} with a date of birth or founding, ${ends} with a date of death or end, ${ages} with an age in the text, ${events} dated ${events === 1 ? "event" : "events"}, and the links between all of them.`,
     noFields: (templates: string) =>
@@ -1491,6 +1518,12 @@ export const texts = {
       made_before_maker: ({ names, dates: [maker, made], lives }) =>
         `Created ${names[0]} (${made}) before ${lives[0] ? "being born" : "it began"} (${maker}).`,
       circle_of_parents: ({ names }) => `Is their own ancestor: parent of ${names.join(", parent of ")}, who is a parent of this one again.`,
+      two_rulers: ({ names }) =>
+        `Is governed by ${and(names)} at the same time. If one came after the other, give the links their dates.`,
+      friend_and_enemy: ({ names }) =>
+        `Is a friend or ally of ${names[0]}, and an enemy too. If one came after the other, give the links their dates.`,
+      three_parents: ({ names }) => `Has ${names.length} parents: ${and(names)}.`,
+      two_birthplaces: ({ names }) => `Was born in ${and(names)}.`,
       circle_of_places: ({ names }) => `Lies in itself: in ${names.join(", in ")}, which is in this one again.`,
     } satisfies Record<Clash, (what: Clashing) => string>,
   },

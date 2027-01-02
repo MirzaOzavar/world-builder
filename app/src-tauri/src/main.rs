@@ -42,11 +42,11 @@ use tauri::{
 use update::{Check, Updates};
 use view::{Found, Named, Overview, PageView, Sent, TieView};
 use world_builder_core::{
-    Arrival, Audience, Body, CampaignMode, Choice, Chosen, Compared, Content, Depends, Draft,
-    DriveTransport, Error, FieldKind, Filed, FolderTransport, Heading, Home, Id, Joined, Lettering,
-    Month, NewRoad, Outcome, Passed, Period, PinOpens, PlayerCopy, Progress, Recovered,
-    RoadChanges, Scope, Source, Steps, Store, SystemClock, Today, Transport, Truth, Viewer,
-    Visibility, Wanted, Week, When, Writing, Written as Changed, new_section,
+    Approved, Arrival, Audience, Body, CampaignMode, Choice, Chosen, Compared, Content, Depends,
+    Draft, DriveTransport, Error, FieldKind, Filed, FolderTransport, Heading, Home, Id, Joined,
+    Lettering, Month, NewRoad, Offers, Outcome, Passed, Period, PinOpens, PlayerCopy, Progress,
+    Recovered, RoadChanges, Scope, Source, Steps, Store, SystemClock, Today, Transport, Truth,
+    Viewer, Visibility, Wanted, Week, When, Writing, Written as Changed, new_section,
 };
 
 type Answer<T> = Result<T, String>;
@@ -1223,6 +1223,19 @@ fn contradictions(app: State<App>, place: Id) -> Answer<Compared> {
     read(&app, |s| {
         s.view(s.scope_of(&place)?, Viewer::Owner)?.contradictions()
     })
+}
+
+/// Dates that the texts tell already, for the user to approve.
+#[tauri::command(async)]
+fn told(app: State<App>, place: Id, year: Option<i64>) -> Answer<Offers> {
+    read(&app, |s| {
+        s.view(s.scope_of(&place)?, Viewer::Owner)?.told(year)
+    })
+}
+
+#[tauri::command(async)]
+fn write_told(app: State<App>, place: Id, approved: Vec<Approved>) -> Answer<usize> {
+    write(&app, |s| s.write_told(s.scope_of(&place)?, &approved))
 }
 
 /// Gives the ready templates their fields for birth, death, founding and end.
@@ -2837,6 +2850,8 @@ fn main() {
             put_words_back,
             gaps,
             contradictions,
+            told,
+            write_told,
             add_date_fields,
             page,
             save_text,

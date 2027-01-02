@@ -659,6 +659,7 @@ Choose ${b(texts.calendar)} on the timeline of your world. Name the months, say 
 The box at the top right of the map shows the day of your story. ${show("today")}
 
 - Choose ${b(texts.setToday)} the first time. Then the arrows go one day on or back, and a click on the date opens the month.
+- To let more time pass, type a number at ${b(texts.advance)} below the month. It shows the date you will reach and the planned events whose day comes until then. The party stays where it is, and ${b(texts.undo)} takes all of it back.
 - The four signs below say whether it is morning, day, evening or night. Maps in 3D take their light from it.
 - What is on the timeline in the next days stands below the date.
 

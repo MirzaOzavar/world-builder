@@ -14,6 +14,7 @@ import Finding from "./coast-find?worker";
 import { fromFile as colorsFromFile, fromHex, toFile as colorsToFile, type Color } from "./colors";
 import { brushForest, plantForests, middleOf, takenBack, type Wanted } from "./forests";
 import { waysOf } from "./journey";
+import { dayText } from "./dates";
 import { daylight } from "./daylight";
 import { AS_CELL, BARE, CELL, cellsOf, CLEARED, FINEST, GROWN, isWood, PARTLY, PLANTED, SPARED, WOODS, woodAt, estimate, follow, fromFile, toFile, type Relief } from "./heights";
 import { TARGETS, type Target } from "./guide/targets";
@@ -7030,6 +7031,36 @@ async function steps() {
     await until("planned again", () => state().overview.today?.date.day === 4);
     await show();
     await until("planned on the timeline", () => says("The lantern feast").includes(texts.progress.planned));
+
+    // Many days at once, which tell before where they lead, over the end of the month.
+    const { calendar } = state().overview;
+    const advance = () => document.querySelector<HTMLFormElement>("#ask[open] .advance");
+    click("#today .day-now");
+    const count = (await until("the days to advance", advance)).querySelector("input")!;
+    const type = (value: string) => {
+      count.value = value;
+      count.dispatchEvent(new Event("input", { bubbles: true }));
+      return advance()!.textContent!;
+    };
+    equal(type("1").includes("The lantern feast"), true, "its day comes");
+    for (const wrong of ["0", "", "1.5"]) {
+      type(wrong);
+      equal(advance()!.querySelector("button")!.disabled, true, `not ${wrong || "nothing"}`);
+    }
+    const all = calendar.reduce((sum, m) => sum + m.days, 0);
+    equal(type(String(all)).includes(dayText({ year: 260, month: 7, day: 4 }, calendar)), true, "a year later");
+    const over = calendar[6].days;
+    equal(type(String(over)).includes(dayText({ year: 259, month: 8, day: 4 }, calendar)), true, "the date it will be");
+    submit("#ask .advance");
+    await until("a month later", () => {
+      const date = state().overview.today?.date;
+      return date?.month === 8 && date.day === 4 && document.querySelector(".undone")?.textContent?.includes(texts.haveHappened(1));
+    });
+    equal(dialog("ask").open, false, "the month is closed");
+    await undoChange();
+    await until("back in one step", () => state().overview.today?.date.month === 7 && state().overview.today?.date.day === 4);
+    await show();
+    await until("planned once more", () => says("The lantern feast").includes(texts.progress.planned));
 
     // A combat, when the last enemy falls.
     const combat = await backend.addCombat("The bridge in fog");

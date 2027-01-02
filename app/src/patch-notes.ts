@@ -29,6 +29,15 @@ export const NOTES: Note[] = [
     ],
   },
   {
+    version: "0.103.0",
+    date: "2027-01-02",
+    title: "Let many days pass at once",
+    added: [
+      "Advance … days: click the date at the top right of the map and type how many days pass.",
+      "Before you press it, you see the date you will reach and the planned events that will happen until then. Ctrl+Z takes it all back.",
+    ],
+  },
+  {
     version: "0.102.0",
     date: "2027-01-02",
     title: "Known Languages, and ready lists of D&D",

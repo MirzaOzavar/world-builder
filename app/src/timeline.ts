@@ -3,6 +3,7 @@ import { backend, type Calendar, type Overview, type Page, type Progress, type S
 import { dateInput, dayNumber, dayText, isWhole, modulo, NO_DATE, weekdayOf, whenText, type Day } from "./dates";
 import { $, ask, bin, button, labelled, make, withIcon } from "./dom";
 import type { FieldsOptions } from "./fields";
+import { byHeading, byKind, filterLine, type Filter } from "./filter";
 import { icon, paint, type Look } from "./look";
 import { detailsMark, eyeOf } from "./marks";
 import { control } from "./options";
@@ -210,11 +211,20 @@ function askLines(overview: Overview, waiting: WaitingLine[], change: Change) {
 
 export async function timelinePage(
   overview: Overview,
+  filter: Filter,
   open: (record: string) => void,
   change: Change,
   askDay: () => void,
 ): Promise<HTMLElement[]> {
-  const { events, outside, waiting } = await backend.timeline();
+  const { events: all, outside, waiting } = await backend.timeline();
+  const t = texts.filter;
+  const ways = [["hand", t.byHand, { color: "soft", sign: "pencil" }], ...Object.entries(SOURCES).map(([by, look]) => [by, texts.sources[by as Source["by"]][0], look])] as [string, string, Look][];
+  filter.show(backend.openPlace() ?? "", [
+    byHeading(overview, all.map((e) => [e.id, e.record])),
+    byKind("progress", t.allStates, Object.entries(texts.progress), all.map((e) => [e.id, e.progress])),
+    byKind("source", t.allWays, ways, all.map((e) => [e.id, e.source?.by ?? "hand"])),
+  ]);
+  const events = all.filter((e) => filter.passes(e.id));
   const buttons = make("div", "", "buttons");
   buttons.append(button(texts.newEvent, () => newEvent(overview, change), "main"));
   // The calendar belongs to the world.
@@ -238,7 +248,8 @@ export async function timelinePage(
     item.append(what);
     const same = (other: Row | undefined) => !!other && key(other) === key(event);
     const [before, after] = [events[i - 1], events[i + 1]];
-    if (same(before) || same(after)) {
+    // Among what is left out nobody sees where it would go.
+    if (events.length === all.length && (same(before) || same(after))) {
       const move = (sign: string, label: string, possible: boolean, to: () => string | null) => {
         const element = button(sign, () => change(() => backend.moveEvent(event.id, to())));
         element.setAttribute("aria-label", `${label}: ${event.name}`);
@@ -260,10 +271,12 @@ export async function timelinePage(
   });
   return [
     make("h1", texts.timeline),
-    ...(events.length ? [] : [make("p", texts.noEvents)]),
+    ...(all.length ? [] : [make("p", texts.noEvents)]),
     buttons,
     byItself(overview, waiting, change, askDay),
     ...lost,
+    filterLine(filter),
+    ...(all.length && !events.length ? [make("p", t.nothing)] : []),
     list,
   ];
 }

@@ -303,6 +303,32 @@ Choose the star beside the name on a page. The record then stands above the list
 `,
   },
   {
+    id: "filters",
+    title: "Filters: see only what you want",
+    sign: "filter",
+    words: "filter hide show only headings checklist categories too many tidy chaos sort by kind",
+    text: `
+${b(texts.filter.name)} opens the same checklist wherever a list can grow long:
+
+- the [network](network), in 2D and in 3D
+- the pins of a [map](pins)
+- ${b(texts.allRecordsShort)} on the left, with the small funnel beside it
+- the results of the search, the [timeline](timeline) and the trash
+- ${b(texts.gaps)}, and in a campaign ${b(texts.playersKnow)}
+
+## How to use it
+- The first row, such as ${b(texts.filter.allHeadings)}, ticks or unticks everything below it.
+- Rest the pointer on a row and choose ${b(texts.filter.only)} to see nothing else.
+- The arrow before a heading opens what is inside it, such as the settlements of an atlas.
+- A record that is under several headings is shown if one of them is ticked.
+- ${b(texts.filter.showAll)} brings everything back.
+
+While something is left out, the button is blue and tells how much you see. Nothing is deleted or changed by a filter, and the other computer and the players do not notice it.
+
+The network remembers your choice on this computer. The other places forget it when you close Eä, and the search with each new search.
+`,
+  },
+  {
     id: "ideas",
     title: "Notes, gaps and contradictions",
     sign: "note",
@@ -470,7 +496,7 @@ Countries, seas and mountains can have their names written over the map in large
 - To change a name later, right-click it or its pin and choose ${b(lettering.change)}. ${b(lettering.remove)} is there too.
 - When you come so close that a name would fill the window, it fades.
 
-Is the map too full? The list that says ${b(texts.allPins)} shows only pins of one kind. It appears once the map has different kinds.
+Is the map too full? ${b(texts.filter.name)} above it shows only the pins whose headings, templates or signs you tick. It appears once the map has different kinds. See [Filters](filters).
 `,
   },
   {
@@ -640,6 +666,11 @@ It has three views, all made from your [links](links):
 If you get lost, ${b(texts.resetCamera)} or the key \`R\` shows everything again, in 2D and in 3D. With the map beside it, \`R\` is for the one under the pointer.
 
 Click a dot or card to open its page. The network then moves to that record.
+
+## Too much at once?
+${b(texts.filter.name)} beside the views opens a list of your headings. Untick what you do not want to see, or rest the pointer on a heading and choose ${b(texts.filter.only)}. The arrow before a heading opens what is inside it. A record is shown if one of its headings is ticked, and the open page always is.
+
+The network remembers this on your computer, for each world and campaign, in 2D and in 3D. See [Filters](filters) for the other places.
 
 > Nobody in your family tree? Open a character, choose ${b(texts.addLink)}, and use “parent of” or “married to”. The tree draws itself.
 `,

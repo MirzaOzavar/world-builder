@@ -2801,6 +2801,7 @@ fn main() {
             combats::delete_combat,
             combats::step_combat,
             tables::random_tables,
+            tables::random_world,
             tables::save_random_table,
             tables::delete_random_table,
             combats::creatures,

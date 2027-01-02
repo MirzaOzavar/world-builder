@@ -4,9 +4,11 @@ import type { Content, Draft, RandomTable } from "../backend";
 import { texts } from "../texts";
 import { bestPlace, type FromUser, type Place } from "./kinds";
 import { LISTS } from "./lists";
-import { personName, READY_PEOPLES, settlementName } from "./names";
+import type { Memory } from "./memory";
+import { personName, READY_PEOPLES, settlementName, strangeName } from "./names";
 import { lowered } from "./same";
-import { capital, dice, lines, Writer, type Chance } from "./write";
+import type { FromWorld } from "./world";
+import { capital, dice, lines, withArticle, Writer, type Chance } from "./write";
 
 /** What the entries of a table are. `template` and the categories are of the records
  * that are made of them. */
@@ -24,29 +26,43 @@ export type Gives = keyof typeof GIVES;
 export const givesOf = ({ gives }: Pick<RandomTable, "gives">): Gives => (Object.hasOwn(GIVES, gives) ? (gives as Gives) : "other");
 
 /** One that comes with Eä. Those without `list` make their entries themselves. */
-export type Ready = { id: string; name: string; gives: Gives; list?: keyof typeof LISTS; roll: (writer: Writer, people: string) => string };
-const fromList = (list: keyof typeof LISTS) => (writer: Writer) => writer.say(`{${list}}`, (word) => forList(writer, word));
+export type Ready = { id: string; name: string; gives: Gives; list?: keyof typeof LISTS; roll: (writer: Writer, people: string, world?: FromWorld) => string };
+const fromList = (list: keyof typeof LISTS) => (writer: Writer, _people = "", world?: FromWorld) => writer.say(`{${list}}`, (word) => forList(writer, word, world));
 /** The words of the ready lists that are not lists themselves. */
-function forList(writer: Writer, word: string): string | undefined {
-  const person = () => personName(writer, writer.chance() < 0.5 ? "Human" : writer.one(READY_PEOPLES), writer.one(["woman", "man"]));
+function forList(writer: Writer, word: string, world?: FromWorld): string | undefined {
+  const person = () => {
+    const people = world?.anyPeople(writer, undefined, () => true) ?? (writer.chance() < 0.5 ? "Human" : writer.one(READY_PEOPLES));
+    const sex = writer.one(["woman", "man"] as const);
+    return world?.person(writer, people, sex) ?? personName(writer, people, sex);
+  };
+  const town = () => world?.place(writer) ?? settlementName(writer, "plains");
   if (word === "person") return person();
-  if (word === "town") return settlementName(writer, "plains");
-  if (word === "lastName") return person().split(" ")[1];
+  if (word === "firstName") return person().split(" ")[0];
+  if (word === "lastName") return person().split(" ").at(-1);
+  if (word === "town") return town();
+  if (word === "inn") return inTitle(writer.write("{innName}", (one) => forList(writer, one, world)));
+  if (word === "Town" || word === "Society" || word === "God" || word === "Land" || word === "Known") {
+    const found = world && writer.chance() < 0.65 ? world.mention(writer, word)?.name : undefined;
+    return found ?? { Town: town, Society: () => withArticle(writer.write("{society}")), Known: () => writer.write("{official}"), God: () => strangeName(writer), Land: () => strangeName(writer) }[word]();
+  }
   return undefined;
 }
-const inTitle = (name: string) => name.split(" ").map((w) => (w === "and" ? w : capital(w))).join(" ");
+const inTitle = (name: string) => name.split(" ").map((w, i) => (i && /^(and|of|the|in)$/.test(w) ? w : capital(w))).join(" ");
 
 export const READY: Ready[] = [
-  { id: "ready people", name: GIVES.people.name, gives: "people", roll: (writer, people) => personName(writer, people || writer.one(READY_PEOPLES), writer.one(["woman", "man"])) },
-  { id: "ready places", name: GIVES.places.name, gives: "places", roll: (writer) => settlementName(writer, writer.one(["coast", "river", "lake", "hills", "plains", "forest", "mountains", "marsh", "desert"])) },
-  { id: "ready taverns", name: GIVES.taverns.name, gives: "taverns", list: "innName", roll: (writer) => inTitle(fromList("innName")(writer)) },
+  { id: "ready people", name: GIVES.people.name, gives: "people", roll: (writer, people, world) => {
+    const [whose, sex] = [people || writer.one(READY_PEOPLES), writer.one(["woman", "man"] as const)];
+    return world?.person(writer, whose, sex) ?? personName(writer, whose, sex);
+  } },
+  { id: "ready places", name: GIVES.places.name, gives: "places", roll: (writer, _people, world) => world?.place(writer) ?? settlementName(writer, writer.one(["coast", "river", "lake", "hills", "plains", "forest", "mountains", "marsh", "desert"])) },
+  { id: "ready taverns", name: GIVES.taverns.name, gives: "taverns", list: "innName", roll: (writer, _people, world) => inTitle(fromList("innName")(writer, "", world)) },
   { id: "ready rumors", name: GIVES.rumors.name, gives: "rumors", list: "rumor", roll: fromList("rumor") },
   { id: "ready loot", name: GIVES.loot.name, gives: "loot", list: "loot", roll: fromList("loot") },
   { id: "ready road", name: GIVES.road.name, gives: "road", list: "road", roll: fromList("road") },
 ];
 
 /** What the entries of a ready table may hold that a table of the user knows by another name. */
-const AS_TABLE: Record<string, string> = { person: GIVES.people.name, town: GIVES.places.name };
+const AS_TABLE: Record<string, string> = { person: GIVES.people.name, town: GIVES.places.name, Town: GIVES.places.name };
 /** Entries for a table of the user that begins like this one. Dice and choices stay. */
 export function entriesOf({ list, gives, roll }: Ready, people: string): string {
   const writer = new Writer(LISTS);
@@ -75,8 +91,10 @@ export class Own implements FromUser {
     /** The table with the names of places: none for those of Eä, nothing for both. */
     private readonly places = "",
     private readonly chance: Chance = Math.random,
+    memory?: Memory,
+    private readonly world?: FromWorld,
   ) {
-    this.writer = new Writer(LISTS, chance);
+    this.writer = new Writer(LISTS, chance, memory);
   }
 
   of = (gives: Gives) => this.tables.filter((t) => t.gives === gives && lines(t.entries).length);
@@ -131,7 +149,7 @@ export class Own implements FromUser {
       const table = this.tables.find((t) => same(t.name, inside));
       if (table) return deep < DEEPEST ? this.roll(table, deep + 1) : "…";
       const ready = READY.find((r) => same(r.name, inside));
-      if (ready) return ready.roll(this.writer, "");
+      if (ready) return ready.roll(this.writer, "", this.world);
       if (inside.includes("|")) return this.writer.one(inside.split("|")).trim();
       return dice(inside.replace(/\s/g, ""), this.chance) ?? whole;
     });

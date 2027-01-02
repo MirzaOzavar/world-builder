@@ -64,3 +64,50 @@ fn tables_are_found_by_their_entries() {
     assert_eq!(found.len(), 1);
     assert_eq!((found[0].kind, &found[0].id), (MatchKind::RandomTable, &id));
 }
+
+#[test]
+fn the_generator_learns_who_lives_in_a_world_and_what_is_written_there() {
+    let mut s = setup();
+    let world = s.pc.create_world("Sample").unwrap();
+    let record = |id: &str, fields: [(&str, Content); 2], text: &str| DraftRecord {
+        id: id.into(),
+        name: id.into(),
+        template: Some("character".into()),
+        category: None,
+        other_names: vec![],
+        fields: fields.map(|(key, value)| (key.into(), value)).into(),
+        sections: vec![("Background".into(), text.into())],
+        tabs: vec![],
+    };
+    let text = |words: &str| Content::Text(words.into());
+    let draft = Draft {
+        records: vec![
+            record(
+                "odda",
+                [("species", text(" Dwarf ")), ("status", text("Dead"))],
+                "She keeps **every promise**, and therefore makes very few. Her son left.",
+            ),
+            record(
+                "pell",
+                [("species", text("Elf")), ("status", text("Alive"))],
+                "He knows her, and she knows him.",
+            ),
+        ],
+        links: vec![],
+    };
+    s.pc.add_draft(Scope::World(&world), &draft).unwrap();
+    let view = s.pc.view(Scope::World(&world), Viewer::Owner).unwrap();
+    let pieces = [
+        "Keeps every promise, and therefore makes very few.",
+        "Keeps every promise",
+        "Gives good advice and follows none of it.",
+    ];
+    let folk = view.folk(&pieces.map(String::from)).unwrap();
+    let mut species = folk.species.clone();
+    species.sort();
+    let known = |id: &str, name: &str| (id.to_string(), name.to_string());
+    assert_eq!(species, [known("odda", "Dwarf"), known("pell", "Elf")]);
+    assert_eq!((folk.women, folk.men), (vec!["odda".to_string()], vec![]));
+    assert_eq!(folk.dead, ["odda"]);
+    assert_eq!(folk.known, [true, false, false]);
+}

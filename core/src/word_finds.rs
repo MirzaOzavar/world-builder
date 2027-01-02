@@ -343,6 +343,13 @@ impl Known<'_> {
 
     /// Whether what follows leaves it to be said of the character, and not of "orc hunters".
     fn ends_well(&self, after: &[Token]) -> bool {
+        // "An elf and a dwarf came in"
+        let and = |t: &Token| t.is(&["and", "ve", "ile", "or"]);
+        if after.first().is_some_and(and)
+            && (1..after.len().min(4)).any(|i| self.at(&after[i..]).is_some())
+        {
+            return false;
+        }
         let next = after
             .iter()
             .position(|t| t.is_apart() || !(t.is(&AROUND) || t.is(&TRADES) || t.is_number()));
@@ -374,12 +381,7 @@ impl Known<'_> {
                     // "She was reborn" says something else.
                     _ => from == 1 && (article || close && t.plain != "reborn"),
                 };
-                // "An elf and a dwarf came in"
-                let several = after
-                    .first()
-                    .is_some_and(|t| t.is(&["and", "ve", "ile", "or"]))
-                    && (1..after.len().min(4)).any(|i| self.at(&after[i..]).is_some());
-                return (fits && !several && (ending || self.ends_well(after))).then_some(name);
+                return (fits && (ending || self.ends_well(after))).then_some(name);
             }
             article |= t.is(&["a", "an", "the", "bir"]);
             let other = t.link.is_some() || t.is(&ELSEWHERE) || t.is(&FAMILY);
@@ -402,11 +404,7 @@ impl Known<'_> {
                 .take_while(|t| t.is(&AROUND) || t.is_number())
                 .count();
             let (name, n, _) = self.at(&segment[around..])?;
-            let rest = &segment[around + n..];
-            let plain = rest
-                .iter()
-                .all(|t| t.is(&AROUND) || t.is(&TRADES) || t.is_number());
-            plain.then_some(name)
+            self.ends_well(&segment[around + n..]).then_some(name)
         };
         for (i, segment) in segments.iter().enumerate().take(4) {
             if i > 0 && segment[0].gap.contains([':', '=']) {
@@ -900,6 +898,11 @@ mod tests {
             ("- Ada Reed (human, 46)", "ada: Human"),
             ("[Ada](record:ada), yarı elf, demirci", "ada: Half-Elf"),
             ("Innkeeper: Ada Reed, a human woman", "ada: Human"),
+            (
+                "Innkeeper: Ada Reed, a half-elf woman who laughs a lot.",
+                "ada: Half-Elf",
+            ),
+            ("Ada Reed, human and elf friends", ""),
             ("| Ada Reed | Human | 46 |", "ada: Human"),
             ("## Borkan\nDwarf, 200", "borkan: Dwarf"),
             // Of somebody or something else.

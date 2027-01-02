@@ -178,11 +178,18 @@ function dateField(
   options: FieldsOptions,
 ): HTMLElement {
   const when = content?.type === "date" ? content.value : NO_DATE;
-  const { element, read } = dateInput(name, when.from, options.overview().calendar);
+  const { calendar } = options.overview();
+  const { element, read } = dateInput(name, when.from, calendar);
+  // What was counted from an age is not exact, and the three fields cannot say that.
+  const estimated = when.from && when.certainty === "estimated";
+  const note = make("small", estimated ? whenText(when, calendar) : "", "estimated");
   element.onchange = () => {
     const from = read();
-    save({ type: "date", value: { ...when, from, certainty: from ? "exact" : "unknown" } });
+    const own = estimated ? { ...when, to: null, words: "" } : when;
+    save({ type: "date", value: { ...own, from, certainty: from ? "exact" : "unknown" } });
+    note.remove();
   };
+  if (estimated) element.append(note);
   return element;
 }
 

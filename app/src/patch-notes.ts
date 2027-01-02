@@ -19,6 +19,19 @@ export type Note = {
 
 export const NOTES: Note[] = [
   {
+    version: "0.98.0",
+    date: "2027-01-02",
+    title: "Contradictions finds dates in your texts",
+    added: [
+      "“Contradictions” finds ages, births, deaths and foundings in what you wrote, such as “Age: 25”. You tick the right ones, and they are written into the fields and compared.",
+      "It also finds contradictions without any date: two rulers of one place, a friend who is an enemy too, more than two parents, or two places of birth.",
+    ],
+    changed: [
+      "When nothing is wrong, the page tells what it is for.",
+      "A date that is only estimated says so below its field, with what it was counted from.",
+    ],
+  },
+  {
     version: "0.97.0",
     date: "2027-01-02",
     title: "Notes after each update",

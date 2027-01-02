@@ -166,7 +166,8 @@ export type Clash =
   | "parent_is_younger" | "parent_is_too_young" | "parent_was_gone" | "ages_of_parent"
   | "event_after_end" | "event_before_beginning" | "place_was_gone" | "place_was_not_there"
   | "born_before_place" | "outside_of_whole" | "never_together" | "link_before_beginning" | "link_after_end"
-  | "still_leads" | "made_before_maker" | "circle_of_parents" | "circle_of_places";
+  | "still_leads" | "made_before_maker" | "circle_of_parents" | "circle_of_places"
+  | "two_rulers" | "friend_and_enemy" | "three_parents" | "two_birthplaces";
 export type Contradiction = {
   clash: Clash;
   about: Named;
@@ -185,6 +186,19 @@ export type Compared = {
   ages: number;
   without_fields: string[];
 };
+/** A date that a text tells and no field has yet. Nothing is written before the user approves it. */
+export type Offer = {
+  record: Named;
+  fact: "begins" | "ends" | "dead" | "happened";
+  lives: boolean;
+  when: When | null;
+  /** The youngest and the oldest age that the date was counted from. */
+  ages: [number, number] | null;
+  passage: string;
+  /** The event whose name says it. */
+  read_in: Named | null;
+};
+export type Offers = { offers: Offer[]; year: number | null; without_year: number; in_world: number };
 /** Something the campaign could make part of its world. */
 export type Proposal = {
   seal: string;
@@ -653,6 +667,9 @@ export const backend = {
   dependsOn: (record: string) => call<Depends>("depends_on", { record }),
   gaps: () => call<Gap[]>("gaps"),
   contradictions: () => call<Compared>("contradictions"),
+  told: (year: number | null) => call<Offers>("told", { year }),
+  /** Says how many of them were written. */
+  writeTold: (approved: { record: string; fact: Offer["fact"]; when: When | null }[]) => call<number>("write_told", { approved }),
   addDateFields: () => call<void>("add_date_fields"),
   similar: () => call<[Named, Named][]>("similar"),
   joinRecords: (keep: string, gone: string) => call<void>("join_records", { keep, gone }),

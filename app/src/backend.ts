@@ -338,6 +338,9 @@ export type WordList = "species" | "languages";
 /** `like` is the one of the list that is probably meant. */
 export type ListWord = { name: string; records: Named[]; like: string | null };
 /** `written` are on pages but not on the list, and `pages` are about one that is not on it. */
+/** A species or a language that a text tells of a character. `read_in` is the page that
+ * says it, if it is not the character's own. */
+export type WordFind = { record: Named; word: string; listed: boolean; passage: string; read_in: Named | null };
 export type WordListPage = { field: string | null; listed: ListWord[]; written: ListWord[]; pages: string[] };
 export type Calendar = { name: string; days: number }[];
 /** Without names there are no weekdays. `first` is the one of the first day of the year 1. */
@@ -683,6 +686,9 @@ export const backend = {
   told: (year: number | null) => call<Offers>("told", { year }),
   /** Says how many of them were written. */
   writeTold: (approved: { record: string; fact: Offer["fact"]; when: When | null }[]) => call<number>("write_told", { approved }),
+  /** `ready` are words that are known without being on the list. */
+  toldWords: (list: WordList, ready: string[]) => call<{ offers: WordFind[]; in_world: number }>("told_words", { list, ready }),
+  writeFoundWords: (list: WordList, approved: [string, string][]) => call<number>("write_found_words", { list, approved }),
   wordListPage: (list: WordList) => call<WordListPage>("word_list_page", { list }),
   /** `changes` are what characters have now, and what instead. Says how many changed. */
   changeWordList: (list: WordList, add: string[], remove: string[] = [], changes: [string, string][] = []) =>

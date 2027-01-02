@@ -1118,6 +1118,26 @@ export const texts = {
       newOneTitle: "Name of the language",
       forget: (name: string) => `No longer knows ${name}`,
     },
+    found: {
+      title: "Found in your texts",
+      on: "On the page ",
+      isNew: "Not on the list yet. It is put there too.",
+      elsewhere: "Your texts also tell this of characters: ",
+      species: {
+        text: "Your texts say this about characters without a species. Only what is ticked is written into Species, when you press the button.",
+        write: (count: number) => (count === 1 ? "Write 1 species" : `Write ${count} species`),
+        written: (count: number) => (count === 1 ? "1 character has a species now." : `${count} characters have a species now.`),
+        open: (count: number) => `${count} species`,
+      },
+      languages: {
+        text: "Your texts say that these characters know a language. Only what is ticked is written into Known Languages, when you press the button.",
+        write: (count: number) => (count === 1 ? "Write 1 language" : `Write ${count} languages`),
+        written: (count: number) => (count === 1 ? "1 language was written." : `${count} languages were written.`),
+        open: (count: number) => `${count} ${count === 1 ? "language" : "languages"}`,
+      },
+      inWorld: (count: number) =>
+        `The world's own texts tell ${count === 1 ? "one more" : `${count} more`}. Open the world and this page there to see ${count === 1 ? "it" : "them"}.`,
+    },
     list: (count: number) => (count ? `On the list: ${count}` : "The list"),
     several: "Add several…",
     severalText: "One on each line. Those that are on the list already are not added twice.",

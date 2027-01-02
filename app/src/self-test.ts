@@ -7908,6 +7908,43 @@ async function steps() {
     await backend.removeRecords([id]);
     await backend.changeWordList("languages", [], ["Tidespeech", "Old Reed"]);
   });
+  await check("species and languages that the texts tell are offered, and written when approved", async () => {
+    const t = texts.wordLists.found;
+    const character = (await backend.templates()).find((x) => x.name === "Character")!;
+    const [isk, dol] = [await backend.addRecord("Ferrywoman Isk", character.id), await backend.addRecord("Dol the Quiet", character.id)];
+    await backend.saveText(await backend.addSection(isk, "Notes"), "Halfling, 46. Speaks Draconic. Dol the Quiet is a goblin. Her brother is an orc.");
+    const page = async (list: "species" | "languages") => {
+      document.querySelector<HTMLElement>(`#found-words button:nth-of-type(${list === "species" ? 1 : 2})`)!.click();
+      await until("the list", () => heading() === texts.wordLists[list].title);
+    };
+    const rows = () =>
+      [...document.querySelectorAll(".found-words li:not(.right)")].map((li) => `${li.querySelector(".named")!.textContent}: ${li.querySelector("b")!.textContent}`);
+    const value = async (id: string, name: string) => (await backend.page(id)).fields.find((f) => f.name === name)!.values.map((v) => v.content.value);
+    click("#contradictions");
+    await until("how many there are", () => document.getElementById("found-words"));
+    await page("species");
+    equal(rows(), ["Dol the Quiet: Goblin", "Ferrywoman Isk: Halfling"], "the species");
+    document.querySelector<HTMLElement>(".found-words li .quiet")!.click();
+    await until("one is left out", () => rows().length === 1);
+    equal(await value(isk, "Species"), [], "nothing was written yet");
+    click("#write-told");
+    await until("written", () => !rows().length);
+    equal([await value(isk, "Species"), await value(dol, "Species")], [["Halfling"], []], "only what was approved");
+    equal(state().overview.species!.listed.includes("Halfling"), true, "the list has it");
+    document.querySelector<HTMLElement>(".undone button")!.click();
+    await until("taken back", () => rows().length === 1);
+    equal(await value(isk, "Species"), [], "as before");
+    click("#contradictions");
+    await until("how many there are", () => document.getElementById("found-words"));
+    await page("languages");
+    equal(rows(), ["Ferrywoman Isk: Draconic"], "the language");
+    equal(document.querySelector("#write-told")!.textContent, t.languages.write(1), "the button");
+    click("#write-told");
+    await until("written", () => !document.querySelector(".found-words"));
+    equal(await value(isk, "Known Languages"), ["Draconic"], "she knows it");
+    await backend.removeRecords([isk, dol]);
+    await backend.changeWordList("languages", [], ["Draconic"]);
+  });
   const sample = state().worlds.find((w) => w.name === "Sample World")!.id;
   await network();
   await charts();

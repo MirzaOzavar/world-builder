@@ -46,8 +46,8 @@ use world_builder_core::{
     Draft, DriveTransport, Error, FieldKind, Filed, FolderTransport, Heading, Home, Id, Joined,
     Lettering, Month, NewRoad, Offers, Outcome, Passed, Period, PinOpens, PlayerCopy, Progress,
     Recovered, RoadChanges, Scope, Source, Steps, Store, SystemClock, Today, Transport, Truth,
-    Viewer, Visibility, Wanted, Week, When, WordList, WordListPage, Writing, Written as Changed,
-    new_section,
+    Viewer, Visibility, Wanted, Week, When, WordFinds, WordList, WordListPage, Writing,
+    Written as Changed, new_section,
 };
 
 type Answer<T> = Result<T, String>;
@@ -1243,6 +1243,29 @@ fn word_list_page(app: State<App>, place: Id, list: WordList) -> Answer<WordList
     })
 }
 
+/// Species or languages that the texts tell of characters. `ready` are words that are
+/// known without being on the list.
+#[tauri::command(async)]
+fn told_words(app: State<App>, place: Id, list: WordList, ready: Vec<String>) -> Answer<WordFinds> {
+    read(&app, |s| {
+        s.view(s.scope_of(&place)?, Viewer::Owner)?
+            .told_words(list, &ready)
+    })
+}
+
+/// Answers how many were written.
+#[tauri::command(async)]
+fn write_found_words(
+    app: State<App>,
+    place: Id,
+    list: WordList,
+    approved: Vec<(Id, String)>,
+) -> Answer<usize> {
+    write(&app, |s| {
+        s.write_found_words(s.scope_of(&place)?, list, &approved)
+    })
+}
+
 /// Says how many pages changed.
 #[tauri::command(async)]
 fn change_word_list(
@@ -1263,6 +1286,7 @@ fn change_word_list(
 fn add_languages(app: State<App>, place: Id, record: Id, names: Vec<String>) -> Answer<()> {
     write(&app, |s| {
         s.add_languages(s.scope_of(&place)?, &record, &names)
+            .map(|_| ())
     })
 }
 
@@ -2895,6 +2919,8 @@ fn main() {
             told,
             write_told,
             word_list_page,
+            told_words,
+            write_found_words,
             change_word_list,
             add_languages,
             add_languages_field,

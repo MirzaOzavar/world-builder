@@ -301,3 +301,84 @@ fn an_older_world_gets_the_field_for_languages_once() {
     let view = s.pc.view(Scope::World(old), Viewer::Owner).unwrap();
     assert!(view.word_list(WordList::Languages).unwrap().is_some());
 }
+
+fn finds(s: &Store, scope: Scope, which: WordList) -> Vec<(String, String, bool, bool)> {
+    let found = s.view(scope, Viewer::Owner).unwrap();
+    let found = found.told_words(which, &strings(["Elf", "Human", "Elvish"]));
+    let rows = found.unwrap().offers.into_iter();
+    rows.map(|o| (o.record.name, o.word, o.listed, o.read_in.is_some()))
+        .collect()
+}
+
+#[test]
+fn what_texts_tell_is_offered_and_written_only_when_approved() {
+    use WordList::{Languages, Species};
+    let row = |name: &str, word: &str, listed, elsewhere| {
+        (name.to_string(), word.to_string(), listed, elsewhere)
+    };
+    let mut s = setup();
+    let world = s.pc.create_world("Sample").unwrap();
+    let here = Scope::World(&world);
+    let ada = add(&mut s.pc, here, "Ada Reed", "");
+    let bo = add(&mut s.pc, here, "Bo Reed", "Human");
+    let cem = add(&mut s.pc, here, "Cem Reed", "");
+    let inn = s.pc.add(record(&world, "The Inn")).unwrap();
+    let text = "Elf, 120. Speaks Elvish and [Bo](record:x) likes her.";
+    s.pc.add(section(&ada, "", text)).unwrap();
+    s.pc.add(section(&bo, "", "He is an elf.")).unwrap();
+    s.pc.add(section(&inn, "", "Innkeeper: Cem Reed, human, 46."))
+        .unwrap();
+    // A rumor tells nothing.
+    let mut rumor = section(&cem, "", "Languages: Elvish");
+    if let Body::Section { truth, .. } = &mut rumor {
+        *truth = Truth::Rumor;
+    }
+    s.pc.add(rumor).unwrap();
+    let list = strings(["ELF"]);
+    s.pc.change_word_list(here, Species, &list, &[], &[])
+        .unwrap();
+
+    let species = [
+        row("Ada Reed", "ELF", true, false),
+        row("Cem Reed", "Human", false, true),
+    ];
+    assert_eq!(finds(&s.pc, here, Species), species);
+    assert_eq!(
+        finds(&s.pc, here, Languages),
+        [row("Ada Reed", "Elvish", false, false)]
+    );
+
+    // A campaign offers only what is its own, and says that there is more.
+    let mode = CampaignMode::KeepDifferences;
+    let campaign = s.pc.create_campaign(&world, "Road", mode).unwrap();
+    let road =
+        s.pc.view(Scope::Campaign(&campaign), Viewer::Owner)
+            .unwrap();
+    let there = road.told_words(Species, &strings(["Human"])).unwrap();
+    assert_eq!((there.offers.len(), there.in_world), (0, 2));
+
+    let approved = [
+        (ada.clone(), "ELF".into()),
+        (cem.clone(), "Human".into()),
+        (bo.clone(), "ELF".into()),
+    ];
+    assert_eq!(
+        s.pc.write_found_words(here, Species, &approved).unwrap(),
+        2,
+        "one has a species already"
+    );
+    let approved = [(ada.clone(), "Elvish".into()), (ada, "elvish".into())];
+    assert_eq!(
+        s.pc.write_found_words(here, Languages, &approved).unwrap(),
+        1
+    );
+    let all = s.pc.view(here, Viewer::Owner).unwrap().species().unwrap();
+    assert_eq!((all[&bo].as_str(), all[&cem].as_str()), ("Human", "Human"));
+    let names = |which| {
+        let view = s.pc.view(here, Viewer::Owner).unwrap();
+        view.word_list(which).unwrap().unwrap().1
+    };
+    assert_eq!(names(Species), ["ELF", "Human"]);
+    assert_eq!(names(Languages), ["Elvish"]);
+    assert!(finds(&s.pc, here, Species).is_empty() && finds(&s.pc, here, Languages).is_empty());
+}

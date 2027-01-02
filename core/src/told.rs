@@ -73,11 +73,13 @@ pub struct Approved {
 
 /// A word in its plain form, and in lower case: "öldü" (died) and "oldu" (became) are
 /// the same in plain letters.
-struct Word {
-    plain: String,
-    lower: String,
+pub(crate) struct Word {
+    pub plain: String,
+    pub lower: String,
+    /// As it was written.
+    pub raw: String,
     /// What stands before it, after the word before.
-    gap: String,
+    pub gap: String,
 }
 
 impl Word {
@@ -89,7 +91,7 @@ impl Word {
             .flatten()
     }
 
-    fn is(&self, one_of: &[&str]) -> bool {
+    pub fn is(&self, one_of: &[&str]) -> bool {
         one_of.contains(&self.plain.as_str())
     }
 
@@ -99,7 +101,7 @@ impl Word {
 }
 
 /// The words of a sentence. Letters and digits are kept apart: "40s" and "259'da" are two.
-fn words_of(text: &str) -> Vec<Word> {
+pub(crate) fn words_of(text: &str) -> Vec<Word> {
     let mut words: Vec<Word> = vec![];
     let mut gap = String::new();
     let mut word = String::new();
@@ -108,9 +110,9 @@ fn words_of(text: &str) -> Vec<Word> {
             words.push(Word {
                 plain: plain(word),
                 lower: lower(word),
+                raw: std::mem::take(word),
                 gap: std::mem::take(gap),
             });
-            word.clear();
         }
     };
     for c in text.chars() {
@@ -132,20 +134,22 @@ fn words_of(text: &str) -> Vec<Word> {
 
 /// The sentences of a text, and the cells of its tables.
 fn sentences(text: &str) -> impl Iterator<Item = &str> {
-    text.split(['\n', '|']).flat_map(|line| {
-        let mut rest = line;
-        std::iter::from_fn(move || {
-            if rest.is_empty() {
-                return None;
-            }
-            let end = rest.char_indices().find(|(i, c)| {
-                matches!(c, '.' | '!' | '?' | ';')
-                    && rest[i + 1..].chars().next().is_none_or(char::is_whitespace)
-            });
-            let (one, after) = rest.split_at(end.map_or(rest.len(), |(i, _)| i + 1));
-            rest = after;
-            Some(one)
-        })
+    text.split(['\n', '|']).flat_map(in_sentences)
+}
+
+pub(crate) fn in_sentences(line: &str) -> impl Iterator<Item = &str> {
+    let mut rest = line;
+    std::iter::from_fn(move || {
+        if rest.is_empty() {
+            return None;
+        }
+        let end = rest.char_indices().find(|(i, c)| {
+            matches!(c, '.' | '!' | '?' | ';')
+                && rest[i + 1..].chars().next().is_none_or(char::is_whitespace)
+        });
+        let (one, after) = rest.split_at(end.map_or(rest.len(), |(i, _)| i + 1));
+        rest = after;
+        Some(one)
     })
 }
 
@@ -363,7 +367,7 @@ fn is_back(text: &str) -> bool {
 
 /// Somebody else's birth or death, told on this page.
 #[rustfmt::skip]
-const FAMILY: [&str; 40] = [
+pub(crate) const FAMILY: [&str; 40] = [
     "father", "mother", "parents", "brother", "sister", "son", "daughter", "wife", "husband", "child", "children",
     "uncle", "aunt", "grandfather", "grandmother", "friend", "king", "queen", "twin", "family",
     "babasi", "annesi", "kardesi", "agabeyi", "ablasi", "oglu", "kizi", "esi", "karisi", "kocasi", "cocugu", "cocuklari",
@@ -454,7 +458,7 @@ fn lifespan(text: &str) -> Option<(i64, i64)> {
 }
 
 /// The part of a sentence to show, without the signs of its formatting.
-fn passage(text: &str) -> String {
+pub(crate) fn passage(text: &str) -> String {
     let words = crate::index::in_words(text).replace(['*', '#', '`'], "");
     let words = words.trim_matches(|c: char| c.is_whitespace() || matches!(c, '-' | '•' | '>'));
     let mut short: String = words.chars().take(PASSAGE).collect();
@@ -935,7 +939,7 @@ impl View<'_> {
 
     /// In a campaign, whether something is the world's and not the campaign's own. What
     /// the world says is not written into a campaign as if it were different there.
-    fn is_of_world(&self, shown: &Shown) -> bool {
+    pub(crate) fn is_of_world(&self, shown: &Shown) -> bool {
         self.campaign().is_some() && matches!(shown.mark, Mark::World | Mark::From(_))
     }
 

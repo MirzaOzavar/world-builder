@@ -9,6 +9,7 @@ import { leads } from "./preview";
 import { READY } from "./ready-words";
 import { texts } from "./texts";
 import { offerUndo, say } from "./undo";
+import { foundWords } from "./word-finds";
 
 type Options = {
   list: WordList;
@@ -34,12 +35,12 @@ const keyOf = ({ list }: Options, name: string) => `${list} ${name}`;
 export async function wordListPage(options: Options): Promise<HTMLElement[]> {
   const { list: which } = options;
   const t = texts.wordLists[which];
-  const { field, listed, written, pages } = await backend.wordListPage(which);
+  const [{ field, listed, written, pages }, found] = await Promise.all([backend.wordListPage(which), foundWords(which, options)]);
   const title = make("h1", t.title);
   if (!field) return [title, make("p", t.noField)];
   const { campaign } = options.overview();
   const area = make("section", "", "word-list");
-  area.append(make("p", t.text));
+  area.append(make("p", t.text), ...found);
   if (written.length) area.append(...byHand(written, listed, options));
 
   area.append(make("h2", texts.wordLists.list(listed.length)));

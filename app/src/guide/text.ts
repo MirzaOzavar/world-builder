@@ -269,6 +269,7 @@ A character has one ${b("Species")} and any number of ${b("Known Languages")}. B
 2. ${b(texts.wordLists.openList)} in the same field opens the whole list. You also find it in ${b(texts.templates)}, beside the field of Character.
 3. There ${b(texts.wordLists.several)} takes many names at once, one on each line. One button adds the usual ones of D&D. While a list is empty, the field itself offers that too.
 4. ${b(texts.wordLists.byHand)} shows what stands on pages but not on the list. Say for each what it means, and choose ${b("Apply")}. Nothing changes before that, and ${b(texts.contradicting.told.takeBack)} undoes all of it.
+5. ${b(texts.wordLists.found.title)} appears there when a note tells it already, such as “Human, 46, farmer”, “She is an old elf” or “Languages: Common, Elvish”. It can stand on the character's own page, or on another one in a sentence that begins with the character's name. Untick what you do not want and press the button. ${b(texts.contradicting.told.wrong)} is for what was read wrongly: it does not come back. Rumors are not read. ${b(texts.contradictions)} tells how many are waiting.
 
 ${b(texts.rename)} gives a word another name on the list and on all characters. The eye beside a language shows it to players. To see only the characters of one species, use the [filter](filters).
 

@@ -1,6 +1,6 @@
 // Dates that the texts tell already, such as an age: they are found in the core, and
 // written into the fields only after the user approved them.
-import { backend, type Offer, type Overview } from "./backend";
+import { backend, type Named, type Offer, type Overview } from "./backend";
 import { whenText } from "./dates";
 import { button, labelled, make } from "./dom";
 import { lookOf, paint } from "./look";
@@ -21,7 +21,12 @@ const SHOWN = 100;
 /** What the user left out, on this computer. It comes back when the text says something else. */
 const LEFT_OUT = "dates left out";
 const key = ({ record, fact, passage }: Offer) => JSON.stringify([record.id, fact, passage]);
-const leftOut = () => new Set<string>(JSON.parse(localStorage.getItem(LEFT_OUT) ?? "[]"));
+/** Those of a list that the user did not leave out. */
+export const notLeftOut = <T>(all: T[], store: string, key: (offer: T) => string) => {
+  const out = leftOut(store);
+  return all.filter((o) => !out.has(key(o)));
+};
+const leftOut = (store: string) => new Set<string>(JSON.parse(localStorage.getItem(store) ?? "[]"));
 
 /** In which year the ages are true, for each world and campaign where the user said so. */
 const YEARS = "years of the ages";
@@ -35,9 +40,7 @@ const unticked = new Set<string>();
 export async function toldDates(options: Options): Promise<HTMLElement[]> {
   const place = backend.openPlace()!;
   const { offers: all, year, without_year, in_world } = await backend.told(years()[place] ?? null);
-  const out = leftOut();
-  const offers = all.filter((o) => !out.has(key(o)));
-  const hidden = all.filter((o) => out.has(key(o)));
+  const offers = notLeftOut(all, LEFT_OUT, key);
   const more = in_world ? [make("p", t.inWorld(in_world), "compared")] : [];
   if (!all.length && !without_year) return more;
 
@@ -47,43 +50,75 @@ export async function toldDates(options: Options): Promise<HTMLElement[]> {
   if (without_year) area.append(make("p", t.noYear(without_year)));
   if (without_year || all.some((o) => o.ages)) area.append(yearOf(place, year, options));
 
+  area.append(
+    ...approving(all, options, {
+      key,
+      store: LEFT_OUT,
+      words: t,
+      says: ({ fact, lives, when, passage, read_in }) => [
+        make("b", t.facts[fact][Number(lives)] + (when ? ` ${whenText({ ...when, words: "" }, options.overview().calendar)}` : "")),
+        read_in ? make("span", t.fromEvent(read_in.name), "from") : make("q", passage),
+      ],
+      write: (chosen) => backend.writeTold(chosen.map((o) => ({ record: o.record.id, fact: o.fact, when: dated(o, year) }))),
+    }),
+  );
+  area.append(...more);
+  return [area];
+}
+
+type Offered<T> = {
+  /** What is remembered of one that was left out. */
+  key: (offer: T) => string;
+  /** Under which name they are kept on this computer. */
+  store: string;
+  words: Pick<typeof t, "takeBack" | "wrong" | "more" | "showWrong" | "hideWrong"> & Record<"write" | "written", (count: number) => string>;
+  says: (offer: T) => HTMLElement[];
+  /** Answers how many were written. */
+  write: (chosen: T[]) => Promise<number>;
+};
+
+/** What was read from texts, each with a box to tick. Only what is ticked is written, by
+ * one button, and can be taken back at once. */
+export function approving<T extends { record: Named }>(all: T[], options: Options, { key, store, words, says, write }: Offered<T>): HTMLElement[] {
+  const offers = notLeftOut(all, store, key);
+  const hidden = all.filter((o) => !offers.includes(o));
   const on = () => offers.filter((o) => !unticked.has(key(o)));
-  const write = button("", () => {
-    const approved = on().map((o) => ({ record: o.record.id, fact: o.fact, when: dated(o, year) }));
+  const go = button("", () => {
+    const chosen = on();
     options.change(async () => {
-      const count = await backend.writeTold(approved);
+      const count = await write(chosen);
       const then = await backend.stepsNow();
       // The line stays for a while, and the last change may be another one by then.
       const back = async () =>
         (await backend.stepsNow()) === then ? options.takeBack() : say(t.changedSince);
-      offerUndo(t.written(count), () => void back(), t.takeBack);
+      offerUndo(words.written(count), () => void back(), words.takeBack);
     });
   }, "main");
-  write.id = "write-told";
+  go.id = "write-told";
   const everything = tick(make("span", texts.tickAll), (ticked) => {
     for (const offer of offers) ticked ? unticked.delete(key(offer)) : unticked.add(key(offer));
     count();
   });
-  const boxes = new Map<Offer, HTMLInputElement>();
+  const boxes = new Map<T, HTMLInputElement>();
   const count = () => {
     const chosen = on().length;
     for (const [offer, box] of boxes) box.checked = !unticked.has(key(offer));
     everything.box.checked = chosen === offers.length;
     everything.box.indeterminate = chosen > 0 && chosen < offers.length;
-    write.textContent = t.write(chosen);
-    write.disabled = !chosen;
+    go.textContent = words.write(chosen);
+    go.disabled = !chosen;
   };
 
-  const leave = (offer: Offer, leaves: boolean) =>
+  const leave = (offer: T, leaves: boolean) =>
     options.change(async () => {
-      const now = leftOut();
+      const now = leftOut(store);
       if (leaves) now.add(key(offer));
       else now.delete(key(offer));
-      localStorage.setItem(LEFT_OUT, JSON.stringify([...now]));
+      localStorage.setItem(store, JSON.stringify([...now]));
     });
-  const row = (offer: Offer, left = false) => {
-    const item = paint(make("li", "", left ? "right" : ""), lookOf(offer.record.id));
-    const { record, fact, lives } = offer;
+  const row = (offer: T, left = false) => {
+    const { record } = offer;
+    const item = paint(make("li", "", left ? "right" : ""), lookOf(record.id));
     if (!left) {
       const { box, label } = tick(make("span"), (ticked) => {
         ticked ? unticked.delete(key(offer)) : unticked.add(key(offer));
@@ -93,49 +128,43 @@ export async function toldDates(options: Options): Promise<HTMLElement[]> {
       boxes.set(offer, box);
       item.append(label);
     }
-    const when = offer.when ? ` ${whenText({ ...offer.when, words: "" }, options.overview().calendar)}` : "";
-    const says = make("span", "", "says");
-    says.append(
-      leads(record.id, button(record.name, () => options.openRecord(record.id), "named")),
-      make("b", t.facts[fact][Number(lives)] + when),
-      make("q", offer.passage),
-    );
-    if (offer.read_in) says.lastElementChild!.replaceWith(make("span", t.fromEvent(offer.read_in.name), "from"));
-    item.append(says, button(left ? texts.contradicting.notRight : t.wrong, () => leave(offer, !left), "quiet"));
+    const all = make("span", "", "says");
+    all.append(leads(record.id, button(record.name, () => options.openRecord(record.id), "named")), ...says(offer));
+    item.append(all, button(left ? texts.contradicting.notRight : words.wrong, () => leave(offer, !left), "quiet"));
     return item;
   };
 
+  const content: HTMLElement[] = [];
   const list = make("ul", "", "told-dates");
   // More are drawn when they are asked for. All of them count.
   let drawn = 0;
   const next = button("", () => {
     list.append(...offers.slice(drawn, (drawn += SHOWN)).map((o) => row(o)));
     next.hidden = drawn >= offers.length;
-    next.textContent = t.more(offers.length - drawn);
+    next.textContent = words.more(offers.length - drawn);
     count();
   }, "more-results");
   next.click();
   if (offers.length) {
     const bar = make("div", "", "replace-bar");
-    bar.append(everything.label, make("span", "", "counts"), write);
-    area.append(bar, list, next);
+    bar.append(everything.label, make("span", "", "counts"), go);
+    content.push(bar, list, next);
   }
   if (hidden.length) {
-    const turn = button(withLeftOut ? t.hideWrong : t.showWrong(hidden.length), () =>
+    const turn = button(withLeftOut ? words.hideWrong : words.showWrong(hidden.length), () =>
       options.change(async () => {
         withLeftOut = !withLeftOut;
       }),
     );
     turn.id = "left-out";
-    area.append(turn);
+    content.push(turn);
     if (withLeftOut) {
       const gone = make("ul", "", "told-dates");
       gone.append(...hidden.map((o) => row(o, true)));
-      area.append(gone);
+      content.push(gone);
     }
   }
-  area.append(...more);
-  return [area];
+  return content;
 }
 
 /** The date as it is written, with what it was counted from, so that the page tells it later. */

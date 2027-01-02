@@ -6,12 +6,15 @@ import { button, make } from "./dom";
 import { lookOf, paint } from "./look";
 import { leads } from "./preview";
 import { texts } from "./texts";
+import { toldDates } from "./told";
 
 type Options = {
   overview: () => Overview;
   openRecord: (id: string) => void;
   /** Does it, then draws this page anew. */
   change: (work: () => Promise<unknown>) => void;
+  /** Takes back the last change. */
+  takeBack: () => void;
 };
 
 const t = texts.contradicting;
@@ -31,7 +34,7 @@ const SHOWN = 100;
 let withRight = false;
 
 export async function contradictionsPage(options: Options): Promise<HTMLElement[]> {
-  const compared = await backend.contradictions();
+  const [compared, told] = await Promise.all([backend.contradictions(), toldDates(options)]);
   const known = right();
   const open = compared.found.filter((c) => !known.has(key(c)));
   const settled = compared.found.length - open.length;
@@ -46,8 +49,15 @@ export async function contradictionsPage(options: Options): Promise<HTMLElement[
   const content: HTMLElement[] = [
     make("h1", texts.contradictions),
     make("p", open.length ? t.text : t.none),
-    make("p", t.compared(beginnings, ends, events, ages), "compared"),
   ];
+  if (!open.length) {
+    const examples = make("ul");
+    examples.append(...t.examples.map((one) => make("li", one)));
+    const why = make("div", "", "why");
+    why.append(make("p", t.what), examples);
+    content.push(why);
+  }
+  content.push(make("p", t.compared(beginnings, ends, events, ages), "compared"));
   if (compared.without_fields.length) {
     const offer = make("div", "", "offer");
     offer.id = "date-fields";
@@ -68,6 +78,7 @@ export async function contradictionsPage(options: Options): Promise<HTMLElement[
     turn.id = "right-ones";
     content.push(turn);
   }
+  content.push(...told);
   return content;
 }
 

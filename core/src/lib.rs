@@ -35,6 +35,7 @@ mod term;
 mod things;
 mod timeline;
 mod today;
+mod told;
 pub mod transport;
 pub mod turkish;
 mod undo;
@@ -74,6 +75,7 @@ pub use sync::{Choice, Computer, Outcome, Question, Side, SyncStatus};
 pub use things::{Match, MatchKind};
 pub use timeline::EventRow;
 pub use today::{Near, Today};
+pub use told::{Approved, Fact, Offer, Offers};
 pub use transport::{FileKind, FolderTransport, Transport};
 pub use undo::{Moved, Steps, Written};
 pub use view::{

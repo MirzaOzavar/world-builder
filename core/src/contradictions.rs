@@ -58,6 +58,12 @@ pub enum Clash {
     CircleOfParents,
     /// A place lies in itself.
     CircleOfPlaces,
+    /// A place with several rulers at the same time, who are not of one family.
+    TwoRulers,
+    FriendAndEnemy,
+    ThreeParents,
+    /// Born in two places, neither of which lies in the other.
+    TwoBirthplaces,
 }
 
 /// A date for the screen. `to` is only there if it is another one.
@@ -99,7 +105,7 @@ pub struct Compared {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Role {
+pub(crate) enum Role {
     /// Of something that lives, or of anything else.
     Begin(bool),
     End(bool),
@@ -120,11 +126,15 @@ const ROLES: [(Role, &[&str]); 6] = [
 const ALIVE: [&str; 5] = ["alive", "living", "hayatta", "yasiyor", "canli"];
 const DEAD: [&str; 6] = ["dead", "deceased", "killed", "olu", "oldu", "olmus"];
 
-fn role_of(name: &str) -> Option<Role> {
+pub(crate) fn role_of(name: &str) -> Option<Role> {
     let name = plain(name);
     let name = name.trim().trim_end_matches(':');
     let known = ROLES.iter().find(|(_, names)| names.contains(&name));
     known.map(|(role, _)| *role)
+}
+
+pub(crate) fn is_dead(status: &str) -> bool {
+    DEAD.contains(&plain(status.trim()).as_str())
 }
 
 /// Whether it is usual that a field has no value: most of what there is has not ended.
@@ -196,28 +206,34 @@ impl Span {
 
 /// What is known about the time of a record.
 #[derive(Default)]
-struct Life {
+pub(crate) struct Life {
     begins: Vec<Span>,
     ends: Vec<Span>,
     ages: Vec<i64>,
-    lives: bool,
-    alive: bool,
-    dead: bool,
-    event: Option<Span>,
+    pub lives: bool,
+    pub alive: bool,
+    pub dead: bool,
+    pub event: Option<Span>,
 }
 
 impl Life {
-    fn begin(&self) -> Option<&Span> {
+    pub fn begin(&self) -> Option<&Span> {
         self.begins.first()
     }
-    fn end(&self) -> Option<&Span> {
+    /// Whether the page says two ages that cannot both be right.
+    pub fn ages_differ(&self) -> bool {
+        let (low, high) = (self.ages.iter().min(), self.ages.iter().max());
+        low.zip(high)
+            .is_some_and(|(low, high)| high - low > WRITTEN_LATER)
+    }
+    pub fn end(&self) -> Option<&Span> {
         self.ends.first()
     }
 }
 
 /// Ages in a text, each at the beginning of a line or between upright strokes: "Age: 25",
-/// "- Age 25, quiet", "25 years old", "25 yaşında". Not "about 160" or "late 40s".
-fn ages_in(text: &str) -> Vec<i64> {
+/// "- Age 25, quiet", "Male, 25.", "25 years old", "25 yaşında". Not "about 160" or "late 40s".
+pub(crate) fn ages_in(text: &str) -> Vec<i64> {
     let parts = text.split(['\n', '|']);
     parts.filter_map(age_in).collect()
 }
@@ -234,6 +250,10 @@ fn age_in(part: &str) -> Option<i64> {
     let word = ["age", "yas"].iter().find_map(|w| {
         let rest = start.strip_prefix(w)?;
         rest.starts_with(decoration).then_some(rest)
+    });
+    let word = word.or_else(|| {
+        let mut kinds = ["male", "female", "man", "woman", "erkek", "kadin"].iter();
+        kinds.find_map(|w| start.strip_prefix(w)?.strip_prefix(", "))
     });
     let rest = word.unwrap_or(&start).trim_start_matches(decoration);
     let digits = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit()).len();
@@ -270,8 +290,13 @@ impl View<'_> {
             return Ok(Compared::default());
         }
         let mut names = HashMap::new();
+        let mut people = HashSet::new();
+        let character = template_id(self.world(), "character");
         for record in self.records()? {
-            if let Body::Record { name, .. } = record.body {
+            if let Body::Record { name, template, .. } = record.body {
+                if template.as_ref() == Some(&character) {
+                    people.insert(record.id.clone());
+                }
                 names.insert(record.id, name);
             }
         }
@@ -292,6 +317,7 @@ impl View<'_> {
             .collect();
         let mut search = Search {
             names,
+            people,
             lives,
             today,
             found: vec![],
@@ -300,6 +326,7 @@ impl View<'_> {
         for tie in &ties {
             search.look_at(tie);
         }
+        search.compare_links(&ties);
         search.find_circles(&ties, &["parent_of"], Clash::CircleOfParents);
         search.find_circles(&ties, &["located_in", "part_of"], Clash::CircleOfPlaces);
         let mut found = search.found;
@@ -320,7 +347,7 @@ impl View<'_> {
         })
     }
 
-    fn lives(&self) -> Result<HashMap<Id, Life>> {
+    pub(crate) fn lives(&self) -> Result<HashMap<Id, Life>> {
         let mut roles: HashMap<Id, Role> = HashMap::new();
         for field in self.store.all("field")? {
             if let Body::Field { name, key, .. } = &field.body
@@ -414,6 +441,8 @@ impl View<'_> {
 
 struct Search {
     names: HashMap<Id, String>,
+    /// Those that have the template of characters.
+    people: HashSet<Id>,
     lives: HashMap<Id, Life>,
     today: Option<Span>,
     found: Vec<Contradiction>,
@@ -714,6 +743,130 @@ impl Search {
         }
     }
 
+    /// Links that cannot all be true beside each other. These need no dates.
+    fn compare_links(&mut self, ties: &[Tie]) {
+        let period = |tie: &Tie| match &tie.link.body {
+            Body::Link { period, .. } => (period.from, period.to),
+            _ => (None, None),
+        };
+        let before = |end: Option<Date>, begin: Option<Date>| {
+            let both = end.zip(begin);
+            both.is_some_and(|(end, begin)| end.about(&begin) == Ordering::Less)
+        };
+        // One that ends in the year in which the other begins has made room for it.
+        let together = |a: &Tie, b: &Tie| {
+            let ((a, end), (b, other_end)) = (period(a), period(b));
+            let follows = |end: Option<Date>, begin: Option<Date>| {
+                let both = end.zip(begin);
+                both.is_some_and(|(end, begin)| end.about(&begin) == Ordering::Equal)
+            };
+            !(before(end, b) || before(other_end, a) || follows(end, b) || follows(other_end, a))
+        };
+        let of = |keys: &'static [&str]| {
+            ties.iter()
+                .filter(move |t| t.key.as_deref().is_some_and(|k| keys.contains(&k)))
+        };
+        let pair = |t: &Tie| match t.from < t.to {
+            true => (t.from.clone(), t.to.clone()),
+            false => (t.to.clone(), t.from.clone()),
+        };
+        let mut wrong: Vec<(Clash, Vec<Id>)> = vec![];
+
+        let family: HashSet<(Id, Id)> = of(&["married_to", "parent_of", "sibling_of", "serves"])
+            .map(pair)
+            .collect();
+        let surname = |id: &Id| {
+            let name = self.names.get(id).map(|n| plain(n)).unwrap_or_default();
+            let (_, last) = name.rsplit_once(' ')?;
+            Some(last.to_string())
+        };
+        let related = |a: &Tie, b: &Tie| {
+            let (one, other) = (
+                a.from.clone().min(b.from.clone()),
+                a.from.clone().max(b.from.clone()),
+            );
+            let names = surname(&one).zip(surname(&other));
+            family.contains(&(one, other)) || names.is_some_and(|(a, b)| a == b)
+        };
+        let is_gone = |id: &Id| {
+            let life = self.lives.get(id);
+            life.is_some_and(|l| l.dead || l.end().is_some_and(|end| self.has_come(end)))
+        };
+        // An organization can govern beside a person.
+        let is_person = |id: &Id| self.people.contains(id);
+        let mut rulers: HashMap<&Id, Vec<&Tie>> = HashMap::new();
+        for tie in of(&["governs"]).filter(|t| is_person(&t.from) && !is_gone(&t.from)) {
+            rulers.entry(&tie.to).or_default().push(tie);
+        }
+        for (place, ties) in rulers {
+            let mut at_once: BTreeSet<&Id> = BTreeSet::new();
+            for (i, a) in ties.iter().enumerate() {
+                for b in &ties[i + 1..] {
+                    if a.from != b.from && together(a, b) && !related(a, b) {
+                        at_once.extend([&a.from, &b.from]);
+                    }
+                }
+            }
+            if !at_once.is_empty() {
+                let all = [place].into_iter().chain(at_once).cloned().collect();
+                wrong.push((Clash::TwoRulers, all));
+            }
+        }
+
+        let mut friends: HashMap<(Id, Id), Vec<&Tie>> = HashMap::new();
+        for tie in of(&["friend_of", "allied_with"]) {
+            friends.entry(pair(tie)).or_default().push(tie);
+        }
+        for enemy in of(&["enemy_of"]) {
+            let both = pair(enemy);
+            let friendly = friends.get(&both).into_iter().flatten();
+            if friendly.into_iter().any(|f| together(f, enemy)) {
+                wrong.push((Clash::FriendAndEnemy, vec![both.0, both.1]));
+            }
+        }
+
+        let mut parents: HashMap<&Id, BTreeSet<&Id>> = HashMap::new();
+        for tie in of(&["parent_of"]) {
+            parents.entry(&tie.to).or_default().insert(&tie.from);
+        }
+        for (child, all) in parents.into_iter().filter(|(_, p)| p.len() > 2) {
+            let all = [child].into_iter().chain(all).cloned().collect();
+            wrong.push((Clash::ThreeParents, all));
+        }
+
+        let mut lies_in: HashMap<&Id, Vec<&Id>> = HashMap::new();
+        for tie in of(&["located_in", "part_of"]) {
+            lies_in.entry(&tie.from).or_default().push(&tie.to);
+        }
+        let is_within = |place: &Id, whole: &Id| {
+            let (mut next, mut seen) = (vec![place], HashSet::new());
+            while let Some(at) = next.pop() {
+                if at == whole {
+                    return true;
+                }
+                if seen.insert(at) {
+                    next.extend(lies_in.get(at).into_iter().flatten());
+                }
+            }
+            false
+        };
+        let mut births: HashMap<&Id, BTreeSet<&Id>> = HashMap::new();
+        for tie in of(&["born_in"]) {
+            births.entry(&tie.from).or_default().insert(&tie.to);
+        }
+        for (who, places) in births {
+            let apart = |a: &Id, b: &Id| !is_within(a, b) && !is_within(b, a);
+            if places.iter().any(|a| places.iter().any(|b| apart(a, b))) {
+                let all = [who].into_iter().chain(places).cloned().collect();
+                wrong.push((Clash::TwoBirthplaces, all));
+            }
+        }
+        for (clash, records) in wrong {
+            let records: Vec<&Id> = records.iter().collect();
+            self.add(clash, &records, &[], &[], "");
+        }
+    }
+
     /// Ways that lead back to where they began, each of them once.
     fn find_circles(&mut self, ties: &[Tie], keys: &[&str], clash: Clash) {
         let mut next: HashMap<&Id, Vec<&Id>> = HashMap::new();
@@ -803,6 +956,12 @@ impl Store {
         Ok(missing)
     }
 
+    /// The ready templates that could get fields for dates.
+    pub(crate) fn templates_missing_dates(&self, world: &str) -> Result<HashSet<Id>> {
+        let missing = self.missing_date_fields(world)?;
+        Ok(missing.into_iter().map(|(id, ..)| id).collect())
+    }
+
     fn templates_without_dates(&self, world: &str) -> Result<Vec<String>> {
         let missing = self.missing_date_fields(world)?;
         let mut names: Vec<String> = missing.into_iter().map(|(_, name, ..)| name).collect();
@@ -844,6 +1003,9 @@ mod tests {
             ("Yaş: 40", 40),
             ("438 yaşında, 177 cm", 438),
             ("20 years old.", 20),
+            ("Male, 71.", 71),
+            ("Female, 19, tall", 19),
+            ("64 age, tired", 64),
             ("A quiet man.\nAge 31 (in 250)", 31),
         ] {
             assert_eq!(ages_in(text), [age], "{text}");
@@ -860,6 +1022,8 @@ mod tests {
             "Agent 25",
             "Age 12 when the war began",
             "Yaşlı 40",
+            "Male, 40s",
+            "Woman, 2 swords",
         ] {
             assert!(ages_in(text).is_empty(), "{text}");
         }

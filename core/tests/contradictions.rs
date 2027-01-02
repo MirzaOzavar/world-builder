@@ -484,3 +484,66 @@ fn nobody_is_reminded_of_a_death_that_did_not_happen() {
     assert!(gaps.contains(&"Born".into()));
     assert!(!gaps.contains(&"Died".into()));
 }
+
+#[test]
+fn links_can_contradict_each_other_without_any_date() {
+    let mut x = sample();
+    let [ada, bo, cem, dora] =
+        ["Ada Reed", "Bo Marsh", "Cem Hill", "Dora Reed"].map(|n| x.person(n));
+    let mill = x.page("Mill Town", "settlement");
+    let hill = x.page("Hill Town", "settlement");
+    let coast = x.page("The Coast", "settlement");
+    x.link(&ada, "governs", &mill);
+    // Of one family, they can rule together.
+    x.link(&dora, "governs", &mill);
+    assert!(x.found().is_empty());
+    let rules = x.link(&bo, "governs", &mill);
+    assert_eq!(
+        sorted(&x.found()[0]),
+        "TwoRulers: Mill Town, Ada Reed, Bo Marsh, Dora Reed"
+    );
+    // One came after the other.
+    x.change(&rules, |b| {
+        if let Body::Link { period, .. } = b {
+            period.to = Some(year(240));
+        }
+    });
+    for link in x.s.pc.all("link").unwrap() {
+        if link.id != rules {
+            x.change(&link.id, |b| {
+                if let Body::Link { period, .. } = b {
+                    period.from = Some(year(240));
+                }
+            });
+        }
+    }
+    assert!(x.found().is_empty());
+
+    x.link(&ada, "friend_of", &cem);
+    let enemy = x.link(&cem, "enemy_of", &ada);
+    assert_eq!(x.found().len(), 1);
+    assert!(x.found()[0].starts_with("FriendAndEnemy"));
+    x.s.pc.delete(&enemy).unwrap();
+
+    x.link(&cem, "born_in", &hill);
+    x.link(&cem, "born_in", &coast);
+    assert!(x.found()[0].starts_with("TwoBirthplaces: Cem Hill"));
+    // A town on the coast is no second place.
+    x.link(&hill, "located_in", &coast);
+    assert!(x.found().is_empty());
+
+    x.link(&ada, "parent_of", &cem);
+    x.link(&bo, "parent_of", &cem);
+    assert!(x.found().is_empty());
+    x.link(&dora, "parent_of", &cem);
+    assert!(x.found()[0].starts_with("ThreeParents: Cem Hill"));
+}
+
+/// The others stand in the order of their identities, which are made by chance.
+fn sorted(line: &str) -> String {
+    let (what, names) = line.split_once(": ").unwrap();
+    let (about, others) = names.split_once(", ").unwrap();
+    let mut others: Vec<_> = others.split(", ").collect();
+    others.sort();
+    format!("{what}: {about}, {}", others.join(", "))
+}

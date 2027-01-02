@@ -30,8 +30,8 @@ pub(crate) const CATEGORIES: [(&str, &[&str]); 16] = [
     ("Worldbuilder's Archive", &["Hidden Truths & World Secrets", "Unresolved Lore Questions", "Ideas & Concepts", "Worldbuilding Research", "Retcons & Continuity Notes", "Development Log", "Unused Concepts"]),
 ];
 
-/// Where the pages about species are.
-pub(crate) const SPECIES_PAGES: &str = "species_peoples/species_lineages";
+/// The name of the field of a character. Its key is made from it.
+pub(crate) const LANGUAGES: &str = "Known Languages";
 
 /// The workspace of a campaign (section 4): name, the world category that shows
 /// its records, subcategories. They fit any game and ruleset. A campaign that is
@@ -110,7 +110,7 @@ type Fields = &'static [(&'static str, Kind)];
 #[rustfmt::skip]
 const TEMPLATES: [(&str, &str, Fields); 5] = [
     ("character", "Character", &[
-        ("Species", Text), ("Status", Choice(&["Alive", "Dead", "Missing"])), ("Born", Kind::Date), ("Died", Kind::Date), ("Title or occupation", Text),
+        ("Species", Text), ("Status", Choice(&["Alive", "Dead", "Missing"])), ("Born", Kind::Date), ("Died", Kind::Date), ("Title or occupation", Text), (LANGUAGES, Choice(&[])),
         ("Appearance", Text), ("Personality", Text), ("Goals", Text), ("Home", To("lives_in")), ("Member of", To("member_of")),
     ]),
     ("settlement", "Settlement", &[

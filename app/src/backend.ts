@@ -299,6 +299,9 @@ export type Overview = Sent & {
   templates: TemplateRow[];
   /** The field for the species of a character, unless the user deleted it, and the list. */
   species: { field: string; listed: string[] } | null;
+  /** The same for the languages that a character knows. */
+  languages: { field: string; listed: string[] } | null;
+  misses_languages: boolean;
   /** Types of links; `inverse` is the name from the other side. */
   relations: (Named & { inverse: string })[];
   calendar: Calendar;
@@ -330,10 +333,12 @@ export type Depends = {
   close: (Touched & { label: string })[];
   others: (Touched & { label: string })[];
 };
+/** What a character has one or several of, from a list of the world. */
+export type WordList = "species" | "languages";
 /** `like` is the one of the list that is probably meant. */
-export type Species = { name: string; records: Named[]; like: string | null };
+export type ListWord = { name: string; records: Named[]; like: string | null };
 /** `written` are on pages but not on the list, and `pages` are about one that is not on it. */
-export type SpeciesPage = { field: string | null; listed: Species[]; written: Species[]; pages: string[] };
+export type WordListPage = { field: string | null; listed: ListWord[]; written: ListWord[]; pages: string[] };
 export type Calendar = { name: string; days: number }[];
 /** Without names there are no weekdays. `first` is the one of the first day of the year 1. */
 export type Week = { days: string[]; first: number };
@@ -678,10 +683,12 @@ export const backend = {
   told: (year: number | null) => call<Offers>("told", { year }),
   /** Says how many of them were written. */
   writeTold: (approved: { record: string; fact: Offer["fact"]; when: When | null }[]) => call<number>("write_told", { approved }),
-  speciesPage: () => call<SpeciesPage>("species_page"),
+  wordListPage: (list: WordList) => call<WordListPage>("word_list_page", { list }),
   /** `changes` are what characters have now, and what instead. Says how many changed. */
-  changeSpecies: (add: string[], remove: string[] = [], changes: [string, string][] = []) =>
-    call<number>("change_species", { add, remove, changes }),
+  changeWordList: (list: WordList, add: string[], remove: string[] = [], changes: [string, string][] = []) =>
+    call<number>("change_word_list", { list, add, remove, changes }),
+  addLanguages: (record: string, names: string[]) => call<void>("add_languages", { record, names }),
+  addLanguagesField: () => call<void>("add_languages_field"),
   addDateFields: () => call<void>("add_date_fields"),
   similar: () => call<[Named, Named][]>("similar"),
   joinRecords: (keep: string, gone: string) => call<void>("join_records", { keep, gone }),

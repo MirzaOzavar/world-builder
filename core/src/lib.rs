@@ -27,7 +27,6 @@ mod players;
 mod recover;
 pub mod search;
 mod similar;
-mod species;
 pub mod store;
 mod structure;
 pub mod sync;
@@ -42,6 +41,7 @@ pub mod turkish;
 mod undo;
 mod upgrade;
 pub mod view;
+mod word_lists;
 mod words;
 
 pub use atlas::{MapPage, NewRoad, PinOpens, PinRow, PlacePage, RoadChanges, RoadRow};
@@ -70,7 +70,6 @@ pub use players::{Audience, Told};
 pub use recover::Recovered;
 pub use search::{Hit, Place, Through};
 pub use similar::Joined;
-pub use species::{Species, SpeciesPage};
 pub use store::{Clock, Store, SystemClock};
 pub use structure::new_section;
 pub use sync::{Choice, Computer, Outcome, Question, Side, SyncStatus};
@@ -84,6 +83,7 @@ pub use undo::{Moved, Steps, Written};
 pub use view::{
     Gap, GapKind, Mark, Named, Page, Related, Scope, Secret, Shown, Stop, Tie, View, Viewer,
 };
+pub use word_lists::{ListWord, WordList, WordListPage};
 pub use words::{Chosen, MOST_PASSAGES, Passage, Wanted};
 
 /// Version of the stored and synchronized data. A computer that meets a higher

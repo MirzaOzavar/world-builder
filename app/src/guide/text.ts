@@ -248,7 +248,7 @@ Deleting a category never deletes its records. They stay in ${b(texts.allRecords
     id: "templates",
     title: "Templates",
     sign: "template",
-    words: "field form character sheet settlement deity custom property attribute kind of link type species race people list",
+    words: "field form character sheet settlement deity custom property attribute kind of link type species race people list language speak",
     text: `
 A template gives a page its fields, such as species and home for a character, or population and ruler for a town. Five are ready: Character, Settlement, Organization, Deity and Encounter. ${show("templates")}
 
@@ -262,14 +262,15 @@ Choose it below ${b(texts.newRecord)} while you type the name. For a page that i
 
 Every page with this template changes with it.
 
-## The list of species
-Characters choose their species from a list, so that it is written the same everywhere. The list belongs to your world and is empty at first: put on it whatever lives there.
+## The lists of species and languages
+A character has one ${b("Species")} and any number of ${b("Known Languages")}. Both are chosen from lists, so that a name is written the same everywhere. The lists belong to your world and are empty at first.
 
-1. In the ${b("Species")} field of a character choose ${b(texts.species.openList)}. Or open ${b(texts.templates)} and choose ${b(texts.species.title)} beside that field of Character.
-2. Type a name and choose ${b(texts.add)}, or ${b(texts.species.several)} to paste many at once, one on each line.
-3. ${b(texts.species.byHand)} shows what stands on pages but not on the list. Say for each what it means, and choose ${b("Apply")}. Nothing changes before that, and ${b(texts.contradicting.told.takeBack)} undoes all of it.
+1. In the field of a character choose from the list, or ${b(texts.wordLists.species.newOne)} or ${b(texts.wordLists.languages.newOne)} to type one that only your world has. It is put on the list too.
+2. ${b(texts.wordLists.openList)} in the same field opens the whole list. You also find it in ${b(texts.templates)}, beside the field of Character.
+3. There ${b(texts.wordLists.several)} takes many names at once, one on each line. One button adds the usual ones of D&D. While a list is empty, the field itself offers that too.
+4. ${b(texts.wordLists.byHand)} shows what stands on pages but not on the list. Say for each what it means, and choose ${b("Apply")}. Nothing changes before that, and ${b(texts.contradicting.told.takeBack)} undoes all of it.
 
-${b(texts.rename)} gives a species another name on the list and on all its characters. To see only the characters of one species, use the [filter](filters).
+${b(texts.rename)} gives a word another name on the list and on all characters. The eye beside a language shows it to players. To see only the characters of one species, use the [filter](filters).
 
 ## Kinds of links
 Below the templates are the ${b(texts.kindsOfLinks)}. Each has a name from both sides: “rules” on the page of the queen, “ruled by” on the page of the country. If it means the same from both sides, as in “allied with”, leave the second name empty.
@@ -330,7 +331,7 @@ ${b(texts.filter.name)} opens the same checklist wherever a list can grow long:
 - Rest the pointer on a row and choose ${b(texts.filter.only)} to see nothing else.
 - The arrow before a heading opens what is inside it, such as the settlements of an atlas.
 - A record that is under several headings is shown if one of them is ticked.
-- ${b(texts.species.all)} leaves out characters by their species. It does not touch places and other pages, so untick their headings too if you want only people.
+- ${b(texts.wordLists.species.all)} leaves out characters by their species. It does not touch places and other pages, so untick their headings too if you want only people.
 - ${b(texts.filter.showAll)} brings everything back.
 
 While something is left out, the button is blue and tells how much you see. Nothing is deleted or changed by a filter, and the other computer and the players do not notice it.

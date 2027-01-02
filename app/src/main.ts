@@ -47,7 +47,7 @@ import { askLink, fields, otherLinks, recordChoices, recordPicker, type FieldsOp
 import { toFile } from "./heights";
 import { firstTour, openGuide, setUpHelp } from "./help";
 import { openImport } from "./import";
-import type { Draft } from "./backend";
+import type { Draft, WordList } from "./backend";
 import { icon, lookOf, paint, readLooks, topic, type Sign } from "./look";
 import { setUpAppearance } from "./appearance";
 import type { Clicked, MapScreen } from "./map";
@@ -93,7 +93,7 @@ import { sections } from "./sections";
 import { chooseSession, noSession, Table } from "./session";
 import { askOther, similarPage } from "./similar";
 import { tabOf, tabs } from "./tabs";
-import { speciesPage } from "./species";
+import { wordListPage } from "./word-lists";
 import { templatesPage } from "./templates";
 import { secretsOfSession, secretsPage } from "./secrets";
 import { asRelief, isClean, isIn3d, load3d, politicalOf, setClean, setIn3d, setPolitical, showScreen } from "./screens";
@@ -649,8 +649,12 @@ const statusOfSearch = () => (sync.phase === "done" ? texts.noWorldYet : statusT
 // ---- the open page ---------------------------------------------------------------
 
 async function readOverview() {
-  const now = await backend.overview(overview?.revision);
+  let now = await backend.overview(overview?.revision);
   if (!now) return;
+  if (now.misses_languages) {
+    // Until this computer may write, the characters go without the field.
+    await backend.addLanguagesField().then(async () => (now = (await backend.overview()) ?? now), () => undefined);
+  }
   // Turkish order: ı comes before i, not after z.
   now.records.sort((a, b) => byName.compare(a.name, b.name));
   overview = now;
@@ -882,7 +886,7 @@ export async function open(record: string) {
     change: (work) => run(changePage(page.id, work)),
     dated: () => run(readOverview().then(() => today.draw())),
     sorted: () => run(refresh()),
-    openSpecies: () => run(showSpecies()),
+    openList: (list) => run(showWordList(list)),
     follow: (section) => (toFollow = section),
     died: () => offerUndo(texts.depends.died(page.name), () => run(showDepends(page.id)), texts.depends.title),
   };
@@ -1185,7 +1189,7 @@ async function showOwn(what: string, read: () => Promise<HTMLElement[]>, beside:
 }
 
 const nameOfOwn = (what: string) =>
-  what.startsWith(DEPENDS) ? texts.depends.of(recordWith(what.slice(DEPENDS.length))?.name ?? "") : toolText(what) ?? (what === "species" ? texts.species.title : isSession(what) ? (table?.name ?? texts.sessionSide) : (ready?.name ?? ""));
+  what.startsWith(DEPENDS) ? texts.depends.of(recordWith(what.slice(DEPENDS.length))?.name ?? "") : toolText(what) ?? (what === "species" || what === "languages" ? texts.wordLists[what].title : isSession(what) ? (table?.name ?? texts.sessionSide) : (ready?.name ?? ""));
 
 /** The button at the top whose page is shown. One combat is a page of its own. */
 const openTool = () =>
@@ -1194,14 +1198,15 @@ const openTool = () =>
 const openRecord = (id: string) => run(open(id));
 const showTemplates = (): Promise<void> =>
   showOwn("templates", () =>
-    templatesPage({ overview: () => overview, change: (work) => run(work().then(showTemplates)), openSpecies: () => run(showSpecies()) }),
+    templatesPage({ overview: () => overview, change: (work) => run(work().then(showTemplates)), openList: (list) => run(showWordList(list)) }),
   );
-const showSpecies = (): Promise<void> =>
-  showOwn("species", () =>
-    speciesPage({
+const showWordList = (list: WordList): Promise<void> =>
+  showOwn(list, () =>
+    wordListPage({
+      list,
       overview: () => overview,
       openRecord,
-      change: (work) => run(work().then(showSpecies)),
+      change: (work) => run(work().then(() => showWordList(list))),
       takeBack: () => void takeBack(false),
     }),
   );
@@ -1435,7 +1440,8 @@ async function showMoved({ id, kind }: Moved) {
 
 const ownPages: Record<string, () => Promise<void>> = {
   templates: showTemplates,
-  species: showSpecies,
+  species: () => showWordList("species"),
+  languages: () => showWordList("languages"),
   similar: showSimilar,
   replace: showReplace,
   gaps: showGaps,
@@ -1547,7 +1553,7 @@ async function search(query: string) {
     drawClean,
     light: (to) => run(changeLight(to)),
     takeBack: (again) => void takeBack(again),
-    species: () => run(showSpecies()),
+    wordList: (list) => run(showWordList(list)),
     worlds: showWorlds,
     newCampaign: addCampaign,
     importWorld,

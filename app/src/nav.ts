@@ -8,7 +8,7 @@ import { carries, type Cargo, type Carried, type Place } from "./carry";
 import { offers, type Entry, type Menu } from "./context-menu";
 import { $, ask, askName, bin, button, make, withIcon } from "./dom";
 import { byHeading, byKind, Filter } from "./filter";
-import { bySpecies } from "./species";
+import { bySpecies } from "./word-lists";
 import { icon, lookOf, lookOfCategory, paint, type Sign } from "./look";
 import { mayHold, Selection } from "./select";
 import { changeSheets } from "./sheets";

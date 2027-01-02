@@ -10,7 +10,7 @@ use world_builder_core::{
     BackupKind, Body, Change, Content, FieldKind, GapKind, Heading, Home, Id, Item, Lettering,
     MapPage, Mark, Match, MatchKind, Month, Moved, Near, Page, PartyPlace, Passage, PinRow,
     PlacePage, Question, Related, Result, RoadRow, Scope, Shown, Side, Standing, Store, Through,
-    Tie, Today, View, Viewer, Visibility, Week, Writing, in_words,
+    Tie, Today, View, Viewer, Visibility, Week, WordList, Writing, in_words,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -77,7 +77,10 @@ pub struct Overview {
     /// In the order of the tree; what is below one follows it.
     pub categories: Vec<CategoryView>,
     pub templates: Vec<TemplateRow>,
-    pub species: Option<SpeciesView>,
+    pub species: Option<WordListView>,
+    pub languages: Option<WordListView>,
+    /// Whether this world is from before there was a field for them.
+    pub misses_languages: bool,
     pub relations: Vec<RelationView>,
     pub calendar: Vec<Month>,
     pub week: Week,
@@ -93,9 +96,9 @@ pub struct Overview {
     pub sent: Sent,
 }
 
-/// The field for the species of a character, and the list to choose from.
+/// A field of the characters, and the list to choose from.
 #[derive(Debug, Serialize)]
-pub struct SpeciesView {
+pub struct WordListView {
     pub field: Id,
     pub listed: Vec<String>,
 }
@@ -1096,6 +1099,10 @@ pub fn overview(store: &Store, place: &str, revision: String) -> Result<Overview
     let (records, maps) = records_and_maps(&view, store)?;
     let relations = view.parts("relation", world)?.into_iter();
     let templates = view.parts("template", world)?.into_iter();
+    let word_list = |which| -> Result<Option<WordListView>> {
+        let list = view.word_list(which)?;
+        Ok(list.map(|(field, listed)| WordListView { field, listed }))
+    };
     Ok(Overview {
         revision,
         name: name_of(&store.get(place)?.body),
@@ -1123,9 +1130,9 @@ pub fn overview(store: &Store, place: &str, revision: String) -> Result<Overview
                 _ => None,
             })
             .collect(),
-        species: view
-            .species_list()?
-            .map(|(field, listed)| SpeciesView { field, listed }),
+        species: word_list(WordList::Species)?,
+        languages: word_list(WordList::Languages)?,
+        misses_languages: store.misses_languages(world)?,
         calendar: store.calendar(world)?,
         week: store.week(world)?,
         today: view.today()?,

@@ -1,6 +1,6 @@
 // What stands between the name of a record and its text: its categories, its
 // template, the fields of the template, and links that no field shows.
-import { backend, type Content, type Field, type LinkRow, type Named, type Overview, type Page } from "./backend";
+import { backend, type Content, type Field, type LinkRow, type Named, type Overview, type Page, type WordList } from "./backend";
 import { dateInput, NO_DATE, whenText } from "./dates";
 import { detailsLine, detailsText } from "./details";
 import { $, ask, button, make, withIcon } from "./dom";
@@ -8,7 +8,7 @@ import { SectionEditor, type EditorOptions } from "./editor";
 import { lookOf, lookOfCategory, paint } from "./look";
 import { detailsMark, eyeOf, marks } from "./marks";
 import { relationChoices } from "./templates";
-import { speciesField } from "./species";
+import { languagesField, speciesField, takeReady } from "./word-lists";
 import { otherLinksOf } from "./tabs";
 import { leads } from "./preview";
 import { texts } from "./texts";
@@ -26,8 +26,8 @@ export type FieldsOptions = EditorOptions & {
   died: () => void;
   /** What the lists and filters around the page show of it was changed. */
   sorted: () => void;
-  /** Opens the list of species. */
-  openSpecies: () => void;
+  /** Opens the list of species or languages. */
+  openList: (list: WordList) => void;
   /** The tab with this section opens with the page next time. */
   follow: (section: string) => void;
 };
@@ -94,6 +94,7 @@ function holds(page: Page, field: Field, options: FieldsOptions, editors: Sectio
     const link = (to: string) => backend.linkInField(page.id, field.id, to);
     return [linkList(field.links, options), recordPicker(field.name, linked, link, options)];
   }
+  if (field.id === options.overview().languages?.field) return languagesField(page, field, options);
   // Two computers can each have given it a first value. Then both are shown.
   const values: Partial<Field["values"][number]>[] = field.values.length ? field.values : [{}];
   return values.map((value) => {
@@ -129,10 +130,11 @@ function holds(page: Page, field: Field, options: FieldsOptions, editors: Sectio
       const select = speciesField(content?.type === "text" ? content.value : "", options.overview(), {
         save: (name) => options.keep(save({ type: "text", value: name }).then(options.sorted)),
         add: (name) => options.change(() => asOne(async () => {
-          await backend.changeSpecies([name]);
+          await backend.changeWordList("species", [name]);
           await save({ type: "text", value: name });
         })),
-        openList: options.openSpecies,
+        take: () => options.change(() => takeReady("species")),
+        openList: () => options.openList("species"),
       });
       return withMarks(labelled(select, field.name));
     }

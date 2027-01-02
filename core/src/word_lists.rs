@@ -1,23 +1,52 @@
-//! The species that the characters of a world can have: one list for each world, in the
-//! field of the ready template. Before there was a list, each was typed by hand. Such a
-//! text stays as it is until the user says what it means.
+//! The species and the languages that the characters of a world can have: a list of each for
+//! every world, in the field of the ready template. Before there was a list of species, each
+//! was typed by hand. Such a text stays as it is until the user says what it means.
 
-use crate::defaults::{SPECIES_PAGES, category_id, template_id};
+use crate::defaults::{LANGUAGES, category_id, key_of, template_id};
 use crate::index::linked_parts;
 use crate::model::{Body, Content, FieldKind, Id, id_for};
 use crate::store::Store;
+use crate::structure::new_section;
 use crate::turkish::{order, words};
 use crate::view::{Mark, Named, Scope, Shown, View, Viewer};
 use crate::{Error, Result};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// In a shorter name one letter makes another one: an orc is no orca.
 const LONG_ENOUGH: usize = 5;
 
-/// A species, and the characters here that have it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WordList {
+    /// A character has one.
+    Species,
+    /// A character has any number, each as a value of its own, so that players can know of
+    /// one and not of another.
+    Languages,
+}
+
+impl WordList {
+    fn field(self, world: &str) -> Id {
+        let key = match self {
+            WordList::Species => "species".into(),
+            WordList::Languages => key_of(LANGUAGES),
+        };
+        id_for("field", &template_id(world, "character"), &key)
+    }
+
+    /// The category with pages about them.
+    fn pages(self) -> &'static str {
+        match self {
+            WordList::Species => "species_peoples/species_lineages",
+            WordList::Languages => "species_peoples/languages_naming_traditions",
+        }
+    }
+}
+
+/// A word of a list, and the characters here that have it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Species {
+pub struct ListWord {
     pub name: String,
     pub records: Vec<Named>,
     /// For one that is not on the list: the one there, or on more pages,
@@ -26,13 +55,13 @@ pub struct Species {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
-pub struct SpeciesPage {
+pub struct WordListPage {
     /// Nothing if the user deleted it.
     pub field: Option<Id>,
-    pub listed: Vec<Species>,
+    pub listed: Vec<ListWord>,
     /// What pages say that is not on the list.
-    pub written: Vec<Species>,
-    /// Pages about a species that is not on the list.
+    pub written: Vec<ListWord>,
+    /// Pages about something that is not on the list.
     pub pages: Vec<String>,
 }
 
@@ -88,10 +117,10 @@ impl View<'_> {
         self.shown(self.store.pointing_to("section", field)?)
     }
 
-    /// The field for the species, if the user did not delete it, and its list.
-    pub fn species_list(&self) -> Result<Option<(Id, Vec<String>)>> {
+    /// The field for it, if the user did not delete it, and its list.
+    pub fn word_list(&self, which: WordList) -> Result<Option<(Id, Vec<String>)>> {
         let template = template_id(self.world(), "character");
-        let field = id_for("field", &template, "species");
+        let field = which.field(self.world());
         // The template can be in the trash, with a field that is not.
         if self.item(&template)?.is_none() {
             return Ok(None);
@@ -109,7 +138,7 @@ impl View<'_> {
 
     /// What the pages of records say about their species.
     pub fn species(&self) -> Result<HashMap<Id, String>> {
-        let Some((field, _)) = self.species_list()? else {
+        let Some((field, _)) = self.word_list(WordList::Species)? else {
             return Ok(HashMap::new());
         };
         let mut found = HashMap::new();
@@ -128,9 +157,9 @@ impl View<'_> {
     }
 
     /// The list, and what is not on it. A campaign tells only of what is its own.
-    pub fn species_page(&self) -> Result<SpeciesPage> {
-        let Some((field, listed)) = self.species_list()? else {
-            return Ok(SpeciesPage::default());
+    pub fn word_list_page(&self, which: WordList) -> Result<WordListPage> {
+        let Some((field, listed)) = self.word_list(which)? else {
+            return Ok(WordListPage::default());
         };
         let names: HashMap<Id, String> = self
             .records()?
@@ -164,7 +193,7 @@ impl View<'_> {
             records.sort_by_cached_key(|r| order(&r.name));
         }
         let mut pages = vec![];
-        let about = category_id(self.world(), SPECIES_PAGES);
+        let about = category_id(self.world(), which.pages());
         if self.item(&about)?.is_some() {
             let known: HashSet<String> = listed.iter().map(|l| key(l)).collect();
             for record in self.records_in(&about, true)? {
@@ -177,22 +206,28 @@ impl View<'_> {
         }
         let all = listed
             .iter()
-            .map(|name| Species {
+            .map(|name| ListWord {
                 records: of.remove(name).unwrap_or_default(),
                 name: name.clone(),
                 like: None,
             })
             .collect();
         // Those that most characters have come first.
-        let mut written: Vec<Species> = of
+        let mut written: Vec<ListWord> = of
             .into_iter()
-            .map(|(name, records)| Species {
+            .map(|(name, records)| ListWord {
                 like: None,
                 name,
                 records,
             })
             .collect();
-        written.sort_by_cached_key(|s| (usize::MAX - s.records.len(), order(&s.name)));
+        written.sort_by_cached_key(|s| {
+            (
+                usize::MAX - s.records.len(),
+                !s.name.starts_with(char::is_uppercase),
+                order(&s.name),
+            )
+        });
         // Without a list, the spelling that most of them have is taken to be right.
         let mut right = listed;
         for species in &mut written {
@@ -201,7 +236,7 @@ impl View<'_> {
                 right.push(species.name.clone());
             }
         }
-        Ok(SpeciesPage {
+        Ok(WordListPage {
             field: Some(field),
             listed: all,
             written,
@@ -214,37 +249,26 @@ impl Store {
     /// Changes the list: takes `remove` off it, and puts `add` on it unless they are there.
     /// `changes` says what characters have in place of another species. In a campaign these
     /// are only its own. Says how many pages changed.
-    pub fn change_species(
+    pub fn change_word_list(
         &mut self,
         scope: Scope,
+        which: WordList,
         add: &[String],
         remove: &[String],
         changes: &[(String, String)],
     ) -> Result<usize> {
         self.atomically(|s| {
-            let gone = || Error::NotFound("the field for the species".into());
+            let gone = || Error::NotFound("the field for the list".into());
             let (field, parts) = {
                 let view = s.view(scope, Viewer::Owner)?;
-                let (field, _) = view.species_list()?.ok_or_else(gone)?;
+                let (field, _) = view.word_list(which)?.ok_or_else(gone)?;
                 let mut parts = view.said_in(&field)?;
                 parts.retain(|p| view.campaign().is_none() || p.mark != Mark::World);
                 (field, parts)
             };
-            let mut body = s.get(&field)?.body;
-            let before = body.clone();
-            let Body::Field { expects, .. } = &mut body else {
-                return Err(gone());
-            };
-            let mut list = match expects {
-                FieldKind::Choice { options } => std::mem::take(options),
-                _ => vec![],
-            };
-            list.retain(|l| !remove.contains(l));
-            add_to(&mut list, add);
-            *expects = FieldKind::Choice { options: list };
-            if (!add.is_empty() || !remove.is_empty()) && body != before {
-                s.put(&field, &body)?;
-            }
+            s.write_list(&field, add, remove)?;
+            // What each record has, so that it does not get the same language twice.
+            let mut has: HashSet<(Id, String)> = parts.iter().filter_map(said).collect();
             let mut changed = 0;
             for part in parts {
                 let mut new = part.body.clone();
@@ -260,13 +284,155 @@ impl Store {
                     continue;
                 };
                 *text = clean(to);
-                if new != part.body {
-                    s.edit(scope, &part.id, &part.body, &new)?;
-                    changed += 1;
+                let (Some(before), Some(after)) = (said(&part), said_by(&new)) else {
+                    continue;
+                };
+                if before == after {
+                    continue;
                 }
+                has.remove(&before);
+                if has.insert(after) {
+                    s.edit(scope, &part.id, &part.body, &new)?;
+                } else {
+                    s.remove(scope, &part.id)?;
+                }
+                changed += 1;
             }
             Ok(changed)
         })
+    }
+
+    /// Puts words on a list and takes others off it.
+    fn write_list(&mut self, field: &str, add: &[String], remove: &[String]) -> Result<()> {
+        if add.is_empty() && remove.is_empty() {
+            return Ok(());
+        }
+        let mut body = self.get(field)?.body;
+        let before = body.clone();
+        let Body::Field { expects, .. } = &mut body else {
+            return Err(Error::NotFound(format!("field {field}")));
+        };
+        let mut list = match expects {
+            FieldKind::Choice { options } => std::mem::take(options),
+            _ => vec![],
+        };
+        list.retain(|l| !remove.contains(l));
+        add_to(&mut list, add);
+        *expects = FieldKind::Choice { options: list };
+        if body == before {
+            return Ok(());
+        }
+        self.put(field, &body)
+    }
+
+    /// Gives a character these languages, in the spelling of the list. What is not on the
+    /// list yet is put there. Nothing for what the character has already.
+    pub fn add_languages(&mut self, scope: Scope, record: &str, names: &[String]) -> Result<()> {
+        self.atomically(|s| {
+            let gone = || Error::NotFound("the field for the languages".into());
+            let (field, _) = s
+                .view(scope, Viewer::Owner)?
+                .word_list(WordList::Languages)?
+                .ok_or_else(gone)?;
+            s.write_list(&field, names, &[])?;
+            let (listed, mut has) = {
+                let view = s.view(scope, Viewer::Owner)?;
+                let (_, listed) = view.word_list(WordList::Languages)?.ok_or_else(gone)?;
+                let parts = view.parts("section", record)?;
+                let has: HashSet<String> = parts
+                    .iter()
+                    .filter(
+                        |p| matches!(&p.body, Body::Section { field: Some(f), .. } if *f == field),
+                    )
+                    .filter_map(said)
+                    .map(|(_, name)| key(&name))
+                    .collect();
+                (listed, has)
+            };
+            for name in names {
+                let name = key(&clean(name));
+                let Some(listed) = listed.iter().find(|l| key(l) == name) else {
+                    continue;
+                };
+                if !has.insert(name) {
+                    continue;
+                }
+                let mut body = new_section(record, "", Content::Text(listed.clone()));
+                if let Body::Section { field: of, .. } = &mut body {
+                    *of = Some(field.clone());
+                }
+                s.create(scope, body, false)?;
+            }
+            Ok(())
+        })
+    }
+
+    /// Whether the characters of this world never had the field for languages. It is not
+    /// missed by who deleted it, or made one of their own.
+    pub fn misses_languages(&self, world: &str) -> Result<bool> {
+        let template = template_id(world, "character");
+        let has_template = self.get_any(&template)?.is_some_and(|t| !t.deleted);
+        if !has_template || self.get_any(&WordList::Languages.field(world))?.is_some() {
+            return Ok(false);
+        }
+        let own = [
+            "languages",
+            "language",
+            "knownlanguages",
+            "spokenlanguages",
+            "diller",
+            "bildigidiller",
+        ];
+        Ok(!self.children("field", &template)?.iter().any(
+            |f| matches!(&f.body, Body::Field { name, .. } if own.contains(&key(name).as_str())),
+        ))
+    }
+
+    /// Gives the characters of an older world the field that new worlds have. Made on two
+    /// computers, it is the same.
+    pub fn add_languages_field(&mut self, world: &str) -> Result<()> {
+        if !self.misses_languages(world)? {
+            return Ok(());
+        }
+        self.atomically(|s| {
+            let template = template_id(world, "character");
+            let id = WordList::Languages.field(world);
+            let mut body = Body::Field {
+                template: template.clone(),
+                name: LANGUAGES.into(),
+                key: Some(key_of(LANGUAGES)),
+                expects: FieldKind::Choice { options: vec![] },
+                position: 0,
+            };
+            let end = s.next_position(&body)?;
+            body.position_mut().into_iter().for_each(|p| *p = end);
+            s.put(&id, &body)?;
+            // Where a new world has it, if that is still there.
+            let before = id_for("field", &template, "title_or_occupation");
+            if s.children("field", &template)?
+                .iter()
+                .any(|f| f.id == before)
+            {
+                s.move_after(&id, Some(&before))?;
+            }
+            Ok(())
+        })
+    }
+}
+
+/// The record and the word that stands there.
+fn said(part: &Shown) -> Option<(Id, String)> {
+    said_by(&part.body)
+}
+
+fn said_by(body: &Body) -> Option<(Id, String)> {
+    match body {
+        Body::Section {
+            record,
+            content: Content::Text(text),
+            ..
+        } => Some((record.clone(), clean(text))),
+        _ => None,
     }
 }
 

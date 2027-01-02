@@ -72,6 +72,15 @@ export function dayNumber({ year, month, day }: Day, calendar: Calendar): number
   return (year - 1) * length(calendar) + length(calendar.slice(0, (month ?? 1) - 1)) + (day ?? 1) - 1;
 }
 
+/** The date with this number. */
+export function dateOf(number: number, calendar: Calendar) {
+  const length = calendar.reduce((sum, m) => sum + m.days, 0);
+  let left = modulo(number, length);
+  let month = 0;
+  while (left >= calendar[month].days) left -= calendar[month++].days;
+  return { year: Math.floor(number / length) + 1, month: month + 1, day: left + 1 };
+}
+
 /** Of a whole number of any sign. */
 export const modulo = (n: number, by: number) => ((n % by) + by) % by;
 

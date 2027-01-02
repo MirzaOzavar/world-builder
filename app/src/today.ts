@@ -1,7 +1,7 @@
 // Which day it is in the story: a box that is always seen on the map, and the month
 // behind it, where another day is chosen. A world and each campaign have their own.
 import { backend, type Hour, type Near, type Overview, type Passed, type Timeline, type Today, type When } from "./backend";
-import { dayNumber, dayText, isWhole, weekdayOf, type Day } from "./dates";
+import { dateOf, dayNumber, dayText, isWhole, weekdayOf, type Day } from "./dates";
 import { $, ask, button, make, withIcon } from "./dom";
 import { icon, type Sign } from "./look";
 import { texts } from "./texts";
@@ -24,6 +24,10 @@ type Window = {
 const HOURS: [Hour, Sign][] = [["morning", "sunrise"], ["day", "sun"], ["evening", "sunset"], ["night", "moon"]];
 /** More of what is near does not fit under the date. */
 const MOST_NEAR = 3;
+/** So many planned events are named before the days pass. */
+const MOST_COMING = 5;
+/** About 2700 years like ours. */
+const MOST_DAYS = 999_999;
 /** A row of a month without weekdays. */
 const NO_WEEK = 10;
 
@@ -286,10 +290,53 @@ export class TodayBox {
     forget.hidden = !today;
     actions.append(names, forget, button(texts.cancel, () => dialog.close()), take);
     const area = make("div", "", "month");
-    area.append(head, grid, below, actions);
+    const advance = today && fits(today.date) ? [this.advance(today.date, now, events)] : [];
+    area.append(head, grid, below, ...advance, actions);
     draw();
     ask(texts.whichDay, "", [area]);
     (grid.querySelector<HTMLElement>('[aria-pressed="true"]') ?? grid.querySelector("button"))?.focus();
+  }
+
+  /** Lets a number of days pass at once, and says before where that leads. */
+  private advance(from: Whole, now: Overview, events: Timeline["events"]): HTMLElement {
+    const { calendar, week } = now;
+    const today = dayNumber(from, calendar);
+    const form = make("form", "", "advance");
+    const days = make("input");
+    Object.assign(days, { type: "number", min: "1", max: String(MOST_DAYS), step: "1", required: true });
+    days.value = String(week.days.length || NO_WEEK);
+    days.setAttribute("aria-label", texts.advanceBy);
+    const go = make("button", texts.goOn, "main");
+    const reached = make("strong");
+    const row = make("div", "", "by");
+    row.append(make("span", texts.advance), days, make("span", texts.advanceDays), reached, go);
+    const coming = make("small");
+    for (const told of [reached, coming]) told.setAttribute("aria-live", "polite");
+
+    const draw = () => {
+      go.disabled = !days.validity.valid;
+      const to = today + (go.disabled ? 0 : days.valueAsNumber);
+      reached.textContent = go.disabled ? "" : texts.advanceTo(dayInWords(dateOf(to, calendar), now));
+      // The same ones that the core lets happen.
+      const due = events.filter(({ progress, when }) => {
+        const day = when.from ?? when.to;
+        if (go.disabled || progress !== "planned" || !day || !isWhole(day, calendar)) return false;
+        const on = dayNumber(day, calendar);
+        return today <= on && on <= to;
+      });
+      const names = due.slice(0, MOST_COMING).map((e) => e.name);
+      const text = setting("tellDays") === "on" ? texts.willHappen : texts.onTheWay;
+      coming.textContent = due.length ? text(names, due.length - names.length) : "";
+    };
+    days.oninput = draw;
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      $<HTMLDialogElement>("ask").close();
+      this.pass(days.valueAsNumber);
+    };
+    form.append(row, coming);
+    draw();
+    return form;
   }
 }
 

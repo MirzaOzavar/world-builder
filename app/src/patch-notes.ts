@@ -19,6 +19,21 @@ export type Note = {
 
 export const NOTES: Note[] = [
   {
+    version: "0.100.0",
+    date: "2027-01-02",
+    title: "Random Generator: no page twice, and like your world",
+    added: [
+      "Random Generator has four new kinds: Creature, People, Event in history and Scene. Characters, settlements, places, organizations and the others have more types to choose from.",
+      "Country of your world: names, peoples and places like in that country.",
+      "Tone: dark, light-hearted, mysterious or heroic pages.",
+      "Fit my world: new names sound like yours, and the texts mention your own places, organizations, gods and people, with links.",
+    ],
+    changed: [
+      "Eä remembers what it has used. Personalities, secrets and rumors come back only after all others had their turn.",
+      "Several times as many texts, and characters do not all have the same headings.",
+    ],
+  },
+  {
     version: "0.99.0",
     date: "2027-01-02",
     title: "Filters",

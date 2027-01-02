@@ -7,6 +7,7 @@ import { countIn, without } from "./categories";
 import { carries, type Cargo, type Carried, type Place } from "./carry";
 import { offers, type Entry, type Menu } from "./context-menu";
 import { $, ask, askName, bin, button, make, withIcon } from "./dom";
+import { byHeading, byKind, Filter } from "./filter";
 import { icon, lookOf, lookOfCategory, paint, type Sign } from "./look";
 import { mayHold, Selection } from "./select";
 import { changeSheets } from "./sheets";
@@ -89,6 +90,8 @@ export class Navigation {
   private readonly standsFor = new WeakMap<Element, string>();
 
   private readonly selection: Selection;
+  /** What the list of all records leaves out. */
+  private readonly filter = new Filter(() => this.draw(), { small: true });
 
   constructor(private readonly tell: Tell) {
     this.selection = new Selection({
@@ -98,6 +101,8 @@ export class Navigation {
       remove: tell.deleteRecords,
       print: tell.print,
     });
+    this.filter.button.id = "list-filter";
+    $("list-filter").replaceWith(this.filter.button);
     const list = $("records");
     list.onpointerover = (event) => this.offerBin(event.target as Element);
     list.addEventListener("focusin", (event) => this.offerBin(event.target as Element));
@@ -423,11 +428,18 @@ export class Navigation {
     if (!overview) return;
     const { records, categories, campaign } = overview;
     const looks = records.map((r) => lookOf(r.id).sign);
+    const isAll = !this.byCategory && !this.choosing && !this.playing;
+    if (isAll) this.filter.show(this.place, this.groups(overview));
+    else {
+      this.filter.close();
+      this.filter.button.hidden = true;
+    }
+    const left = isAll ? overview.records.filter((r) => !this.filter.passes(r.id)).length : 0;
     const list = this.choosing
       ? [this.place, this.session, this.tell.campaigns()]
       : this.playing
       ? [this.place, "session"]
-      : [this.byCategory, this.boxes, this.here, [...this.expanded], records, looks, categories, overview.starred];
+      : [this.byCategory, this.boxes, this.here, [...this.expanded], records, looks, categories, overview.starred, left && records.filter((r) => this.filter.passes(r.id)).map((r) => r.id)];
     const toDraw = JSON.stringify([this.choosing, overview.name, campaign?.world, ...list]);
     // Opening a page changes only which one is marked.
     if (toDraw !== this.drawn) {
@@ -444,6 +456,14 @@ export class Navigation {
     this.stars.get(this.openPage ?? "")?.setAttribute("aria-current", "true");
     const goTo = this.category(this.newRecordsGoTo);
     $("new-name").setAttribute("placeholder", goTo ? texts.newRecordIn(goTo.name) : texts.newRecord);
+  }
+
+  private groups(overview: Overview) {
+    const { records, templates } = overview;
+    return [
+      byHeading(overview, records.map((r) => [r.id, r.id])),
+      byKind("template", texts.filter.allTemplates, [...templates.map((t) => [t.id, t.name] as const), ["", texts.noTemplate]], records.map((r) => [r.id, r.template ?? ""])),
+    ];
   }
 
   /** Writes the list, on the other sheet if it is that of the other side. */
@@ -475,7 +495,18 @@ export class Navigation {
     this.entries.clear();
     $("all-records").setAttribute("aria-pressed", String(!this.byCategory));
     $("by-category").setAttribute("aria-pressed", String(this.byCategory));
-    const all = () => overview.records.map((r) => this.record(r, 0));
+    const all = () => {
+      const shown = overview.records.filter((r) => this.filter.passes(r.id));
+      const rows = shown.map((r) => this.record(r, 0));
+      const left = overview.records.length - shown.length;
+      if (!left) return rows;
+      const note = make("li", "", "left-out");
+      note.append(make("em", texts.filter.leftOut(left)), button(texts.filter.showAll, () => {
+        this.filter.clear();
+        this.draw();
+      }));
+      return [...rows, note];
+    };
     const { boxes } = this;
     const tree = () => (boxes ? this.drawBoxes(overview) : this.tree(overview));
     const rows = this.playing ? [] : this.choosing ? this.campaigns() : this.byCategory ? tree() : all();

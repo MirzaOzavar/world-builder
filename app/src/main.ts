@@ -41,6 +41,7 @@ import { $, ask, askName, bin, button, make, menu, nameForm, withIcon } from "./
 import { showDrive } from "./drive";
 import type { SectionEditor } from "./editor";
 import { dependsPage } from "./depends";
+import { byKind, Filter, filterLine } from "./filter";
 import { fold, foldAll } from "./fold";
 import { askLink, fields, otherLinks, recordChoices, recordPicker, type FieldsOptions } from "./fields";
 import { toFile } from "./heights";
@@ -67,14 +68,14 @@ import { gapsPage, showNotes } from "./notes";
 import { addPictureButton, gallery } from "./pictures";
 import { showPinIcons, type IconAndSize, type PinIcons } from "./pin-icons";
 import { askPinLook } from "./pin-form";
-import { filterOptions, passes, signOf } from "./pins";
+import { pinGroups, signOf } from "./pins";
 import { plainShown } from "./plain-tables";
 import { buildingOf } from "./buildings";
 import { firstLettering } from "./lettering";
 import { isWater } from "./coast";
 import { showNamesPanel, type NamesPanel } from "./names-panel";
 import { askCreature } from "./creatures";
-import { chooseByKeys, resultsPage } from "./results";
+import { chooseByKeys, foundGroup, resultsPage } from "./results";
 import { commandsFor, wantsCommands, type Command } from "./commands";
 import { leads, linkedRecord, setUpPreviews } from "./preview";
 import { rememberOpened, setUpRecent } from "./recent";
@@ -806,6 +807,13 @@ function mapsLine(record: string): HTMLElement[] {
   return [line];
 }
 
+/** Which pins are shown, and what of the pages of the top bar. */
+const pinFilter = new Filter(() => run(showMap()));
+const gapFilter = new Filter(() => run(showGaps()));
+const timelineFilter = new Filter(() => run(showTimeline()));
+const knownFilter = new Filter(() => run(showKnowledge()));
+const trashFilter = new Filter(() => run(showTrash()));
+
 /** Shows a pin on its map, whatever is over the map now. */
 async function showPinOn(id: string, pin: string) {
   network.close();
@@ -814,8 +822,7 @@ async function showPinOn(id: string, pin: string) {
   narrowPage();
   // One that is filtered out would not be seen.
   const now = pinOf(pin);
-  const filter = $<HTMLSelectElement>("pin-filter");
-  if (now && !passes(now, filter.value)) filter.value = "";
+  if (now && !pinFilter.passes(now.id)) pinFilter.clear();
   await chooseMap(id);
   if (shownView()?.id !== id || !pinOf(pin)) return;
   markPins(pin);
@@ -1113,7 +1120,9 @@ async function showTrash() {
   const dialog = $<HTMLDialogElement>("ask");
   const deleted = await backend.trash();
   const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
-  const rows = deleted.map((item) => {
+  const kinds = Object.entries(texts.kinds).sort((a, b) => byName.compare(a[1], b[1]));
+  trashFilter.show(place ?? "", [byKind("kind", texts.filter.allKinds, kinds, deleted.map((d) => [d.id, d.kind]))]);
+  const rows = deleted.filter((d) => trashFilter.passes(d.id)).map((item) => {
     const row = make("div", "", "row");
     const what = make("span", item.name);
     what.append(make("small", `${texts.kinds[item.kind]}, ${date.format(item.at)}`));
@@ -1131,7 +1140,8 @@ async function showTrash() {
     row.append(what, button(texts.bringBack, () => run(back())));
     return row;
   });
-  ask(texts.trash, rows.length ? texts.trashText : texts.trashEmpty, [
+  ask(texts.trash, deleted.length ? texts.trashText : texts.trashEmpty, [
+    filterLine(trashFilter),
     ...rows,
     button(texts.close, () => dialog.close()),
   ]);
@@ -1200,7 +1210,7 @@ const join = async (work: () => Promise<unknown>) => {
   await work();
   await showSimilar();
 };
-const showGaps = () => showOwn("gaps", () => gapsPage(openRecord));
+const showGaps = () => showOwn("gaps", () => gapsPage(overview, gapFilter, openRecord));
 /** The page of what depends on a record is called so, with that record. */
 const DEPENDS = "depends ";
 const showDepends = (record: string): Promise<void> =>
@@ -1243,7 +1253,7 @@ function saveRandom(draft: Draft, again: () => void) {
   );
 }
 const showTimeline = (): Promise<void> =>
-  showOwn("timeline", () => timelinePage(overview, openRecord, (work) => run(work().then(showTimeline)), () => today.choose()));
+  showOwn("timeline", () => timelinePage(overview, timelineFilter, openRecord, (work) => run(work().then(showTimeline)), () => today.choose()));
 const showSessions = () => showOwn("sessions", async () => sessionsPage(overview, openRecord, run, deleteRecord));
 const ofCombats = {
   records: () => overview.records,
@@ -1343,7 +1353,7 @@ async function play(campaign?: string) {
 
 const showKnowledge = (): Promise<void> =>
   showOwn("knowledge", async () =>
-    secretsPage(overview, await backend.opened(), {
+    secretsPage(overview, await backend.opened(), knownFilter, {
       overview: () => overview,
       openRecord,
       show: showToPlayers,
@@ -1493,6 +1503,7 @@ async function chooseMap(id: string) {
 
 async function search(query: string) {
   if (!query.trim()) {
+    forgetFound();
     const before = steps.endSearch();
     return before ? showStep(before) : closePage();
   }
@@ -1531,7 +1542,10 @@ async function search(query: string) {
   });
   const back = steps.arrive({ search: query }, place!, texts.searchFor(query.trim()));
   $("page").style.removeProperty("--topic");
-  fillPage(...resultsPage(query, found, (one) => run(openFound(one)), { found: commands, run: (one) => run(runCommand(one)), only }));
+  drawResults = () =>
+    fillPage(...resultsPage(query, found, (one) => run(openFound(one)), { found: commands, run: (one) => run(runCommand(one)), only }, foundFilter));
+  foundFilter.show(place!, [foundGroup(found, overview)]);
+  drawResults();
   searched = query;
   $("page-area").scrollTop = back?.scroll ?? 0;
   if (!back) return;
@@ -1542,6 +1556,9 @@ async function search(query: string) {
 
 /** What the results on the page were searched for. */
 let searched = "";
+/** Draws them again, after another choice in the filter. */
+let drawResults = () => {};
+const foundFilter = new Filter(() => drawResults());
 
 async function runCommand({ opens, run: does }: Command) {
   const field = $<HTMLInputElement>("search");
@@ -1550,6 +1567,12 @@ async function runCommand({ opens, run: does }: Command) {
   // What was open before the search is where the command is meant to work.
   if (!opens) await search("");
   does();
+}
+
+/** The next search begins with everything. */
+function forgetFound() {
+  foundFilter.close();
+  foundFilter.clear();
 }
 
 /** Opens something that was found, in the campaign where it is. */
@@ -1887,15 +1910,10 @@ async function showMap() {
     // A new one is kept at once, so that corrections and other computers start from it.
     if (clean && !view.coast && coast) run(coast.now.save().then(refresh));
   }
-  const filter = $<HTMLSelectElement>("pin-filter");
-  const offered = filterOptions(view?.pins ?? [], overview.templates);
-  // What was chosen may not be on this map.
-  if (!offered.some((o) => o.value === filter.value)) filter.value = "";
-  filter.replaceChildren(...offered.map((o) => new Option(o.text, o.value, false, o.value === filter.value)));
-  filter.hidden = offered.length < 2;
+  pinFilter.show(place ?? "", pinGroups(view?.pins ?? [], overview));
   await map?.ready;
   map?.cover(covered());
-  map?.filter((pin) => passes(pin, filter.value));
+  map?.filter((pin) => pinFilter.passes(pin.id));
   const relief = asRelief(map);
   if (relief && view) await relief.follow(view);
   await showPolitical();
@@ -2978,8 +2996,8 @@ function setUp() {
   dropDown(withIcon($("layers"), "list", texts.layers), layerEntries);
   $("layers").title = texts.layersHelp;
   $("map-3d").setAttribute("aria-label", texts.dimensions);
-  $("pin-filter").setAttribute("aria-label", texts.whichPins);
-  $("pin-filter").onchange = () => run(showMap());
+  pinFilter.button.id = "pin-filter";
+  $("pin-filter").replaceWith(pinFilter.button);
   let timer: number | undefined;
   input.title = texts.searchHelp;
   withKeys(input, KEYS.search);

@@ -1054,6 +1054,39 @@ export const texts = {
   learnedHere: "Learned now",
   notHere: "Not learned",
 
+  /** The checklist that leaves something out, in the network and in the lists. */
+  filter: {
+    name: "Filter",
+    help: "Choose which headings are shown",
+    some: (shown: number, all: number) => `Filter: ${shown} of ${all}`,
+    someHelp: (shown: number, all: number) => `${shown} of ${all} are shown. The filter leaves out the others.`,
+    shown: (shown: number, all: number) => (shown === all ? `All ${all} are shown` : `${shown} of ${all} are shown`),
+    showAll: "Show all",
+    only: "Only",
+    onlyThis: (name: string) => `Show only “${name}”`,
+    allHeadings: "All headings",
+    allSigns: "All signs",
+    /** Pins for which none was chosen. */
+    signOfPage: "The sign of its page",
+    allTemplates: "All templates",
+    allKinds: "All kinds",
+    allStates: "Planned or not",
+    allWays: "However it was written",
+    byHand: "By hand",
+    allGaps: "Whatever is missing",
+    gaps: { undecided: "Not decided", empty: "Empty fields", only_a_name: "Only a name" },
+    withoutPage: "Without a page",
+    others: "Other",
+    notPages: "Not pages",
+    /** Beside the end of a list. */
+    leftOut: (count: number) => `The filter leaves out ${count}.`,
+    nothing: "The filter leaves out everything here.",
+    /** In the network. */
+    network: (shown: number, all: number, alone: number) =>
+      `The filter lets through ${shown} of ${all} linked records.${alone ? ` ${alone} of them have no link to another one that is shown, so they are not drawn.` : ""}`,
+    noneLinked: "Nothing is left to show. Tick more headings in the filter, or show more kinds of links.",
+  },
+
   // Dates, the timeline and the calendar
   network: "Network",
   networkHelp: "Everything that is linked, family trees and organizations",
@@ -1947,8 +1980,6 @@ export const texts = {
   pinShown: "Shown",
   zooms: { 0: "always", 200: "when zoomed in", 400: "only from close by" },
   pinPercent: (percent: number) => `from ${percent}% zoom`,
-  whichPins: "Which pins are shown",
-  allPins: "All pins",
   removePin: "Remove pin from map",
   pinRemoved: (name: string) => `The pin “${name}” is removed. Its record stays.`,
   undo: "Undo",

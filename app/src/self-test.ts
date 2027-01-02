@@ -123,6 +123,20 @@ const FIRST_COLORS = "V0JQMQcABQACtUg6AQL/eJxjYGRkIIAAAbsAGA==";
 /** A small map with painted looks as the first version with them kept it. Never changed. */
 const FIRST_LOOKS = "V0JMMQQAAwBYAAAAW3siZm9yZXN0IjoiYXV0dW1uIiwiZ3JvdW5kIjoic25vdyJ9LHsid2F0ZXIiOiJmcm9tIGEgbGF0ZXIgdmVyc2lvbiIsIm1vdW50YWlucyI6InJlZCJ9XXicY2BkZGBiYmBgZGBgAgAARQAK";
 
+/** The rows of the filter that is open, with what is ticked: x for all, - for a part. */
+const filterRows = () =>
+  [...document.querySelectorAll<HTMLElement>(".filter-list .row")].map((row) => {
+    const box = row.querySelector("input")!;
+    return `${box.indeterminate ? "-" : box.checked ? "x" : " "} ${row.querySelector("label span")!.textContent} ${row.querySelector("small")!.textContent}`;
+  });
+const filterRow = (name: string) => {
+  const row = [...document.querySelectorAll<HTMLElement>(".filter-list .row")].find((r) => r.dataset.choice === name || r.querySelector("label span")!.textContent === name);
+  if (!row) throw new Error(`no “${name}” in the filter: ${filterRows()}`);
+  return row;
+};
+const tickIn = (name: string) => filterRow(name).querySelector("input")!.click();
+const onlyIn = (name: string) => filterRow(name).querySelector<HTMLElement>(".only")!.click();
+
 const rightClick = (target: Element) =>
   target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }));
 
@@ -1819,15 +1833,16 @@ async function steps() {
 
     const all = pins().length;
     const shown = () => document.querySelectorAll(".pin").length;
-    const filter = document.querySelector<HTMLSelectElement>("#pin-filter")!;
-    const choose = async (value: string, count: number) => {
-      filter.value = value;
-      filter.dispatchEvent(new Event("change"));
-      await until(`${count} pins`, () => shown() === count);
-    };
+    const filter = document.getElementById("pin-filter")!;
     if (filter.hidden) throw new Error("no filter");
-    await choose("sign anchor", 1);
-    await choose("", all);
+    filter.click();
+    onlyIn("sign anchor");
+    await until("one pin", () => shown() === 1);
+    equal(filter.textContent, texts.filter.some(1, all), "what the button says");
+    click(".filter-list .reset");
+    await until("all pins", () => shown() === all);
+    filter.click();
+    equal(document.querySelector(".filter-list"), null, "the list is closed");
 
     await look({ sign: "anchor", zoom: "200" });
     await until("one pin less", () => shown() === all - 1);
@@ -7758,8 +7773,9 @@ async function network() {
   };
   const ids = new Map<string, string>();
 
+  let realms = "";
   await check("a network shows what is linked, and is empty before", async () => {
-    const realms = await backend.createWorld("Realms");
+    realms = await backend.createWorld("Realms");
     await openWorld(realms);
     for (const name of ["Red Realm", "Green Realm", "Blue League", "Grey Hill", "Lonely Rock", "Old Duke"]) {
       ids.set(name, await backend.addRecord(name));
@@ -7816,6 +7832,110 @@ async function network() {
     equal(net().state.kinds.includes("enemy"), false, "enemies are hidden");
     click('#web-kinds [data-kind="enemy"]');
     equal(net().state.kinds.length, 5, "all kinds again");
+  });
+
+  await check("the filter shows only the chosen headings in the network, and remembers them", async () => {
+    const { overview } = state();
+    const category = (key: string) => overview.categories.find((c) => c.key === key)!;
+    const [atlas, people] = [category("world_atlas"), category("characters")];
+    const inside = overview.categories.find((c) => c.parent === atlas.id)!;
+    const filed = [["Red Realm", atlas], ["Grey Hill", inside], ["Old Duke", people], ["Green Realm", people], ["Green Realm", atlas]] as const;
+    await backend.fileRecords(filed.map(([name, { id }]) => ({ record: ids.get(name)!, category: id, member: true })));
+    await openWorld(realms);
+    await until("the network", () => net().state.names.length === 6);
+    const open = () => click("#web-head .filter");
+    open();
+    equal(filterRows(), ["x All headings 6", `x ${atlas.name} 3`, `x ${people.name} 2`, `x ${texts.withoutCategory} 2`], "the headings that have something here");
+    onlyIn(people.name);
+    equal(net().state.names, ["Green Realm", "Old Duke"], "only the people");
+    equal(net().state.kinds, ["ally"], "their links");
+    equal(filterRows()[0], "- All headings 6", "not all");
+    // One inside, and not the others beside it.
+    filterRow(atlas.name).querySelector<HTMLElement>(".unfold")!.click();
+    tickIn(inside.name);
+    equal(net().state.names, ["Green Realm", "Grey Hill", "Old Duke"], "with one of the atlas");
+    equal(filterRow(atlas.name).querySelector("input")!.indeterminate, true, "a part of the atlas");
+    // It is the same after the world was opened again.
+    await openWorld(realms);
+    await until("the same", () => net().state.names.length === 3);
+    // The open page is never left out.
+    await openRecord("Red Realm");
+    await until("the open page", () => net().state.names.includes("Red Realm"));
+    click("#close-page");
+    await until("gone with its page", () => !net().state.names.includes("Red Realm"));
+    open();
+    tickIn("All headings");
+    equal(net().state.names.length, 6, "all again");
+    tickIn("All headings");
+    equal([net().state.names.length, document.getElementById("web-empty")!.hidden], [0, false], "nothing, and why");
+    click(".filter-list .reset");
+    equal(net().state.names.length, 6, "all at last");
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    equal([document.querySelector(".filter-list"), area.hidden], [null, false], "only the list is closed");
+  });
+
+  await check("the same filter leaves things out of the lists", async () => {
+    const people = state().overview.categories.find((c) => c.key === "characters")!.name;
+    const names = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)].map((e) => e.textContent);
+    const counts = (selector: string) => document.querySelectorAll(selector).length;
+    const close = () => document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    click("#all-records");
+    const all = counts("#records .record");
+    click("#list-filter");
+    onlyIn(people);
+    equal(names("#records .record span"), ["Green Realm", "Old Duke"], "records in the list");
+    close();
+    click("#records .left-out button");
+    equal(counts("#records .record"), all, "all records");
+    click("#by-category");
+
+    fill("#search", "realm");
+    await until("the results", () => counts(".results li") === 2);
+    click("#page .filter");
+    onlyIn(people);
+    equal(names(".results .found-name strong"), ["Green Realm"], "results");
+    close();
+    fill("#search", "");
+    await until("no results", () => !counts(".results"));
+    fill("#search", "realm");
+    await until("all results of a new search", () => counts(".results li") === 2);
+    fill("#search", "");
+    await until("no results again", () => !counts(".results"));
+
+    click("#gaps");
+    await until("the gaps", () => counts("#page .results li") >= 5);
+    const gaps = counts("#page .results li");
+    click("#page .filter");
+    onlyIn(people);
+    await until("their gaps", () => counts("#page .results li") === 2);
+    click(".filter-list .reset");
+    await until("all gaps", () => counts("#page .results li") === gaps);
+    close();
+
+    await backend.saveEvent(ids.get("Old Duke")!, null, { from: { year: 3, month: null, day: null }, to: null, certainty: "exact", order: 0, words: "", elsewhere: "" }, "planned");
+    await backend.saveEvent(ids.get("Red Realm")!, null, { from: { year: 4, month: null, day: null }, to: null, certainty: "exact", order: 0, words: "", elsewhere: "" }, "happened");
+    click("#timeline");
+    await until("the timeline", () => counts(".timeline li") === 2);
+    click("#page .filter");
+    onlyIn(texts.progress.planned);
+    await until("what is planned", () => names(".timeline .name").join() === "Old Duke");
+    click(".filter-list .reset");
+    await until("the whole timeline", () => counts(".timeline li") === 2);
+    close();
+
+    await backend.removeRecords([await backend.addRecord("Lost Mill")]);
+    await backend.deleteCategory(await backend.addCategory(null, "Mills"));
+    click("#trash");
+    await until("the trash", () => counts("#ask[open] .row") === 2);
+    click("#ask .filter");
+    onlyIn(texts.kinds.category);
+    await until("only the category", () => counts("#ask[open] > .row") === 1);
+    if (!document.querySelector("#ask .filter-list")) throw new Error("the list is not above the dialog");
+    click(".filter-list .reset");
+    await until("the whole trash", () => counts("#ask[open] > .row") === 2);
+    close();
+    click("#ask[open] button", texts.close);
+    click("#page-controls #close-page");
   });
 
   await check("nobody gets lost in the network, and its camera goes back", async () => {

@@ -3,6 +3,7 @@
 import { backend, type Opened, type Overview, type Secret } from "./backend";
 import { $, ask, button, make } from "./dom";
 import type { FieldsOptions } from "./fields";
+import { byHeading, filterLine, type Filter } from "./filter";
 import { plainText } from "./history";
 import { isKnown } from "./known";
 import { icon, lookOf, paint } from "./look";
@@ -168,11 +169,16 @@ type PageOptions = ListOptions & { /** Asks what players see of a record. */ sho
 
 /** First what the players do not know yet, then what they learned, the latest session
  * first, then what else is open to them. */
-export function secretsPage(overview: Overview, opened: Opened[], options: PageOptions): HTMLElement[] {
-  const secrets = secretsOf(overview);
+export function secretsPage(overview: Overview, allOpened: Opened[], filter: Filter, options: PageOptions): HTMLElement[] {
+  const all = secretsOf(overview);
+  const about = new Set([...all.map((s) => s.record.id), ...allOpened.map((o) => o.record.id)]);
+  filter.show(backend.openPlace() ?? "", [byHeading(overview, [...about].map((id) => [id, id]))]);
+  const secrets = all.filter((s) => filter.passes(s.record.id));
+  const opened = allOpened.filter((o) => filter.passes(o.record.id));
   const title = make("h1", texts.playersKnow);
   const others = openedList(opened, secrets, options);
-  if (!secrets.length) return [title, make("p", texts.noSecrets), ...others];
+  if (!all.length) return [title, make("p", texts.noSecrets), filterLine(filter), ...others];
+  if (!secrets.length) return [title, make("p", texts.playersKnowText), filterLine(filter), ...(others.length ? others : [make("p", texts.filter.nothing)])];
   const group = (heading: string, of: Secret[], open?: Session) => {
     if (!of.length) return [];
     const head = make("h2");
@@ -185,6 +191,7 @@ export function secretsPage(overview: Overview, opened: Opened[], options: PageO
   return [
     title,
     make("p", texts.playersKnowText),
+    filterLine(filter),
     ...(waiting.length ? group(texts.notYetLearned(waiting.length), waiting) : [make("p", texts.allLearned)]),
     ...sessions.flatMap((s) =>
       group(`${texts.session(s.number)}: ${s.name}`, secrets.filter((x) => x.learned_in === s.record), s),

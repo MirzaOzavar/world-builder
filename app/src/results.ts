@@ -1,8 +1,9 @@
 // What the search found, as a list from which one is chosen with the mouse or the
 // keyboard, and the commands that fit. It only shows them; the window does the rest.
-import { type Found } from "./backend";
+import type { Found, Overview } from "./backend";
 import type { Command } from "./commands";
 import { button, make } from "./dom";
+import { byHeading, filterLine, type Filter, type Group } from "./filter";
 import { plainText } from "./history";
 import { together } from "./keys";
 import { icon, lookOf, lookOfCategory, paint, type Look } from "./look";
@@ -141,8 +142,33 @@ type Commands = { found: Command[]; run: (command: Command) => void; /** Whether
 /** Players have none. */
 const NONE: Commands = { found: [], run: () => {}, only: false };
 
+const keyOf = ({ kind, id }: Found) => `${kind} ${id}`;
+
+/** What was found can be chosen by heading. What is no page here stands below them. */
+export function foundGroup(found: Found[], overview: Overview): Group {
+  const isPage = (f: Found) => f.kind === "record" && !f.campaign;
+  const others = found.filter((f) => !isPage(f));
+  const campaigns = [...new Map(others.flatMap((f) => (f.campaign ? [[f.campaign.id, f.campaign.name] as const] : [])))];
+  const kinds = Object.entries(LOOKS) as [keyof typeof LOOKS, Look][];
+  const t = texts.filter;
+  const more = [
+    ...[...kinds.map(([kind, look]) => [kind, look] as const), ["category", { color: "plain", sign: "folder" }] as const].map(([kind, look]) => ({
+      id: `kind ${kind}`,
+      name: texts.foundKinds[kind],
+      look,
+      items: others.filter((f) => f.kind === kind && !f.campaign).map(keyOf),
+    })),
+    ...campaigns.map(([id, name]) => ({ id: `campaign ${id}`, name: texts.inCampaign(name), look: LOOKS.campaign, items: others.filter((f) => f.campaign?.id === id).map(keyOf) })),
+  ];
+  const first = more.find((m) => m.items.length);
+  const pages = found.filter(isPage);
+  if (first && pages.length) Object.assign(first, { head: t.notPages });
+  return byHeading(overview, pages.map((f) => [keyOf(f), f.id]), more);
+}
+
 /** The page of results. */
-export function resultsPage(query: string, found: Found[], open: (found: Found) => void, commands: Commands = NONE): HTMLElement[] {
+export function resultsPage(query: string, all: Found[], open: (found: Found) => void, commands: Commands = NONE, filter?: Filter): HTMLElement[] {
+  const found = filter ? all.filter((f) => filter.passes(keyOf(f))) : all;
   const list = make("ul", "", "results");
   const add = (some: Found[]) => {
     for (const one of some) {
@@ -162,7 +188,9 @@ export function resultsPage(query: string, found: Found[], open: (found: Found) 
   if (only) return commands.found.length ? page : [...page, make("p", texts.commands.none)];
   if (commands.found.length) page.push(make("h2", texts.commands.inWorld, "in-world"));
   if (found[0]?.missing.length) page.push(make("p", texts.notAllWords, "hint"));
+  if (filter && all.length) page.push(filterLine(filter));
   if (found.length) page.push(list);
+  else if (all.length) page.push(make("p", texts.filter.nothing));
   else page.push(make("p", texts.nothingFound), make("p", texts.nothingFoundHelp, "hint"));
   const rest = found.slice(AT_FIRST);
   if (rest.length) {

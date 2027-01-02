@@ -7,6 +7,7 @@ import { drawChart } from "./charts-draw";
 import { detailsText } from "./details";
 import { $, make, withIcon } from "./dom";
 import { familyTree } from "./family";
+import { byHeading, Filter } from "./filter";
 import { KEYS } from "./keys";
 import { icon, lookOf, plainLookOf } from "./look";
 import { onColors } from "./own-colors";
@@ -63,6 +64,10 @@ export class Network {
   /** Which state of the data they are from. */
   private readFrom = "";
   private readonly hidden = new Set<Kind>();
+  /** Which headings are shown. Without this a large world is a tangle. */
+  private readonly filter = new Filter(() => this.sift(), { kept: "network" });
+  /** What stays finds its place anew, since what was between is gone. */
+  private stirred = false;
   private view: View = "links";
   private chart: Chart | undefined;
   /** What the chart was made from. */
@@ -100,6 +105,7 @@ export class Network {
       show.onclick = () => this.show(view);
       views.append(show);
     }
+    $("web-kinds").before(this.filter.button);
     const close = $("close-web");
     close.append(icon("close"));
     close.title = texts.closeNetwork;
@@ -152,6 +158,7 @@ export class Network {
   close() {
     if (!this.isOpen) return;
     this.area.hidden = true;
+    this.filter.close();
     document.body.toggleAttribute("data-web", false);
     this.leave();
     this.simulation?.stop();
@@ -227,6 +234,14 @@ export class Network {
     if (!this.space) this.follow(this.isShown(record) ? "chosen" : "all");
   }
 
+  /** The user chose other headings. */
+  private sift() {
+    this.stirred = true;
+    this.build();
+    this.stirred = false;
+    this.follow(this.chosen ? "chosen" : "all");
+  }
+
   private isShown(record: string | undefined) {
     if (!record) return false;
     return this.chart ? this.chart.cards.some((c) => c.record === record) : true;
@@ -293,12 +308,24 @@ export class Network {
     in3d.textContent = this.wantsSpace ? texts.show2d : texts.show3d;
     in3d.title = this.wantsSpace ? texts.networkFlatHelp : texts.network3dHelp;
     $("web-empty").textContent = texts.networkView[this.view].empty;
-    if (this.view !== "links") return this.buildChart(this.view, ties);
+    if (this.view !== "links") {
+      this.filter.close();
+      this.filter.button.hidden = true;
+      return this.buildChart(this.view, ties);
+    }
     this.chart = this.aroundChosen = undefined;
-    this.showKinds(ties);
     const linked = new Set(ties.flatMap((t) => [t.from, t.to]));
-    $("web-foot").textContent = ties.length ? texts.networkFoot(records.length - linked.size, this.space ? "space" : this.flat ? "no3d" : "flat") : "";
-    const seen = ties.filter((t) => !this.hidden.has(kindOf(t)));
+    const { filter } = this;
+    filter.show(backend.openPlace() ?? "", [byHeading(this.options.overview(), [...linked].map((id) => [id, id]))]);
+    // The open page stays, with its links to what is shown.
+    const passes = (id: string) => id === this.chosen || filter.passes(id);
+    const sifted = ties.filter((t) => passes(t.from) && passes(t.to));
+    this.showKinds(sifted);
+    const joined = new Set(sifted.flatMap((t) => [t.from, t.to]));
+    const alone = [...linked].filter((id) => filter.passes(id) && !joined.has(id)).length;
+    const told = [filter.isOn && texts.filter.network(filter.shown, filter.total, alone), texts.networkFoot(records.length - linked.size, this.space ? "space" : this.flat ? "no3d" : "flat")];
+    $("web-foot").textContent = ties.length ? told.filter(Boolean).join(" ") : "";
+    const seen = sifted.filter((t) => !this.hidden.has(kindOf(t)));
     const degree = new Map<string, number>();
     const pairs = new Map<string, number>();
     const pair = (t: Tie) => (t.from < t.to ? `${t.from} ${t.to}` : `${t.to} ${t.from}`);
@@ -308,6 +335,7 @@ export class Network {
     }
     if (this.chosen && known.has(this.chosen) && !degree.has(this.chosen)) degree.set(this.chosen, 0);
     $("web-empty").hidden = degree.size > 0;
+    if (ties.length) $("web-empty").textContent = texts.filter.noneLinked;
 
     for (const { id, x, y } of this.dots) this.places.set(id, { x, y });
     const before = new Map(this.dots.map((d) => [d.id, d]));
@@ -341,7 +369,7 @@ export class Network {
       }
     }
     this.dots = [...dots.values()];
-    if (this.space) return this.space.show(this.dots, this.lines, degree, this.chosen);
+    if (this.space) return this.space.show(this.dots, this.lines, degree, this.chosen, this.stirred);
     const shape = JSON.stringify([this.dots.map((d) => d.id).sort(), this.lines.map((l) => l.id).sort()]);
     if (shape !== this.shown) this.arrange();
     this.shown = shape;
@@ -408,7 +436,7 @@ export class Network {
       // Groups without a link between them do not drift away.
       .force("x", forceX<Placed>().strength(0.045))
       .force("y", forceY<Placed>().strength(0.06))
-      .alpha(fresh ? 1 : 0.35)
+      .alpha(fresh || this.stirred ? 1 : 0.35)
       .alphaDecay(large ? 0.045 : 0.03)
       .stop();
     const end = performance.now() + (calm() ? FIRST_CALM : FIRST);

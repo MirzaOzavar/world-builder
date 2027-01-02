@@ -8,6 +8,7 @@ import { carries, type Cargo, type Carried, type Place } from "./carry";
 import { offers, type Entry, type Menu } from "./context-menu";
 import { $, ask, askName, bin, button, make, withIcon } from "./dom";
 import { byHeading, byKind, Filter } from "./filter";
+import { bySpecies } from "./species";
 import { icon, lookOf, lookOfCategory, paint, type Sign } from "./look";
 import { mayHold, Selection } from "./select";
 import { changeSheets } from "./sheets";
@@ -463,6 +464,7 @@ export class Navigation {
     return [
       byHeading(overview, records.map((r) => [r.id, r.id])),
       byKind("template", texts.filter.allTemplates, [...templates.map((t) => [t.id, t.name] as const), ["", texts.noTemplate]], records.map((r) => [r.id, r.template ?? ""])),
+      bySpecies(overview, records.map((r) => [r.id, r.id])),
     ];
   }
 

@@ -30,6 +30,9 @@ pub(crate) const CATEGORIES: [(&str, &[&str]); 16] = [
     ("Worldbuilder's Archive", &["Hidden Truths & World Secrets", "Unresolved Lore Questions", "Ideas & Concepts", "Worldbuilding Research", "Retcons & Continuity Notes", "Development Log", "Unused Concepts"]),
 ];
 
+/// Where the pages about species are.
+pub(crate) const SPECIES_PAGES: &str = "species_peoples/species_lineages";
+
 /// The workspace of a campaign (section 4): name, the world category that shows
 /// its records, subcategories. They fit any game and ruleset. A campaign that is
 /// there already keeps what it has.

@@ -45,8 +45,9 @@ use world_builder_core::{
     Approved, Arrival, Audience, Body, CampaignMode, Choice, Chosen, Compared, Content, Depends,
     Draft, DriveTransport, Error, FieldKind, Filed, FolderTransport, Heading, Home, Id, Joined,
     Lettering, Month, NewRoad, Offers, Outcome, Passed, Period, PinOpens, PlayerCopy, Progress,
-    Recovered, RoadChanges, Scope, Source, Steps, Store, SystemClock, Today, Transport, Truth,
-    Viewer, Visibility, Wanted, Week, When, Writing, Written as Changed, new_section,
+    Recovered, RoadChanges, Scope, Source, SpeciesPage, Steps, Store, SystemClock, Today,
+    Transport, Truth, Viewer, Visibility, Wanted, Week, When, Writing, Written as Changed,
+    new_section,
 };
 
 type Answer<T> = Result<T, String>;
@@ -1230,6 +1231,28 @@ fn contradictions(app: State<App>, place: Id) -> Answer<Compared> {
 fn told(app: State<App>, place: Id, year: Option<i64>) -> Answer<Offers> {
     read(&app, |s| {
         s.view(s.scope_of(&place)?, Viewer::Owner)?.told(year)
+    })
+}
+
+/// The species of this world: the list, and what pages say that is not on it.
+#[tauri::command(async)]
+fn species_page(app: State<App>, place: Id) -> Answer<SpeciesPage> {
+    read(&app, |s| {
+        s.view(s.scope_of(&place)?, Viewer::Owner)?.species_page()
+    })
+}
+
+/// Says how many characters got another one.
+#[tauri::command(async)]
+fn change_species(
+    app: State<App>,
+    place: Id,
+    add: Vec<String>,
+    remove: Vec<String>,
+    changes: Vec<(String, String)>,
+) -> Answer<usize> {
+    write(&app, |s| {
+        s.change_species(s.scope_of(&place)?, &add, &remove, &changes)
     })
 }
 
@@ -2852,6 +2875,8 @@ fn main() {
             contradictions,
             told,
             write_told,
+            species_page,
+            change_species,
             add_date_fields,
             page,
             save_text,

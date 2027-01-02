@@ -35,7 +35,7 @@ export type Draft = {
  * is simply there. */
 export type Standing = "from" | "not_yet" | "own" | "differs" | null;
 /** `picture` is the file of the first picture on its page. */
-export type RecordRow = Named & { standing: Standing; template: string | null; picture: string | null };
+export type RecordRow = Named & { standing: Standing; template: string | null; species: string | null; picture: string | null };
 /** `key` tells which ready one it was, whatever it is called now. */
 export type TemplateRow = Named & { key: string | null };
 export type World = Named & { campaigns: Named[]; deleted_campaigns: Named[] };
@@ -297,6 +297,8 @@ export type Overview = Sent & {
   maps: MapView[];
   categories: Category[];
   templates: TemplateRow[];
+  /** The field for the species of a character, unless the user deleted it, and the list. */
+  species: { field: string; listed: string[] } | null;
   /** Types of links; `inverse` is the name from the other side. */
   relations: (Named & { inverse: string })[];
   calendar: Calendar;
@@ -328,6 +330,10 @@ export type Depends = {
   close: (Touched & { label: string })[];
   others: (Touched & { label: string })[];
 };
+/** `like` is the one of the list that is probably meant. */
+export type Species = { name: string; records: Named[]; like: string | null };
+/** `written` are on pages but not on the list, and `pages` are about one that is not on it. */
+export type SpeciesPage = { field: string | null; listed: Species[]; written: Species[]; pages: string[] };
 export type Calendar = { name: string; days: number }[];
 /** Without names there are no weekdays. `first` is the one of the first day of the year 1. */
 export type Week = { days: string[]; first: number };
@@ -672,6 +678,10 @@ export const backend = {
   told: (year: number | null) => call<Offers>("told", { year }),
   /** Says how many of them were written. */
   writeTold: (approved: { record: string; fact: Offer["fact"]; when: When | null }[]) => call<number>("write_told", { approved }),
+  speciesPage: () => call<SpeciesPage>("species_page"),
+  /** `changes` are what characters have now, and what instead. Says how many changed. */
+  changeSpecies: (add: string[], remove: string[] = [], changes: [string, string][] = []) =>
+    call<number>("change_species", { add, remove, changes }),
   addDateFields: () => call<void>("add_date_fields"),
   similar: () => call<[Named, Named][]>("similar"),
   joinRecords: (keep: string, gone: string) => call<void>("join_records", { keep, gone }),

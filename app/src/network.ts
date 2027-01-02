@@ -8,6 +8,7 @@ import { detailsText } from "./details";
 import { $, make, withIcon } from "./dom";
 import { familyTree } from "./family";
 import { byHeading, Filter } from "./filter";
+import { bySpecies } from "./species";
 import { KEYS } from "./keys";
 import { icon, lookOf, plainLookOf } from "./look";
 import { onColors } from "./own-colors";
@@ -316,7 +317,8 @@ export class Network {
     this.chart = this.aroundChosen = undefined;
     const linked = new Set(ties.flatMap((t) => [t.from, t.to]));
     const { filter } = this;
-    filter.show(backend.openPlace() ?? "", [byHeading(this.options.overview(), [...linked].map((id) => [id, id]))]);
+    const about = [...linked].map((id) => [id, id] as const);
+    filter.show(backend.openPlace() ?? "", [byHeading(this.options.overview(), about), bySpecies(this.options.overview(), about)]);
     // The open page stays, with its links to what is shown.
     const passes = (id: string) => id === this.chosen || filter.passes(id);
     const sifted = ties.filter((t) => passes(t.from) && passes(t.to));

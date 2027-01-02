@@ -8,7 +8,12 @@ type Tell = {
   overview: () => Overview;
   /** Runs a change, then draws this page anew. */
   change: (work: () => Promise<unknown>) => void;
+  /** Opens the list of species. */
+  openSpecies: () => void;
 };
+
+/** So many choices of a field are told beside it. */
+const NAMED = 12;
 
 /** The templates whose fields are shown. */
 const opened = new Set<string>();
@@ -53,6 +58,7 @@ function card(template: Template, tell: Tell): HTMLElement {
       name,
       move(texts.moveUp, template.fields[place - 2]?.id ?? null, place > 0),
       move(texts.moveDown, template.fields[place + 1]?.id ?? null, place < template.fields.length - 1),
+      ...(field.id === tell.overview().species?.field ? [button(texts.species.title, tell.openSpecies)] : []),
       button(texts.edit, () => editField(field, tell)),
       bin(texts.deleteThis(field.name), () => deleteKind(field, tell)),
     );
@@ -89,7 +95,7 @@ function deleteTemplate(template: Template, tell: Tell) {
 }
 
 function kindText(expects: FieldKind, overview: Overview): string {
-  if (expects.type === "choice") return `${texts.fieldKinds.choice}: ${expects.options.join(", ")}`;
+  if (expects.type === "choice") return `${texts.fieldKinds.choice}: ${expects.options.slice(0, NAMED).join(", ")}${expects.options.length > NAMED ? "…" : ""}`;
   if (expects.type !== "records") return texts.fieldKinds[expects.type];
   const relation = overview.relations.find((r) => r.id === expects.relation);
   const name = expects.inverse ? relation?.inverse : relation?.name;

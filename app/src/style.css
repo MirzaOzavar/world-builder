@@ -1366,6 +1366,14 @@ body[data-moved] #leave-focus, #leave-focus:is(:hover, :focus-visible) { opacity
 .told-dates q, .told-dates .from { color: var(--soft); font-size: 13.5px; }
 .told-dates li > button { flex: none; padding: 1px 8px; font-size: 13px; }
 .told-dates .right .says { opacity: 0.6; }
+.told-dates select { max-width: 220px; }
+.add-species { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.add-species input { flex: 1; min-width: 160px; }
+.species-pages { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.species details { color: var(--soft); font-size: 13.5px; }
+.species summary { cursor: pointer; }
+.species details[open] { flex-basis: 100%; }
+.species details button { margin: 4px 10px 0 0; }
 .compared { color: var(--soft); font-size: 13.5px; }
 .offer { margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; }
 .offer p { margin: 0 0 10px; }

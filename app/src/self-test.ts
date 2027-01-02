@@ -7802,6 +7802,67 @@ async function steps() {
     await again();
     await until("nothing of them", () => !people.some(row));
   });
+  await check("the species of characters come from one list, and what was typed is sorted by hand", async () => {
+    const t = texts.species;
+    const character = (await backend.templates()).find((x) => x.name === "Character")!;
+    const field = character.fields.find((f) => f.name === "Species")!;
+    const ids: string[] = [];
+    const said = async (id: string) => (await backend.page(id)).fields.find((f) => f.id === field.id)!.values[0]?.content.value;
+    for (const [name, species] of [["Wren of the Reeds", "marshling"], ["Tam of the Reeds", "Marsh Giant"], ["Una of the Reeds", ""]]) {
+      const id = await backend.addRecord(name, character.id);
+      ids.push(id);
+      if (species) await backend.saveValue(id, field.id, null, { type: "text", value: species });
+    }
+    click("#templates");
+    await until("the templates", () => heading() === texts.templates);
+    const card = [...document.querySelectorAll<HTMLDetailsElement>(".template")].find((c) => c.querySelector("summary")!.textContent!.startsWith("Character"))!;
+    card.open = true;
+    [...card.querySelectorAll("button")].find((b) => b.textContent === t.title)!.click();
+    await until("the list", () => heading() === t.title);
+    [...document.querySelectorAll<HTMLElement>(".add-species button")].find((b) => b.textContent === t.several)!.click();
+    const area = await until("room for many", () => document.querySelector<HTMLTextAreaElement>("#ask textarea"));
+    area.value = "- Marshling\n- Reedfolk\n\nMARSHLING";
+    area.form!.requestSubmit();
+    const row = (name: string) => document.querySelector<HTMLElement>(`[data-species="${name}"]`);
+    await until("both are listed", () => row("Reedfolk") && row("Marshling"));
+    equal(state().overview.species!.listed.filter((l) => l !== "Human"), ["Marshling", "Reedfolk"], "nothing twice");
+    const what = (name: string) => row(name)!.querySelector("select")!;
+    equal(what("marshling").value, "Marshling", "the other spelling is recognized");
+    equal(await said(ids[0]), "marshling", "nothing was changed yet");
+    for (const select of document.querySelectorAll<HTMLSelectElement>("#species-by-hand select")) {
+      const name = select.closest<HTMLElement>("li")!.dataset.species!;
+      if (name === "marshling" || name === "Marsh Giant") continue;
+      select.value = select.options[1].value;
+      select.dispatchEvent(new Event("change"));
+    }
+    const go = document.querySelector<HTMLButtonElement>("#apply-species")!;
+    equal(go.textContent, t.apply(2), "how many");
+    go.click();
+    await until("applied", () => !row("marshling") && row("Marsh Giant") && !row("Marsh Giant")!.querySelector("select"));
+    equal(await said(ids[0]), "Marshling", "the character has it");
+    await until("the line that takes it back", () => document.querySelector(".undone button"));
+    document.querySelector<HTMLElement>(".undone button")!.click();
+    await until("taken back", () => row("marshling") && row("Marsh Giant")!.querySelector("select"));
+    equal(await said(ids[0]), "marshling", "as it was typed");
+
+    await openRecord("Una of the Reeds");
+    const select = () => document.querySelector<HTMLSelectElement>(`[data-field="${field.id}"] select`)!;
+    select().value = "Reedfolk";
+    select().dispatchEvent(new Event("change"));
+    await until("the lists know it", () => state().overview.records.find((r) => r.id === ids[2])?.species === "Reedfolk");
+    equal(await said(ids[2]), "Reedfolk", "chosen");
+    const fresh = [...select().options].find((o) => o.text === t.newOne)!;
+    fresh.selected = true;
+    select().dispatchEvent(new Event("change"));
+    const name = await until("its name", () => document.querySelector<HTMLInputElement>("#ask input"));
+    equal(select().value, "Reedfolk", "nothing is chosen yet");
+    name.value = "Otterkin";
+    name.form!.requestSubmit();
+    await until("the new one", () => select()?.value === "Otterkin" && state().overview.species!.listed.includes("Otterkin"));
+    equal(await said(ids[2]), "Otterkin", "saved");
+    await backend.removeRecords(ids);
+    await backend.changeSpecies([], ["Marshling", "Reedfolk", "Otterkin", "Marsh Giant"]);
+  });
   const sample = state().worlds.find((w) => w.name === "Sample World")!.id;
   await network();
   await charts();

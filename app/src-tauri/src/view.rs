@@ -59,6 +59,8 @@ pub struct RecordRow {
     /// [`campaigns::standing`].
     pub standing: Option<&'static str>,
     pub template: Option<Id>,
+    /// What its page says about it, if it is a character.
+    pub species: Option<String>,
     /// The file of the first picture on its page.
     pub picture: Option<String>,
 }
@@ -75,6 +77,7 @@ pub struct Overview {
     /// In the order of the tree; what is below one follows it.
     pub categories: Vec<CategoryView>,
     pub templates: Vec<TemplateRow>,
+    pub species: Option<SpeciesView>,
     pub relations: Vec<RelationView>,
     pub calendar: Vec<Month>,
     pub week: Week,
@@ -88,6 +91,13 @@ pub struct Overview {
     pub notes: usize,
     #[serde(flatten)]
     pub sent: Sent,
+}
+
+/// The field for the species of a character, and the list to choose from.
+#[derive(Debug, Serialize)]
+pub struct SpeciesView {
+    pub field: Id,
+    pub listed: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -990,6 +1000,11 @@ pub fn map_view(page: MapPage) -> MapView {
 fn records_and_maps(view: &View, store: &Store) -> Result<(Vec<RecordRow>, Vec<MapView>)> {
     let differing = campaigns::differing(view, store)?;
     let mut pictures = view.first_pictures()?;
+    // It could tell players something that is still a secret, as the template could.
+    let mut species = match view.viewer() {
+        Viewer::Owner => view.species()?,
+        _ => HashMap::new(),
+    };
     let mut records = vec![];
     let mut maps = vec![];
     let mut maps_of: HashMap<Id, Vec<Shown>> = HashMap::new();
@@ -1016,6 +1031,7 @@ fn records_and_maps(view: &View, store: &Store) -> Result<(Vec<RecordRow>, Vec<M
                 Body::Record { template, .. } if view.viewer() == Viewer::Owner => template.clone(),
                 _ => None,
             },
+            species: species.remove(&record.id),
             picture: pictures.remove(&record.id),
             id: record.id,
         });
@@ -1107,6 +1123,9 @@ pub fn overview(store: &Store, place: &str, revision: String) -> Result<Overview
                 _ => None,
             })
             .collect(),
+        species: view
+            .species_list()?
+            .map(|(field, listed)| SpeciesView { field, listed }),
         calendar: store.calendar(world)?,
         week: store.week(world)?,
         today: view.today()?,

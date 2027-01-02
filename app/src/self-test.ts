@@ -4,7 +4,7 @@
 // second computer writes in the background, with a folder in place of the cloud.
 import type { Editor } from "@tiptap/core";
 import { findNet, type Net } from "./automize";
-import { backend, type Content } from "./backend";
+import { backend, type Content, type Overview, type Tie } from "./backend";
 import { type Asked, fromFile as coastFromFile, toFile as coastToFile, FRESH, LAND, LONGER_SIDE, SEA } from "./coast";
 import { statBlock } from "./creatures";
 import { readMarkdown } from "./import-read";
@@ -30,7 +30,11 @@ import { chosenColor, contrast, READABLE, resetColors, setUpColors } from "./own
 import { lookOfCategory } from "./look";
 import { colorOfLook } from "./network-draw";
 import { roman, stepsIn } from "./plan-text";
+import { LISTS, toneOf, TONES, type Tone } from "./random/lists";
+import { Memory } from "./random/memory";
 import { READY } from "./random/tables";
+import { FromWorld } from "./random/world";
+import { Writer } from "./random/write";
 import { asDraft, canChange, KINDS, make, makePart, readable } from "./random/kinds";
 import { fromFile as regionsOf, PAINTABLE, toFile as regionsToFile } from "./regions";
 import type { ReliefMap } from "./relief";
@@ -5584,12 +5588,69 @@ async function steps() {
     }
   });
 
+  await check("pages made by chance do not repeat, also after a restart, and have the tone that was chosen", async () => {
+    let all = "";
+    const pages = Array.from({ length: 24 }, (_, i) => {
+      // As if the window was closed after each page.
+      const memory = new Memory(all, (now) => (all = now));
+      const made = make("character", KINDS[0].subs[i % 15].id, { memory });
+      memory.keep();
+      return made;
+    });
+    for (const title of ["Personality", "Goals", "Secret", "At the table"]) {
+      const told = pages.map((p) => readable(p.parts.find((part) => part.title === title)!.text, p));
+      equal(new Set(told).size, told.length, `different texts for ${title}`);
+    }
+    const seen = new Set<string>();
+    for (const tone of Object.keys(TONES) as Tone[]) {
+      const writer = new Writer(LISTS, Math.random, new Memory(), { wanted: tone, of: toneOf });
+      for (let i = 0; i < 40; i++) {
+        const its = toneOf(writer.from("secret"));
+        if (its && its !== tone) throw new Error(`a secret that is ${TONES[its]} instead of ${TONES[tone]}`);
+        if (its) seen.add(its);
+      }
+    }
+    equal(seen.size, 4, "tones that came");
+  });
+
+  await check("pages made by chance take names, peoples and places from the world", async () => {
+    const given = ["Torvald", "Torbrand", "Valgard", "Brandolf", "Halvard", "Hallbrand", "Sigvald", "Sigbrand", "Garvald", "Harbrand", "Ormvald", "Orgard"];
+    const family = ["Stonehelm", "Ironhelm", "Stonefell", "Ironfell", "Greyhelm", "Greyfell", "Stoneford", "Ironford", "Greyford", "Oakhelm", "Oakfell", "Oakford"];
+    const records = [
+      { id: "land", name: "Skarland", template: null },
+      ...["Odvik", "Ranvik", "Skarholm"].map((name) => ({ id: name, name, template: "s" })),
+      ...given.map((name, i) => ({ id: name, name: `${name} ${family[i]}`, template: "c" })),
+    ];
+    const overview = {
+      records,
+      templates: [{ id: "c", key: "character" }, { id: "s", key: "settlement" }],
+      categories: [{ key: "nations_politics/nations_sovereignties", records: ["land"] }],
+    } as unknown as Overview;
+    const ties = records.slice(1).map((r) => ({ from: r.id, to: "land", key: "located_in" })) as unknown as Tie[];
+    const world = new FromWorld(overview, ties, { species: given.map((name) => [name, "Skarling"]), women: [], men: given, dead: [], known: [] });
+    equal(world.countries.map((c) => c.name), ["Skarland"], "countries");
+    equal(world.peoples, ["Skarling"], "peoples");
+    const memory = new Memory();
+    const links: string[] = [];
+    for (let i = 0; i < 60; i++) {
+      const made = make("character", KINDS[0].subs[i % 15].id, { world, country: "land", sex: "man", memory });
+      equal(made.now.people, "Skarling", "the people of the country");
+      if (records.some((r) => r.name === made.name)) throw new Error(`${made.name} lives there already`);
+      if (!/^(To|Va|Br|Ha|Si|Ga|Or)\S+ (St|Ir|Gr|Oa)\S+$/.test(made.name)) throw new Error(`${made.name} is not a name of that country`);
+      const { records: saved } = asDraft(made, { inCampaign: false, has: () => true });
+      links.push(...[...JSON.stringify(saved).matchAll(/\]\(record:(\w+)\)/g)].map(([, id]) => id).filter((id) => records.some((r) => r.id === id)));
+    }
+    if (!["Odvik", "Ranvik", "Skarholm"].some((place) => links.includes(place))) throw new Error("no place of the world is mentioned");
+  });
+
   await check("a page made by chance becomes a record with its person, and can be undone", async () => {
     const before = state().overview.records.length;
     const t = texts.random;
     click("#random");
     await until("the kinds", () => heading() === texts.randomGenerator);
     equal(document.querySelectorAll("#random .tiles:not(.tables) button").length, KINDS.length, "kinds");
+    const { known } = await backend.randomWorld(["a few words that no text has", "short"]);
+    equal(known, [false, false], "texts of the world");
     click("#random .tiles button", "Settlement");
     equal(heading(), "Settlement", "the chosen kind");
     const ground = document.querySelector<HTMLSelectElement>("#random .options select")!;

@@ -3,7 +3,7 @@
 use crate::{Answer, App, read, write};
 use serde::{Deserialize, Serialize};
 use tauri::State;
-use world_builder_core::{Body, Error, Id, Result, Store, Viewer};
+use world_builder_core::{Body, Error, Folk, Id, Result, Store, Viewer};
 
 /// `id` is not asked for when it is saved.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -74,6 +74,14 @@ fn put_table(store: &mut Store, place: &str, id: Option<Id>, table: TableView) -
 #[tauri::command(async)]
 pub fn random_tables(app: State<App>, place: Id) -> Answer<Vec<TableView>> {
     read(&app, |s| tables(s, &place))
+}
+
+/// What the generator has to know about the world, and which of its texts stand there already.
+#[tauri::command(async)]
+pub fn random_world(app: State<App>, place: Id, pieces: Vec<String>) -> Answer<Folk> {
+    read(&app, |s| {
+        s.view(s.scope_of(&place)?, Viewer::Owner)?.folk(&pieces)
+    })
 }
 
 #[tauri::command(async)]

@@ -71,6 +71,7 @@ pub use similar::Joined;
 pub use store::{Clock, Store, SystemClock};
 pub use structure::new_section;
 pub use sync::{Choice, Computer, Outcome, Question, Side, SyncStatus};
+pub use tables::Folk;
 pub use things::{Match, MatchKind};
 pub use timeline::EventRow;
 pub use today::{Near, Today};

@@ -334,14 +334,20 @@ ${b(texts.contradictions)} compares the dates and links of all pages and lists w
     id: "random",
     title: "Random generator",
     sign: "die",
-    words: "dice roll chance generate invent npc character city town village tavern dungeon guild god item quest name table loot rumor road event",
+    words: "dice roll chance generate invent npc character city town village tavern dungeon guild god item quest creature monster people culture history scene encounter tone name table loot rumor road event",
     text: `
 When you need somebody or something at once, ${b(texts.randomGenerator)} makes it by chance. ${show("random")}
 
 ## Make a page
-1. Choose ${b(texts.randomGenerator)} at the top, then what you need: a character, a settlement, a place, an organization, a nation, a deity, an item or a quest.
+1. Choose ${b(texts.randomGenerator)} at the top, then what you need: a character, a settlement, a place, an organization, a nation, a deity, an item, a quest, a creature, a people, an event in history or a scene for the next evening.
 2. If you like, choose below the boxes where it lies or who lives there. With ${b(texts.random.any)} chance decides that too.
 3. Choose the kind, such as **City** or **Village**. The page is there, and its parts fit each other.
+
+## No page twice
+Eä remembers what it has used in each world, also after you close it. An old personality, secret or rumor comes back only when all others had their turn, and not while it stands in a text of your world. ${b(texts.random.tone)} makes the pages darker, lighter, more mysterious or more heroic.
+
+## Like your world
+With ${b(texts.random.fit)} new names sound like those you already have, peoples are as frequent as in your world, and the texts mention your own places, organizations, gods and people. When the page is saved, these become links. ${b(texts.random.country)} keeps all of it to one country, once enough of its people and places are linked to it. Names and mentions grow better with every record you write.
 
 ## Until you like it
 - The small die beside a part makes only that part anew.

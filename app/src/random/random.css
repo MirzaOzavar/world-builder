@@ -10,8 +10,8 @@
 #random .tiles small { font-size: 12.5px; font-weight: 400; line-height: 1.4; color: var(--soft); }
 #random .tiles button:hover { border-color: var(--topic); }
 #random .tiles.small { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
-#random label:not(.person label) { display: grid; gap: 5px; font-size: 14px; color: var(--soft); }
-#random label:not(.person label) :is(input, select) { width: 100%; font-size: 15px; }
+#random label:not(.person label, .fit-world) { display: grid; gap: 5px; font-size: 14px; color: var(--soft); }
+#random label:not(.person label, .fit-world) :is(input, select) { width: 100%; font-size: 15px; }
 #random select { padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: var(--text); }
 #random .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
 
@@ -71,3 +71,6 @@
 #random form.table [hidden] { display: none; }
 #random form.table .message { margin: 0; }
 #random form.table .message:empty { display: none; }
+#random label.fit-world { display: flex; gap: 10px; align-items: baseline; margin-top: 16px; color: var(--text); cursor: pointer; }
+#random label.fit-world input { flex: none; width: 17px; height: 17px; margin: 0; accent-color: var(--accent); transform: translateY(3px); }
+#random label.fit-world span { display: grid; gap: 2px; }

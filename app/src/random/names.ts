@@ -1,5 +1,6 @@
 // Names by people. All of them are made up of ready beginnings and ends, or stand in a
 // list, so a few words give thousands of names.
+import { FAMILIES, FIRST_NAMES } from "./names-more";
 import { capital, type Writer } from "./write";
 
 export type Sex = "woman" | "man";
@@ -61,21 +62,41 @@ const PEOPLES: Record<string, People> = {
   },
 };
 
+for (const [people, more] of Object.entries(FIRST_NAMES)) {
+  for (const sex of ["woman", "man"] as const) {
+    const names = PEOPLES[people][sex] as string[];
+    names.push(...more[sex].filter((name) => !names.includes(name)));
+  }
+}
+for (const [people, more] of Object.entries(FAMILIES)) {
+  const [starts] = PEOPLES[people].family as [string[], string[]];
+  starts.push(...more.filter((name) => !starts.includes(name)));
+}
+
 export const READY_PEOPLES = Object.keys(PEOPLES);
+/** The one whose names fit best: those of elves for a wood elf or a half-elf. */
+export const nearestPeople = (people: string) =>
+  READY_PEOPLES.find((ready) => people.toLowerCase() === ready.toLowerCase()) ??
+  READY_PEOPLES.find((ready) => people.toLowerCase().split(/[^\p{L}]+/u).includes(ready.toLowerCase())) ?? "Human";
+/** The words that family names and places are put together from, for telling them apart. */
+export const NAME_PARTS = {
+  starts: () => [...Object.values(PEOPLES).flatMap(({ family }) => (isJoined(family) ? family[0] : [])), ...TOWN_STARTS],
+  ends: () => [...Object.values(PEOPLES).flatMap(({ family }) => (isJoined(family) ? family[1] : [])), ...Object.values(ENDS).flat(), ...STRONG],
+};
 
 const isJoined = (names: Names): names is [string[], string[]] => Array.isArray(names[0]);
-const nameOf = (writer: Writer, names: Names) => (isJoined(names) ? joined(writer, ...names) : writer.one(names));
+const nameOf = (writer: Writer, names: Names) => (isJoined(names) ? joined(writer, ...names) : writer.fresh(names));
 
 /** The first and the second name. */
 export function personName(writer: Writer, people: string, sex: Sex): string {
-  const known = PEOPLES[people] ?? PEOPLES.Human;
+  const known = PEOPLES[nearestPeople(people)];
   return `${nameOf(writer, known[sex])} ${nameOf(writer, known.family)}`;
 }
 
 /** "Ash" and "hurst". No letter stands three times in a row, and no part twice. */
 function joined(writer: Writer, starts: string[], ends: string[]): string {
   for (;;) {
-    const [start, end] = [writer.one(starts), writer.one(ends)];
+    const [start, end] = [writer.fresh(starts), writer.fresh(ends)];
     const name = start + end;
     if (start.toLowerCase() !== end && !/(.)\1\1/i.test(name)) return name;
   }
@@ -112,7 +133,7 @@ const LAND_ENDS = list("a an ar ea en eth ia ion is or os oth und ura wen yr");
 export function strangeName(writer: Writer, short = false): string {
   for (;;) {
     const middle = short && writer.chance() < 0.5 ? "" : writer.one(SOFT) + writer.one(LAND_MIDDLES);
-    const name = capital(writer.one(LAND_STARTS) + middle + writer.one(LAND_ENDS));
+    const name = capital(writer.fresh(LAND_STARTS) + middle + writer.fresh(LAND_ENDS));
     if (!/[aeiou]{3}|(.)\1\1|[^aeiouy]{4}/i.test(name) && name.length > 3) return name;
   }
 }

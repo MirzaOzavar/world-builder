@@ -7,11 +7,14 @@ import { icon, paint } from "../look";
 import { texts } from "../texts";
 import { offerUndo } from "../undo";
 import { asDraft, canChange, categoryOf, GROUNDS, kindOf, KINDS, make, makeName, makePart, makePerson, readable, subOf, typePart, type Made, type Part } from "./kinds";
+import { kept } from "./kept";
+import type { Memory } from "./memory";
 import { READY_PEOPLES, type Sex } from "./names";
 import { lowered as lower } from "./same";
 import { entriesOf, GIVES, givesOf, Own, READY, recordOf, type Gives, type Ready } from "./tables";
+import { FromWorld } from "./world";
 import { lines, Writer } from "./write";
-import { LISTS } from "./lists";
+import { LISTS, TONES, type Tone } from "./lists";
 import "./random.css";
 
 const t = texts.random;
@@ -24,14 +27,25 @@ type Tell = {
   /** Shows this page anew. */
   show: () => Promise<void>;
 };
-type Chosen = { people: string; sex: string; ground: string; names: string };
+type Chosen = { country: string; people: string; sex: string; ground: string; names: string; tone: string };
 
 /** What was chosen and made stays while another page is open. */
 let place: string | undefined;
 let kind: string | undefined;
 let made: Made | undefined;
 let where = "";
-const chosen: Chosen = { people: "", sex: "", ground: "", names: "" };
+const chosen: Chosen = { country: "", people: "", sex: "", ground: "", names: "", tone: "" };
+/** Whether names and texts take from the world. It is the same the next time. */
+const fits = {
+  key: "random-fits",
+  get now() {
+    return localStorage.getItem(this.key) !== "no";
+  },
+  set now(yes: boolean) {
+    if (yes) localStorage.removeItem(this.key);
+    else localStorage.setItem(this.key, "no");
+  },
+};
 /** Names that were made since the window was opened, so that they do not come again. */
 const shown = new Set<string>();
 
@@ -52,12 +66,13 @@ export function openTable(of: string, id: string) {
 /** `of` is the world or campaign that is open. */
 export async function randomPage(of: string, tell: Tell): Promise<HTMLElement[]> {
   if (place !== of) [place, made, form, table, where] = [of, undefined, undefined, undefined, ""];
-  const tables = await backend.randomTables();
+  const overview = tell.overview();
+  const [tables, { memory, folk }, ties] = await Promise.all([backend.randomTables(), kept(overview.campaign?.world.id ?? of), backend.network()]);
   // It can be deleted meanwhile, here or on the other computer.
   if (table && ![...tables, ...READY].some((t) => t.id === table)) table = undefined;
   const area = element("div");
   area.id = "random";
-  new Page(area, tell, tables).draw();
+  new Page(area, tell, tables, memory, new FromWorld(overview, ties, folk)).draw();
   return [area];
 }
 
@@ -66,8 +81,15 @@ class Page {
     private readonly area: HTMLElement,
     private readonly tell: Tell,
     private readonly tables: RandomTable[],
+    private readonly memory: Memory,
+    private readonly world: FromWorld,
   ) {
-    this.own = new Own(tables);
+    this.own = new Own(tables, "", Math.random, memory, this.fitting);
+    this.writer = new Writer(LISTS, Math.random, memory);
+  }
+  /** The world, if what is made has to fit it. */
+  private get fitting() {
+    return fits.now ? this.world : undefined;
   }
   /** Rolls the tables themselves. */
   private readonly own: Own;
@@ -75,6 +97,7 @@ class Page {
   /** What had the focus keeps it, so that one can go on with the keyboard. */
   draw(focus = (document.activeElement as HTMLElement | null)?.dataset.key) {
     this.area.replaceChildren(...this.content());
+    this.memory.keep();
     if (focus) this.area.querySelector<HTMLElement>(`[data-key="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
   }
 
@@ -111,12 +134,52 @@ class Page {
       tiles.append(paint(tile, { color, sign: sub.sign }));
     }
     const area = element("div", "", "options");
+    if (options.includes("country") && this.world.countries.length) area.append(this.country());
     if (options.includes("ground")) area.append(this.choice("ground", t.ground, GROUNDS));
     if (options.includes("people")) area.append(this.choice("people", id === "character" ? t.people : t.peopleThere, this.peoples()));
     if (options.includes("sex")) area.append(this.choice("sex", t.sex, t.sexes));
     const named = id === "settlement" ? this.own.of("places") : [];
     if (named.length) area.append(this.choice("names", t.namesFrom, { none: t.fromEa, ...Object.fromEntries(named.map((n) => [n.id, n.name])) }, t.fromEverywhere));
-    return [this.path([t.start, () => this.go({})]), element("h1", name), element("p", t.which), tiles, ...(area.childElementCount ? [area] : [])];
+    area.append(this.choice("tone", t.tone, TONES));
+    return [this.path([t.start, () => this.go({})]), element("h1", name), element("p", t.which), tiles, area, ...(this.world.some ? [this.fit()] : [])];
+  }
+
+  /** A country is also where it lies, as long as nothing else was written there. */
+  private country(): HTMLElement {
+    const { countries } = this.world;
+    const nameOf = (id: string) => countries.find((c) => c.id === id)?.name ?? "";
+    const before = chosen.country;
+    const choice = this.choice("country", t.country, Object.fromEntries(countries.map((c) => [c.id, c.name])));
+    const list = choice.querySelector("select")!;
+    list.disabled = !fits.now;
+    if (!fits.now || chosen.country !== before) this.leave(nameOf(before));
+    if (!fits.now) chosen.country = list.value = "";
+    list.onchange = () => {
+      this.leave(nameOf(chosen.country));
+      chosen.country = list.value;
+      where ||= nameOf(list.value);
+    };
+    return choice;
+  }
+  private leave(country: string) {
+    if (country && where === country) where = "";
+  }
+
+  private fit(): HTMLElement {
+    const box = element("input");
+    box.type = "checkbox";
+    box.checked = fits.now;
+    box.dataset.key = "fit";
+    box.onchange = () => {
+      fits.now = box.checked;
+      this.lists = undefined;
+      this.draw();
+    };
+    const label = element("label", "", "fit-world");
+    const words = element("span", t.fit);
+    words.append(element("small", t.fitHelp));
+    label.append(box, words);
+    return label;
   }
 
   private choice(key: keyof Chosen, label: string, values: Record<string, string>, any: string = t.any): HTMLElement {
@@ -129,7 +192,7 @@ class Page {
     return labelled(label, list);
   }
 
-  private peoples = () => Object.fromEntries([...new Set([...READY_PEOPLES, ...this.own.peoples])].map((p) => [p, p]));
+  private peoples = () => Object.fromEntries([...new Set([...READY_PEOPLES, ...this.own.peoples, ...(this.fitting?.peoples ?? [])])].map((p) => [p, p]));
 
   private path(...steps: [name: string, back: () => void][]): HTMLElement {
     const line = element("div", "", "back");
@@ -141,7 +204,7 @@ class Page {
   private lists: { names: string; own: Own } | undefined;
   private forPages(): Own {
     const { names } = chosen;
-    if (this.lists?.names !== names) this.lists = { names, own: new Own(this.tables, names) };
+    if (this.lists?.names !== names) this.lists = { names, own: new Own(this.tables, names, Math.random, this.memory, this.fitting) };
     return this.lists.own;
   }
 
@@ -196,9 +259,9 @@ class Page {
   private roll(own?: RandomTable, ready?: Ready): Rolled {
     if (own) return { text: this.own.roll(own), people: own.gives === "people" ? own.people : "" };
     const people = ready!.gives === "people" ? chosen.people || this.writer.one(Object.keys(this.peoples())) : "";
-    return { text: (people && this.own.person(people)) || ready!.roll(this.writer, people), people };
+    return { text: (people && this.own.person(people)) || ready!.roll(this.writer, people, this.fitting), people };
   }
-  private readonly writer = new Writer(LISTS);
+  private readonly writer: Writer;
 
   private rolled({ text, people }: Rolled, gives: Gives): HTMLElement {
     const line = element("li");
@@ -289,7 +352,8 @@ class Page {
   // ---- what was made -----------------------------------------------------------------
 
   private make(kindId: string, subId: string) {
-    const names = new Set(this.tell.overview().records.map((r) => lower(r.name)));
+    // First names too, since these are what one remembers.
+    const names = new Set(this.tell.overview().records.flatMap((r) => [lower(r.name), lower(r.name.split(" ")[0])]));
     const { grounds } = subOf(kindId, subId);
     const options = kindOf(kindId).options;
     const next = make(kindId, subId, {
@@ -297,6 +361,10 @@ class Page {
       sex: ((options.includes("sex") && chosen.sex) as Sex) || undefined,
       // No port in the mountains.
       ground: (options.includes("ground") && (!grounds || grounds.includes(chosen.ground)) && chosen.ground) || undefined,
+      country: (options.includes("country") && this.fitting && chosen.country) || undefined,
+      tone: (chosen.tone as Tone) || undefined,
+      memory: this.memory,
+      world: this.fitting,
       user: this.forPages(),
       taken: (name) => names.has(lower(name)) || shown.has(name),
     });

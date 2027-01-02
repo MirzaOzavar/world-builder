@@ -118,7 +118,7 @@ const ROLES: [(Role, &[&str]); 6] = [
     (Role::Status, &["status", "durum"]),
 ];
 const ALIVE: [&str; 5] = ["alive", "living", "hayatta", "yasiyor", "canli"];
-const DEAD: [&str; 6] = ["dead", "deceased", "killed", "olu", "oldu", "olmus"];
+pub(crate) const DEAD: [&str; 6] = ["dead", "deceased", "killed", "olu", "oldu", "olmus"];
 
 fn role_of(name: &str) -> Option<Role> {
     let name = plain(name);

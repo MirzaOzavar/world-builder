@@ -469,6 +469,8 @@ export type PlaceTabs = {
 /** A link as a line of the network. `name` is what `from` says of it, and `inverse` what
  * `to` does. `key` tells which ready type it is of, whatever that is called now. */
 export type Tie = { id: string; from: string; to: string; key: string | null; name: string; inverse: string; details: Details };
+/** What the random generator has to know about the characters and texts of a world. */
+export type Folk = { species: [record: string, name: string][]; women: string[]; men: string[]; dead: string[]; known: boolean[] };
 /** Something that the search found. */
 export type Found = {
   kind: "record" | "combat" | "creature" | "category" | "campaign" | "note" | "step" | "random_table";
@@ -709,6 +711,8 @@ export const backend = {
   copyRecord: (record: string, name: string, links: string[], pictures: boolean) =>
     call<string>("copy_record", { record, name, links, pictures }),
   deleteRecord: (record: string) => call<void>("delete_record", { record }),
+  /** `known` tells which of the pieces stand in a text of the world already. */
+  randomWorld: (pieces: string[]) => call<Folk>("random_world", { pieces }),
   randomTables: () => call<RandomTable[]>("random_tables"),
   /** Gives back its id. Without one it is new. */
   saveRandomTable: (id: string | null, table: Omit<RandomTable, "id">) => call<string>("save_random_table", { id, table }),

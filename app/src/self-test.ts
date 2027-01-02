@@ -7942,6 +7942,9 @@ async function network() {
     close();
     click("#ask[open] button", texts.close);
     click("#page-controls #close-page");
+    // The network takes back its place, and its camera follows.
+    const room = area.parentElement!.getBoundingClientRect();
+    await until("the network in its place", () => !pageShown() && Math.abs(area.getBoundingClientRect().right - room.left - room.width * 0.66) < 1);
   });
 
   await check("nobody gets lost in the network, and its camera goes back", async () => {

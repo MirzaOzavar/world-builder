@@ -27,7 +27,7 @@ pub enum WordList {
 }
 
 impl WordList {
-    fn field(self, world: &str) -> Id {
+    pub(crate) fn field(self, world: &str) -> Id {
         let key = match self {
             WordList::Species => "species".into(),
             WordList::Languages => key_of(LANGUAGES),
@@ -66,7 +66,7 @@ pub struct WordListPage {
 }
 
 /// A name as it is read: without the target of a link, and without spare spaces.
-fn clean(text: &str) -> String {
+pub(crate) fn clean(text: &str) -> String {
     let read: String = linked_parts(text)
         .into_iter()
         .map(|(words, _)| words)
@@ -75,7 +75,7 @@ fn clean(text: &str) -> String {
 }
 
 /// The same for "Half-Elf", "half elf" and "HALFELF".
-fn key(name: &str) -> String {
+pub(crate) fn key(name: &str) -> String {
     words(name).concat()
 }
 
@@ -113,7 +113,7 @@ fn add_to(list: &mut Vec<String>, names: &[String]) {
 
 impl View<'_> {
     /// What stands in a field, on all pages.
-    fn said_in(&self, field: &str) -> Result<Vec<Shown>> {
+    pub(crate) fn said_in(&self, field: &str) -> Result<Vec<Shown>> {
         self.shown(self.store.pointing_to("section", field)?)
     }
 
@@ -303,7 +303,12 @@ impl Store {
     }
 
     /// Puts words on a list and takes others off it.
-    fn write_list(&mut self, field: &str, add: &[String], remove: &[String]) -> Result<()> {
+    pub(crate) fn write_list(
+        &mut self,
+        field: &str,
+        add: &[String],
+        remove: &[String],
+    ) -> Result<()> {
         if add.is_empty() && remove.is_empty() {
             return Ok(());
         }
@@ -326,8 +331,9 @@ impl Store {
     }
 
     /// Gives a character these languages, in the spelling of the list. What is not on the
-    /// list yet is put there. Nothing for what the character has already.
-    pub fn add_languages(&mut self, scope: Scope, record: &str, names: &[String]) -> Result<()> {
+    /// list yet is put there. Nothing for what the character has already. Answers how many
+    /// are new to it.
+    pub fn add_languages(&mut self, scope: Scope, record: &str, names: &[String]) -> Result<usize> {
         self.atomically(|s| {
             let gone = || Error::NotFound("the field for the languages".into());
             let (field, _) = s
@@ -349,6 +355,7 @@ impl Store {
                     .collect();
                 (listed, has)
             };
+            let mut added = 0;
             for name in names {
                 let name = key(&clean(name));
                 let Some(listed) = listed.iter().find(|l| key(l) == name) else {
@@ -362,8 +369,9 @@ impl Store {
                     *of = Some(field.clone());
                 }
                 s.create(scope, body, false)?;
+                added += 1;
             }
-            Ok(())
+            Ok(added)
         })
     }
 

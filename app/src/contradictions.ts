@@ -1,14 +1,16 @@
 // Dates and links that cannot all be true. What is compared is decided in the core; this
 // page says it in words, and remembers what the user called right.
-import { backend, type Contradiction, type Overview } from "./backend";
+import { backend, type Contradiction, type Overview, type WordList } from "./backend";
 import { dayText } from "./dates";
 import { button, make } from "./dom";
 import { lookOf, paint } from "./look";
 import { leads } from "./preview";
 import { texts } from "./texts";
 import { toldDates } from "./told";
+import { foundElsewhere } from "./word-finds";
 
 type Options = {
+  openList: (list: WordList) => void;
   overview: () => Overview;
   openRecord: (id: string) => void;
   /** Does it, then draws this page anew. */
@@ -34,7 +36,7 @@ const SHOWN = 100;
 let withRight = false;
 
 export async function contradictionsPage(options: Options): Promise<HTMLElement[]> {
-  const [compared, told] = await Promise.all([backend.contradictions(), toldDates(options)]);
+  const [compared, told, words] = await Promise.all([backend.contradictions(), toldDates(options), foundElsewhere(options.openList)]);
   const known = right();
   const open = compared.found.filter((c) => !known.has(key(c)));
   const settled = compared.found.length - open.length;
@@ -78,7 +80,7 @@ export async function contradictionsPage(options: Options): Promise<HTMLElement[
     turn.id = "right-ones";
     content.push(turn);
   }
-  content.push(...told);
+  content.push(...words, ...told);
   return content;
 }
 

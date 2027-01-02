@@ -19,6 +19,16 @@ export type Note = {
 
 export const NOTES: Note[] = [
   {
+    version: "0.104.0",
+    date: "2027-01-02",
+    title: "Species and languages found in your texts",
+    added: [
+      "Found in your texts, on the Species and Languages pages: what your notes already say of characters, such as “Human, 46, farmer” or “speaks Draconic”, in English and Turkish.",
+      "Nothing is written until you press the button. Leave out is for what was read wrongly.",
+      "Contradictions tells how many are waiting, and opens the page.",
+    ],
+  },
+  {
     version: "0.103.0",
     date: "2027-01-02",
     title: "Let many days pass at once",

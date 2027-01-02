@@ -1243,6 +1243,7 @@ const showDepends = (record: string): Promise<void> =>
 const showContradictions = (): Promise<void> =>
   showOwn("contradictions", () =>
     contradictionsPage({
+      openList: (list) => run(showWordList(list)),
       overview: () => overview,
       openRecord,
       change: (work) => run(work().then(showContradictions)),

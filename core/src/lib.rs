@@ -41,6 +41,7 @@ pub mod turkish;
 mod undo;
 mod upgrade;
 pub mod view;
+mod word_finds;
 mod word_lists;
 mod words;
 
@@ -83,6 +84,7 @@ pub use undo::{Moved, Steps, Written};
 pub use view::{
     Gap, GapKind, Mark, Named, Page, Related, Scope, Secret, Shown, Stop, Tie, View, Viewer,
 };
+pub use word_finds::{WordFind, WordFinds};
 pub use word_lists::{ListWord, WordList, WordListPage};
 pub use words::{Chosen, MOST_PASSAGES, Passage, Wanted};
 

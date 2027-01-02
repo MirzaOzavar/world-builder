@@ -19,6 +19,17 @@ export type Note = {
 
 export const NOTES: Note[] = [
   {
+    version: "0.99.0",
+    date: "2027-01-02",
+    title: "Filters",
+    added: [
+      "“Filter” in the network: tick which headings you want to see, such as Characters and Organizations. It works in 2D and in 3D, and your choice is remembered.",
+      "The same filter for the list of all records, the search results, the timeline, the gaps, what the players know, and the trash.",
+      "“Only” beside a heading shows just that one. “Show all” brings everything back.",
+    ],
+    changed: ["The list above the map that showed pins of one kind is now this filter too, so you can tick several headings, templates and signs."],
+  },
+  {
     version: "0.98.0",
     date: "2027-01-02",
     title: "Contradictions finds dates in your texts",

@@ -1,7 +1,8 @@
 // Quick notes that wait to be filed, and the list of what is missing.
-import { backend, type Named } from "./backend";
+import { backend, type Named, type Overview } from "./backend";
 import { $, ask, bin, button, make } from "./dom";
 import { recordPicker } from "./fields";
+import { byHeading, filterLine, type Filter } from "./filter";
 import { KEYS } from "./keys";
 import { lookOf, paint } from "./look";
 import { PlainArea } from "./plain-area";
@@ -101,8 +102,16 @@ function file(note: { id: string; text: string }, tell: Tell) {
 const SHOWN = 200;
 
 /** What is not decided or empty, record by record. */
-export async function gapsPage(openRecord: (id: string) => void): Promise<HTMLElement[]> {
-  const gaps = await backend.gaps();
+export async function gapsPage(overview: Overview, filter: Filter, openRecord: (id: string) => void): Promise<HTMLElement[]> {
+  const all = await backend.gaps();
+  const { allGaps, gaps: kinds } = texts.filter;
+  const missing = Object.entries(kinds).map(([id, name]) => ({
+    id: `gap ${id}`,
+    name,
+    items: all.filter((g) => (id === "only_a_name" ? g.only_a_name : g[id as "undecided" | "empty"].length)).map((g) => g.record),
+  }));
+  filter.show(backend.openPlace() ?? "", [byHeading(overview, all.map((g) => [g.record, g.record])), { id: "gaps", name: allGaps, choices: missing }]);
+  const gaps = all.filter((g) => filter.passes(g.record));
   const list = make("ul", "", "results");
   for (const gap of gaps.slice(0, SHOWN)) {
     const entry = paint(leads(gap.record, button("", () => openRecord(gap.record))), lookOf(gap.record));
@@ -114,6 +123,6 @@ export async function gapsPage(openRecord: (id: string) => void): Promise<HTMLEl
     item.append(entry);
     list.append(item);
   }
-  const text = gaps.length > SHOWN ? texts.gapsSome(SHOWN, gaps.length) : gaps.length ? texts.gapsText : texts.noGaps;
-  return [make("h1", texts.gaps), make("p", text), list];
+  const text = gaps.length > SHOWN ? texts.gapsSome(SHOWN, gaps.length) : gaps.length ? texts.gapsText : all.length ? texts.filter.nothing : texts.noGaps;
+  return [make("h1", texts.gaps), make("p", text), filterLine(filter), list];
 }

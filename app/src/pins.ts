@@ -1,6 +1,7 @@
 // How pins look, and which of them are shown.
-import type { Named, Pin } from "./backend";
+import type { Overview, Pin } from "./backend";
 import { button, make } from "./dom";
+import { byHeading, byKind, type Group } from "./filter";
 import { icon, isSign, lookOf, plainLookOf, topic, type Sign } from "./look";
 import { buildingOf, type Building } from "./buildings";
 import { texts } from "./texts";
@@ -100,19 +101,17 @@ export function dress(element: HTMLElement, pin: Pin, marked: boolean) {
   element.classList.toggle("marked", marked);
 }
 
-/** A choice by what the pins are: the template of their record, or their sign. */
-export function filterOptions(pins: Pin[], templates: Named[]): { value: string; text: string }[] {
-  const used = templates.filter((t) => pins.some((p) => p.template === t.id));
-  const signs = (Object.entries(texts.signs) as [PinSign, string][]).filter(([sign]) => pins.some((p) => p.icon === sign));
+/** What the pins of a map can be chosen by: the headings and templates of their records,
+ * and their signs. */
+export function pinGroups(pins: Pin[], overview: Overview): Group[] {
+  const t = texts.filter;
+  const signs = Object.entries(texts.signs).map(([sign, text]) => [sign, text, isSign(sign) ? { color: "soft", sign } : undefined] as const);
   return [
-    { value: "", text: texts.allPins },
-    ...used.map((t) => ({ value: `template ${t.id}`, text: t.name })),
-    ...signs.map(([sign, text]) => ({ value: `sign ${sign}`, text: `${texts.pinSign}: ${text}` })),
+    byHeading(overview, pins.map((p) => [p.id, p.record])),
+    byKind("template", t.allTemplates, [...overview.templates.map((t) => [t.id, t.name] as const), ["", texts.noTemplate]], pins.map((p) => [p.id, p.template ?? ""])),
+    byKind("sign", t.allSigns, [...signs, ["", t.signOfPage]], pins.map((p) => [p.id, p.icon in texts.signs ? p.icon : ""])),
   ];
 }
-
-export const passes = (pin: Pin, filter: string) =>
-  !filter || filter === `template ${pin.template}` || filter === `sign ${pin.icon}`;
 
 /** The signs as pictures, in groups. Where a building stands in 3D, that is shown too.
  * `automatic` is the sign of a pin for which none is chosen. */

@@ -271,7 +271,6 @@ body[data-wide] #cast { display: none; }
 :is(#map-row, .map-row) > :not(.between, .drop), :is(#map-row, .map-row) > .drop > button { box-sizing: border-box; height: 36px; border-color: transparent; border-radius: 8px; background-color: var(--paper); box-shadow: 0 2px 8px rgb(0 0 0 / 35%); pointer-events: auto; }
 :is(#map-row, .map-row) .between { flex: 1 0 0; }
 :is(#map-row, .map-row) > button:hover:enabled, :is(#map-row, .map-row) > .drop > button:hover { border-color: var(--accent); }
-#pin-filter { max-width: 170px; }
 #map-seen .mark { min-width: 36px; height: 36px; border-radius: 8px; }
 #map-seen .mark svg { width: 18px; height: 18px; }
 .drop { position: relative; pointer-events: auto; }
@@ -311,7 +310,7 @@ body[data-wide] #cast { display: none; }
   :is(#map-row, .map-row) > button, :is(#map-row, .map-row) > .drop > button { padding: 0 9px; }
   #map-row #edit-map { padding: 0 10px; }
   :is(#map-3d, .map-3d) button { padding: 0 9px; }
-  #pin-filter { max-width: 105px; padding: 0 6px; }
+  #pin-filter { padding: 0 9px; }
   .drop > button > span { max-width: 112px; }
   #map-tools { gap: 4px; padding: 5px; }
   #map-tools button { padding: 5px 6px; font-size: 11px; }
@@ -525,7 +524,7 @@ body[data-web-3d] :is(#map-bar, #map-foot, #shaping, #measured, #cast) { visibil
 #web-3d { margin-left: auto; }
 #web-3d[hidden] + #web-all { margin-left: auto; }
 /* Beside a page the kinds of links have a line of their own. */
-@container (max-width: 800px) { #web-kinds { flex: 1 0 100%; order: 1; } }
+@container (max-width: 1000px) { #web-kinds { flex: 1 0 100%; order: 1; } }
 :is(#web-3d, #web-all) { height: 30px; padding: 0 10px; border-color: transparent; font-size: 13px; }
 #web-all { display: flex; gap: 6px; align-items: center; }
 #close-web { display: grid; place-content: center; width: 34px; height: 34px; padding: 0; border-color: transparent; border-radius: 9px; background: color-mix(in srgb, var(--back) 82%, transparent); }

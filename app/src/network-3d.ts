@@ -149,7 +149,7 @@ export class Space {
   // ---- what there is ----------------------------------------------------------------
 
   /** `degree` tells how many links each one has. */
-  show(dots: Dot[], lines: Line[], degree: Map<string, number>, chosen: string | undefined) {
+  show(dots: Dot[], lines: Line[], degree: Map<string, number>, chosen: string | undefined, stirred = false) {
     const before = new Map(this.cells.map((c) => [c.id, c]));
     this.lines = lines;
     this.names = new Map(dots.map((d) => [d.id, d.name]));
@@ -183,7 +183,7 @@ export class Space {
     const shape = JSON.stringify([cells.map((c) => c.id), fibers.map((f) => [f.id, f.from, f.to])]);
     const look = JSON.stringify([cells.map((c) => [c.size, c.color]), fibers.map((f) => [f.color, f.unsure])]);
     if (shape !== this.shape) {
-      this.form = new Form(cells, fibers, before.size ? 0.25 : 1);
+      this.form = new Form(cells, fibers, before.size && !stirred ? 0.25 : 1);
       if (cells.length) this.form.work(calm() ? FIRST_CALM : FIRST);
       if (calm()) this.form.rest();
     }

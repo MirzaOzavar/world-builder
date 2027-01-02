@@ -10,6 +10,7 @@ mod details;
 mod google;
 mod map_names;
 mod match_maps;
+mod page;
 mod paper;
 mod player_pages;
 mod sample;
@@ -2871,6 +2872,9 @@ fn main() {
             tables::save_random_table,
             tables::delete_random_table,
             combats::creatures,
+            page::read_page,
+            page::stop_reading_page,
+            page::page_for_test,
             combats::save_creature,
             combats::delete_creature,
             save_session,
@@ -3008,9 +3012,13 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("the window could not be opened")
         .run(|handle, event| {
-            let RunEvent::WindowEvent { event, .. } = event else {
+            let RunEvent::WindowEvent { event, label, .. } = event else {
                 return;
             };
+            // The page of a link is not the application, and may simply be closed.
+            if label == page::WINDOW {
+                return;
+            }
             match event {
                 WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();

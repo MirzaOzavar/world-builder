@@ -95,7 +95,9 @@ export function fromPage(heading: string, said: string, link: string): Written {
   const kind = lines.findIndex((line) => KIND.test(line));
   // Without the name of the site behind it.
   const title = heading.split(/\s+[|–—-]\s+|\n/)[0].trim();
-  const above = kind > 0 ? lines[kind - 1] : "";
+  // Who copies a creature begins with its name; buttons may follow before the kind.
+  const copied = !title && kind <= 4;
+  const above = kind > 0 ? lines[copied ? 0 : kind - 1] : "";
   // The title is often nearer to the truth than a button above the kind.
   const inTitle = title && lines.slice(0, Math.max(kind, 0)).some((line) => line.toLowerCase() === title.toLowerCase());
   const name = (inTitle ? title : above.length > 1 && above.length <= 80 ? above : title).slice(0, 80);

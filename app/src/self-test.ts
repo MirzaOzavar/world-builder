@@ -7446,7 +7446,7 @@ async function steps() {
     await until("the field", () => document.querySelector(".find input"));
     const fields = () => [...document.querySelectorAll<HTMLInputElement>("form.creature input")].map((f) => f.value);
     const told = () => document.querySelector("form.creature .told")?.textContent;
-    const filled = (name: string) => until(name, () => fields().length === 6 && fields()[0] === name, 30000);
+    const filled = (name: string) => until(name, () => fields().length === 6 && fields()[0] === name, 20);
 
     // The rules of 2024. The page draws it only after a while, and has a list beside it.
     const table24 = ["Str 8 −1 −1", "Int 11 +0 +0", "Dex 18 +4 +6", "Wis 14 +2 +2", "Con 12 +1 +1", "Cha 15 +2 +4"];
